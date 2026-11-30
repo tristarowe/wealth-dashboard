@@ -1,6 +1,6 @@
 (function () {
   /* 版本标记：index.html 的 boot() 据此识别旧缓存脚本并强制以时间戳重载 */
-  window.__NP_LAYOUT_VERSION = '20261130f';
+  window.__NP_LAYOUT_VERSION = '20261130g';
   var DATA = window.REPORT_DATA;
   if (!DATA || !Array.isArray(DATA.products)) return;
 
@@ -2637,7 +2637,7 @@
         markPoint/markLine + SVG 渲染器（约 500KB，gzip 173KB），并在首屏 init 后
         立即用 fetch 预热 HTTP 缓存、load 完成后空闲注入脚本——用户读首屏这几秒里
         图库已就绪，切到趋势页几乎不再等待。 */
-  var CHART_URL = './_shared/js/echarts.slim.js?v=20261130f';
+  var CHART_URL = './_shared/js/echarts.slim.js?v=20261130g';
   function injectEcharts() {
     if (window.echarts || window.__ECHARTS_INJECTED__) return;
     window.__ECHARTS_INJECTED__ = true;
@@ -7561,8 +7561,8 @@
         }
       });
     });
-    /* 最高/最低/最新点：按当前区间内的有效值计算，数值直接标在图上。
-       三点落在同一坐标时合并标签（如「最高/最新」），避免多标签互相遮挡。 */
+    /* 最高/最低/最新点：按当前区间内的有效值计算，只标数值、放在点的正上/正下方
+       （用户 11-30 要求：无需「最高/最低/最新」文字）。三点同坐标时只画一个标签。 */
     var extData = [];
     var validIdx = [];
     for (var vi = 0; vi < v2.length; vi++) {
@@ -7577,9 +7577,9 @@
       });
       var lastIdx = validIdx[validIdx.length - 1];
       var EXT_ROLE = {
-        hi:  { name: '最高', color: '#c0392b', pos: 'top' },
-        lo:  { name: '最低', color: '#2e9e7b', pos: 'bottom' },
-        now: { name: '最新', color: '#5c6b75', pos: 'left' }
+        hi:  { color: '#c0392b', pos: 'top' },
+        lo:  { color: '#2e9e7b', pos: 'bottom' },
+        now: { color: '#5c6b75', pos: 'top' }
       };
       var roleMap = {};
       [['hi', hiIdx], ['lo', loIdx], ['now', lastIdx]].forEach(function (pair) {
@@ -7588,17 +7588,15 @@
       var suffix = unit === '%' ? '%' : (unit === '元' ? '元' : '');
       Object.keys(roleMap).forEach(function (k) {
         var idx = Number(k), roles = roleMap[k], def = EXT_ROLE[roles[0]];
-        /* 最新点几乎总在右边界：上/下方标签会被图卡裁掉半个数值，
-           且与卖出三角的「卖」字重叠；统一改为点左侧显示。 */
-        var pos = idx >= d2.length - 2 ? 'left' : def.pos;
         extData.push({
           coord: [d2[idx], v2[idx]],
           symbol: 'circle', symbolSize: narrow ? 6 : 8,
           itemStyle: { color: def.color, borderColor: '#fff', borderWidth: 1 },
           label: {
             show: true,
-            formatter: roles.map(function (r) { return EXT_ROLE[r].name; }).join('/') + ' ' + fmtVal(v2[idx]) + suffix,
-            position: pos, distance: 7,
+            /* 纯数值，不带角色文字 */
+            formatter: fmtVal(v2[idx]) + suffix,
+            position: def.pos, distance: 7,
             fontSize: narrow ? 9 : 10, fontWeight: 600, color: def.color,
             backgroundColor: 'rgba(255,255,255,0.88)', padding: [2, 4], borderRadius: 2
           }
