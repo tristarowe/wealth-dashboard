@@ -5,10 +5,42 @@
 """
 import json
 import sys
-from datetime import date
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import requests
+
+# 与 fetch_newproducts.py / dashboard.js 同源的工作日口径（2026-11-30 修）：
+# GitHub runner 是 UTC，早间北京时间 8 点前后 UTC 仍是前一日，预告窗口统一按北京时间。
+CN = timezone(timedelta(hours=8))
+MARKET_HOLIDAYS = [
+    ("2026-01-01", "2026-01-03"),
+    ("2026-02-15", "2026-02-22"),
+    ("2026-04-04", "2026-04-06"),
+    ("2026-05-01", "2026-05-05"),
+    ("2026-06-19", "2026-06-21"),
+    ("2026-09-25", "2026-09-27"),
+    ("2026-10-01", "2026-10-07"),
+]
+
+
+def is_market_closed(d):
+    """周末或法定节假日（与 fetch_newproducts.py 同源）。"""
+    if d.weekday() >= 5:
+        return True
+    s = d.strftime("%Y-%m-%d")
+    return any(lo <= s <= hi for lo, hi in MARKET_HOLIDAYS)
+
+
+def add_workdays(day_str, n):
+    """从 day_str 起第 n 个工作日；add_workdays(today, 6) = 含今天共 7 个工作日的末日。"""
+    d = datetime.strptime(day_str, "%Y-%m-%d")
+    left = max(1, int(n))
+    while left > 0:
+        d += timedelta(days=1)
+        if not is_market_closed(d):
+            left -= 1
+    return d.strftime("%Y-%m-%d")
 
 ROOT = Path(__file__).resolve().parent.parent
 SB_JS = ROOT / "assets" / "supabase-config.js"
@@ -124,8 +156,13 @@ def merge_newproducts(rows, current):
     ② 无募集起始日的手工产品不算新品预告——这类条目来自云端手工登记（如悦享天添24号），
        已经在产品库里，不应出现在待募集时间轴。
     ③ window 只按保留下来的有效新品计算，不再被历史产品把 start 拉到过去。
+
+    2026-11-30 再修：old 逻辑把 end 压到「最晚募集结束日」，覆盖抓取脚本的
+    7 工作日窗口——11-30 只剩 11.30/12.01/12.02 三列。窗口统一改为
+    「含今天共 7 个工作日」（start=北京时间今天，end=add_workdays(today,6)），
+    与 fetch_newproducts.py + dashboard.js 同源；start 仍不早于今天。
     """
-    today = date.today().isoformat()
+    today = datetime.now(CN).strftime("%Y-%m-%d")
     merged = {}
     order = []
 
@@ -165,18 +202,11 @@ def merge_newproducts(rows, current):
         lane["products"].sort(key=lambda x: (x.get("raiseStart") or "", x.get("name") or ""))
     lanes.sort(key=lambda l: (l["products"][0].get("raiseStart") or "", l["channel"]))
 
-    starters = [p.get("raiseStart") for p in items if p.get("raiseStart")]
-    enders = [(p.get("raiseEnd") or p.get("establish")) for p in items if (p.get("raiseEnd") or p.get("establish"))]
+    # 2026-11-30：窗口 = 含今天共 7 个工作日（北京口径），与抓取脚本/前端同源。
+    # 不再按产品最晚募集结束日压窄 end（旧逻辑导致泳道只剩 3 列）。
     window = dict(current.get("window") or {})
-    # 2026-11-24：只按有效新品算窗口，且 start 不早于今天，杜绝历史日期列混入。
-    if starters:
-        window["start"] = max(today, min(starters))
-    else:
-        window["start"] = today
-    if enders:
-        window["end"] = max(max(enders), window["start"])
-    else:
-        window["end"] = window["start"]
+    window["start"] = today
+    window["end"] = add_workdays(today, 6)
 
     out = dict(current)
     out["items"] = items

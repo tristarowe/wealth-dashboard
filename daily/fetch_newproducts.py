@@ -287,9 +287,18 @@ def extract_dates(flat):
 
 
 def plausible(ds, ref, lo=-60, hi=60):
+    """日期是否落在 ref 前后 [lo, hi] 天。
+
+    2026-11-30 修：ref 在 11-27 改北京时间时变成 aware（datetime.now(CN)），
+    而这里 strptime 得到的 d 是 naive，二者相减抛 TypeError 被 CI 的 `|| true`
+    静默吞掉，导致新品抓取每天崩在数据停更。ds 与 ref 都是北京时间墙钟日期，
+    统一去掉 tzinfo 后按墙钟天数比较即可。
+    """
     if not ds:
         return False
     d = datetime.strptime(ds, "%Y-%m-%d")
+    if getattr(ref, "tzinfo", None) is not None:
+        ref = ref.replace(tzinfo=None)
     return (d - ref).days >= lo and (d - ref).days <= hi
 
 
