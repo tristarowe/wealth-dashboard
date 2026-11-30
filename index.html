@@ -8,7 +8,7 @@
 <!-- 2026-11-24 u 首屏优化：看板脚本提前并行下载，云端域名提前握手；
      两者都不阻塞 HTML 解析，避免旧版「大库先下载完才开始拉 dashboard.js」的串行等待。 -->
 <link rel="preconnect" href="https://asqaxvrovorqfqwpgjkb.supabase.co" crossorigin>
-<link rel="preload" as="script" href="./assets/dashboard.js?v=20261130e" fetchpriority="low">
+<link rel="preload" as="script" href="./assets/dashboard.js?v=20261130f" fetchpriority="low">
 <style>
   :root{
     --bg:#f3f5f7; --card:#fff; --soft:#F9FFFF;
@@ -2362,7 +2362,10 @@
   .pd-kpi .v2 small{font-size:11px;font-weight:400;color:var(--muted)}
   .pd-up{color:var(--up)} .pd-down{color:var(--down)} .pd-mute{color:var(--muted)}
   .pd-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px}
+  /* 未持仓产品隐藏「持仓与收益明细」后，基本信息独占整行，不留半栏空白 */
+  #pd-grid.pd-single{grid-template-columns:1fr}
   .pd-panel{border:1px solid var(--rule);border-radius:6px;overflow:hidden;background:var(--card)}
+  .pd-panel[hidden]{display:none!important}
   .pd-panel h4{background:#f7f9fa;font-size:12.5px;font-weight:600;color:var(--accent-deep);padding:8px 12px;border-bottom:1px solid var(--rule)}
   .pd-kv{display:grid;grid-template-columns:auto 1fr;padding:6px 12px}
   .pd-kv dt{color:var(--muted);font-size:12px;padding:5px 0;white-space:nowrap}
@@ -2387,6 +2390,9 @@
   .pd-lg-line{height:2px!important;width:16px!important;vertical-align:3px!important}
   .pd-lg-buy{background:#2878af;clip-path:polygon(50% 0,100% 100%,0 100%)}
   .pd-lg-sell{background:#d98324;clip-path:polygon(50% 100%,100% 0,0 0)}
+  /* 四图统一标注最高/最低/最新点（圆点 + 数值标签），配色与图内 markPoint 一致 */
+  .pd-lg-hi,.pd-lg-lo,.pd-lg-now{width:9px!important;height:9px!important;border-radius:50%;margin-left:8px}
+  .pd-lg-hi{background:#c0392b} .pd-lg-lo{background:#2e9e7b} .pd-lg-now{background:#5c6b75}
   /* 买卖点明细表 */
   .pd-txwrap{margin-top:16px;border:1px solid var(--rule);border-radius:6px;overflow:hidden;background:var(--card)}
   .pd-txwrap .pd-panel h4{margin:0}
@@ -2860,7 +2866,7 @@
             <div class="att-title">数据说明与口径（PDF）</div>
             <div class="att-sub">含全局口径、顶部指标卡、盈亏、年化口径辨析、交易、新品预告、产品库、添加产品、数据体检九组 · 更新于 2026-11-26（含份额确认日 T+1/T+2 规则）</div>
           </div>
-          <a class="btn primary" href="./assets/数据说明.pdf?v=20261130e" target="_blank" rel="noopener">点击查看</a>
+          <a class="btn primary" href="./assets/数据说明.pdf?v=20261130f" target="_blank" rel="noopener">点击查看</a>
         </div>
       </div>
     </section>
@@ -2884,38 +2890,38 @@
       </div>
     </div>
     <div class="pd-kpis" id="pd-kpis"></div>
-    <div class="pd-grid">
+    <div class="pd-grid" id="pd-grid">
       <div class="pd-panel"><h4>产品基本信息</h4><dl class="pd-kv" id="pd-base"></dl></div>
-      <div class="pd-panel"><h4>持仓与收益明细</h4><dl class="pd-kv" id="pd-hold"></dl></div>
+      <div class="pd-panel" id="pd-hold-panel"><h4>持仓与收益明细</h4><dl class="pd-kv" id="pd-hold"></dl></div>
     </div>
 
-    <!-- 非持仓产品隐藏两张持仓类图后给出明确说明，避免看起来像“图没画出来” -->
-    <div class="pd-note" id="pd-hold-charts-note" hidden>该产品当前未持仓，按设置隐藏「累计收益趋势」「持仓年化趋势」；录入该产品的交易后，两张图会自动显示。</div>
+    <!-- 非持仓产品隐藏持仓明细与两张持仓类图后给出明确说明，避免看起来像“内容没画出来” -->
+    <div class="pd-note" id="pd-hold-charts-note" hidden>该产品当前未持仓，按设置隐藏「持仓与收益明细」「累计收益趋势」「持仓年化趋势」；录入该产品的交易后，会自动显示。</div>
 
     <!-- 四张趋势图：累计收益 → 持仓年化 → 成立年化 → 单位净值（用户 11-30 指定顺序） -->
     <div class="pd-chart-card" id="pd-card-cum">
       <div class="pd-chart-head"><h4>累计收益趋势 <span>持仓收益 + 已实现赎回盈亏 · 赎回点不回落</span></h4>
         <div class="pd-ranges" data-range-group><button data-range="7">7日</button><button data-range="14">14日</button><button data-range="30">30日</button><button data-range="all" class="on">成立至今</button></div></div>
       <div class="pd-chart-body" id="pd-chart-cum"></div>
-      <div class="pd-legend"><span><i class="pd-lg-line" style="background:#c0392b"></i>累计收益（红涨绿跌）</span><span><i class="pd-lg-buy"></i>买入</span><span><i class="pd-lg-sell"></i>卖出</span><span>赎回仅把持仓收益转为已实现，累计收益曲线连续、不回落</span></div>
+      <div class="pd-legend"><span><i class="pd-lg-line" style="background:#c0392b"></i>累计收益（红涨绿跌）</span><span><i class="pd-lg-buy"></i>买入</span><span><i class="pd-lg-sell"></i>卖出</span><span>赎回仅把持仓收益转为已实现，累计收益曲线连续、不回落</span><span>标注：<i class="pd-lg-hi"></i>最高<i class="pd-lg-lo"></i>最低<i class="pd-lg-now"></i>最新（附数值）</span></div>
     </div>
     <div class="pd-chart-card" id="pd-card-holdann">
       <div class="pd-chart-head"><h4>持仓年化趋势 <span>XIRR · 短样本显示「—」</span></h4>
         <div class="pd-ranges" data-range-group><button data-range="7">7日</button><button data-range="14">14日</button><button data-range="30">30日</button><button data-range="all" class="on">成立至今</button></div></div>
       <div class="pd-chart-body" id="pd-chart-holdann"></div>
-      <div class="pd-legend"><span><i class="pd-lg-line" style="background:#B8860B"></i>持仓年化（XIRR）</span><span><i class="pd-lg-buy"></i>买入</span><span><i class="pd-lg-sell"></i>卖出</span><span>基于持仓成本与现金流；不足 45 天显示「—」</span></div>
+      <div class="pd-legend"><span><i class="pd-lg-line" style="background:#B8860B"></i>持仓年化（XIRR）</span><span><i class="pd-lg-buy"></i>买入</span><span><i class="pd-lg-sell"></i>卖出</span><span>基于持仓成本与现金流；不足 45 天显示「—」</span><span>标注：<i class="pd-lg-hi"></i>最高<i class="pd-lg-lo"></i>最低<i class="pd-lg-now"></i>最新（附数值）</span></div>
     </div>
     <div class="pd-chart-card">
       <div class="pd-chart-head"><h4>成立年化趋势 <span>自成立日起累计年化 · 对应「成立至今」列</span></h4>
         <div class="pd-ranges" data-range-group><button data-range="7">7日</button><button data-range="14">14日</button><button data-range="30">30日</button><button data-range="all" class="on">成立至今</button></div></div>
       <div class="pd-chart-body" id="pd-chart-sinceann"></div>
-      <div class="pd-legend"><span><i class="pd-lg-line" style="background:#0e5a73"></i>成立年化（成立至今）</span><span><i class="pd-lg-buy"></i>买入</span><span><i class="pd-lg-sell"></i>卖出</span><span>由净值涨幅计算，不受申购/赎回现金流影响</span></div>
+      <div class="pd-legend"><span><i class="pd-lg-line" style="background:#0e5a73"></i>成立年化（成立至今）</span><span><i class="pd-lg-buy"></i>买入</span><span><i class="pd-lg-sell"></i>卖出</span><span>由净值涨幅计算，不受申购/赎回现金流影响</span><span>标注：<i class="pd-lg-hi"></i>最高<i class="pd-lg-lo"></i>最低<i class="pd-lg-now"></i>最新（附数值）</span></div>
     </div>
     <div class="pd-chart-card">
       <div class="pd-chart-head"><h4>单位净值趋势 <span>含买卖点 · 数据源见产品信息</span></h4>
         <div class="pd-ranges" data-range-group><button data-range="7">7日</button><button data-range="14">14日</button><button data-range="30">30日</button><button data-range="all" class="on">成立至今</button></div></div>
       <div class="pd-chart-body" id="pd-chart-nav"></div>
-      <div class="pd-legend"><span><i class="pd-lg-line" style="background:#2878af"></i>单位净值</span><span><i class="pd-lg-buy"></i>买入</span><span><i class="pd-lg-sell"></i>卖出</span><span>成交净值日 T 定位买卖点</span></div>
+      <div class="pd-legend"><span><i class="pd-lg-line" style="background:#2878af"></i>单位净值</span><span><i class="pd-lg-buy"></i>买入</span><span><i class="pd-lg-sell"></i>卖出</span><span>成交净值日 T 定位买卖点</span><span>标注：<i class="pd-lg-hi"></i>最高<i class="pd-lg-lo"></i>最低<i class="pd-lg-now"></i>最新（附数值）</span></div>
     </div>
 
     <div class="pd-txwrap">
@@ -3078,9 +3084,9 @@
      「新 HTML + 旧渲染」的错位（表现为新品预告仍是拉伸甘特卡片 + 巨大原生多选框）。 -->
 <!-- 2026-11-24 u：ECharts / html2canvas 改按需加载（趋势图、导出长图才拉），
      不再让 338KB + 47KB 的库阻塞首屏；加载器分别在 dashboard.js 与本页导出逻辑内。 -->
-<script src="./assets/data.js?v=20261130e" onerror="this.onerror=null;this.src='./assets/data.js?t='+Date.now()"></script>
-<script src="./assets/risk_levels.js?v=20261130e"></script>
-<script src="./assets/transactions.js?v=20261130e"></script>
+<script src="./assets/data.js?v=20261130f" onerror="this.onerror=null;this.src='./assets/data.js?t='+Date.now()"></script>
+<script src="./assets/risk_levels.js?v=20261130f"></script>
+<script src="./assets/transactions.js?v=20261130f"></script>
 <script>
   /* 公开底稿已脱敏：只含 id+pid 的占位行供后台抓净值，不含 applyDate 等明细。
      前端渲染前剔除这类行，真实交易明细由登录后从 Supabase 云端拉取。 */
@@ -3089,16 +3095,16 @@
     if (T && T.items) T.items = T.items.filter(function (t) { return !!t.applyDate; });
   })();
 </script>
-<script src="./assets/newproducts.js?v=20261130e"></script>
-<script src="./assets/library.js?v=20261130e"></script>
-<script src="./assets/supabase-config.js?v=20261130e"></script>
-<script src="./assets/auth.js?v=20261130e"></script>
-<script src="./assets/store.js?v=20261130e" onerror="this.onerror=null;this.src='./assets/store.js?t='+Date.now()"></script>
+<script src="./assets/newproducts.js?v=20261130f"></script>
+<script src="./assets/library.js?v=20261130f"></script>
+<script src="./assets/supabase-config.js?v=20261130f"></script>
+<script src="./assets/auth.js?v=20261130f"></script>
+<script src="./assets/store.js?v=20261130f" onerror="this.onerror=null;this.src='./assets/store.js?t='+Date.now()"></script>
 <script>
   /* 先用本地缓存/内置底稿立即渲染，云端数据在后台取回后再重绘，避免等待网络白屏 */
   /* 前序脚本缺失或命中旧缓存时（STORE_READY 不存在）也照常加载看板，避免页面停在空白骨架 */
   (function () {
-    var NP_BUILD = '20261130e';
+    var NP_BUILD = '20261130f';
     function boot(msg, forced) {
       var tip = document.getElementById('boot-tip');
       if (tip && msg) { tip.textContent = msg; tip.hidden = false; }
@@ -3125,7 +3131,7 @@
       // 隐私小眼睛：dashboard.js 就绪后再加载，才能包装 DASHBOARD_REFRESH 并在渲染后套用打码
       if (!window.PRIVACY) {
         var pv = document.createElement('script');
-        pv.src = './assets/privacy.js?v=20261130e';
+        pv.src = './assets/privacy.js?v=20261130f';
         document.body.appendChild(pv);
       }
       if (!window.STORE_REFRESH || typeof window.STORE_REFRESH.then !== 'function') return;
@@ -3568,7 +3574,7 @@
       if (h2cLoading) return h2cLoading;
       h2cLoading = new Promise(function (resolve, reject) {
         var s = document.createElement('script');
-        s.src = './assets/html2canvas.min.js?v=20261130e';
+        s.src = './assets/html2canvas.min.js?v=20261130f';
         s.onload = resolve;
         s.onerror = function () { h2cLoading = null; reject(new Error('截图组件加载失败')); };
         document.head.appendChild(s);

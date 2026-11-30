@@ -1,6 +1,6 @@
 (function () {
   /* 版本标记：index.html 的 boot() 据此识别旧缓存脚本并强制以时间戳重载 */
-  window.__NP_LAYOUT_VERSION = '20261130e';
+  window.__NP_LAYOUT_VERSION = '20261130f';
   var DATA = window.REPORT_DATA;
   if (!DATA || !Array.isArray(DATA.products)) return;
 
@@ -2637,7 +2637,7 @@
         markPoint/markLine + SVG 渲染器（约 500KB，gzip 173KB），并在首屏 init 后
         立即用 fetch 预热 HTTP 缓存、load 完成后空闲注入脚本——用户读首屏这几秒里
         图库已就绪，切到趋势页几乎不再等待。 */
-  var CHART_URL = './_shared/js/echarts.slim.js?v=20261130e';
+  var CHART_URL = './_shared/js/echarts.slim.js?v=20261130f';
   function injectEcharts() {
     if (window.echarts || window.__ECHARTS_INJECTED__) return;
     window.__ECHARTS_INJECTED__ = true;
@@ -7561,6 +7561,50 @@
         }
       });
     });
+    /* 最高/最低/最新点：按当前区间内的有效值计算，数值直接标在图上。
+       三点落在同一坐标时合并标签（如「最高/最新」），避免多标签互相遮挡。 */
+    var extData = [];
+    var validIdx = [];
+    for (var vi = 0; vi < v2.length; vi++) {
+      var vv = v2[vi];
+      if (vv !== null && vv !== undefined && !isNaN(vv)) validIdx.push(vi);
+    }
+    if (validIdx.length) {
+      var hiIdx = validIdx[0], loIdx = validIdx[0];
+      validIdx.forEach(function (ii) {
+        if (v2[ii] > v2[hiIdx]) hiIdx = ii;
+        if (v2[ii] < v2[loIdx]) loIdx = ii;
+      });
+      var lastIdx = validIdx[validIdx.length - 1];
+      var EXT_ROLE = {
+        hi:  { name: '最高', color: '#c0392b', pos: 'top' },
+        lo:  { name: '最低', color: '#2e9e7b', pos: 'bottom' },
+        now: { name: '最新', color: '#5c6b75', pos: 'left' }
+      };
+      var roleMap = {};
+      [['hi', hiIdx], ['lo', loIdx], ['now', lastIdx]].forEach(function (pair) {
+        (roleMap[pair[1]] = roleMap[pair[1]] || []).push(pair[0]);
+      });
+      var suffix = unit === '%' ? '%' : (unit === '元' ? '元' : '');
+      Object.keys(roleMap).forEach(function (k) {
+        var idx = Number(k), roles = roleMap[k], def = EXT_ROLE[roles[0]];
+        /* 最新点几乎总在右边界：上/下方标签会被图卡裁掉半个数值，
+           且与卖出三角的「卖」字重叠；统一改为点左侧显示。 */
+        var pos = idx >= d2.length - 2 ? 'left' : def.pos;
+        extData.push({
+          coord: [d2[idx], v2[idx]],
+          symbol: 'circle', symbolSize: narrow ? 6 : 8,
+          itemStyle: { color: def.color, borderColor: '#fff', borderWidth: 1 },
+          label: {
+            show: true,
+            formatter: roles.map(function (r) { return EXT_ROLE[r].name; }).join('/') + ' ' + fmtVal(v2[idx]) + suffix,
+            position: pos, distance: 7,
+            fontSize: narrow ? 9 : 10, fontWeight: 600, color: def.color,
+            backgroundColor: 'rgba(255,255,255,0.88)', padding: [2, 4], borderRadius: 2
+          }
+        });
+      });
+    }
     var rule = '#eef2f5', muted = '#8b98a2';
     /* 只有新建实例时才能清容器：echarts.init 会在容器内挂自己的根 div，
        复用旧实例时若 el.textContent='' 会把旧根 div 摘掉，setOption 画到游离节点上，页面看起来是空白图。 */
@@ -7606,20 +7650,24 @@
         lineStyle: { width: 1.5, color: color }, itemStyle: { color: color },
         markLine: { silent: true, symbol: 'none', label: { show: false },
           data: [{ yAxis: 0, lineStyle: { color: rule, type: 'solid', width: 1 } }] },
-        markPoint: { symbolSize: 1, data: markData }
+        markPoint: { symbolSize: 1, data: markData.concat(extData) }
       }]
     }, true);
     PD.charts[id].resize();
   }
 
-  /* 非持仓产品（HOLD_BY_PID 无记录）默认不显示「累计收益 / 持仓年化」两张持仓类图：
-     整张图卡隐藏，而不是留一个“暂无数据”的空壳。已清仓产品仍有历史交易与已实现盈亏，h 存在，故保留曲线。 */
+  /* 非持仓产品（HOLD_BY_PID 无记录）默认不显示「持仓与收益明细」与「累计收益 / 持仓年化」两张持仓类图：
+     整块隐藏，而不是留一堆 0.00 / “暂无数据”的空壳。已清仓产品仍有历史交易与已实现盈亏，h 存在，故保留曲线。 */
   function pdSyncHoldCharts() {
     var show = !!PD.showHoldCharts;
     ['pd-card-cum', 'pd-card-holdann'].forEach(function (id) {
       var el = document.getElementById(id);
       if (el) el.hidden = !show;
     });
+    var panel = document.getElementById('pd-hold-panel');
+    if (panel) panel.hidden = !show;
+    var grid = document.getElementById('pd-grid');
+    if (grid) grid.classList.toggle('pd-single', !show);
     var note = document.getElementById('pd-hold-charts-note');
     if (note) note.hidden = show;
   }
