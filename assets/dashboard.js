@@ -1,6 +1,6 @@
 (function () {
   /* 版本标记：index.html 的 boot() 据此识别旧缓存脚本并强制以时间戳重载 */
-  window.__NP_LAYOUT_VERSION = '20261130d';
+  window.__NP_LAYOUT_VERSION = '20261130e';
   var DATA = window.REPORT_DATA;
   if (!DATA || !Array.isArray(DATA.products)) return;
 
@@ -2637,7 +2637,7 @@
         markPoint/markLine + SVG 渲染器（约 500KB，gzip 173KB），并在首屏 init 后
         立即用 fetch 预热 HTTP 缓存、load 完成后空闲注入脚本——用户读首屏这几秒里
         图库已就绪，切到趋势页几乎不再等待。 */
-  var CHART_URL = './_shared/js/echarts.slim.js?v=20261130d';
+  var CHART_URL = './_shared/js/echarts.slim.js?v=20261130e';
   function injectEcharts() {
     if (window.echarts || window.__ECHARTS_INJECTED__) return;
     window.__ECHARTS_INJECTED__ = true;
@@ -7519,9 +7519,14 @@
     var d2 = dates.slice(start), v2 = values.slice(start);
     var hasData = v2.some(function (v) { return v !== null && v !== undefined && !isNaN(v); });
     if (!hasData) {
-      el.classList.add('pd-empty');
-      el.textContent = '该维度暂无数据（产品尚未披露足够净值或无持仓）';
+      /* 必须先 dispose：echarts.dispose() 会清空容器 innerHTML，
+         若先写空态文案再 dispose，文案会被一并擦掉，只剩空白图卡。 */
       if (PD.charts[id]) { PD.charts[id].dispose(); delete PD.charts[id]; }
+      el.classList.add('pd-empty');
+      /* 区分「还没披露净值」和「净值点太少算不出年化」，避免用户以为图坏了 */
+      el.textContent = dates.length < 2
+        ? '至少需要 2 个净值点才能绘制趋势（当前 ' + dates.length + ' 个）'
+        : '该维度暂无数据（产品尚未披露足够净值）';
       return;
     }
     el.classList.remove('pd-empty');
@@ -7615,6 +7620,8 @@
       var el = document.getElementById(id);
       if (el) el.hidden = !show;
     });
+    var note = document.getElementById('pd-hold-charts-note');
+    if (note) note.hidden = show;
   }
 
   function pdRenderCharts(series, points) {
@@ -7635,8 +7642,17 @@
     var p = PD.product;
     if (!p) return;
     var h = HOLD_BY_PID[canonicalPidById(p.id)] || HOLD_BY_PID[p.id];
-    var m = calc(p);
-    var series = pdBuildSeries(p, h);
+    /* 产品库里有少量只有要素、尚未披露任何净值的产品（如 11 月新发的日日开）。
+       calc() 依赖 dates[0]/dates[n-1]，空数组会直接抛错并让整个详情 pane 空白。
+       这里先兜底成空模型：指标卡显示 —、面板显示「—」、四图走各自的空态提示。 */
+    var noNav = !p.dates || !p.dates.length || !p.nav || !p.nav.length;
+    var m = noNav
+      ? { latestDate: '', latestNav: null, inception: inceptionDateOf(p), navStart: '', days: 0,
+          sinceAnn: null, todayPer: null, windows: [] }
+      : calc(p);
+    var series = noNav
+      ? { dates: [], nav: [], sinceAnn: [], cumGain: [], holdAnn: [] }
+      : pdBuildSeries(p, h);
     var points = pdTradePoints(p.id, p);
     PD.showHoldCharts = !!h;
     pdSyncHoldCharts();
