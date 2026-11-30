@@ -1,6 +1,6 @@
 (function () {
   /* 版本标记：index.html 的 boot() 据此识别旧缓存脚本并强制以时间戳重载 */
-  window.__NP_LAYOUT_VERSION = '20261130h';
+  window.__NP_LAYOUT_VERSION = '20261130i';
   var DATA = window.REPORT_DATA;
   if (!DATA || !Array.isArray(DATA.products)) return;
 
@@ -2637,7 +2637,7 @@
         markPoint/markLine + SVG 渲染器（约 500KB，gzip 173KB），并在首屏 init 后
         立即用 fetch 预热 HTTP 缓存、load 完成后空闲注入脚本——用户读首屏这几秒里
         图库已就绪，切到趋势页几乎不再等待。 */
-  var CHART_URL = './_shared/js/echarts.slim.js?v=20261130h';
+  var CHART_URL = './_shared/js/echarts.slim.js?v=20261130i';
   function injectEcharts() {
     if (window.echarts || window.__ECHARTS_INJECTED__) return;
     window.__ECHARTS_INJECTED__ = true;
@@ -7432,7 +7432,13 @@
     document.getElementById('pd-tags').innerHTML = tags;
   }
 
-  function pdRenderKpis(m, h) {
+  /* 11-30 用户审定：第二行四卡统一「文字用 / 隔开放上方、主数值在上、副数值在下」。
+     顺序：持仓收益 → 累计收益 → 持仓市值 → 持仓份额（份额卡主数值改为持仓成本、副行份额）。 */
+  function pdKpiHtml2(label, val, cls, sub, subCls) {
+    return '<div class="pd-kpi"><div class="k">' + label + '</div><div class="v num ' + (cls || '') + '">' + val + '</div>' +
+      (sub !== undefined && sub !== null ? '<div class="v2 num ' + (subCls || cls || '') + '">' + sub + '</div>' : '') + '</div>';
+  }
+  function pdRenderKpis(m, h, p) {
     var w = m.windows || [];
     var html =
       pdKpiHtml('今日万收 / 年化', pdSigned(m.todayPer), pdCls(m.todayPer),
@@ -7440,44 +7446,60 @@
       pdKpiHtml('7日万收 / 年化', pdSigned(w[0] && w[0].per), pdCls(w[0] && w[0].per), pdSigned(w[0] && w[0].ann) + '%') +
       pdKpiHtml('14日万收 / 年化', pdSigned(w[1] && w[1].per), pdCls(w[1] && w[1].per), pdSigned(w[1] && w[1].ann) + '%') +
       pdKpiHtml('30日万收 / 年化', pdSigned(w[2] && w[2].per), pdCls(w[2] && w[2].per), pdSigned(w[2] && w[2].ann) + '%');
-    html += pdKpiHtml('持仓市值', (h ? fmtMoney(h.mv) : '—') + '<small> 元</small>', h && h.mv > 0 ? 'pd-up' : '');
-    html += pdKpiHtml('持仓份额', (h ? Number(h.shares).toFixed(2) : '0.00') + '<small> 份</small>', '');
-    html += pdKpiHtml('持仓收益', (h ? pdSigned(h.unrealized) : '—') + '<small> 元</small>', h ? pdCls(h.unrealized) : '');
-    html += pdKpiHtml('累计收益', (h ? pdSigned(h.profit) : '—') + '<small> 元</small>', h ? pdCls(h.profit) : '');
+    /* 持仓收益率 = 持仓收益 ÷ 当前持仓成本（同总览口径），无持仓显示 — */
+    var rate = h && h.cost > 0 ? h.unrealized / h.cost * 100 : null;
+    html += pdKpiHtml2('持仓收益 / 持仓收益率',
+      (h ? pdSigned(h.unrealized) : '—') + '<small> 元</small>', h ? pdCls(h.unrealized) : '',
+      rate === null ? '—' : pdSigned(rate) + '%', rate === null ? '' : pdCls(rate));
+    /* 累计年化 = 单产品 XIRR（同总览累计收益卡口径）；无持仓/短样本显示 — */
+    var cumAnn = null;
+    if (h && p) {
+      var keep = {}; keep[p.id] = 1;
+      cumAnn = portfolioXirr(h.mv, h.latestDate || m.latestDate, keep);
+    }
+    html += pdKpiHtml2('累计收益 / 累计年化',
+      (h ? pdSigned(h.profit) : '—') + '<small> 元</small>', h ? pdCls(h.profit) : '',
+      cumAnn === null || !isFinite(cumAnn) ? '—' : pdSigned(cumAnn) + '%', cumAnn === null || !isFinite(cumAnn) ? '' : pdCls(cumAnn));
+    /* 持仓占比 = 本产品持仓市值 ÷ 全站持仓市值合计 */
+    var totalMv = 0;
+    HOLDINGS.forEach(function (x) { if (x && x.mv > 0) totalMv += x.mv; });
+    var share = h && totalMv > 0 ? h.mv / totalMv * 100 : null;
+    html += pdKpiHtml2('持仓市值 / 持仓占比',
+      (h ? fmtMoney(h.mv) : '—') + '<small> 元</small>', h && h.mv > 0 ? 'pd-up' : '',
+      share === null ? '—' : Number(share).toFixed(2) + '%', '');
+    /* 份额卡主数值 = 持仓成本（元），副行 = 持仓份额（份） */
+    html += pdKpiHtml2('持仓成本 / 持仓份额',
+      (h ? fmtMoney(h.cost) : '—') + '<small> 元</small>', '',
+      (h ? Number(h.shares).toFixed(2) : '0.00') + '<small> 份</small>', '');
     document.getElementById('pd-kpis').innerHTML = html;
   }
 
+  /* 11-30 用户审定：产品基本信息改横向表格式（11 项 3 行），产品全称占两格，
+     净值日/单位净值 与 成立天数/持仓天数 各融合为一格（值用 / 隔开），去掉代销机构，数据源末尾。 */
   function pdRenderPanels(p, h, m) {
-    function kv(label, val, text) {
-      return '<dt>' + label + '</dt><dd' + (text ? ' class="pd-text"' : '') + '>' + (val === null || val === undefined || val === '' ? '—' : val) + '</dd>';
+    function cell(label, val, text, cls) {
+      return '<div class="pd-pair' + (cls ? ' ' + cls : '') + '"><span class="lb">' + label + '</span>' +
+        '<span class="vl' + (text ? ' pd-text' : '') + '">' + (val === null || val === undefined || val === '' ? '—' : val) + '</span></div>';
     }
+    /* 天数截止日取看板数据日 DATA.asOf（抓取当天，北京时间），成立日取真实成立日；
+       持仓天数起算首笔确认日，未持仓/已清仓显示 -（图稿口径，用户待确认项）。 */
+    var asOf = DATA.asOf || (p.dates && p.dates.length ? p.dates[p.dates.length - 1] : '');
+    var inc = inceptionDateOf(p) || p.inception || '';
+    var incDays = (asOf && inc) ? dayDiff(parseDate(inc), parseDate(asOf)) : null;
+    var holdDays = (h && !h.cleared && h.startDate && asOf) ? dayDiff(parseDate(h.startDate), parseDate(asOf)) : null;
+    var daysVal = (incDays === null ? '—' : incDays + ' 天') + ' / ' + (holdDays === null ? '-' : holdDays + ' 天');
     document.getElementById('pd-base').innerHTML =
-      kv('产品全称', p.name || '', true) +
-      kv('登记编码', p.regCode) +
-      kv('份额代码', p.shareCode) +
-      kv('发行机构', p.org || '', true) +
-      kv('代销机构', saleOf(p) || '', true) +
-      kv('风险等级', riskOf(p) || '', true) +
-      kv('运作模式', termOf(p) ? ('最低持有 ' + termOf(p)) : '', true) +
-      kv('募集起止日', (p.raiseStart && p.raiseEnd) ? (p.raiseStart + ' ~ ' + p.raiseEnd) : '', true) +
-      kv('成立日 / 起息日', inceptionDateOf(p) || p.inception || '', true) +
-      kv('最新净值日', m.latestDate || '', true) +
-      kv('最新单位净值', fmtNav(m.latestNav)) +
-      kv('数据源', (p.sourceName || (h && h.product && h.product.sourceName) || '官网优先 / 理财网兜底'), true);
-    var sellable = h ? sellableShares(p.id) : 0;
-    var frozen = h ? Math.max(0, h.shares - sellable) : 0;
-    document.getElementById('pd-hold').innerHTML =
-      kv('当前份额', h ? Number(h.shares).toFixed(2) : '0.00') +
-      kv('可卖份额', sellable.toFixed(2)) +
-      kv('冻结份额（在途）', frozen.toFixed(2)) +
-      kv('平均持仓成本', h ? h.costNav.toFixed(6) : '—') +
-      kv('持仓成本', h ? fmtMoney(h.cost) : '—') +
-      kv('持仓市值', h ? fmtMoney(h.mv) : '—') +
-      kv('持仓收益（未兑现）', h ? pdSigned(h.unrealized) : '—') +
-      kv('已实现盈亏', h ? pdSigned(h.realized) : '—') +
-      kv('累计收益', h ? pdSigned(h.profit) : '—') +
-      kv('持仓年化 / 成立年化', h ? (pdSigned(h.ann) + '% / ' + pdSigned(m.sinceAnn) + '%') : (pdSigned(m.sinceAnn) + '%')) +
-      kv('首笔确认日', h ? (h.startDate || '') : '', true);
+      cell('产品全称', p.name || '', true, 'wide') +
+      cell('净值日/净值', (m.latestDate || '—') + ' / ' + (m.latestNav !== null && m.latestNav !== undefined ? fmtNav(m.latestNav) : '—')) +
+      cell('成立/持仓天数', '<span class="pd-tagnew">新增</span>' + daysVal, false, 'pd-new') +
+      cell('登记编码', p.regCode) +
+      cell('份额代码', p.shareCode) +
+      cell('发行机构', p.org || '', true) +
+      cell('风险等级', riskOf(p) || '', true) +
+      cell('运作模式', termOf(p) ? ('最低持有 ' + termOf(p)) : '', true) +
+      cell('募集起止日', (p.raiseStart && p.raiseEnd) ? (p.raiseStart + ' ~ ' + p.raiseEnd) : '', true) +
+      cell('成立日/起息日', inc, true) +
+      cell('数据源', (p.sourceName || (h && h.product && h.product.sourceName) || '官网优先 / 理财网兜底'), true);
   }
 
   function pdRenderTxTable(pid, p, points) {
@@ -7657,18 +7679,15 @@
     PD.charts[id].resize();
   }
 
-  /* 非持仓产品（HOLD_BY_PID 无记录）默认不显示「持仓与收益明细」与「累计收益 / 持仓年化」两张持仓类图：
-     整块隐藏，而不是留一堆 0.00 / “暂无数据”的空壳。已清仓产品仍有历史交易与已实现盈亏，h 存在，故保留曲线。 */
+  /* 非持仓产品（HOLD_BY_PID 无记录）默认不显示「累计收益 / 持仓年化」两张持仓类图：
+     整块隐藏，而不是留一堆 0.00 / “暂无数据”的空壳。已清仓产品仍有历史交易与已实现盈亏，h 存在，故保留曲线。
+     11-30：「持仓与收益明细」面板已整块删除，不再需要 pd-single / 面板显隐。 */
   function pdSyncHoldCharts() {
     var show = !!PD.showHoldCharts;
     ['pd-card-cum', 'pd-card-holdann'].forEach(function (id) {
       var el = document.getElementById(id);
       if (el) el.hidden = !show;
     });
-    var panel = document.getElementById('pd-hold-panel');
-    if (panel) panel.hidden = !show;
-    var grid = document.getElementById('pd-grid');
-    if (grid) grid.classList.toggle('pd-single', !show);
     var note = document.getElementById('pd-hold-charts-note');
     if (note) note.hidden = show;
   }
@@ -7706,7 +7725,7 @@
     PD.showHoldCharts = !!h;
     pdSyncHoldCharts();
     pdRenderHead(p, h, m);
-    pdRenderKpis(m, h);
+    pdRenderKpis(m, h, p);
     pdRenderPanels(p, h, m);
     pdRenderTxTable(p.id, p, points);
     /* ECharts 为懒加载（随 window load 注入），必须走 withEcharts 队列；

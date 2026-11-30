@@ -8,7 +8,7 @@
 <!-- 2026-11-24 u 首屏优化：看板脚本提前并行下载，云端域名提前握手；
      两者都不阻塞 HTML 解析，避免旧版「大库先下载完才开始拉 dashboard.js」的串行等待。 -->
 <link rel="preconnect" href="https://asqaxvrovorqfqwpgjkb.supabase.co" crossorigin>
-<link rel="preload" as="script" href="./assets/dashboard.js?v=20261130h" fetchpriority="low">
+<link rel="preload" as="script" href="./assets/dashboard.js?v=20261130i" fetchpriority="low">
 <style>
   :root{
     --bg:#f3f5f7; --card:#fff; --soft:#F9FFFF;
@@ -2361,12 +2361,22 @@
   .pd-kpi .v2{font-family:var(--mono);font-variant-numeric:tabular-nums;font-size:13px;font-weight:600;margin-top:4px;line-height:1.2}
   .pd-kpi .v2 small{font-size:11px;font-weight:400;color:var(--muted)}
   .pd-up{color:var(--up)} .pd-down{color:var(--down)} .pd-mute{color:var(--muted)}
-  .pd-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px}
-  /* 未持仓产品隐藏「持仓与收益明细」后，基本信息独占整行，不留半栏空白 */
-  #pd-grid.pd-single{grid-template-columns:1fr}
+  /* 11-30：持仓与收益明细面板已删除，基本信息独占整行（单列） */
+  .pd-grid{display:grid;grid-template-columns:1fr;gap:16px;margin-top:16px}
   .pd-panel{border:1px solid var(--rule);border-radius:6px;overflow:hidden;background:var(--card)}
   .pd-panel[hidden]{display:none!important}
   .pd-panel h4{background:#f7f9fa;font-size:12.5px;font-weight:600;color:var(--accent-deep);padding:8px 12px;border-bottom:1px solid var(--rule)}
+  /* 产品基本信息：横向表格式（每行 4 组「标签｜值」，多列少行）；11-30 用户审定 */
+  .pd-hgrid{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--rule)}
+  .pd-pair{display:grid;grid-template-columns:104px minmax(0,1fr);border-right:1px solid var(--rule);border-bottom:1px solid var(--rule);min-width:0}
+  .pd-pair.wide{grid-column:span 2}
+  .pd-pair .lb{background:#f7f9fa;color:var(--muted);font-size:11.5px;padding:7px 9px;white-space:nowrap;border-right:1px solid var(--rule);overflow:hidden;text-overflow:ellipsis}
+  .pd-pair .vl{font-family:var(--mono);font-variant-numeric:tabular-nums;font-size:12.5px;padding:7px 9px;text-align:right;word-break:break-all;min-width:0;background:#fff;line-height:1.4}
+  .pd-pair .vl.pd-text{font-family:var(--font)}
+  .pd-pair.pd-new .lb{background:#eef6fa;color:var(--blue)}
+  .pd-pair.pd-new .vl{background:#f6fbfe}
+  .pd-pair .pd-tagnew{font-family:var(--font);font-size:10px;color:var(--blue-soft);border:1px solid var(--blue-soft);border-radius:3px;padding:0 4px;margin-right:5px;font-weight:400}
+  /* 保留旧键值表样式，供其它面板（如交易明细）继续复用 */
   .pd-kv{display:grid;grid-template-columns:auto 1fr;padding:6px 12px}
   .pd-kv dt{color:var(--muted);font-size:12px;padding:5px 0;white-space:nowrap}
   .pd-kv dd{font-size:12.5px;padding:5px 0;text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums;border-bottom:1px dotted #e6ebee;word-break:break-all}
@@ -2407,6 +2417,8 @@
   @media (max-width:968px){
     .pd-kpis{grid-template-columns:repeat(2,1fr)}
     .pd-grid{grid-template-columns:1fr}
+    .pd-hgrid{grid-template-columns:repeat(2,1fr)}
+    .pd-pair{grid-template-columns:92px minmax(0,1fr)}
     .pd-charts-grid{grid-template-columns:1fr}
     .pd-chart-body{height:260px}
   }
@@ -2869,7 +2881,7 @@
             <div class="att-title">数据说明与口径（PDF）</div>
             <div class="att-sub">含全局口径、顶部指标卡、盈亏、年化口径辨析、交易、新品预告、产品库、添加产品、数据体检九组 · 更新于 2026-11-26（含份额确认日 T+1/T+2 规则）</div>
           </div>
-          <a class="btn primary" href="./assets/数据说明.pdf?v=20261130h" target="_blank" rel="noopener">点击查看</a>
+          <a class="btn primary" href="./assets/数据说明.pdf?v=20261130i" target="_blank" rel="noopener">点击查看</a>
         </div>
       </div>
     </section>
@@ -2893,13 +2905,13 @@
       </div>
     </div>
     <div class="pd-kpis" id="pd-kpis"></div>
+    <!-- 11-30 用户审定：删除「持仓与收益明细」整块；产品基本信息改横向表格式并独占整行 -->
     <div class="pd-grid" id="pd-grid">
-      <div class="pd-panel"><h4>产品基本信息</h4><dl class="pd-kv" id="pd-base"></dl></div>
-      <div class="pd-panel" id="pd-hold-panel"><h4>持仓与收益明细</h4><dl class="pd-kv" id="pd-hold"></dl></div>
+      <div class="pd-panel"><h4>产品基本信息</h4><div class="pd-hgrid" id="pd-base"></div></div>
     </div>
 
-    <!-- 非持仓产品隐藏持仓明细与两张持仓类图后给出明确说明，避免看起来像“内容没画出来” -->
-    <div class="pd-note" id="pd-hold-charts-note" hidden>该产品当前未持仓，按设置隐藏「持仓与收益明细」「累计收益趋势」「持仓年化趋势」；录入该产品的交易后，会自动显示。</div>
+    <!-- 非持仓产品隐藏两张持仓类图后给出明确说明，避免看起来像“内容没画出来” -->
+    <div class="pd-note" id="pd-hold-charts-note" hidden>该产品当前未持仓，按设置隐藏「累计收益趋势」「持仓年化趋势」；录入该产品的交易后，会自动显示。</div>
 
     <!-- 四张趋势图：累计收益 → 持仓年化 → 成立年化 → 单位净值（用户 11-30 指定顺序）；两列并排 -->
     <div class="pd-charts-grid" id="pd-charts-grid">
@@ -3089,9 +3101,9 @@
      「新 HTML + 旧渲染」的错位（表现为新品预告仍是拉伸甘特卡片 + 巨大原生多选框）。 -->
 <!-- 2026-11-24 u：ECharts / html2canvas 改按需加载（趋势图、导出长图才拉），
      不再让 338KB + 47KB 的库阻塞首屏；加载器分别在 dashboard.js 与本页导出逻辑内。 -->
-<script src="./assets/data.js?v=20261130h" onerror="this.onerror=null;this.src='./assets/data.js?t='+Date.now()"></script>
-<script src="./assets/risk_levels.js?v=20261130h"></script>
-<script src="./assets/transactions.js?v=20261130h"></script>
+<script src="./assets/data.js?v=20261130i" onerror="this.onerror=null;this.src='./assets/data.js?t='+Date.now()"></script>
+<script src="./assets/risk_levels.js?v=20261130i"></script>
+<script src="./assets/transactions.js?v=20261130i"></script>
 <script>
   /* 公开底稿已脱敏：只含 id+pid 的占位行供后台抓净值，不含 applyDate 等明细。
      前端渲染前剔除这类行，真实交易明细由登录后从 Supabase 云端拉取。 */
@@ -3100,16 +3112,16 @@
     if (T && T.items) T.items = T.items.filter(function (t) { return !!t.applyDate; });
   })();
 </script>
-<script src="./assets/newproducts.js?v=20261130h"></script>
-<script src="./assets/library.js?v=20261130h"></script>
-<script src="./assets/supabase-config.js?v=20261130h"></script>
-<script src="./assets/auth.js?v=20261130h"></script>
-<script src="./assets/store.js?v=20261130h" onerror="this.onerror=null;this.src='./assets/store.js?t='+Date.now()"></script>
+<script src="./assets/newproducts.js?v=20261130i"></script>
+<script src="./assets/library.js?v=20261130i"></script>
+<script src="./assets/supabase-config.js?v=20261130i"></script>
+<script src="./assets/auth.js?v=20261130i"></script>
+<script src="./assets/store.js?v=20261130i" onerror="this.onerror=null;this.src='./assets/store.js?t='+Date.now()"></script>
 <script>
   /* 先用本地缓存/内置底稿立即渲染，云端数据在后台取回后再重绘，避免等待网络白屏 */
   /* 前序脚本缺失或命中旧缓存时（STORE_READY 不存在）也照常加载看板，避免页面停在空白骨架 */
   (function () {
-    var NP_BUILD = '20261130h';
+    var NP_BUILD = '20261130i';
     function boot(msg, forced) {
       var tip = document.getElementById('boot-tip');
       if (tip && msg) { tip.textContent = msg; tip.hidden = false; }
@@ -3136,7 +3148,7 @@
       // 隐私小眼睛：dashboard.js 就绪后再加载，才能包装 DASHBOARD_REFRESH 并在渲染后套用打码
       if (!window.PRIVACY) {
         var pv = document.createElement('script');
-        pv.src = './assets/privacy.js?v=20261130h';
+        pv.src = './assets/privacy.js?v=20261130i';
         document.body.appendChild(pv);
       }
       if (!window.STORE_REFRESH || typeof window.STORE_REFRESH.then !== 'function') return;
@@ -3579,7 +3591,7 @@
       if (h2cLoading) return h2cLoading;
       h2cLoading = new Promise(function (resolve, reject) {
         var s = document.createElement('script');
-        s.src = './assets/html2canvas.min.js?v=20261130h';
+        s.src = './assets/html2canvas.min.js?v=20261130i';
         s.onload = resolve;
         s.onerror = function () { h2cLoading = null; reject(new Error('截图组件加载失败')); };
         document.head.appendChild(s);
