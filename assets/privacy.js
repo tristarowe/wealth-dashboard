@@ -32,7 +32,10 @@
     // 盈亏日历右侧「每日收益」格子：.cell .vrow .v 是当日收益金额（元）；日期、年化 % 保持可见
     { sel: '#cal .cell .v', mode: 'text' },
     // 趋势图区间日均收益（DOM 文本）
-    { sel: '#trend-sub b', mode: 'text' }
+    { sel: '#trend-sub b', mode: 'text' },
+    // 产品详情下钻页 2026-11-30：后 4 张指标卡金额、持仓明细金额行、买卖点明细的份额与金额。
+    // 前 4 张万收/年化、单位净值、风险、日期为公开口径，不打码（与产品库/流水一致）。
+    { sel: '#pd-kpis .pd-kpi:nth-child(n+5) .v,#pd-hold dd:nth-of-type(-n+9),#pd-tx-body td:nth-child(3),#pd-tx-body td:nth-child(5)', mode: 'html' }
   ];
 
   var STAR = '*****';                       // 统一的打码串：每个金额一律 5 个星号
@@ -147,7 +150,8 @@
         }
       }
     });
-    var roots = ['hold-body', 'sum-body', 'flow-body', 'year-body', 'month-list', 'cal', 'cal-summary', 'trend-sub', 'chart', 'metrics'];
+    var roots = ['hold-body', 'sum-body', 'flow-body', 'year-body', 'month-list', 'cal', 'cal-summary', 'trend-sub', 'chart', 'metrics',
+      'pd-kpis', 'pd-hold', 'pd-tx-body'];  /* 产品详情下钻页 2026-11-30：动态渲染的金额必须随闭眼打码 */
     // 指标卡(id=metrics)是整块 innerHTML 重渲染，必须监听，否则闭眼刷新后云端异步回填的金额漏打码
     // 日历格子(#cal)同样是整块重绘，切月/切年后新节点必须重新打码
     roots.forEach(function (id) {

@@ -1,6 +1,6 @@
 (function () {
   /* 版本标记：index.html 的 boot() 据此识别旧缓存脚本并强制以时间戳重载 */
-  window.__NP_LAYOUT_VERSION = '20261130a';
+  window.__NP_LAYOUT_VERSION = '20261130b';
   var DATA = window.REPORT_DATA;
   if (!DATA || !Array.isArray(DATA.products)) return;
 
@@ -2637,7 +2637,7 @@
         markPoint/markLine + SVG 渲染器（约 500KB，gzip 173KB），并在首屏 init 后
         立即用 fetch 预热 HTTP 缓存、load 完成后空闲注入脚本——用户读首屏这几秒里
         图库已就绪，切到趋势页几乎不再等待。 */
-  var CHART_URL = './_shared/js/echarts.slim.js?v=20261130a';
+  var CHART_URL = './_shared/js/echarts.slim.js?v=20261130b';
   function injectEcharts() {
     if (window.echarts || window.__ECHARTS_INJECTED__) return;
     window.__ECHARTS_INJECTED__ = true;
@@ -3474,11 +3474,12 @@
         '<td class="c cdate">' + (m.inception && listingDaysOf(p) !== null ?
           '<span>' + m.inception + '</span><i>' + listingDaysOf(p) + ' 天</i>' :
           '<span class="muted nodash">—</span>') + '</td>' +
-        /* 2026-11-26 用户要求：产品库「操作」列删除，详情/删除按钮不再显示（入口改由名称跳转与添加弹窗历史记录承担） */
+        /* 2026-11-30 用户要求：恢复末列「产品详情」，点击下钻到单产品全维度视图（整页切换） */
+        '<td class="c"><button type="button" class="mini pd-detail-btn" data-open-detail="' + p.id + '" title="查看「' + (p.name || '') + '」详情">详情</button></td>' +
         '</tr>';
     }).join('');
 
-    tbody.innerHTML = html || '<tr><td colspan="11" class="c muted" style="padding:28px">当前筛选条件下暂无产品</td></tr>';
+    tbody.innerHTML = html || '<tr><td colspan="12" class="c muted" style="padding:28px">当前筛选条件下暂无产品</td></tr>';
 
     var totalEl = document.getElementById('prod-total');
     if (totalEl) totalEl.textContent = allModels.length;
@@ -7317,10 +7318,373 @@
       setTimeout(run, 0);
     }
   }
-  window.DASHBOARD_REFRESH = refreshFromStore;
-  if (window.__GATE_BYPASS__) {
-    window.__DASH_PROD_TEST__ = { gotoProduct: gotoProduct, prodUi: prodUi };
+  /* ================= 产品详情下钻页 2026-11-30 =================
+     产品库末列「详情」→ 整页切换到 #pane-prod-detail，展示单产品全维度视图：
+     8 张指标卡、基本信息/持仓明细、四张趋势图（累计收益/持仓年化/成立年化/单位净值，
+     均标注买卖点）、买卖点明细表。四图顺序按用户 11-30 要求固定。
+     口径全部复用全站函数：累计收益=持仓收益+已实现；持仓年化=XIRR；成立年化=首末净值。 */
+  var PD = { pid: null, range: 'all', charts: {}, product: null };
+
+  /* 单产品逐日序列：与 buildAggregate/gainsOnDate 同源。
+     dates 严格等于产品净值日期序列；每个点：
+       nav        单位净值 p.nav[i]
+       sinceAnn   自首个净值日的成立年化（同 calc().sinceAnn 口径）
+       cumGain    累计收益（元）= 截至该日 gainsOnDate 的收益累加（含已实现，卖出后停在卖出日）
+       holdAnn    持仓年化 XIRR：以产品现金流 + 当日持仓市值为末值求解（不足 45 天或 |值|>50 记 null）
+     无持仓/无交易的产品：cumGain/holdAnn 为 null（图留空并提示），nav/sinceAnn 仍可画。 */
+  function pdBuildSeries(p, h) {
+    var dates = (p && p.dates) ? p.dates.slice() : [];
+    var n = dates.length;
+    var nav = (p && p.nav) ? p.nav.slice() : [];
+    var sinceAnn = [], cumGain = [], holdAnn = [];
+    var lots = (h && h.gainLots && h.gainLots.length) ? h.gainLots : null;
+    var cum = 0;
+    for (var i = 0; i < n; i++) {
+      /* 成立年化：首末净值口径，首点为 null */
+      if (i === 0 || !(nav[0] > 0)) sinceAnn.push(null);
+      else {
+        var dd = dayDiff(parseDate(dates[0]), parseDate(dates[i]));
+        sinceAnn.push(dd > 0 ? (nav[i] / nav[0] - 1) * 365 / dd * 100 : null);
+      }
+      /* 累计收益：逐日把已起息份额（含已卖出段至卖出日）的净值差累加 */
+      if (lots) {
+        var g = gainsOnDate(p, lots, i);
+        cum += g.inc;
+        cumGain.push(cum);
+      } else cumGain.push(null);
+      /* 持仓年化 XIRR：以产品自己的现金流（申购负、赎回正）+ 当日持仓市值为末值求解。
+         历史持仓份额必须从 gainLots 还原（未卖出段 + 卖出段截至 soldDate），不能用
+         h.lots 的当前终态——否则过去每个点都套用最新份额，赎回前的市值被低估、XIRR 失真。
+         赎回现金流按确认日入流；确认日晚于当前净值点时该笔尚未发生，不计入当日现金流。 */
+      if (h && PORTFOLIO_FLOWS && PORTFOLIO_FLOWS.length) {
+        var ended = PORTFOLIO_FLOWS.filter(function (f) { return f.pid === h.product.id && f.d <= dates[i]; });
+        var mvDay = 0;
+        if (lots && lots.length) {
+          lots.forEach(function (gl) {
+            if (gl.date > dates[i]) return;
+            if (gl.soldDate && dates[i] > gl.soldDate) return;  /* 已卖出段在卖出日后不再持有 */
+            mvDay += (Number(gl.shares) || 0) * (nav[i] || 0);
+          });
+        }
+        if (ended.length && mvDay > 0) {
+          var flows = ended.map(function (f) { return { d: f.d, v: f.v }; });
+          flows.push({ d: dates[i], v: mvDay });
+          var ann = xirrSolve(flows);
+          var span = dayDiff(parseDate(ended[0].d), parseDate(dates[i]));
+          holdAnn.push(ann !== null && span >= SHORT_ANN_DAYS && Math.abs(ann) <= 50 ? ann : null);
+        } else holdAnn.push(null);
+      } else holdAnn.push(null);
+    }
+    return { dates: dates, nav: nav, sinceAnn: sinceAnn, cumGain: cumGain, holdAnn: holdAnn };
   }
+
+  /* 买卖点：交易流水按 samePid 过滤，定位到成交净值日 T（applyDate）。
+     ECharts markPoint 的坐标用日期字符串（category 轴），值取该日序列值。 */
+  function pdTradePoints(pid, p) {
+    var out = [];
+    ((window.TRANSACTIONS && window.TRANSACTIONS.items) || []).forEach(function (t) {
+      if (!samePid(t.pid, pid)) return;
+      if (t.type !== '申购' && t.type !== '赎回' && t.type !== '清仓') return;
+      var tdate = t.applyDate || t.confirmDate;
+      var nd = navDateAt(p, tdate) || tdate;
+      if (!nd) return;
+      var sh = Number(t.shares);
+      if (!(sh > 0)) sh = (Number(t.amount) || 0) / (Number(t.confirmNav) || 1);
+      out.push({
+        date: nd,
+        buy: t.type === '申购',
+        type: t.type,
+        shares: sh,
+        nav: Number(t.confirmNav) || navOnDate(p, nd) || 0,
+        pending: txStatus(t) === '在途'
+      });
+    });
+    out.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
+    return out;
+  }
+
+  function pdKpiHtml(label, val, cls, sub) {
+    return '<div class="pd-kpi"><div class="k">' + label + '</div><div class="v num ' + (cls || '') + '">' + val + '</div>' +
+      (sub ? '<div class="v2 num ' + (cls || '') + '">' + sub + '</div>' : '') + '</div>';
+  }
+  function pdCls(v) { return v > 0 ? 'pd-up' : (v < 0 ? 'pd-down' : 'pd-mute'); }
+  function pdSigned(v, digits) { return (v > 0 ? '+' : '') + (v === null || v === undefined || isNaN(v) ? '—' : Number(v).toFixed(digits === undefined ? 2 : digits)); }
+
+  function pdRenderHead(p, h, m) {
+    document.getElementById('pd-name').textContent = p.name || p.short || '';
+    document.getElementById('pd-meta').innerHTML =
+      '<span>登记编码 <b>' + (p.regCode || '—') + '</b></span>' +
+      (p.shareCode ? '<span>份额代码 <b>' + p.shareCode + '</b></span>' : '') +
+      '<span>' + (p.org || '—') + '</span>' +
+      (saleOf(p) ? '<span>代销：<b>' + saleOf(p) + '</b></span>' : '') +
+      (m.latestDate ? '<span>净值日期 <b>' + m.latestDate + '</b></span>' : '');
+    var tags = '';
+    if (h && !h.cleared) tags += '<span class="tag hold">持仓中</span>';
+    else if (h && h.cleared) tags += '<span class="tag plain">已清仓</span>';
+    else tags += '<span class="tag plain">未持仓</span>';
+    if (riskShort(p)) tags += '<span class="tag risk">' + riskOf(p) + '</span>';
+    var term = termOf(p);
+    if (term) tags += '<span class="tag plain">' + term + '</span>';
+    if (p.manual) tags += '<span class="tag plain">手工添加</span>';
+    document.getElementById('pd-tags').innerHTML = tags;
+  }
+
+  function pdRenderKpis(m, h) {
+    var w = m.windows || [];
+    var html =
+      pdKpiHtml('今日万收 / 年化', pdSigned(m.todayPer), pdCls(m.todayPer),
+        pdSigned(m.todayPer !== null && m.todayPer !== undefined ? m.todayPer * 3.65 : null) + '%') +
+      pdKpiHtml('7日万收 / 年化', pdSigned(w[0] && w[0].per), pdCls(w[0] && w[0].per), pdSigned(w[0] && w[0].ann) + '%') +
+      pdKpiHtml('14日万收 / 年化', pdSigned(w[1] && w[1].per), pdCls(w[1] && w[1].per), pdSigned(w[1] && w[1].ann) + '%') +
+      pdKpiHtml('30日万收 / 年化', pdSigned(w[2] && w[2].per), pdCls(w[2] && w[2].per), pdSigned(w[2] && w[2].ann) + '%');
+    html += pdKpiHtml('持仓市值', (h ? fmtMoney(h.mv) : '—') + '<small> 元</small>', h && h.mv > 0 ? 'pd-up' : '');
+    html += pdKpiHtml('持仓份额', (h ? Number(h.shares).toFixed(2) : '0.00') + '<small> 份</small>', '');
+    html += pdKpiHtml('持仓收益', (h ? pdSigned(h.unrealized) : '—') + '<small> 元</small>', h ? pdCls(h.unrealized) : '');
+    html += pdKpiHtml('累计收益', (h ? pdSigned(h.profit) : '—') + '<small> 元</small>', h ? pdCls(h.profit) : '');
+    document.getElementById('pd-kpis').innerHTML = html;
+  }
+
+  function pdRenderPanels(p, h, m) {
+    function kv(label, val, text) {
+      return '<dt>' + label + '</dt><dd' + (text ? ' class="pd-text"' : '') + '>' + (val === null || val === undefined || val === '' ? '—' : val) + '</dd>';
+    }
+    document.getElementById('pd-base').innerHTML =
+      kv('产品全称', p.name || '', true) +
+      kv('登记编码', p.regCode) +
+      kv('份额代码', p.shareCode) +
+      kv('发行机构', p.org || '', true) +
+      kv('代销机构', saleOf(p) || '', true) +
+      kv('风险等级', riskOf(p) || '', true) +
+      kv('运作模式', termOf(p) ? ('最低持有 ' + termOf(p)) : '', true) +
+      kv('募集起止日', (p.raiseStart && p.raiseEnd) ? (p.raiseStart + ' ~ ' + p.raiseEnd) : '', true) +
+      kv('成立日 / 起息日', inceptionDateOf(p) || p.inception || '', true) +
+      kv('最新净值日', m.latestDate || '', true) +
+      kv('最新单位净值', fmtNav(m.latestNav)) +
+      kv('数据源', (p.sourceName || (h && h.product && h.product.sourceName) || '官网优先 / 理财网兜底'), true);
+    var sellable = h ? sellableShares(p.id) : 0;
+    var frozen = h ? Math.max(0, h.shares - sellable) : 0;
+    document.getElementById('pd-hold').innerHTML =
+      kv('当前份额', h ? Number(h.shares).toFixed(2) : '0.00') +
+      kv('可卖份额', sellable.toFixed(2)) +
+      kv('冻结份额（在途）', frozen.toFixed(2)) +
+      kv('平均持仓成本', h ? h.costNav.toFixed(6) : '—') +
+      kv('持仓成本', h ? fmtMoney(h.cost) : '—') +
+      kv('持仓市值', h ? fmtMoney(h.mv) : '—') +
+      kv('持仓收益（未兑现）', h ? pdSigned(h.unrealized) : '—') +
+      kv('已实现盈亏', h ? pdSigned(h.realized) : '—') +
+      kv('累计收益', h ? pdSigned(h.profit) : '—') +
+      kv('持仓年化 / 成立年化', h ? (pdSigned(h.ann) + '% / ' + pdSigned(m.sinceAnn) + '%') : (pdSigned(m.sinceAnn) + '%')) +
+      kv('首笔确认日', h ? (h.startDate || '') : '', true);
+  }
+
+  function pdRenderTxTable(pid, p, points) {
+    var body = document.getElementById('pd-tx-body');
+    var rows = ((window.TRANSACTIONS && window.TRANSACTIONS.items) || []).filter(function (t) {
+      return samePid(t.pid, pid) && (t.type === '申购' || t.type === '赎回' || t.type === '清仓');
+    }).sort(function (a, b) { return (a.applyDate || a.confirmDate) < (b.applyDate || b.confirmDate) ? 1 : -1; });
+    if (!rows.length) {
+      body.innerHTML = '<tr><td colspan="7" class="c muted" style="padding:22px">该产品暂无交易记录</td></tr>';
+      return;
+    }
+    body.innerHTML = rows.map(function (t) {
+      var pending = txStatus(t) === '在途';
+      var sh = Number(t.shares);
+      if (!(sh > 0)) sh = (Number(t.amount) || 0) / (Number(t.confirmNav) || 1);
+      var cls = t.type === '申购' ? 'b' : 's';
+      var sign = t.type === '申购' ? '+' : '−';
+      return '<tr>' +
+        '<td>' + (t.applyDate || '—') + '</td>' +
+        '<td><span class="pd-pill ' + cls + '">' + t.type + '</span></td>' +
+        '<td>' + sign + (sh > 0 ? sh.toFixed(2) : '—') + '</td>' +
+        '<td>' + (pending ? '<span class="muted">待确认</span>' : fmtNav(t.confirmNav)) + '</td>' +
+        '<td>' + (t.amount ? Number(t.amount).toFixed(2) : '—') + '</td>' +
+        '<td>' + (t.confirmDate || '—') + '</td>' +
+        '<td>' + (pending ? '<span class="muted">在途</span>' : '已完成') + '</td>' +
+        '</tr>';
+    }).join('');
+  }
+
+  /* 绘制一张详情趋势图：series 为逐日数组，marks 为买卖点，fmt 决定纵轴/提示格式。 */
+  function pdDrawChart(id, dates, values, points, color, unit, fmtVal) {
+    var el = document.getElementById(id);
+    if (!el) return;
+    var start = 0;
+    if (PD.range !== 'all' && dates.length) {
+      var latest = parseDate(dates[dates.length - 1]);
+      var cutoff = latest.getTime() - parseInt(PD.range, 10) * DAY;
+      for (var i = 0; i < dates.length; i++) {
+        if (parseDate(dates[i]).getTime() <= cutoff) start = i; else break;
+      }
+    }
+    var d2 = dates.slice(start), v2 = values.slice(start);
+    var hasData = v2.some(function (v) { return v !== null && v !== undefined && !isNaN(v); });
+    if (!hasData) {
+      el.classList.add('pd-empty');
+      el.textContent = '该维度暂无数据（产品尚未披露足够净值或无持仓）';
+      if (PD.charts[id]) { PD.charts[id].dispose(); delete PD.charts[id]; }
+      return;
+    }
+    el.classList.remove('pd-empty');
+    el.textContent = '';
+    var narrow = (window.innerWidth || 1200) < 520;
+    var tickCount = Math.min(narrow ? 3 : 6, Math.max(1, d2.length - 1));
+    var tickSet = {};
+    for (var tk = 0; tk <= tickCount; tk++) tickSet[Math.round(tk * (d2.length - 1) / tickCount)] = 1;
+    var nonNull = v2.filter(function (v) { return v !== null && v !== undefined && !isNaN(v); });
+    var vMin = Math.min.apply(null, nonNull.concat([0]));
+    var vMax = Math.max.apply(null, nonNull.concat([0]));
+    var pad = (vMax - vMin) * 0.12 || Math.abs(vMax) * 0.02 || 1;
+    /* 买卖点标记：只保留落在当前区间内的点，值取该日期对应序列值 */
+    var markData = [];
+    points.forEach(function (pt) {
+      var idx = d2.indexOf(pt.date);
+      if (idx < 0) return;
+      var val = v2[idx];
+      if (val === null || val === undefined || isNaN(val)) val = 0;
+      markData.push({
+        coord: [pt.date, val],
+        symbol: 'triangle',
+        symbolRotate: pt.buy ? 0 : 180,
+        symbolSize: 11,
+        itemStyle: { color: pt.buy ? '#2878af' : '#d98324' },
+        label: {
+          show: !narrow,
+          formatter: (pt.buy ? '买' : '卖'),
+          position: pt.buy ? 'bottom' : 'top',
+          fontSize: 10,
+          color: pt.buy ? '#2878af' : '#d98324',
+          distance: 6
+        }
+      });
+    });
+    var rule = '#eef2f5', muted = '#8b98a2';
+    if (!PD.charts[id]) PD.charts[id] = echarts.init(el, null, { renderer: 'svg' });
+    PD.charts[id].setOption({
+      animation: false,
+      grid: { left: 8, right: 16, top: 26, bottom: 24, containLabel: true },
+      tooltip: {
+        trigger: 'axis', appendToBody: true,
+        backgroundColor: '#fff', borderColor: '#dfe5ea',
+        textStyle: { color: '#172530', fontSize: 12 },
+        formatter: function (params) {
+          var idx = params[0].dataIndex;
+          var v = v2[idx];
+          var lines = ['<strong>' + d2[idx] + '</strong>', (unit === '元' ? '累计收益：' : unit === '%' ? '年化：' : '单位净值：') +
+            (v === null || v === undefined || isNaN(v) ? '—' : fmtVal(v) + (unit === '%' ? '%' : ''))];
+          var dayPts = points.filter(function (pt) { return pt.date === d2[idx]; });
+          dayPts.forEach(function (pt) {
+            lines.push((pt.buy ? '申购 +' : '赎回 −') + pt.shares.toFixed(2) + ' 份 @ ' + fmtNav(pt.nav) + (pt.pending ? '（在途）' : ''));
+          });
+          return lines.join('<br/>');
+        }
+      },
+      xAxis: {
+        type: 'category', boundaryGap: false, data: d2,
+        axisLine: { lineStyle: { color: rule } }, axisTick: { show: false },
+        axisLabel: { color: muted, fontSize: narrow ? 10 : 11, hideOverlap: true,
+          interval: function (idx) { return !!tickSet[idx]; },
+          formatter: function (v) { return v.slice(5); } }
+      },
+      yAxis: {
+        type: 'value', min: vMin - pad, max: vMax + pad,
+        axisLine: { show: false }, axisTick: { show: false },
+        axisLabel: { color: muted, fontSize: 11, formatter: function (v) { return fmtVal(v); } },
+        splitLine: { lineStyle: { color: rule, type: 'solid' } }
+      },
+      series: [{
+        type: 'line', data: v2, smooth: 0.35, symbol: 'circle', symbolSize: 4,
+        showSymbol: false, connectNulls: false,
+        lineStyle: { width: 1.5, color: color }, itemStyle: { color: color },
+        markLine: { silent: true, symbol: 'none', label: { show: false },
+          data: [{ yAxis: 0, lineStyle: { color: rule, type: 'solid', width: 1 } }] },
+        markPoint: { symbolSize: 1, data: markData }
+      }]
+    }, true);
+    PD.charts[id].resize();
+  }
+
+  function pdRenderCharts(series, points) {
+    pdDrawChart('pd-chart-cum', series.dates, series.cumGain, points, '#c0392b', '元', function (v) { return Number(v).toFixed(0); });
+    pdDrawChart('pd-chart-holdann', series.dates, series.holdAnn, points, '#B8860B', '%', function (v) { return Number(v).toFixed(1); });
+    pdDrawChart('pd-chart-sinceann', series.dates, series.sinceAnn, points, '#0e5a73', '%', function (v) { return Number(v).toFixed(1); });
+    pdDrawChart('pd-chart-nav', series.dates, series.nav, points, '#2878af', '', function (v) { return Number(v).toFixed(4); });
+  }
+
+  function pdRenderAll() {
+    var p = PD.product;
+    if (!p) return;
+    var h = HOLD_BY_PID[canonicalPidById(p.id)] || HOLD_BY_PID[p.id];
+    var m = calc(p);
+    var series = pdBuildSeries(p, h);
+    var points = pdTradePoints(p.id, p);
+    pdRenderHead(p, h, m);
+    pdRenderKpis(m, h);
+    pdRenderPanels(p, h, m);
+    pdRenderTxTable(p.id, p, points);
+    pdRenderCharts(series, points);
+    PD.series = series; PD.points = points;
+  }
+
+  /* 整页切换：隐藏主标签栏与三个 tabpane，单独显示详情 pane；返回时恢复原 tab。 */
+  function openProductDetail(pid) {
+    var p = findProductById(pid);
+    if (!p) { toast('未找到该产品'); return; }
+    PD.pid = p.id;
+    PD.product = p;
+    PD.range = 'all';
+    var prevTab = document.querySelector('.tab.on');
+    PD.returnTab = prevTab ? prevTab.getAttribute('data-tab') : 'prod';
+    var tabs = document.getElementById('tabs');
+    if (tabs) tabs.hidden = true;
+    ['pane-hold', 'pane-trade', 'pane-prod'].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el) el.hidden = true;
+    });
+    var pane = document.getElementById('pane-prod-detail');
+    if (pane) pane.hidden = false;
+    Array.prototype.forEach.call(document.querySelectorAll('#pane-prod-detail .pd-ranges'), function (grp) {
+      Array.prototype.forEach.call(grp.querySelectorAll('button'), function (b) {
+        b.classList.toggle('on', b.getAttribute('data-range') === 'all');
+      });
+    });
+    pdRenderAll();
+    window.scrollTo(0, 0);
+  }
+
+  function closeProductDetail() {
+    var pane = document.getElementById('pane-prod-detail');
+    if (pane) pane.hidden = true;
+    var tabs = document.getElementById('tabs');
+    if (tabs) tabs.hidden = false;
+    /* 回到产品库子页，保持用户在产品模块内的上下文 */
+    switchTab('prod');
+    showProdSubpage('sec-prod-lib');
+    window.scrollTo(0, 0);
+  }
+
+  /* 事件绑定：详情按钮（事件委托，表格重绘后仍有效）、返回按钮、区间切换 */
+  document.addEventListener('click', function (e) {
+    var open = e.target.closest ? e.target.closest('[data-open-detail]') : null;
+    if (open) { openProductDetail(open.getAttribute('data-open-detail')); return; }
+    if (e.target.closest && e.target.closest('#pd-back')) { closeProductDetail(); return; }
+    var rb = e.target.closest ? e.target.closest('#pane-prod-detail .pd-ranges button[data-range]') : null;
+    if (rb) {
+      PD.range = rb.getAttribute('data-range');
+      Array.prototype.forEach.call(rb.parentNode.querySelectorAll('button'), function (b) {
+        b.classList.toggle('on', b === rb);
+      });
+      if (PD.series && PD.points) pdRenderCharts(PD.series, PD.points);
+    }
+  });
+
+  window.__DASH_CLOSED_DETAIL__ = closeProductDetail;
+  window.__DASH_OPEN_DETAIL__ = openProductDetail;
+  if (window.__GATE_BYPASS__) {
+    window.__DASH_PROD_TEST__ = { gotoProduct: gotoProduct, prodUi: prodUi, openProductDetail: openProductDetail, PD: PD,
+      flows: function () { return PORTFOLIO_FLOWS; } };
+  }
+
+  window.DASHBOARD_REFRESH = refreshFromStore;
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', init);
