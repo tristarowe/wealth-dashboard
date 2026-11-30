@@ -8,7 +8,7 @@
 <!-- 2026-11-24 u 首屏优化：看板脚本提前并行下载，云端域名提前握手；
      两者都不阻塞 HTML 解析，避免旧版「大库先下载完才开始拉 dashboard.js」的串行等待。 -->
 <link rel="preconnect" href="https://asqaxvrovorqfqwpgjkb.supabase.co" crossorigin>
-<link rel="preload" as="script" href="./assets/dashboard.js?v=20261130b" fetchpriority="low">
+<link rel="preload" as="script" href="./assets/dashboard.js?v=20261130c" fetchpriority="low">
 <style>
   :root{
     --bg:#f3f5f7; --card:#fff; --soft:#F9FFFF;
@@ -2335,7 +2335,12 @@
   #pane-prod-detail{padding-top:4px}
   /* .tabs 有 display:flex，需显式覆盖原生 [hidden] 才能在详情整页切换时真正隐藏 */
   #tabs[hidden]{display:none!important}
+  /* 产品详情整页切换时隐藏全局看板头部（标题 + 6 张组合指标卡），避免单产品页叠加看板数据；
+     隐私开关随之移入详情头部，保证闭眼状态下详情页金额仍可一键打码。 */
+  .hero[hidden]{display:none!important}
   .pd-head{display:flex;align-items:flex-start;gap:14px;padding:16px 18px;border:1px solid var(--rule);border-radius:8px;background:var(--card)}
+  .pd-actions{display:flex;align-items:center;gap:8px;flex:none}
+  .pd-actions .privacy-btn{width:32px;height:30px;padding:0;display:inline-flex;align-items:center;justify-content:center}
   .pd-back{flex:none;color:var(--blue-soft);background:#fff;border:1px solid var(--blue-soft);border-radius:4px;padding:5px 10px;font-family:var(--font);font-size:12.5px;cursor:pointer;white-space:nowrap}
   .pd-back:hover{background:#eaf4fa}
   .pd-title{flex:1;min-width:0}
@@ -2365,6 +2370,8 @@
   .pd-kv dd.pd-text{font-family:var(--font)}
   /* 四张趋势图 */
   .pd-chart-card{border:1px solid var(--rule);border-radius:6px;margin-top:16px;overflow:hidden;background:var(--card)}
+  /* 非持仓产品（HOLD_BY_PID 无记录）默认隐藏「累计收益 / 持仓年化」两张持仓类图 */
+  .pd-chart-card[hidden]{display:none!important}
   .pd-chart-head{display:flex;align-items:center;justify-content:space-between;padding:10px 14px;border-bottom:1px solid var(--rule);gap:10px;flex-wrap:wrap}
   .pd-chart-head h4{font-size:13.5px;font-weight:600;color:var(--accent-deep)}
   .pd-chart-head h4 span{font-size:11.5px;color:var(--muted);font-weight:400;margin-left:8px}
@@ -2433,7 +2440,7 @@
       <div>
         <div class="hero-title-row">
           <h1>银行理财每日收益看板</h1>
-          <button type="button" class="btn privacy-btn icon-only" id="privacy-eye" aria-label="隐藏所有金额" title="当前：金额可见（点此隐藏）">
+          <button type="button" class="btn privacy-btn icon-only" id="privacy-eye" data-privacy-eye aria-label="隐藏所有金额" title="当前：金额可见（点此隐藏）">
             <svg viewBox="0 0 24 16" width="22" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M2 8S5.6 3 12 3s10 5 10 5-3.6 5-10 5S2 8 2 8Z"></path><circle cx="12" cy="8" r="2.5"></circle>
             </svg>
@@ -2851,7 +2858,7 @@
             <div class="att-title">数据说明与口径（PDF）</div>
             <div class="att-sub">含全局口径、顶部指标卡、盈亏、年化口径辨析、交易、新品预告、产品库、添加产品、数据体检九组 · 更新于 2026-11-26（含份额确认日 T+1/T+2 规则）</div>
           </div>
-          <a class="btn primary" href="./assets/数据说明.pdf?v=20261130b" target="_blank" rel="noopener">点击查看</a>
+          <a class="btn primary" href="./assets/数据说明.pdf?v=20261130c" target="_blank" rel="noopener">点击查看</a>
         </div>
       </div>
     </section>
@@ -2865,7 +2872,14 @@
         <div class="pd-meta" id="pd-meta"></div>
         <div class="pd-tags" id="pd-tags"></div>
       </div>
-      <button type="button" class="pd-back" id="pd-back">← 返回产品库</button>
+      <div class="pd-actions">
+        <button type="button" class="btn privacy-btn icon-only" id="pd-privacy-eye" data-privacy-eye aria-label="隐藏所有金额" title="当前：金额可见（点此隐藏）">
+          <svg viewBox="0 0 24 16" width="22" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M2 8S5.6 3 12 3s10 5 10 5-3.6 5-10 5S2 8 2 8Z"></path><circle cx="12" cy="8" r="2.5"></circle>
+          </svg>
+        </button>
+        <button type="button" class="pd-back" id="pd-back">← 返回产品库</button>
+      </div>
     </div>
     <div class="pd-kpis" id="pd-kpis"></div>
     <div class="pd-grid">
@@ -2874,13 +2888,13 @@
     </div>
 
     <!-- 四张趋势图：累计收益 → 持仓年化 → 成立年化 → 单位净值（用户 11-30 指定顺序） -->
-    <div class="pd-chart-card">
+    <div class="pd-chart-card" id="pd-card-cum">
       <div class="pd-chart-head"><h4>累计收益趋势 <span>持仓收益 + 已实现赎回盈亏 · 赎回点不回落</span></h4>
         <div class="pd-ranges" data-range-group><button data-range="7">7日</button><button data-range="14">14日</button><button data-range="30">30日</button><button data-range="all" class="on">成立至今</button></div></div>
       <div class="pd-chart-body" id="pd-chart-cum"></div>
       <div class="pd-legend"><span><i class="pd-lg-line" style="background:#c0392b"></i>累计收益（红涨绿跌）</span><span><i class="pd-lg-buy"></i>买入</span><span><i class="pd-lg-sell"></i>卖出</span><span>赎回仅把持仓收益转为已实现，累计收益曲线连续、不回落</span></div>
     </div>
-    <div class="pd-chart-card">
+    <div class="pd-chart-card" id="pd-card-holdann">
       <div class="pd-chart-head"><h4>持仓年化趋势 <span>XIRR · 短样本显示「—」</span></h4>
         <div class="pd-ranges" data-range-group><button data-range="7">7日</button><button data-range="14">14日</button><button data-range="30">30日</button><button data-range="all" class="on">成立至今</button></div></div>
       <div class="pd-chart-body" id="pd-chart-holdann"></div>
@@ -3059,9 +3073,9 @@
      「新 HTML + 旧渲染」的错位（表现为新品预告仍是拉伸甘特卡片 + 巨大原生多选框）。 -->
 <!-- 2026-11-24 u：ECharts / html2canvas 改按需加载（趋势图、导出长图才拉），
      不再让 338KB + 47KB 的库阻塞首屏；加载器分别在 dashboard.js 与本页导出逻辑内。 -->
-<script src="./assets/data.js?v=20261130b" onerror="this.onerror=null;this.src='./assets/data.js?t='+Date.now()"></script>
-<script src="./assets/risk_levels.js?v=20261130b"></script>
-<script src="./assets/transactions.js?v=20261130b"></script>
+<script src="./assets/data.js?v=20261130c" onerror="this.onerror=null;this.src='./assets/data.js?t='+Date.now()"></script>
+<script src="./assets/risk_levels.js?v=20261130c"></script>
+<script src="./assets/transactions.js?v=20261130c"></script>
 <script>
   /* 公开底稿已脱敏：只含 id+pid 的占位行供后台抓净值，不含 applyDate 等明细。
      前端渲染前剔除这类行，真实交易明细由登录后从 Supabase 云端拉取。 */
@@ -3070,16 +3084,16 @@
     if (T && T.items) T.items = T.items.filter(function (t) { return !!t.applyDate; });
   })();
 </script>
-<script src="./assets/newproducts.js?v=20261130b"></script>
-<script src="./assets/library.js?v=20261130b"></script>
-<script src="./assets/supabase-config.js?v=20261130b"></script>
-<script src="./assets/auth.js?v=20261130b"></script>
-<script src="./assets/store.js?v=20261130b" onerror="this.onerror=null;this.src='./assets/store.js?t='+Date.now()"></script>
+<script src="./assets/newproducts.js?v=20261130c"></script>
+<script src="./assets/library.js?v=20261130c"></script>
+<script src="./assets/supabase-config.js?v=20261130c"></script>
+<script src="./assets/auth.js?v=20261130c"></script>
+<script src="./assets/store.js?v=20261130c" onerror="this.onerror=null;this.src='./assets/store.js?t='+Date.now()"></script>
 <script>
   /* 先用本地缓存/内置底稿立即渲染，云端数据在后台取回后再重绘，避免等待网络白屏 */
   /* 前序脚本缺失或命中旧缓存时（STORE_READY 不存在）也照常加载看板，避免页面停在空白骨架 */
   (function () {
-    var NP_BUILD = '20261130b';
+    var NP_BUILD = '20261130c';
     function boot(msg, forced) {
       var tip = document.getElementById('boot-tip');
       if (tip && msg) { tip.textContent = msg; tip.hidden = false; }
@@ -3106,7 +3120,7 @@
       // 隐私小眼睛：dashboard.js 就绪后再加载，才能包装 DASHBOARD_REFRESH 并在渲染后套用打码
       if (!window.PRIVACY) {
         var pv = document.createElement('script');
-        pv.src = './assets/privacy.js?v=20261130b';
+        pv.src = './assets/privacy.js?v=20261130c';
         document.body.appendChild(pv);
       }
       if (!window.STORE_REFRESH || typeof window.STORE_REFRESH.then !== 'function') return;
@@ -3549,7 +3563,7 @@
       if (h2cLoading) return h2cLoading;
       h2cLoading = new Promise(function (resolve, reject) {
         var s = document.createElement('script');
-        s.src = './assets/html2canvas.min.js?v=20261130b';
+        s.src = './assets/html2canvas.min.js?v=20261130c';
         s.onload = resolve;
         s.onerror = function () { h2cLoading = null; reject(new Error('截图组件加载失败')); };
         document.head.appendChild(s);

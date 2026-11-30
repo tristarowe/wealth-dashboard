@@ -1,6 +1,6 @@
 (function () {
   /* 版本标记：index.html 的 boot() 据此识别旧缓存脚本并强制以时间戳重载 */
-  window.__NP_LAYOUT_VERSION = '20261130b';
+  window.__NP_LAYOUT_VERSION = '20261130c';
   var DATA = window.REPORT_DATA;
   if (!DATA || !Array.isArray(DATA.products)) return;
 
@@ -2637,7 +2637,7 @@
         markPoint/markLine + SVG 渲染器（约 500KB，gzip 173KB），并在首屏 init 后
         立即用 fetch 预热 HTTP 缓存、load 完成后空闲注入脚本——用户读首屏这几秒里
         图库已就绪，切到趋势页几乎不再等待。 */
-  var CHART_URL = './_shared/js/echarts.slim.js?v=20261130b';
+  var CHART_URL = './_shared/js/echarts.slim.js?v=20261130c';
   function injectEcharts() {
     if (window.echarts || window.__ECHARTS_INJECTED__) return;
     window.__ECHARTS_INJECTED__ = true;
@@ -7323,7 +7323,7 @@
      8 张指标卡、基本信息/持仓明细、四张趋势图（累计收益/持仓年化/成立年化/单位净值，
      均标注买卖点）、买卖点明细表。四图顺序按用户 11-30 要求固定。
      口径全部复用全站函数：累计收益=持仓收益+已实现；持仓年化=XIRR；成立年化=首末净值。 */
-  var PD = { pid: null, range: 'all', charts: {}, product: null };
+  var PD = { pid: null, range: 'all', charts: {}, product: null, showHoldCharts: true };
 
   /* 单产品逐日序列：与 buildAggregate/gainsOnDate 同源。
      dates 严格等于产品净值日期序列；每个点：
@@ -7525,7 +7525,6 @@
       return;
     }
     el.classList.remove('pd-empty');
-    el.textContent = '';
     var narrow = (window.innerWidth || 1200) < 520;
     var tickCount = Math.min(narrow ? 3 : 6, Math.max(1, d2.length - 1));
     var tickSet = {};
@@ -7558,7 +7557,12 @@
       });
     });
     var rule = '#eef2f5', muted = '#8b98a2';
-    if (!PD.charts[id]) PD.charts[id] = echarts.init(el, null, { renderer: 'svg' });
+    /* 只有新建实例时才能清容器：echarts.init 会在容器内挂自己的根 div，
+       复用旧实例时若 el.textContent='' 会把旧根 div 摘掉，setOption 画到游离节点上，页面看起来是空白图。 */
+    if (!PD.charts[id]) {
+      el.textContent = '';
+      PD.charts[id] = echarts.init(el, null, { renderer: 'svg' });
+    }
     PD.charts[id].setOption({
       animation: false,
       grid: { left: 8, right: 16, top: 26, bottom: 24, containLabel: true },
@@ -7603,9 +7607,26 @@
     PD.charts[id].resize();
   }
 
+  /* 非持仓产品（HOLD_BY_PID 无记录）默认不显示「累计收益 / 持仓年化」两张持仓类图：
+     整张图卡隐藏，而不是留一个“暂无数据”的空壳。已清仓产品仍有历史交易与已实现盈亏，h 存在，故保留曲线。 */
+  function pdSyncHoldCharts() {
+    var show = !!PD.showHoldCharts;
+    ['pd-card-cum', 'pd-card-holdann'].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el) el.hidden = !show;
+    });
+  }
+
   function pdRenderCharts(series, points) {
-    pdDrawChart('pd-chart-cum', series.dates, series.cumGain, points, '#c0392b', '元', function (v) { return Number(v).toFixed(0); });
-    pdDrawChart('pd-chart-holdann', series.dates, series.holdAnn, points, '#B8860B', '%', function (v) { return Number(v).toFixed(1); });
+    if (PD.showHoldCharts) {
+      pdDrawChart('pd-chart-cum', series.dates, series.cumGain, points, '#c0392b', '元', function (v) { return Number(v).toFixed(0); });
+      pdDrawChart('pd-chart-holdann', series.dates, series.holdAnn, points, '#B8860B', '%', function (v) { return Number(v).toFixed(1); });
+    } else {
+      /* 隐藏状态下释放旧图实例，避免区间切换/换产品时残留实例占用隐藏 DOM */
+      ['pd-chart-cum', 'pd-chart-holdann'].forEach(function (id) {
+        if (PD.charts[id]) { PD.charts[id].dispose(); delete PD.charts[id]; }
+      });
+    }
     pdDrawChart('pd-chart-sinceann', series.dates, series.sinceAnn, points, '#0e5a73', '%', function (v) { return Number(v).toFixed(1); });
     pdDrawChart('pd-chart-nav', series.dates, series.nav, points, '#2878af', '', function (v) { return Number(v).toFixed(4); });
   }
@@ -7617,6 +7638,8 @@
     var m = calc(p);
     var series = pdBuildSeries(p, h);
     var points = pdTradePoints(p.id, p);
+    PD.showHoldCharts = !!h;
+    pdSyncHoldCharts();
     pdRenderHead(p, h, m);
     pdRenderKpis(m, h);
     pdRenderPanels(p, h, m);
@@ -7625,13 +7648,16 @@
     PD.series = series; PD.points = points;
   }
 
-  /* 整页切换：隐藏主标签栏与三个 tabpane，单独显示详情 pane；返回时恢复原 tab。 */
+  /* 整页切换：隐藏全局看板头部 + 主标签栏 + 三个 tabpane，单独显示详情 pane；返回时全部恢复。
+     看板头部（.hero）在 tabpane 外层，原先只隐藏 tabs 会残留全局标题与 6 张组合指标卡。 */
   function openProductDetail(pid) {
     var p = findProductById(pid);
     if (!p) { toast('未找到该产品'); return; }
     PD.pid = p.id;
     PD.product = p;
     PD.range = 'all';
+    var hero = document.querySelector('.page > header.hero') || document.querySelector('.hero');
+    if (hero) hero.hidden = true;
     var prevTab = document.querySelector('.tab.on');
     PD.returnTab = prevTab ? prevTab.getAttribute('data-tab') : 'prod';
     var tabs = document.getElementById('tabs');
@@ -7654,6 +7680,8 @@
   function closeProductDetail() {
     var pane = document.getElementById('pane-prod-detail');
     if (pane) pane.hidden = true;
+    var hero = document.querySelector('.page > header.hero') || document.querySelector('.hero');
+    if (hero) hero.hidden = false;
     var tabs = document.getElementById('tabs');
     if (tabs) tabs.hidden = false;
     /* 回到产品库子页，保持用户在产品模块内的上下文 */

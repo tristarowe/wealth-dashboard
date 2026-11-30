@@ -174,7 +174,6 @@
     refresh();
   }
 
-  var btn = null;
   var EYE_OPEN = '<svg viewBox="0 0 24 16" width="22" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
     '<path d="M2 8S5.6 3 12 3s10 5 10 5-3.6 5-10 5S2 8 2 8Z"></path><circle cx="12" cy="8" r="2.5"></circle></svg>';
   // 闭眼：一道下弯的睫毛弧 + 5 根向下张开的睫毛（对齐用户给的参考图）
@@ -185,17 +184,23 @@
     '<path d="M14.8 11.9 15.2 14.2"></path><path d="M17.8 10 18.8 12.2"></path></svg>';
 
   function applyButton() {
-    if (!btn) return;
-    btn.innerHTML = closed ? EYE_SHUT : EYE_OPEN;
-    btn.classList.toggle('on', closed);
-    btn.setAttribute('aria-label', closed ? '显示所有金额' : '隐藏所有金额');
-    btn.title = closed ? '当前：金额已隐藏（点此显示）' : '当前：金额可见（点此隐藏）';
+    /* 看板头部与产品详情头部各有一个隐私开关，状态必须同步（详情页会隐藏 .hero） */
+    var list = document.querySelectorAll('[data-privacy-eye]');
+    for (var i = 0; i < list.length; i++) {
+      var b = list[i];
+      b.innerHTML = closed ? EYE_SHUT : EYE_OPEN;
+      b.classList.toggle('on', closed);
+      b.setAttribute('aria-label', closed ? '显示所有金额' : '隐藏所有金额');
+      b.title = closed ? '当前：金额已隐藏（点此显示）' : '当前：金额可见（点此隐藏）';
+    }
   }
 
   function mount() {
-    btn = document.getElementById('privacy-eye');
-    if (!btn) return;
-    btn.addEventListener('click', function () { setClosed(!closed); });
+    var list = document.querySelectorAll('[data-privacy-eye]');
+    if (!list.length) return;
+    for (var i = 0; i < list.length; i++) {
+      list[i].addEventListener('click', function () { setClosed(!closed); });
+    }
     applyButton();
     watch();
     // 首次渲染可能晚于本脚本，延迟套用一次 + 在全局刷新后套用
