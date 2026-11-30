@@ -1,6 +1,6 @@
 (function () {
   /* 版本标记：index.html 的 boot() 据此识别旧缓存脚本并强制以时间戳重载 */
-  window.__NP_LAYOUT_VERSION = '20261130c';
+  window.__NP_LAYOUT_VERSION = '20261130d';
   var DATA = window.REPORT_DATA;
   if (!DATA || !Array.isArray(DATA.products)) return;
 
@@ -2637,7 +2637,7 @@
         markPoint/markLine + SVG 渲染器（约 500KB，gzip 173KB），并在首屏 init 后
         立即用 fetch 预热 HTTP 缓存、load 完成后空闲注入脚本——用户读首屏这几秒里
         图库已就绪，切到趋势页几乎不再等待。 */
-  var CHART_URL = './_shared/js/echarts.slim.js?v=20261130c';
+  var CHART_URL = './_shared/js/echarts.slim.js?v=20261130d';
   function injectEcharts() {
     if (window.echarts || window.__ECHARTS_INJECTED__) return;
     window.__ECHARTS_INJECTED__ = true;
@@ -7644,8 +7644,10 @@
     pdRenderKpis(m, h);
     pdRenderPanels(p, h, m);
     pdRenderTxTable(p.id, p, points);
-    pdRenderCharts(series, points);
+    /* ECharts 为懒加载（随 window load 注入），必须走 withEcharts 队列；
+       否则网络慢时用户提前点开详情会抛 echarts is not defined，四图永久空白。 */
     PD.series = series; PD.points = points;
+    withEcharts(function () { pdRenderCharts(series, points); });
   }
 
   /* 整页切换：隐藏全局看板头部 + 主标签栏 + 三个 tabpane，单独显示详情 pane；返回时全部恢复。
@@ -7701,7 +7703,7 @@
       Array.prototype.forEach.call(rb.parentNode.querySelectorAll('button'), function (b) {
         b.classList.toggle('on', b === rb);
       });
-      if (PD.series && PD.points) pdRenderCharts(PD.series, PD.points);
+      if (PD.series && PD.points) withEcharts(function () { pdRenderCharts(PD.series, PD.points); });
     }
   });
 
