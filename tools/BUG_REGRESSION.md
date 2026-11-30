@@ -27,6 +27,7 @@
 | A15 | 每日长图 RLS 空壳（11-22） | RLS 未生效 | 登录态长图有真实数据 |
 | A16 | 新品额度单位笔误「【3000】亿元」（11-22） | 说明书字段单位错 | `NP_SHOW_QUOTA=false`，额度位固定「—」 |
 | A17 | 万收/净值结构异常 | 数据被静默改写 | `check_data.py` 退出码 0（等长/递增/nav>0/万收恒等式/无未来日） |
+| A18 | library.js/library.json 带 Git 冲突标记上远端，三抓取 workflow 连续 failure、数据停更（11-30） | 并发写库产生 rebase 冲突标记（`<<<<<<<`/`=======`/`>>>>>>>`）被直接提交推送，`nav_holdings_t1.py` 解析 `window.PRODUCT_LIBRARY` 失败 → daily-fetch/nav-ccb/nav-rotate 三个 CI 从 11-28 起连续 failure 3 天，asOf 停在 11-28 | ① `grep -rlnE '^(<<<<<<<\|=======\|>>>>>>>)' assets/ daily/` 须无输出；② 三 workflow 最近一轮 conclusion=success；③ data.js/library.js 的 fetchedAt 落后最近工作日不超过 2 天；④ `load_js_var('assets/library.js','PRODUCT_LIBRARY')` 能解析 |
 
 ## B. 发布与链路
 
