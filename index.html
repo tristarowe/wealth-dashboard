@@ -8,7 +8,7 @@
 <!-- 2026-11-24 u 首屏优化：看板脚本提前并行下载，云端域名提前握手；
      两者都不阻塞 HTML 解析，避免旧版「大库先下载完才开始拉 dashboard.js」的串行等待。 -->
 <link rel="preconnect" href="https://asqaxvrovorqfqwpgjkb.supabase.co" crossorigin>
-<link rel="preload" as="script" href="./assets/dashboard.js?v=20261130g" fetchpriority="low">
+<link rel="preload" as="script" href="./assets/dashboard.js?v=20261130h" fetchpriority="low">
 <style>
   :root{
     --bg:#f3f5f7; --card:#fff; --soft:#F9FFFF;
@@ -2371,8 +2371,10 @@
   .pd-kv dt{color:var(--muted);font-size:12px;padding:5px 0;white-space:nowrap}
   .pd-kv dd{font-size:12.5px;padding:5px 0;text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums;border-bottom:1px dotted #e6ebee;word-break:break-all}
   .pd-kv dd.pd-text{font-family:var(--font)}
-  /* 四张趋势图 */
-  .pd-chart-card{border:1px solid var(--rule);border-radius:6px;margin-top:16px;overflow:hidden;background:var(--card)}
+  /* 四张趋势图：两列并排（用户 11-30 指定）；窄屏自动堆叠为单列 */
+  .pd-charts-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px}
+  .pd-charts-grid .pd-chart-card{margin-top:0}
+  .pd-chart-card{border:1px solid var(--rule);border-radius:6px;overflow:hidden;background:var(--card)}
   /* 非持仓产品（HOLD_BY_PID 无记录）默认隐藏「累计收益 / 持仓年化」两张持仓类图 */
   .pd-chart-card[hidden]{display:none!important}
   .pd-note[hidden]{display:none!important}
@@ -2405,6 +2407,7 @@
   @media (max-width:968px){
     .pd-kpis{grid-template-columns:repeat(2,1fr)}
     .pd-grid{grid-template-columns:1fr}
+    .pd-charts-grid{grid-template-columns:1fr}
     .pd-chart-body{height:260px}
   }
 </style>
@@ -2866,7 +2869,7 @@
             <div class="att-title">数据说明与口径（PDF）</div>
             <div class="att-sub">含全局口径、顶部指标卡、盈亏、年化口径辨析、交易、新品预告、产品库、添加产品、数据体检九组 · 更新于 2026-11-26（含份额确认日 T+1/T+2 规则）</div>
           </div>
-          <a class="btn primary" href="./assets/数据说明.pdf?v=20261130g" target="_blank" rel="noopener">点击查看</a>
+          <a class="btn primary" href="./assets/数据说明.pdf?v=20261130h" target="_blank" rel="noopener">点击查看</a>
         </div>
       </div>
     </section>
@@ -2898,7 +2901,8 @@
     <!-- 非持仓产品隐藏持仓明细与两张持仓类图后给出明确说明，避免看起来像“内容没画出来” -->
     <div class="pd-note" id="pd-hold-charts-note" hidden>该产品当前未持仓，按设置隐藏「持仓与收益明细」「累计收益趋势」「持仓年化趋势」；录入该产品的交易后，会自动显示。</div>
 
-    <!-- 四张趋势图：累计收益 → 持仓年化 → 成立年化 → 单位净值（用户 11-30 指定顺序） -->
+    <!-- 四张趋势图：累计收益 → 持仓年化 → 成立年化 → 单位净值（用户 11-30 指定顺序）；两列并排 -->
+    <div class="pd-charts-grid" id="pd-charts-grid">
     <div class="pd-chart-card" id="pd-card-cum">
       <div class="pd-chart-head"><h4>累计收益趋势 <span>持仓收益 + 已实现赎回盈亏 · 赎回点不回落</span></h4>
         <div class="pd-ranges" data-range-group><button data-range="7">7日</button><button data-range="14">14日</button><button data-range="30">30日</button><button data-range="all" class="on">成立至今</button></div></div>
@@ -2922,6 +2926,7 @@
         <div class="pd-ranges" data-range-group><button data-range="7">7日</button><button data-range="14">14日</button><button data-range="30">30日</button><button data-range="all" class="on">成立至今</button></div></div>
       <div class="pd-chart-body" id="pd-chart-nav"></div>
       <div class="pd-legend"><span><i class="pd-lg-line" style="background:#2878af"></i>单位净值</span><span><i class="pd-lg-buy"></i>买入</span><span><i class="pd-lg-sell"></i>卖出</span><span>成交净值日 T 定位买卖点</span><span>标注：<i class="pd-lg-hi"></i>最高<i class="pd-lg-lo"></i>最低<i class="pd-lg-now"></i>最新（附数值）</span></div>
+    </div>
     </div>
 
     <div class="pd-txwrap">
@@ -3084,9 +3089,9 @@
      「新 HTML + 旧渲染」的错位（表现为新品预告仍是拉伸甘特卡片 + 巨大原生多选框）。 -->
 <!-- 2026-11-24 u：ECharts / html2canvas 改按需加载（趋势图、导出长图才拉），
      不再让 338KB + 47KB 的库阻塞首屏；加载器分别在 dashboard.js 与本页导出逻辑内。 -->
-<script src="./assets/data.js?v=20261130g" onerror="this.onerror=null;this.src='./assets/data.js?t='+Date.now()"></script>
-<script src="./assets/risk_levels.js?v=20261130g"></script>
-<script src="./assets/transactions.js?v=20261130g"></script>
+<script src="./assets/data.js?v=20261130h" onerror="this.onerror=null;this.src='./assets/data.js?t='+Date.now()"></script>
+<script src="./assets/risk_levels.js?v=20261130h"></script>
+<script src="./assets/transactions.js?v=20261130h"></script>
 <script>
   /* 公开底稿已脱敏：只含 id+pid 的占位行供后台抓净值，不含 applyDate 等明细。
      前端渲染前剔除这类行，真实交易明细由登录后从 Supabase 云端拉取。 */
@@ -3095,16 +3100,16 @@
     if (T && T.items) T.items = T.items.filter(function (t) { return !!t.applyDate; });
   })();
 </script>
-<script src="./assets/newproducts.js?v=20261130g"></script>
-<script src="./assets/library.js?v=20261130g"></script>
-<script src="./assets/supabase-config.js?v=20261130g"></script>
-<script src="./assets/auth.js?v=20261130g"></script>
-<script src="./assets/store.js?v=20261130g" onerror="this.onerror=null;this.src='./assets/store.js?t='+Date.now()"></script>
+<script src="./assets/newproducts.js?v=20261130h"></script>
+<script src="./assets/library.js?v=20261130h"></script>
+<script src="./assets/supabase-config.js?v=20261130h"></script>
+<script src="./assets/auth.js?v=20261130h"></script>
+<script src="./assets/store.js?v=20261130h" onerror="this.onerror=null;this.src='./assets/store.js?t='+Date.now()"></script>
 <script>
   /* 先用本地缓存/内置底稿立即渲染，云端数据在后台取回后再重绘，避免等待网络白屏 */
   /* 前序脚本缺失或命中旧缓存时（STORE_READY 不存在）也照常加载看板，避免页面停在空白骨架 */
   (function () {
-    var NP_BUILD = '20261130g';
+    var NP_BUILD = '20261130h';
     function boot(msg, forced) {
       var tip = document.getElementById('boot-tip');
       if (tip && msg) { tip.textContent = msg; tip.hidden = false; }
@@ -3131,7 +3136,7 @@
       // 隐私小眼睛：dashboard.js 就绪后再加载，才能包装 DASHBOARD_REFRESH 并在渲染后套用打码
       if (!window.PRIVACY) {
         var pv = document.createElement('script');
-        pv.src = './assets/privacy.js?v=20261130g';
+        pv.src = './assets/privacy.js?v=20261130h';
         document.body.appendChild(pv);
       }
       if (!window.STORE_REFRESH || typeof window.STORE_REFRESH.then !== 'function') return;
@@ -3574,7 +3579,7 @@
       if (h2cLoading) return h2cLoading;
       h2cLoading = new Promise(function (resolve, reject) {
         var s = document.createElement('script');
-        s.src = './assets/html2canvas.min.js?v=20261130g';
+        s.src = './assets/html2canvas.min.js?v=20261130h';
         s.onload = resolve;
         s.onerror = function () { h2cLoading = null; reject(new Error('截图组件加载失败')); };
         document.head.appendChild(s);

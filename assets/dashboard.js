@@ -1,6 +1,6 @@
 (function () {
   /* 版本标记：index.html 的 boot() 据此识别旧缓存脚本并强制以时间戳重载 */
-  window.__NP_LAYOUT_VERSION = '20261130g';
+  window.__NP_LAYOUT_VERSION = '20261130h';
   var DATA = window.REPORT_DATA;
   if (!DATA || !Array.isArray(DATA.products)) return;
 
@@ -2637,7 +2637,7 @@
         markPoint/markLine + SVG 渲染器（约 500KB，gzip 173KB），并在首屏 init 后
         立即用 fetch 预热 HTTP 缓存、load 完成后空闲注入脚本——用户读首屏这几秒里
         图库已就绪，切到趋势页几乎不再等待。 */
-  var CHART_URL = './_shared/js/echarts.slim.js?v=20261130g';
+  var CHART_URL = './_shared/js/echarts.slim.js?v=20261130h';
   function injectEcharts() {
     if (window.echarts || window.__ECHARTS_INJECTED__) return;
     window.__ECHARTS_INJECTED__ = true;
@@ -7269,6 +7269,8 @@
     var wasCompact = (window.innerWidth || 1200) < 480;
     window.addEventListener('resize', function () {
       if (trendChart) trendChart.resize();
+      /* 详情四图两列/单列断点切换后必须按新列宽重绘，否则 scale 仍停留在旧宽度 */
+      if (PD.charts) Object.keys(PD.charts).forEach(function (k) { PD.charts[k].resize(); });
       var nowCompact = (window.innerWidth || 1200) < 480;
       if (nowCompact !== wasCompact) { wasCompact = nowCompact; renderCalendar(); }
     });
@@ -7284,6 +7286,7 @@
       /* 读一次 offsetWidth 强制浏览器按新视口重算布局，避免沿用旋转前的宽度 */
       void document.documentElement.offsetWidth;
       if (trendChart) trendChart.resize();
+      if (PD.charts) Object.keys(PD.charts).forEach(function (k) { PD.charts[k].resize(); });
       renderCalendar();
       /* 旋转后表宽/方向都变了：竖屏重建浮动表头，横屏则清空（横屏保留内部滚动+原生 sticky） */
       buildFloatHeads();
