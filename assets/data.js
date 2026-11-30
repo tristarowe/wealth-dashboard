@@ -1,6 +1,6 @@
 window.REPORT_DATA = {
   "asOf": "2026-11-30",
-  "fetchedAt": "2026-11-30 09:09",
+  "fetchedAt": "2026-11-30 22:54",
   "products": [
     {
       "id": "p2150",
@@ -1143,7 +1143,7 @@ window.REPORT_DATA = {
       "regCode": "Z7001926001090",
       "shareCode": "2601NB045A",
       "inception": "2026-08-26",
-      "latestDate": "2026-11-26",
+      "latestDate": "2026-11-27",
       "officialAnnual": null,
       "officialAsOf": null,
       "dates": [
@@ -1209,7 +1209,8 @@ window.REPORT_DATA = {
         "2026-11-23",
         "2026-11-24",
         "2026-11-25",
-        "2026-11-26"
+        "2026-11-26",
+        "2026-11-27"
       ],
       "nav": [
         1.0,
@@ -1274,7 +1275,8 @@ window.REPORT_DATA = {
         1.0024,
         1.0022,
         1.0015,
-        1.0014
+        1.0014,
+        1.0015
       ],
       "per10k": [
         null,
@@ -1339,7 +1341,8 @@ window.REPORT_DATA = {
         -1.0,
         -2.0,
         -7.0,
-        -1.0
+        -1.0,
+        1.0
       ],
       "sourceName": "中国理财网"
     }
