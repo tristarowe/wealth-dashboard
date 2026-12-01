@@ -27,7 +27,7 @@
 | A15 | 每日长图 RLS 空壳（11-22） | RLS 未生效 | 登录态长图有真实数据 |
 | A16 | 新品额度单位笔误「【3000】亿元」（11-22） | 说明书字段单位错 | `NP_SHOW_QUOTA=false`，额度位固定「—」 |
 | A17 | 万收/净值结构异常 | 数据被静默改写 | `check_data.py` 退出码 0（等长/递增/nav>0/万收恒等式/无未来日） |
-| A18 | library.js/library.json 带 Git 冲突标记上远端，三抓取 workflow 连续 failure、数据停更（11-30） | 并发写库产生 rebase 冲突标记（`<<<<<<<`/`=======`/`>>>>>>>`）被直接提交推送，`nav_holdings_t1.py` 解析 `window.PRODUCT_LIBRARY` 失败 → daily-fetch/nav-ccb/nav-rotate 三个 CI 从 11-28 起连续 failure 3 天，asOf 停在 11-28 | ① `grep -rlnE '^(<<<<<<<\|=======\|>>>>>>>)' assets/ daily/` 须无输出；② 三 workflow 最近一轮 conclusion=success；③ data.js/library.js 的 fetchedAt 落后最近工作日不超过 2 天；④ `load_js_var('assets/library.js','PRODUCT_LIBRARY')` 能解析 |
+| A18 | library.js/library.json 带 Git 冲突标记上远端，三抓取 workflow 连续 failure、数据停更（11-30），12-01 复发致页面 JS 报错、持仓/产品库归零 | ① 并发写库 rebase 冲突标记被直接提交，解析失败；② 机制根因：`nav_official.py` 的 `commit()` 用 `pull --rebase --autostash` 且 `check=False` 静默吞错，rebase 冲突后未解决就 push，带标记文件被 workflow 补提交推上远端 | ① `grep -rlnE '^(<<<<<<<\|=======\|>>>>>>>)' assets/ daily/` 须无输出；② `nav_official.py` 的 `commit()` 三道防线（add 前/rebase 冲突后/push 前 `_strip_conflict_markers`）存在；③ Playwright 0 pageerror、`PRODUCT_LIBRARY.items>0`；④ 三 workflow 最近一轮 conclusion=success |
 | A19 | 新品预告泳道只显示 3 天（11-30，用户截图 11.30/12.01/12.02 三列） | 两层叠加：① `pull_cloud.py` 的 `merge_newproducts()` 按「最晚募集结束日」重算 `window.end`（=12-02），覆盖抓取脚本的 7 工作日窗口；② `fetch_newproducts.py` 在 11-27 改北京时间时把 `ref` 变成 aware datetime，`plausible()` 里 naive `d - aware ref` 抛 TypeError，被 CI 的 `\|\| true` 静默吞掉，新品抓取每天崩、数据停在 11-27，旧窄窗口残留 | ① `merge_newproducts()` 窗口 = `start=北京时间今天`、`end=add_workdays(today,6)`（同源工作日口径）；② `plausible()` 对 aware/naive ref 均可算；③ 三视口泳道 = 含今天共 7 个工作日、无周末（11-30 起末列 12-08）；④ 抓取脚本重跑退出码 0 且写回 JS/JSON |
 
 ## B. 发布与链路

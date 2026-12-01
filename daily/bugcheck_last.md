@@ -1,37 +1,44 @@
-全站排查 2026-11-30：修复1项（严重）
+全站排查 2026-12-01：修复1项（严重）
 
-> 用户反馈「没收到每日排查且现在有很严重的 Bug」，经全站排查确证 1 项严重 Bug：Git 冲突标记被推上远端，导致三个抓取 workflow 连续 failure 3 天、数据停更。已修复并补刷数据、双站发布、微信推送。
+> 用户反馈「每天没收到排查修复、持仓产品变成了 2 只」。排查确证 A18 严重 Bug 第三次复发：12-01 00:40 的建信小时级补抓 CI 把未解决的 Git 冲突标记写进 `assets/library.js` / `daily/library.json` 并推上远端，页面 JS 报 `Unexpected token '<<'`，产品库解析为空、持仓产品全部消失（表现为只剩 2 只）。已清除标记恢复页面，并从机制上修复 CI 写库流程防止复发。同时补跑云端排查并单独推送微信报告。
 
 ### 排查时间
-2026-11-30 09:02–09:40 GMT+8（补测）
-
-### 发现并修复的严重 Bug（修复前后）
-- **现象**：三个抓取 workflow（daily-fetch / nav-ccb / nav-rotate）从 11-28 起连续 failure（daily-fetch #33/#34/#38/#39/#40/#41、nav-ccb #147–#151、nav-rotate #356–#360），云端数据 `assets/data.js` 的 asOf/fetchedAt 停在 11-28 08:19，用户端数据停更近 3 天。
-- **根因**：CI 并发写产品库产生 rebase 冲突，`assets/library.js` 与 `daily/library.json` 被写入未解决的 Git 冲突标记（`<<<<<<< HEAD` / `=======` / `>>>>>>>`）并推送到远端 main。`daily/nav_holdings_t1.py` 的 `load_js_var()` 解析 `window.PRODUCT_LIBRARY` 失败（报「无法解析 assets/library.js 的 window.PRODUCT_LIBRARY」、exit 1），三个 workflow 的净值攻坚步骤全部失败；`check_data.py` 同时报「未来净值日」连锁告警（asOf 11-28 落后于净值日 11-29）。
-- **修复**：对比冲突两侧，保留净值更新到 11-27 的 HEAD 侧（A 侧，89 个产品较新），清除两文件的冲突标记并校验 JSON 可解析；追加 BUG_REGRESSION A18 回归项。
-- **修复后**：远端 library 干净（API 校验 markers=0），CI 重跑（run 46332849137）「净值攻坚」步骤由 failure 转 success，全流程 success；data.js asOf/fetchedAt 补刷到 2026-11-30 09:09、dataDate=11-29；`check_data.py` 417 校验点 0 FAIL/0 WARN；merge 时再次出现的冲突标记已解决并取 CI 较新版（fetchedAt 11-30 09:23）。
-- **注意**：这是 A1（并发写 data.js 致时间戳停更）的新变体——本次冲突落在 library.js/json 且标记被直接推上远端，属未覆盖场景，已登记 A18。
+2026-12-01 09:05–09:35 GMT+8
 
 ### 各项结果
-- **CI 状态**：修复后 daily-fetch run 46332849137 conclusion=success；nav-rotate 重跑 46335397075 conclusion=success；nav-ccb 重跑 46335782483 conclusion=success。三个 workflow 最近一轮均 success，历史 failure 均发生在修复前，已定位为同一根因。
-- **标记守卫**：`api_push.py check` 通过，三道守卫齐全，version 2026-11-27a10，缓存戳统一 20261127h，无冲突标记残留。
-- **收益口径自检**：`check_ann.py` 0 告警（0 持仓空跑，公开仓库仅 id+pid，**持仓数值校验未覆盖**）。
-- **数据口径核验**：`check_data.py` 退出码 0——4 只产品、417 个万收恒等式校验点、现金类豁免 0、FAIL 0 / WARN 0；结构真实性/万收-净值一致性/年化合理性/无未来净值日/冲突标记扫描全通过。
-- **数据新鲜度（含 fetchedAt）**：data.js 与 stats.json 的 asOf 均为 2026-11-30、fetchedAt 均为 2026-11-30 09:09、dataDate=11-29，二者一致、为当日抓取，无 A1 陈旧特征；library.js/json 的 fetchedAt=11-30 09:23。
-- **三视口**：桌面 1124×900 / 竖屏 393×852 / 横屏 1080×520 均 0 pageerror、0 console error；三主标签 pane 可见非空；竖屏趋势图 SVG 正常、无「图表加载中…」（E21）；新品卡各视口 2 张、均有 .rk、名称无「人民币」、nmeta 无横向溢出、竖屏空泳道不显示；两个筛选弹层各出选项；#metric-value 色 rgb(74,141,184) 与 --data-ink 一致（E22）。
-- **两站可达**：GitHub Pages 与 WorkBuddy 预览站均 HTTP 200，data.js asOf 均为 2026-11-30 09:09，缓存戳同为 20261127h；预览资源带 sharecode 返回 200 正常 JS。
+- **CI 状态**：daily-fetch run#44（46543861600）success；nav-ccb run#167（46545100613）success；nav-rotate run#378（46533745247）success。三个抓取 workflow 最近一轮均成功，抓取链路本身正常。
+- **标记守卫**：本地 check 通过（version 从 2026-11-30a09 bump 到 2026-12-01a01，已在 code_guard_marks.json 登记新标记「A18 防线」）。
+- **收益口径自检**：check_ann 退出码 0，0 只持仓、页面自检 0 告警（公开仓库仅保留交易 id+pid，无真实持仓明细，**持仓数值校验未覆盖**）。
+- **数据口径核验**：check_data 退出码 0，4 只产品 / 421 个万收恒等式校验点 / 0 FAIL / 0 WARN，结构真实性、万收-净值一致性、年化合理性全部通过。
+- **数据新鲜度（含 fetchedAt）**：stats.json 与 data.js 的 asOf=2026-12-01、fetchedAt=2026-12-01 08:19 一致，无 A1「净值新、时间戳旧」特征；lagging 3 只为源端披露滞后，未伪造。
+- **三视口冒烟**（1124×900 / 393×852 / 1080×520）：修复后 0 pageerror / 0 console error；三标签非空、图表 SVG 正常、竖屏无「图表加载中…」；新品卡片角标/筛选弹层/空泳道/T+1、数据色、closed 蓝框回归项全部通过；缓存戳统一 20261130i（NP_BUILD 与 __NP_LAYOUT_VERSION 一致）。
+- **两站可达**：GitHub Pages 与 WorkBuddy 预览站均可达；修复推送后两站 library.js 冲突标记归零、data.js asOf 12-01。
 
 ### 历史 Bug 回归核对
-`tools/BUG_REGRESSION.md` 全部条目（含新增 A18）逐项核对：A1 时间戳与 concurrency、B1/B2 守卫与缓存戳、E21 图表、E27 T+1、E18 空态、E43/E44/E60/E69/E70/E72–E80 前端关键点均无复发；新增 A18 冲突标记扫描 0 命中。无法自动验证项：E20/E15 WebKit/登录态/持仓数值——标注**未覆盖**，未谎报。
+- 回归清单 89 条（含本次新增 A18 机制根因说明），抽查 A17/A19/E21/E27/E42/E43/E44 关键点无复发；E20/E22 运行时样式、E15 WebKit、登录态相关项因公开仓库 0 持仓标注**未覆盖**。
+- **A18 复发**：本次为 A18 第三次复发（首现 11-28～11-30、修复于 11-30、12-01 00:40 再次复发），已按原根因修复并追加机制性防线。
+
+### 发现并修复的 Bug（修复前后）
+**A18 复发——冲突标记致页面持仓/产品库归零（严重）**
+- 修复前：`assets/library.js` 与 `daily/library.json` 各含 3 行冲突标记（`<<<<<<< HEAD` / `=======` / `>>>>>>> ...`），文件膨胀到 1.19MB；Playwright 报 `Unexpected token '<<'`，`PRODUCT_LIBRARY.items=0`、`DASHBOARD_HOLDINGS=0`，页面「覆盖产品」与持仓表全部消失——这就是「持仓产品变成 2 只」的直接原因。check_data FAIL 2 项。
+- 修复后：保留净值较新侧（A 侧 11 项净值更新、B 侧 0 项），清除全部冲突标记；library.js/json 恢复 228 只产品、解析正常；页面 0 JS 错误、产品库与持仓恢复；check_data 0 FAIL。
+- **机制性根因**：`daily/nav_official.py` 的 `commit()` 用 `pull --rebase --autostash` 且 `check=False` 静默吞错，rebase 冲突后未解决就 push，带标记文件被 workflow 补提交推上远端。已在 `commit()` 增加三道防线（add 前 / rebase 冲突后 / push 前均调用 `_strip_conflict_markers`，无法清理则 abort 放弃推送），并同步更新 BUG_REGRESSION A18。
 
 ### 数据滞后告警
-无。最新净值日 11-29 为周日，属源端披露节奏，未伪造。
+- lagging 3 只：交银稳享日日开19号、信银安盈象14天165号、中邮鸿锦7天45号，均为源端披露滞后，未伪造净值。
+
+### 每日排查推送问题说明
+- 云端 `bugcheck-cloud.yml`（北京 09:00 cron）在 11-27/28/29/30 每天均执行且 conclusion=success，Server酱返回 code:0、pushid 有效（服务端已接受），但用户端仍未收到——属于 Server酱→微信推送链路末端问题（可能为当日额度/渠道限制），非站点 Bug。
+- 今日 12-01 的定时轮次截至排查时（09:05）尚未触发。本次由本地全站排查补跑并单独推送微信报告，如实记录该情况。
+- 本地 WorkBuddy automation（adae950f）此前已 PAUSED，排查已迁至 GitHub Actions 云端，不再依赖本地客户端。
 
 ### 是否发布
-有修复，已发布。代码改动仅数据文件（library.js/json 冲突清理）与回归清单文档，缓存戳未 bump（非代码 JS）。
+是。修复文件：assets/library.js、daily/library.json（数据）、daily/nav_official.py（机制修复）、tools/code_guard_marks.json（守卫登记）、tools/BUG_REGRESSION.md（A18 更新）、daily/bugcheck_last.md（本留痕）。预览站已同步并重发。
+
+### 两站链接
 - GitHub Pages：https://tristarowe.github.io/wealth-dashboard/index.html
-- WorkBuddy 预览站：https://wbapp-t0zibstmicn6o6649v1k02.app.workbuddy.host/?sharecode=7ZRCM3XUN7（已重发，链接不变）
+- WorkBuddy 预览站：https://wbapp-t0zibstmicn6o6649v1k02.app.workbuddy.host/?sharecode=7ZRCM3XUN7
 
 ### 说明
-- 本轮未发生 WorkBuddy 平台 429 限流，未降级模型，由主模型承载，排查项未压缩。
-- 远端对齐：本地曾 ahead 4 / behind 6 分叉，先 merge 远端 CI 数据提交（冲突取 CI 较新版），再 push，未 force push、未覆盖他人提交；API 兜底与原生 push 均按守卫校验通过后才写。
+- 本轮未发生 429 限流、未降级模型，主模型承载、排查项未压缩。
+- 全程未 force push、未删分支、未覆盖他人提交；分叉按 merge 处理。

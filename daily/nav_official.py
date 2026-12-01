@@ -134,8 +134,47 @@ def apply(x, rows, point=None):
     return changed, src
 
 
+MARK_CONFLICT = ("<<<<<<<", "=======", ">>>>>>>")
+
+
+def _strip_conflict_markers(files):
+    """A18 防线：rebase 冲突时 git 会把 <<<<<<< 写进文件，若静默吞错就会被 commit/push
+    上远端（11-28、11-30、12-01 三次事故），页面 JS 解析报 Unexpected token '<<'、
+    产品库归零。此处在 add 之前逐文件扫描：有标记就保留 HEAD 侧、丢弃冲突侧，
+    返回仍残留标记的文件列表（非空则本轮放弃推送）。"""
+    bad = []
+    for f in files:
+        try:
+            text = open(f, encoding="utf-8").read()
+        except OSError:
+            continue
+        if not any(l.startswith(MARK_CONFLICT) for l in text.splitlines()):
+            continue
+        lines = text.splitlines()
+        kept, mode = [], None
+        for ln in lines:
+            s = ln.rstrip()
+            if s.startswith("<<<<<<<"):
+                mode = "ours"; continue
+            if s.startswith("======="):
+                mode = "theirs"; continue
+            if s.startswith(">>>>>>>"):
+                mode = None; continue
+            if mode in (None, "ours"):
+                kept.append(ln)
+        open(f, "w", encoding="utf-8", newline="").write("\n".join(kept) + "\n")
+        text2 = open(f, encoding="utf-8").read()
+        if any(l.startswith(MARK_CONFLICT) for l in text2.splitlines()):
+            bad.append(f)
+    return bad
+
+
 def commit(files, message):
     if os.environ.get("GITHUB_ACTIONS") != "true":
+        return
+    # A18 防线 1：add 之前清理冲突标记（防止上一轮已污染的工作区被再次提交）
+    if _strip_conflict_markers(files):
+        print("ERROR: 冲突标记无法清除，放弃提交（A18 防线）", file=sys.stderr)
         return
     subprocess.run(["git", "add"] + files, check=False, timeout=120)
     diff = subprocess.run(["git", "diff", "--cached", "--quiet"], check=False)
@@ -147,8 +186,27 @@ def commit(files, message):
     ident = ["git", "-c", "user.name=github-actions[bot]",
              "-c", "user.email=41898282+github-actions[bot]@users.noreply.github.com"]
     for _ in range(3):
-        subprocess.run(ident + ["pull", "--rebase", "--autostash", "origin", "main"],
-                       check=False, timeout=120)
+        r = subprocess.run(ident + ["pull", "--rebase", "--autostash", "origin", "main"],
+                           check=False, timeout=120)
+        # A18 防线 2：rebase 冲突后 git 会把标记写进文件，必须先清标记再 continue/push。
+        # 若 rebase 处于中间态，先解决为 ours（本轮已抓到的净值）再继续。
+        if r.returncode != 0:
+            if _strip_conflict_markers(files):
+                subprocess.run(ident + ["rebase", "--abort"], check=False, timeout=60)
+                break
+            for f in files:
+                subprocess.run(["git", "add", "--", f], check=False, timeout=60)
+            c = subprocess.run(ident + ["rebase", "--continue"], check=False, timeout=120,
+                               env={**os.environ, "GIT_EDITOR": "true"})
+            if c.returncode != 0:
+                subprocess.run(ident + ["rebase", "--abort"], check=False, timeout=60)
+                break
+        # A18 防线 3：push 之前再扫一次，绝不把带标记的文件推上远端
+        if _strip_conflict_markers(files):
+            print("ERROR: rebase 后仍有冲突标记，放弃推送（A18 防线）", file=sys.stderr)
+            subprocess.run(ident + ["rebase", "--abort"], check=False, timeout=60)
+            return
+        subprocess.run(["git", "add"] + files, check=False, timeout=120)
         if subprocess.run(ident + ["push", "origin", "HEAD:main"],
                           check=False, timeout=180).returncode == 0:
             return
