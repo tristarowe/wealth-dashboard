@@ -180,6 +180,20 @@ def main():
         err = Path(__file__).resolve().parent / "shot_error.txt"
         if err.exists():
             desp += f"\n\n截图错误：{err.read_text(encoding='utf-8').strip()[:180]}"
+    # 2026-12-01：抓取步骤失败已在 workflow 里重试三次后消化，不再阻断本条推送。
+    # 如实标注异常步骤，避免用户把滞后净值误当成当日完整数据。
+    alerts = []
+    for var, label in (
+        ("NAV_ATTACK_FAILED", "净值攻坚"),
+        ("FETCH_DATA_FAILED", "基础净值抓取"),
+        ("NAV_OFFICIAL_FAILED", "建信系净值刷新"),
+        ("SYNC_NAV_FAILED", "净值底稿同步"),
+    ):
+        if os.environ.get(var) == "1":
+            alerts.append(label)
+    if alerts:
+        desp += ("\n\n⚠️ 本轮部分抓取步骤异常：" + "、".join(alerts)
+                 + "，以上为已获取的数据（净值可能滞后）。")
     if "--test" in sys.argv:
         title = "【测试】" + title
     if not send(title, desp):

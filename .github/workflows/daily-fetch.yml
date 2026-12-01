@@ -57,26 +57,115 @@ jobs:
         # 否则当天新增的品会漏抓 T-1（2026-11-19 建信嘉鑫7天第63期即因此停在 T-2）
         run: python daily/pull_cloud.py || true
 
+      - name: 数据自愈（清除冲突标记，防攻坚启动即失败）
+        id: heal
+        env:
+          PYTHONIOENCODING: utf-8
+        # 2026-11-28/11-30/12-01 三次事故：main 上残留 git 冲突标记，攻坚脚本同一秒
+        # 抛「无法解析 window.PRODUCT_LIBRARY」退出，后续含微信推送全部 skipped。
+        # 单纯重试无效，必须先清洗结构性污染（保留 ours 侧，不动任何净值口径）。
+        run: |
+          if python daily/heal_data.py; then
+            echo "HEAL_OK=1" >> "$GITHUB_ENV"
+          else
+            echo "::warning::数据自愈未清除全部冲突标记，攻坚可能失败（仍继续后续步骤）" >&2
+            echo "HEAL_OK=0" >> "$GITHUB_ENV"
+          fi
+
       - name: 净值攻坚（NLC165：持仓优先 + 全库精确补漏 + 建信官网）
+        id: attack
         env:
           PYTHONIOENCODING: utf-8
           NAV_NO_COMMIT: "1"
         # 先按交易记录的真实持仓清单抓 T-1；--all 复用同一份 NLC165 索引精确补非持仓产品
-        # （只接受精确名称/ECD + 真实净值，跳过现金类 1.0 占位）。中国理财网兜底交给下方轮换步骤
-        run: python daily/nav_holdings_t1.py --all --gap 0.15
+        # （只接受精确名称/ECD + 真实净值，跳过现金类 1.0 占位）。中国理财网兜底交给下方轮换步骤。
+        # 2026-12-01 自动重试 + 不阻断：源端偶发 502/限频最多重试 3 次（20s/40s 退避）；
+        # 三次均失败也继续提交/推送，只在推送里标注异常，避免整轮 skipped 导致用户收不到消息。
+        run: |
+          ok=0
+          for i in 1 2 3; do
+            echo "::group::净值攻坚 第 $i/3 次"
+            if python daily/nav_holdings_t1.py --all --gap 0.15; then
+              ok=1
+              echo "::endgroup::"
+              break
+            else
+              rc=$?
+              echo "::endgroup::"
+              if [ "$i" -lt 3 ]; then
+                delay=$((20 * i))
+                echo "::warning::净值攻坚第 $i 次失败（exit $rc），${delay}s 后重试" >&2
+                sleep "$delay"
+                python daily/heal_data.py || true
+              fi
+            fi
+          done
+          if [ "$ok" = "1" ]; then
+            echo "NAV_ATTACK_FAILED=0" >> "$GITHUB_ENV"
+          else
+            echo "::warning::净值攻坚三次均失败，继续后续抓取/提交/推送（数据可能滞后）" >&2
+            echo "NAV_ATTACK_FAILED=1" >> "$GITHUB_ENV"
+          fi
 
       - name: 抓取净值并更新数据
         env:
           PYTHONIOENCODING: utf-8
           PW_CHANNEL: ""
-        run: python daily/fetch_data.py
+        # 2026-12-01：基础抓取失败也不再阻断后续步骤（原裸跑一次失败即整轮 skipped）。
+        # 最多三次，仍失败则记标记、继续提交其他步骤已抓到的数据并照常推送。
+        run: |
+          ok=0
+          for i in 1 2 3; do
+            echo "::group::基础净值抓取 第 $i/3 次"
+            if python daily/fetch_data.py; then
+              ok=1
+              echo "::endgroup::"
+              break
+            else
+              rc=$?
+              echo "::endgroup::"
+              if [ "$i" -lt 3 ]; then
+                echo "::warning::基础净值抓取第 $i 次失败（exit $rc），$((15 * i))s 后重试" >&2
+                sleep $((15 * i))
+              fi
+            fi
+          done
+          if [ "$ok" = "1" ]; then
+            echo "FETCH_DATA_FAILED=0" >> "$GITHUB_ENV"
+          else
+            echo "::warning::基础净值抓取三次均失败，继续后续步骤（数据可能滞后）" >&2
+            echo "FETCH_DATA_FAILED=1" >> "$GITHUB_ENV"
+          fi
 
       - name: 刷新产品库建信系净值（建信 chart + 建行官网 NLC165 双源取较新）
         env:
           PYTHONIOENCODING: utf-8
         # 建信官网 chart 自身滞后约一个交易日（T 日上午只到 T-2），
-        # 建行官网 NLC165 通常已有 T-1，故按「日期更晚者」补尾部点，见脚本头部口径说明
-        run: python daily/nav_official.py
+        # 建行官网 NLC165 通常已有 T-1，故按「日期更晚者」补尾部点，见脚本头部口径说明。
+        # 2026-12-01：同攻坚步骤加重试 + 不阻断，失败只记标记。
+        run: |
+          ok=0
+          for i in 1 2 3; do
+            echo "::group::建信系净值刷新 第 $i/3 次"
+            if python daily/nav_official.py; then
+              ok=1
+              echo "::endgroup::"
+              break
+            else
+              rc=$?
+              echo "::endgroup::"
+              if [ "$i" -lt 3 ]; then
+                echo "::warning::建信系净值刷新第 $i 次失败（exit $rc），$((15 * i))s 后重试" >&2
+                sleep $((15 * i))
+              fi
+            fi
+          done
+          if [ "$ok" = "1" ]; then
+            echo "NAV_OFFICIAL_FAILED=0" >> "$GITHUB_ENV"
+          else
+            echo "::warning::建信系净值刷新三次均失败，继续后续步骤（数据可能滞后）" >&2
+            echo "NAV_OFFICIAL_FAILED=1" >> "$GITHUB_ENV"
+          fi
 
       - name: 刷新产品库农银/信银/兴银/民生/中邮净值（官网直连，第一批 2026-11-22 + 民生 2026-11-23 + 中邮 2026-11-27）
         env:
@@ -114,7 +203,14 @@ jobs:
           PYTHONIOENCODING: utf-8
         # 抓取链路可能只更新 library.js（如 nav_rotate 轮换补抓），data.js 仍停在旧日；
         # 此处按 regCode 把 library 较新净值回填 data.js，保证前端去重后显示 T-1。
-        run: python daily/sync_nav_data.py
+        # 2026-12-01：同步失败只记警告，不再阻断提交/推送。
+        run: |
+          if python daily/sync_nav_data.py; then
+            echo "SYNC_NAV_FAILED=0" >> "$GITHUB_ENV"
+          else
+            echo "::warning::净值底稿同步失败，继续提交/推送（数据可能不同步）" >&2
+            echo "SYNC_NAV_FAILED=1" >> "$GITHUB_ENV"
+          fi
 
       - name: 提交数据
         id: commit
@@ -216,4 +312,33 @@ jobs:
               exit 1
             fi
             git push origin HEAD:main
+          fi
+
+      - name: 任务失败告警（无推送或阻断失败时兜底）
+        # 2026-12-01：抓取失败已在各步骤消化，job 可能显示 success 但用户什么都没收到。
+        # 这里统一兜底：①job 真失败；②本轮无数据变化（无常规推送）且关键抓取步骤报过异常
+        # 才发一条告警，避免每天无意义的通知。notify.py --fail 走独立标题，夜间也发。
+        if: always()
+        env:
+          SERVERCHAN_SENDKEY: ${{ secrets.SERVERCHAN_SENDKEY }}
+          CHANGED: ${{ steps.commit.outputs.changed }}
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          need=0
+          msg=""
+          if [ "$JOB_STATUS" != "success" ]; then
+            need=1
+            msg="daily-fetch 本轮失败（$JOB_STATUS），详见 GitHub Actions 日志"
+          fi
+          if [ "${NAV_ATTACK_FAILED:-0}" = "1" ] || [ "${FETCH_DATA_FAILED:-0}" = "1" ] || \
+             [ "${NAV_OFFICIAL_FAILED:-0}" = "1" ] || [ "${SYNC_NAV_FAILED:-0}" = "1" ]; then
+            if [ "$CHANGED" != "true" ]; then
+              need=1
+              msg="daily-fetch 抓取异常且本轮无数据变化（未发常规推送），详见 GitHub Actions 日志"
+            fi
+          fi
+          if [ "$need" = "1" ]; then
+            FAIL_MSG="$msg" python daily/notify.py --fail || true
+          else
+            echo "无需失败告警"
           fi
