@@ -103,13 +103,11 @@ jobs:
         # 代销机构从销售文件要素表实测（A/B/F 级证据），未取到才留"待核实"
         run: python daily/fetch_newproducts.py --days 14 --limit 200 --gap 1.2 || true
 
-      - name: 新品成立后自动并入产品库
-        env:
-          PYTHONIOENCODING: utf-8
-        # 幂等：仅并入"成立日<=今天且登记编码未入库"的新品，并为占位产品补抓净值
-        # 提交统一交给下方「提交数据」步骤，避免双重 push 竞态
-        run: python daily/promote_newproducts.py --gap 1.2 --no-self-commit || true
-        # 2026-11-24：--no-self-commit 参数已补齐（原脚本未定义，导致本步骤每次必失败）。
+      # 2026-12-01：新品并入产品库移到微信推送之后「后台静默」执行。
+      # 理由：并入耗时约 5 分钟（今日 304s），且与当日收益/新品预告推送内容无关——
+      # 推送读的是 shots_meta.json + assets/newproducts.js（fetch_newproducts 产物），
+      # 均在本步骤之前就绪；并入只写 library.js/library.json，不参与截图与推送。
+      # 用户先收到收益长图，不再为并入等待 5 分钟。
 
       - name: 同步产品库较新净值到持仓底稿（按登记编码，防双源不同步）
         env:
@@ -169,9 +167,53 @@ jobs:
 
       - name: 微信推送
         # 2026-11-26：推送唯一触发条件 = 全部抓取步骤跑完 + 确有新数据提交（不再按钟点无条件发）
+        # 2026-12-01：并入已后置，此步只依赖收益数据与新品预告数据，二者此前已就绪
         if: steps.commit.outputs.changed == 'true'
         env:
           PYTHONIOENCODING: utf-8
           SERVERCHAN_SENDKEY: ${{ secrets.SERVERCHAN_SENDKEY }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python daily/notify.py
+
+      - name: 新品成立后并入产品库（推送后后台静默执行）
+        # 2026-12-01：从「提交数据」之前移到推送之后，避免用户为并入多等约 5 分钟。
+        # 幂等：仅并入"成立日<=今天且登记编码未入库"的新品，并为占位产品补抓净值。
+        # 本步只改 library.js/library.json，不触碰任何推送/截图数据，失败不影响已收到的推送。
+        # always()：即使推送步骤因第三方/网络异常失败，仍照常后台并入
+        if: always() && steps.commit.outputs.changed == 'true'
+        env:
+          PYTHONIOENCODING: utf-8
+        run: python daily/promote_newproducts.py --gap 1.2 --no-self-commit || true
+        # --no-self-commit：并入产物统一交给下方「提交新品并入数据」步骤，避免双重 push 竞态
+
+      - name: 提交新品并入数据
+        id: commit_promote
+        if: always() && steps.commit.outputs.changed == 'true'
+        # 并入只写 library.js / library.json；独立提交，不阻塞上面的推送时点。
+        # 复用主提交的三重试 rebase 逻辑：同组 nav-data 串行，但晚间轮/其他 push 仍可能插入。
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets/library.js daily/library.json
+          if git diff --cached --quiet; then
+            echo "新品并入无数据变化"
+          else
+            git commit -m "data: promote new products $(date -u +'%Y-%m-%d')"
+            ok=0
+            for i in 1 2 3; do
+              git fetch origin main
+              if git rebase origin/main; then ok=1; break; fi
+              for f in assets/library.js daily/library.json; do
+                git checkout --theirs -- "$f" 2>/dev/null || true
+                git add -- "$f" 2>/dev/null || true
+              done
+              if git -c core.editor=true rebase --continue; then ok=1; break; fi
+              git rebase --abort 2>/dev/null || true
+              sleep 3
+            done
+            if [ "$ok" != 1 ]; then
+              echo "::error::新品并入数据 rebase 三次失败，请人工干预" >&2
+              exit 1
+            fi
+            git push origin HEAD:main
+          fi

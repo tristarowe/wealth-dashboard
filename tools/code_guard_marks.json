@@ -965,7 +965,12 @@
       "python daily/nav_sites.py",
       "group: nav-data",
       "rebase 三次失败，数据未提交",
-      "--theirs"
+      "--theirs",
+      "新品成立后并入产品库（推送后后台静默执行）",
+      "always() && steps.commit.outputs.changed == 'true'",
+      "python daily/promote_newproducts.py --gap 1.2 --no-self-commit || true",
+      "git add assets/library.js daily/library.json",
+      "rebase 三次失败，请人工干预"
     ],
     "tools/sync_pages.py": [
       "def guard_marks"
