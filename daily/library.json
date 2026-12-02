@@ -1,6 +1,6 @@
 {
   "asOf": "2026-12-01",
-  "fetchedAt": "2026-12-02 09:21",
+  "fetchedAt": "2026-12-02 09:22",
   "source": "建行新品公告·销售文件要素表 + 中国理财网净值",
   "window": {
     "start": "2026-08-01",
@@ -85,7 +85,8 @@
         null
       ],
       "latestDate": "",
-      "latestNav": null
+      "latestNav": null,
+      "bocTried": "2026-12-02"
     },
     {
       "id": "LZ7001026002198",
@@ -105,7 +106,8 @@
         null
       ],
       "latestDate": "",
-      "latestNav": null
+      "latestNav": null,
+      "bocTried": "2026-12-02"
     },
     {
       "id": "LZ7001026002210",
@@ -125,7 +127,8 @@
         null
       ],
       "latestDate": "",
-      "latestNav": null
+      "latestNav": null,
+      "bocTried": "2026-12-02"
     },
     {
       "id": "LZ7001426003245",
@@ -1744,7 +1747,8 @@
         -0.01
       ],
       "latestDate": "2026-11-27",
-      "latestNav": 1.000356
+      "latestNav": 1.000356,
+      "bocTried": "2026-12-02"
     },
     {
       "id": "LZ7001426002797",
