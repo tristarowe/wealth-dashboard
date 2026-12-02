@@ -330,23 +330,18 @@ PSBC_LIST = "https://www.psbc-wm.com/pswm-api/product/search?pageNum={page}"
 
 
 def pull_psbc(gap, max_pages=0):
-    """返回 {regCode: (date, nav)}。max_pages=0 表示不抓。"""
+    """返回 {regCode: (date, nav)}。max_pages=0 表示不抓。
+
+    中邮官网列表按登记编码升序、每页固定 10 条、共 ~440 页，2026 新品集中在
+    尾部（380~440 页）。故 max_pages=N 抓「最后 N 页」而非前 N 页——否则 N=60
+    只能覆盖 2020 年老产品，新品永远抓不到（2026-12-02 实测前 15 页仅老编码）。
+    """
     idx = {}
     if not max_pages:
         return idx
-    page = 1
-    while page <= max_pages:
-        code, text = http_get(PSBC_LIST.format(page=page),
-                              referer="https://www.psbc-wm.com/", timeout=25, legacy=True)
-        if code != 200 or not text:
-            break
-        try:
-            j = json.loads(text)
-        except json.JSONDecodeError:
-            break
-        data = j.get("data") or {}
-        arr = data.get("list") or []
-        for x in arr:
+
+    def absorb(data):
+        for x in data.get("list") or []:
             reg = str(x.get("wp_registration_code") or "").strip()
             nd = norm_date(x.get("update_date"))
             nav = fnum(x.get("nav"))
@@ -356,22 +351,61 @@ def pull_psbc(gap, max_pages=0):
             prev = idx.get(reg)
             if prev is None or nd > prev[0]:
                 idx[reg] = (nd, nav)
-        if not arr or data.get("lastPage") or page >= int(data.get("totalPage") or 1):
+
+    # 先探首页拿 totalPage（服务端固定 pageSize=10，pageSize 参数无效）
+    try:
+        code, text = http_get(PSBC_LIST.format(page=1),
+                              referer="https://www.psbc-wm.com/", timeout=25, legacy=True)
+    except Exception:
+        return idx
+    if code != 200 or not text:
+        return idx
+    try:
+        first = json.loads(text).get("data") or {}
+    except json.JSONDecodeError:
+        return idx
+    absorb(first)
+    total = int(first.get("totalPage") or 1)
+    start = max(2, total - max_pages + 1)  # 首页已抓，从第 2 页起补尾部区间
+    for page in range(start, total + 1):
+        try:
+            code, text = http_get(PSBC_LIST.format(page=page),
+                                  referer="https://www.psbc-wm.com/", timeout=25, legacy=True)
+        except Exception:
+            continue
+        if code != 200 or not text:
             break
-        page += 1
+        try:
+            data = json.loads(text).get("data") or {}
+        except json.JSONDecodeError:
+            break
+        absorb(data)
         if gap:
             time.sleep(gap)
     return idx
 
 
 # ---------------- 路径 2b：交银理财官网单点兜底 ----------------
-# 少数交银产品（如灵动慧利日开132/133号、固收精选日开12号）官网已披露 T-1，
-# 但建行代销 NLC165 未收录或持平，用官网 fundcode 直接抓最新点补上。
-# fundcode 由产品登记编码映射，避免按名称匹配（同名多期易串）。
+# 交银产品官网（bocommwm）常先于建行代销 NLC165 披露 T-1，或 NLC165 根本未收录；
+# 用官网 fundcode 精确抓最新点补上。fundcode 由登记编码映射、按库内净值量级消歧，
+# 避免按名称匹配串到同名多持有期份额（如日开114号有 7/90 天两版、13号有三版）。
+# 2026-12-02 从 3 只扩到 16 只：官网关键词按简称检索 + 净值±5万份消歧逐只核验。
 BOCOM_FUNDCODES = {
-    "LZ7000926001562": "5811226658",  # 稳享灵动慧利日开133号（7天持有期）
-    "LZ7000926001560": "5811226608",  # 稳享灵动慧利日开132号（7天持有期）
-    "LZ7000926001674": "5811226579",  # 稳享固收精选日日开12号
+    "Z7000926001562": "5811226658",  # 稳享灵动慧利日开133号（7天持有期）
+    "Z7000926001560": "5811226608",  # 稳享灵动慧利日开132号（7天持有期）
+    "Z7000926001674": "5811226579",  # 稳享固收精选日日开12号
+    "Z7000926002184": "5811226809",  # 稳享慧选日开49号（180天持有期）
+    "Z7000926002345": "5811226812",  # 稳享灵动慧利日开80号（14天持有期）
+    "Z7000926002133": "5811226811",  # 稳享灵动慧利日开69号（14天持有期）
+    "Z7000926002157": "5811226777",  # 稳享慧选日开41号（90天持有期）
+    "Z7000926001950": "5811226688",  # 稳享灵动慧利日开114号（90天持有期，nav=1.0064）
+    "Z7000926001800": "5811226687",  # 稳享灵动慧利日开79号（14天持有期）
+    "Z7000926001926": "5811226680",  # 稳享慧选日开19号（180天持有期）
+    "Z7000926001927": "5811226663",  # 稳享慧选日开39号（90天持有期）
+    "Z7000926001471": "5811226656",  # 稳享慧选日开36号（90天持有期）
+    "Z7000926001549": "5811226634",  # 稳享慧选日开5号（180天持有期）
+    "Z7000926001548": "5811226623",  # 稳享慧选日开13号（90天持有期，nav=1.0087）
+    "Z7000926001561": "5811226587",  # 稳享灵动慧利日开93号（30天持有期）
 }
 BOCOM_BASE = "https://www.bocommwm.com"
 BOCOM_LIST = "/SITE/queryJylcProductInfo.do"
@@ -847,13 +881,19 @@ def main():
                 if ident:
                     hit = (ident[0], ident[1])
                     src = "建行官网身份核"
-            # 交银官网单点兜底：按 pid 精确锁定 fundcode，官网已披露更新时采用。
+            # 交银官网单点兜底：按登记编码(reg)精确锁定 fundcode，官网已披露更新时采用。
+            # BOCOM_FUNDCODES 键统一用 Z7 登记编码（与 cmap/alias 同源），不用 LZ7 的 pid。
             # 必须过隐含万份收益 ±5 校验，防 fundcode 映射错配串份额。
-            if hit is None and pid in BOCOM_FUNDCODES:
-                bp = bocom_idx.get(BOCOM_FUNDCODES[pid])
+            if hit is None and reg in BOCOM_FUNDCODES:
+                bp = bocom_idx.get(BOCOM_FUNDCODES[reg])
                 if bp and curnav and -5 <= (bp[1] - curnav) * 10000 <= 5:
                     hit = bp
                     src = "交银理财官网"
+            # 中邮官网兜底（全库）：NLC165 未命中时按登记编码精确取中邮官网最新点。
+            # 与持仓循环同源（psbc 由 --psbc-pages 抓取）；下方净值量级/占位校验照常生效。
+            if hit is None and reg in psbc:
+                hit = psbc[reg]
+                src = "中邮理财官网"
             # 首点打底覆盖（全库）：源端披露成立日真实首点时替换打底 1.0。
             # 必须早于 hit[0]<=cur——打底后 cur 已等于成立日，同日真实点会被误判"不更新"。
             if hit and str(x.get("seedBase") or "") == str(hit[0]):

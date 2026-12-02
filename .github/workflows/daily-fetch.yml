@@ -107,7 +107,7 @@ jobs:
           ok=0
           for i in 1 2 3; do
             echo "::group::净值攻坚 第 $i/3 次"
-            if python daily/nav_holdings_t1.py --all --gap 0.15; then
+            if python daily/nav_holdings_t1.py --all --gap 0.15 --psbc-pages 60; then
               ok=1
               echo "::endgroup::"
               break

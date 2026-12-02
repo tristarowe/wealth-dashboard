@@ -194,6 +194,18 @@
 
 ---
 
+## E105 交银官网兜底名单扩容 + 中邮官网直连全库接入（2026-12-02）
+- **症状**：产品库 231 只中，交银 21 只里 13 只、中邮 13 只里 11 只净值滞后 1 日（11-30，基准 T-1=12-01）。
+- **根因**：① `BOCOM_FUNDCODES` 只有 3 只 pid，交银滞后产品全不在名单，只能靠中国理财网限频轮换（每轮 5 只）轮不到；② 中邮 `--psbc-pages` 默认 0、`daily-fetch.yml` 未传该参数，且 `pull_psbc()` 从头翻页（列表按登记编码升序、共 440 页、新品在尾部 380~440 页），即使传 60 也只覆盖老产品；③ 全库扩展循环根本没接 psbc 数据，只有持仓循环用。
+- **修复**：
+  - `daily/nav_holdings_t1.py`：`BOCOM_FUNDCODES` 3→15 只，键统一为 Z7 登记编码（原用 pid 查键本身是 bug），官网关键词按简称检索 + 库内净值±5万份消歧（114号 7/90天两版、13号三版均精确锁定）；第 866 行 `BOCOM_FUNDCODES[pid]` 改 `[reg]`。
+  - `pull_psbc()` 改为抓尾部 N 页（`start=total-max_pages+1`），`--psbc-pages 60` 覆盖全部 2026 产品；全库扩展新增中邮官网兜底（`hit is None` 且 `reg in psbc`，仍过净值量级/占位校验）。
+  - `.github/workflows/daily-fetch.yml`：攻坚命令加 `--psbc-pages 60`。
+- **验证**：py_compile 通过；真实跑 `--all --gap 0.1 --psbc-pages 60` 抓中邮 270 只、交银兜底 15 只，133 号 11-30→12-01 nav=1.0095；library.json/library.js 完全一致、231 只净值无异常。守卫 `2026-12-02a08`。
+- **边界**：中邮 11 只滞后产品官网最新点本身也是 11-30（逐页扫描 page 398~430 实测），当下拉不回 T-1 属源端状态；接入后源端一披露即可第一时间拉回。交银其余 12 只官网同为 11-30，同理。中银 15 只属源端滞后（官网实测仅到 11-27/11-29），非本地故障。
+
+---
+
 ## 核对方式（每日排查）
 - 自动化流水线：GitHub Actions `.github/workflows/bugcheck-cloud.yml`（北京 09:00 定时 + 手动 dispatch），执行 `daily/cloud_bugcheck.py`，9 项检查全在云端完成、报告直推 Server酱；不再依赖本地 WorkBuddy automation（已暂停）。
 - 旧 automation「全站每日排查与修复（06:00）」prompt 仍保留作口径参考；429 自动换 lite 模型偏好在用户级 MEMORY.md。
