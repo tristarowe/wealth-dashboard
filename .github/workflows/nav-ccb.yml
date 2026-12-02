@@ -24,6 +24,8 @@ on:
 
 permissions:
   contents: write
+  # 2026-12-02：看门狗需要用 GITHUB_TOKEN dispatch daily-fetch（补漏触发）
+  actions: write
 
 concurrency:
   # 2026-11-24 修复：与 daily-fetch / nav-rotate 统一分组，避免并发写 data.js 触发 rebase 冲突
@@ -84,3 +86,13 @@ jobs:
             fi
             git push origin HEAD:main
           fi
+
+      - name: 早间 daily-fetch 漏触发看门狗
+        # 2026-12-02：cron 挂号 07:30 的 daily-fetch 曾整轮未生成（GitHub 调度丢事件），
+        # 导致当天没数据没推送。小时任务稳定触发，08:00–11:59 之间若当天无早间 run
+        # 则自动 dispatch 一次补跑（正常推送）。窗口外/已有 run 时脚本自行跳过。
+        if: always()
+        env:
+          PYTHONIOENCODING: utf-8
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python daily/morning_watchdog.py || true

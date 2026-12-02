@@ -18,7 +18,22 @@ on:
   schedule:
     - cron: "30 23 * * *"   # UTC 23:30 = 北京次日 07:30 挂号，排队 35～45 分钟后落点≈08:05～08:15（前一日汇总）
     - cron: "50 13 * * *"   # UTC 13:50 = 北京 21:50（当日净值，只更新数据不推微信）
+    # 2026-12-02：第二层冗余。12-02 早间 07:30 那次 cron 事件被 GitHub 直接丢弃（无 run 生成），
+    # 加一个错峰挂号做备份；与 07:30 都成功时，后一轮因「无数据变化」快速结束、不会重复推送。
+    # 真正兜底是挂在小时任务上的 morning_watchdog.py（见 nav-ccb / nav-rotate 末尾）。
+    - cron: "15 0 * * *"   # UTC 00:15 = 北京 08:15 挂号（备份，只补当日 T-1）
   workflow_dispatch:
+    inputs:
+      skip_push:
+        # 2026-12-02：手动补跑只更数据、不推微信（也不生成长图，省约 10 秒）。
+        # schedule 触发时 inputs 为空，比较式 `!= 'true'` 成立，早/晚轮行为完全不变。
+        description: "补跑时跳过微信推送与长图（只更新数据）：false=正常推送 / true=静默补跑"
+        required: false
+        default: "false"
+        type: choice
+        options:
+          - "false"
+          - "true"
 
 permissions:
   contents: write
@@ -253,7 +268,8 @@ jobs:
 
       - name: 生成看板长图
         # 只有本轮真的抓到并提交了新数据才生成长图/推送，避免源端未披露时空推打扰
-        if: steps.commit.outputs.changed == 'true'
+        # skip_push=true 的手动补跑连长图一起跳过（纯静默补数据）
+        if: steps.commit.outputs.changed == 'true' && inputs.skip_push != 'true'
         env:
           PYTHONIOENCODING: utf-8
           PW_CHANNEL: ""
@@ -264,7 +280,8 @@ jobs:
       - name: 微信推送
         # 2026-11-26：推送唯一触发条件 = 全部抓取步骤跑完 + 确有新数据提交（不再按钟点无条件发）
         # 2026-12-01：并入已后置，此步只依赖收益数据与新品预告数据，二者此前已就绪
-        if: steps.commit.outputs.changed == 'true'
+        # 2026-12-02：手动 dispatch 传 skip_push=true 可静默补数据（夜间不推规则仍在 notify.py）
+        if: steps.commit.outputs.changed == 'true' && inputs.skip_push != 'true'
         env:
           PYTHONIOENCODING: utf-8
           SERVERCHAN_SENDKEY: ${{ secrets.SERVERCHAN_SENDKEY }}
@@ -318,7 +335,8 @@ jobs:
         # 2026-12-01：抓取失败已在各步骤消化，job 可能显示 success 但用户什么都没收到。
         # 这里统一兜底：①job 真失败；②本轮无数据变化（无常规推送）且关键抓取步骤报过异常
         # 才发一条告警，避免每天无意义的通知。notify.py --fail 走独立标题，夜间也发。
-        if: always()
+        # 2026-12-02：skip_push=true 的手动静默补跑连告警也不发（用户明确要求补跑不推送）。
+        if: always() && inputs.skip_push != 'true'
         env:
           SERVERCHAN_SENDKEY: ${{ secrets.SERVERCHAN_SENDKEY }}
           CHANGED: ${{ steps.commit.outputs.changed }}

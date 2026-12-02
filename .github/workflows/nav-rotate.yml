@@ -15,6 +15,8 @@ on:
 
 permissions:
   contents: write
+  # 2026-12-02：看门狗需要用 GITHUB_TOKEN dispatch daily-fetch（补漏触发）
+  actions: write
 
 concurrency:
   # 2026-11-24 修复：与 daily-fetch / nav-ccb 统一分组，串行写 data.js/library.js，杜绝并发 rebase 冲突
@@ -39,3 +41,12 @@ jobs:
         env:
           PYTHONIOENCODING: utf-8
         run: python daily/nav_rotate.py --limit ${{ inputs.limit || '8' }} --prefer ${{ inputs.prefer || 'auto' }}
+
+      - name: 早间 daily-fetch 漏触发看门狗
+        # 2026-12-02：第二条兜底（与 nav-ccb 的 :37 错开到 :07），任一小时任务存活即可补发。
+        # 08:00–11:59 之间若当天无 daily-fetch run 则 dispatch 一次；窗口外/已有 run 自动跳过。
+        if: always()
+        env:
+          PYTHONIOENCODING: utf-8
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python daily/morning_watchdog.py || true
