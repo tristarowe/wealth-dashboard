@@ -1,6 +1,6 @@
 {
   "asOf": "2026-12-01",
-  "fetchedAt": "2026-12-02 09:22",
+  "fetchedAt": "2026-12-02 09:38",
   "source": "建行新品公告·销售文件要素表 + 中国理财网净值",
   "window": {
     "start": "2026-08-01",
@@ -206,13 +206,17 @@
       "inception": "2026-12-01",
       "raiseStart": "2026-11-26",
       "raiseEnd": "2026-11-30",
-      "dates": [],
-      "nav": [],
+      "dates": [
+        "2026-12-01"
+      ],
+      "nav": [
+        1.0
+      ],
       "per10k": [
         null
       ],
-      "latestDate": "",
-      "latestNav": null
+      "latestDate": "2026-12-01",
+      "latestNav": 1.0
     },
     {
       "id": "LZ7001626001160",
@@ -226,13 +230,17 @@
       "inception": "2026-12-01",
       "raiseStart": "2026-11-26",
       "raiseEnd": "2026-11-30",
-      "dates": [],
-      "nav": [],
+      "dates": [
+        "2026-12-01"
+      ],
+      "nav": [
+        1.0
+      ],
       "per10k": [
         null
       ],
-      "latestDate": "",
-      "latestNav": null
+      "latestDate": "2026-12-01",
+      "latestNav": 1.0
     },
     {
       "id": "LZ7001626001126",
@@ -247,16 +255,19 @@
       "raiseStart": "2026-11-24",
       "raiseEnd": "2026-11-26",
       "dates": [
-        "2026-11-27"
+        "2026-11-27",
+        "2026-11-30"
       ],
       "nav": [
-        1.0
+        1.0,
+        1.0001
       ],
       "per10k": [
-        null
+        null,
+        1.0
       ],
-      "latestDate": "2026-11-27",
-      "latestNav": 1.0,
+      "latestDate": "2026-11-30",
+      "latestNav": 1.0001,
       "navTried": "2026-12-01",
       "source": "建行App持仓明细·起息日份额按1.000000确认（用户截图核验 2026-11-27）"
     },

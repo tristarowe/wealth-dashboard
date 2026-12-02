@@ -148,6 +148,11 @@ ORG_TOKENS = tuple(sorted([
 CHANNEL_SUFFIX = ("数字人民币专享", "房贷专享", "私行专享", "代销", "专属", "尊享")
 # 尾部份额字母正则：代销网用单个大写字母标识份额（A/B/D/I/E…），库内名不带。
 _SHARE_TAIL_RE = re.compile(r"[A-Z]$")
+# 2026-12-02：建行代销网还有「…A份额 / …代工优享」这类写法（招银全系列），
+# 旧正则只剥尾部单个字母，剥不掉「A份额」「代工优享」，导致身份核对不上、
+# 新品（添利日开30号/增鑫30天4号/鑫鼎14天10号）首点一直补不进来。
+# 这里按「整段后缀」剥离，仍只匹配结尾、不做 contains，避免串到别的编号。
+_SHARE_WORD_TAIL_RE = re.compile(r"(?:[A-Z]份额|代工优享|[A-Z]类份额)$")
 
 
 def identity_key(s):
@@ -168,6 +173,7 @@ def identity_key(s):
         sk = name_key(suf)
         if sk and len(k) > len(sk) + 3:
             k = k.replace(sk, "")
+    k = _SHARE_WORD_TAIL_RE.sub("", k)
     k = _SHARE_TAIL_RE.sub("", k)
     return k
 
