@@ -232,6 +232,10 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # 2026-12-02 E101：流程中 nav_official 的 autostash 恢复可能把 <<<<<<< 冲突标记
+          # 留在 data.js 工作区并被本步骤 git add 推上 main，导致前端解析失败、全站数据空白。
+          # 流程开头的「数据自愈」挡不住流程中新产生的标记，故提交前再自愈一次。
+          python daily/heal_data.py || echo "::warning::提交前自愈未完全清除冲突标记" >&2
           git add assets/data.js assets/library.js assets/newproducts.js assets/transactions.js \
                   assets/risk_levels.js daily/risk_levels.json \
                   daily/stats.json daily/library.json daily/newproducts.json \

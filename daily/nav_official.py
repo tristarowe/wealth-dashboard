@@ -136,6 +136,17 @@ def apply(x, rows, point=None):
 
 MARK_CONFLICT = ("<<<<<<<", "=======", ">>>>>>>")
 
+# 2026-12-02 E101：autostash 恢复冲突时，git 可能把标记写进「本次 commit 文件列表之外」
+# 的工作区文件（实测 data.js 被写进 <<<<<<< Updated upstream / >>>>>>> Stashed changes），
+# 随后被 daily-fetch 的「提交数据」步骤 git add 推上 main，前端 REPORT_DATA 解析失败、
+# 全站数据空白。防线扫描范围必须覆盖所有会被提交的前端数据文件，而非只扫本次 files。
+CONFLICT_GUARD_FILES = (
+    "assets/data.js", "assets/library.js", "assets/newproducts.js",
+    "assets/transactions.js", "assets/risk_levels.js",
+    "daily/library.json", "daily/stats.json", "daily/newproducts.json",
+    "daily/risk_levels.json", "daily/trades.json",
+)
+
 
 def _strip_conflict_markers(files):
     """A18 防线：rebase 冲突时 git 会把 <<<<<<< 写进文件，若静默吞错就会被 commit/push
@@ -143,7 +154,9 @@ def _strip_conflict_markers(files):
     产品库归零。此处在 add 之前逐文件扫描：有标记就保留 HEAD 侧、丢弃冲突侧，
     返回仍残留标记的文件列表（非空则本轮放弃推送）。"""
     bad = []
-    for f in files:
+    # 扫描范围 = 本次提交文件 + 全量前端数据文件（去重、保序）。
+    scan = list(dict.fromkeys(list(files) + list(CONFLICT_GUARD_FILES)))
+    for f in scan:
         try:
             text = open(f, encoding="utf-8").read()
         except OSError:
