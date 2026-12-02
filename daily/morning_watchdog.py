@@ -1,16 +1,16 @@
-"""早间 daily-fetch 漏触发看门狗（挂在每小时任务 nav-ccb / nav-rotate 末尾）。
+"""早间漏触发看门狗（挂在每小时任务 nav-ccb / nav-rotate 末尾）。
 
-背景：GitHub 原生 cron 是 best-effort，2026-12-02 早间挂号 07:30 的 daily-fetch
-整个 run 都没生成（既不是排队也不是失败，是调度事件丢失），导致当天没数据没推送。
+背景：GitHub 原生 cron 是 best-effort，调度事件可能整轮丢失（无 run 生成）。
+  - 2026-12-02 早间 07:30 的 daily-fetch 整个 run 没生成 → 当天没数据没推送；
+  - 同日 09:00 的 bugcheck-cloud 排查也没生成 → 用户问「今天怎么没有排查」。
 小时任务（nav-ccb :37 / nav-rotate :07）实测稳定触发，挂在它们上面兜底可把
-「整天漏跑」压到极低概率；daily-fetch 自身再加一个错峰 cron 做第二层冗余。
+「整天漏跑」压到极低概率；两个 workflow 各自再加错峰 cron 做第二层冗余。
 
 判定口径（全部按北京时间）：
   - 只在 08:00–11:59 窗口检查，避免夜间误触发（保持夜间不推送规则）；
-  - 查 daily-fetch.yml 最近 50 个 run，只要有一个 created_at 落在「今天 07:00 之后」
-    （含 queued / in_progress / completed 任意状态），就认为早间轮已触发，直接退出；
-  - 一个都没有 → 通过 GitHub API dispatch 一次补跑（skip_push=false，正常推送，
-    因为这次补跑就是迟到的早间轮，用户要的就是它的推送）。
+  - daily-fetch：查当天 07:00 后是否有 run —— 无则 dispatch 补跑；
+  - bugcheck-cloud：查当天 09:00 后是否有 run —— 无则 dispatch 补跑；
+  - 含 queued / in_progress / completed 任意状态都算已触发；已触发则跳过。
 
 用法：
   python daily/morning_watchdog.py            # 正常运行（GitHub Actions 内）
@@ -27,11 +27,16 @@ from datetime import datetime, timedelta, timezone
 
 BJ = timezone(timedelta(hours=8))
 REPO = "tristarowe/wealth-dashboard"
-WF = "daily-fetch.yml"
-API = "https://api.github.com/repos/%s/actions/workflows/%s" % (REPO, WF)
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WINDOW_START = 8
 WINDOW_END = 12
+API_BASE = "https://api.github.com/repos/%s/actions/workflows" % REPO
+
+# (workflow 文件名, 当天判定起点北京时间小时, 中文说明, dispatch inputs)
+TARGETS = [
+    ("daily-fetch.yml", 7, "早间数据抓取", {"skip_push": "false"}),
+    ("bugcheck-cloud.yml", 9, "每日全站排查", {}),
+]
 
 
 def token():
@@ -77,6 +82,27 @@ def parse_created(s):
         return None
 
 
+def check_one(wf, start_hour, label, inputs, now, dry):
+    api_url = API_BASE + "/" + wf
+    runs = api("GET", api_url + "/runs?per_page=50").get("workflow_runs", [])
+    threshold = datetime(now.year, now.month, now.day, start_hour, 0, tzinfo=BJ).astimezone(timezone.utc)
+    today = []
+    for r in runs:
+        c = parse_created(r.get("created_at"))
+        if c and c >= threshold:
+            today.append((r.get("created_at"), r.get("status"), r.get("conclusion")))
+    if today:
+        print("看门狗：今天 %02d:00 后已有 %d 个 %s run（最新 %s / %s / %s），不补发" %
+              (start_hour, len(today), wf, today[0][0], today[0][1], today[0][2]))
+        return
+    print("看门狗：今天 %02d:00 后无 %s run，补发%s" % (start_hour, wf, label))
+    if dry:
+        print("[dry-run] 不实际 dispatch")
+        return
+    api("POST", api_url + "/dispatches", {"ref": "main", "inputs": inputs})
+    print("看门狗：已 dispatch %s（ref=main, inputs=%s）" % (wf, inputs))
+
+
 def main():
     dry = "--dry-run" in sys.argv
     now = datetime.now(BJ)
@@ -90,24 +116,12 @@ def main():
         print("::warning::看门狗无 GitHub token，无法检查/补发", file=sys.stderr)
         return 0
 
-    runs = api("GET", API + "/runs?per_page=50").get("workflow_runs", [])
-    threshold = datetime(now.year, now.month, now.day, 7, 0, tzinfo=BJ).astimezone(timezone.utc)
-    today = []
-    for r in runs:
-        c = parse_created(r.get("created_at"))
-        if c and c >= threshold:
-            today.append((r.get("created_at"), r.get("status"), r.get("conclusion")))
-    if today:
-        print("看门狗：今天 07:00 后已有 %d 个 daily-fetch run（最新 %s / %s / %s），不补发" %
-              (len(today), today[0][0], today[0][1], today[0][2]))
-        return 0
-
-    print("看门狗：今天 07:00 后无 daily-fetch run，补发早间轮（正常推送）")
-    if dry:
-        print("[dry-run] 不实际 dispatch")
-        return 0
-    api("POST", API + "/dispatches", {"ref": "main", "inputs": {"skip_push": "false"}})
-    print("看门狗：已 dispatch %s（ref=main, skip_push=false）" % WF)
+    for wf, start_hour, label, inputs in TARGETS:
+        try:
+            check_one(wf, start_hour, label, inputs, now, dry)
+        except Exception as exc:
+            # 单个 workflow 检查失败不影响另一个
+            print("::warning::看门狗检查 %s 失败：%s" % (wf, str(exc)[:150]), file=sys.stderr)
     return 0
 
 
