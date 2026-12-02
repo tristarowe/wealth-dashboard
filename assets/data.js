@@ -1,6 +1,10 @@
 window.REPORT_DATA = {
   "asOf": "2026-12-02",
+<<<<<<< Updated upstream
   "fetchedAt": "2026-12-02 09:08",
+=======
+  "fetchedAt": "2026-12-02 09:36",
+>>>>>>> Stashed changes
   "products": [
     {
       "id": "p2150",
