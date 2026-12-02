@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-02a06",
+  "version": "2026-12-02a07",
   "protected": {
     "_doc": [
       "受",
@@ -1028,7 +1028,10 @@
       "def apply_inception_seeds(",
       "_SHARE_WORD_TAIL_RE",
       "代工优享",
-      "身份核索引：解决机构名前后缀/份额字母/渠道专享写法不一致"
+      "身份核索引：解决机构名前后缀/份额字母/渠道专享写法不一致",
+      "def override_seed_base(",
+      "seedBase 标记",
+      "成立日份额按1.000000确认（自动打底"
     ],
     "daily/sync_nav_data.py": [],
     "daily/backfill_byname.py": [],
@@ -1208,7 +1211,9 @@
       "T+1 生效日",
       "募集起始日 T+1 <=",
       "--no-self-commit",
-      "no_self_commit"
+      "no_self_commit",
+      "≥1 条真实披露即可入账",
+      "x.pop(\"seedBase\", None)"
     ],
     "daily/shot.py": [
       "inject_live_trades",

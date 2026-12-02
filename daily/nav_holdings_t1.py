@@ -470,7 +470,15 @@ def pull_ccb_chart(ecd):
 # 成立日确认净值（用户核验的凭据，不是推算）：
 # 募集期官网/代销页展示的 nav=1.000000 只是占位（未成立、未起息、无份额），不得入账；
 # 成立日/起息日按份额确认的 1.000000 是真实初始单位净值，可作为首个披露点入账。
-# 键 = 登记编码，值 = (确认日, 净值, 来源)。只在库内还没有净值序列时写入，绝不覆盖真实披露。
+#
+# 2026-12-02 起改为「自动打底 + 源端覆盖」两段式，不再依赖逐只人工登记：
+#   1) 打底：凡库内「已有成立日 && 成立日<=今天 && 尚无任何净值序列」的产品（新品占位
+#      入库的普遍情形），一律按成立日写入 1.0 首点，打 seedBase 标记；新品的持仓收益
+#      当天即可显示，不必等用户截图核验再手工加字典。
+#   2) 覆盖：源端随后披露的成立日真实首点若 != 1.0（如 1.0001），用真实值替换打底点。
+#      seedBase 只在首点仍是打底值时生效，一旦被真实源覆盖即清除，绝不污染后续真实序列。
+# 本字典降级为「成立日初始净值经核验 != 1.0」的特例登记（键=登记编码，值=(确认日,净值,来源)），
+# 无特例的新品走默认 1.0 打底；保留它也让已核验产品有据可查。
 INCEPTION_NAV_CONFIRMED = {
     "Z7001626001126": (
         "2026-11-27", 1.0,
@@ -493,27 +501,80 @@ def is_pre_inception_placeholder(product, date, nav):
     return bool(inc) and str(date) < inc
 
 
-def apply_inception_seeds(lib_items):
-    """把已核验的成立日确认净值写成产品库首个净值点，返回写入数量。"""
+def apply_inception_seeds(lib_items, today=None):
+    """为库内「已成立 && 尚无任何净值序列」的产品写入成立日 1.0 打底首点。
+
+    新品占位入库后普遍要等 T+1~T+2 源端才披露首点，期间持仓收益为空。改为成立当天
+    即按份额确认惯例打底 1.0，并把首点日期记入 seedBase，供源端真实首点覆盖修正。
+    已核验为「初始净值 != 1.0」的特例走 INCEPTION_NAV_CONFIRMED 精确取值。
+    有任意真实披露序列的产品一律跳过，绝不覆盖。返回写入数量。
+    """
+    today = today or datetime.now(CN).strftime("%Y-%m-%d")
     n = 0
     for x in lib_items:
-        seed = INCEPTION_NAV_CONFIRMED.get(str(x.get("regCode") or ""))
-        if not seed:
-            continue
-        date, nav, src = seed
         if x.get("dates") or x.get("latestDate"):
             continue  # 已有真实披露序列，不用初始点覆盖
         inc = str(x.get("inception") or "")
-        if inc and date < inc:
-            continue
+        if not inc or inc > today:
+            continue  # 无成立日或未到成立日（仍在募集期），不打底
+        seed = INCEPTION_NAV_CONFIRMED.get(str(x.get("regCode") or ""))
+        if seed:
+            date, nav, src = seed
+            if date < inc:
+                continue
+        else:
+            date, nav = inc, 1.0
+            src = "成立日份额按1.000000确认（自动打底，待源端真实首点覆盖）"
         if not apply_point(x, date, nav):
             continue
         x["source"] = src
         x["navTried"] = date  # 当天不再重复尝试，避免募集期占位被写回
+        x["seedBase"] = date  # 标记打底首点：仅当首点仍为此点时才允许源端覆盖
         n += 1
-        print("  成立日确认净值 %-18s %s nav=%.6f [%s]" %
+        print("  成立日打底净值 %-18s %s nav=%.6f [%s]" %
               (str(x.get("regCode"))[-8:], date, nav, src), flush=True)
     return n
+
+
+def override_seed_base(product, date, nav, src=""):
+    """源端披露成立日真实首点（可能 != 1.0）时覆盖打底点，返回是否真的覆盖。
+
+    仅当产品带有 seedBase 标记、且首个净值点正是打底点（日期==seedBase）时生效；
+    一旦首点已被真实序列替代（无标记）或打底点已不是首点，一律拒绝，绝不改写真实披露。
+    """
+    base = str(product.get("seedBase") or "")
+    if not base or str(date) != base:
+        return False
+    dates = list(product.get("dates") or [])
+    navs = list(product.get("nav") or [])
+    if not dates or dates[0] != base or len(navs) != len(dates):
+        return False
+    # 首点已非打底 1.0（被别的路径写成真实净值）说明已被覆盖过，撤标记并拒绝二次改写。
+    if abs(float(navs[0]) - 1.0) > 1e-9:
+        product.pop("seedBase", None)
+        return False
+    if nav is None:
+        return False
+    try:
+        newnav = round(float(nav), 6)
+    except (TypeError, ValueError):
+        return False
+    if abs(newnav - float(navs[0])) < 1e-9:
+        return False  # 源端与打底一致（1.0），无需改写；保留标记以备日后真实差异修正
+    navs[0] = newnav
+    per = list(product.get("per10k") or [])
+    while len(per) < len(navs) - 1:
+        per.append(None)
+    # 首点变化会影响第 2 点的万份收益，重算后全部对齐
+    per = [None] + [round((navs[k] - navs[k - 1]) * 10000, 2) for k in range(1, len(navs))]
+    product["nav"] = navs
+    product["per10k"] = per
+    product["latestNav"] = navs[-1]
+    product["source"] = src or ("源端披露真实成立日首点（覆盖打底 1.0）")
+    product.pop("seedBase", None)
+    print("  源端覆盖打底 %-18s %s 1.000000 -> %.6f [%s]" %
+          (str(product.get("regCode"))[-8:], date, newnav, product["source"]), flush=True)
+    return True
 
 
 def apply_point(product, date, nav):
@@ -606,13 +667,14 @@ def main():
         except Exception:
             cmap = {}
 
-    # 先落已核验的成立日确认净值：必须早于 before/candidates 计算，
-    # 否则同日的建行募集期 1.0 占位可能先把首点写成成立日之前。
-    seeded = 0 if a.dry_run else apply_inception_seeds(lib_items)
+    # 先对「已成立 && 无净值」的新品按成立日打底 1.0（北京时间口径，避免 UTC 差一天），
+    # 必须早于 before/candidates 计算，否则同日的建行募集期 1.0 占位可能先把首点写成成立日之前。
+    today_cn = datetime.now(CN).strftime("%Y-%m-%d")
+    seeded = 0 if a.dry_run else apply_inception_seeds(lib_items, today_cn)
     changed = seeded
     changed_lib = seeded > 0
     if seeded:
-        print("成立日确认净值已补入 %d 只（仅库内无净值者）" % seeded, flush=True)
+        print("成立日 1.0 打底已补入 %d 只（仅库内已成立无净值者）" % seeded, flush=True)
 
     before = {pid: (byid[pid].get("latestDate") or "") for pid, _, _ in holds}
     data_pids = set(x["id"] for x in data.get("products", []))  # 区分写回哪个文件
@@ -704,6 +766,16 @@ def main():
             print("  %-18s %-28s 跳过：%s 的 nav=1.0 是募集期占位（成立日 %s）" %
                   (pid, short, date, prod.get("inception") or "-"), flush=True)
             continue
+        # 首点打底覆盖：源端披露成立日真实首点（含 1.0001 这类非整数）时替换打底 1.0。
+        # 必须早于 date<=before 判断——打底后 before 已等于成立日，同日真实点会被误判为"不更新"。
+        if str(prod.get("seedBase") or "") == str(date):
+            if not a.dry_run and override_seed_base(prod, date, nav, src):
+                changed += 1
+                if pid in data_pids:
+                    changed_data = True
+                else:
+                    changed_lib = True
+            continue
         if date <= before[pid]:
             print("  %-18s %-28s 最优源 %s=%s 不比现有新（%s）" %
                   (pid, short, src, date, before[pid]), flush=True)
@@ -782,6 +854,13 @@ def main():
                 if bp and curnav and -5 <= (bp[1] - curnav) * 10000 <= 5:
                     hit = bp
                     src = "交银理财官网"
+            # 首点打底覆盖（全库）：源端披露成立日真实首点时替换打底 1.0。
+            # 必须早于 hit[0]<=cur——打底后 cur 已等于成立日，同日真实点会被误判"不更新"。
+            if hit and str(x.get("seedBase") or "") == str(hit[0]):
+                if not a.dry_run and override_seed_base(x, hit[0], hit[1], src):
+                    all_changed += 1
+                    changed_lib = True
+                continue
             if not hit or hit[0] <= cur:
                 continue
             # 真实净值校验：NLC165 对现金管理类给 1.0 占位（库内是 1.00x 折算净值），

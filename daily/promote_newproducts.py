@@ -224,10 +224,21 @@ def main():
         for i, x in enumerate(pending, 1):
             print("[%d/%d] 补净值 %s" % (i, len(pending), x["regCode"]), flush=True)
             rows = fetch_nav(x["regCode"])
-            if len(rows) >= 2 and (rows[-1]["date"] > (x.get("latestDate") or "")
-                                   or len(rows) > len(x.get("nav") or [])):
+            # 2026-12-02：放宽为「≥1 条真实披露即可入账」——新品首发往往只有成立日 1 个点，
+            # 旧的 ≥2 门槛会把真实首点挡在门外。过滤早于成立日的募集期 1.0 占位后再判断。
+            inc = str(x.get("inception") or "")
+            if inc:
+                rows = [r for r in rows if str(r.get("date") or "") >= inc]
+            cur_date = x.get("latestDate") or ""
+            cur_nav = x.get("latestNav")
+            newer = bool(rows) and (rows[-1]["date"] > cur_date
+                                    or len(rows) > len(x.get("nav") or [])
+                                    or (rows[-1]["date"] == cur_date and cur_nav
+                                        and abs(float(rows[-1]["nav"]) - float(cur_nav)) > 1e-9))
+            if newer:
                 fresh = to_item(x, rows)
                 x.update({k: fresh[k] for k in ("dates", "nav", "per10k", "latestDate", "latestNav")})
+                x.pop("seedBase", None)  # 已换成真实披露序列，撤掉成立日打底标记
                 if not x.get("risk") and fresh.get("risk"):
                     x["risk"] = fresh["risk"]
                 save(items)
