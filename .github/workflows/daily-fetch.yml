@@ -76,15 +76,22 @@ jobs:
         id: heal
         env:
           PYTHONIOENCODING: utf-8
+          SKIP_PUSH: ${{ inputs.skip_push }}
         # 2026-11-28/11-30/12-01 三次事故：main 上残留 git 冲突标记，攻坚脚本同一秒
         # 抛「无法解析 window.PRODUCT_LIBRARY」退出，后续含微信推送全部 skipped。
         # 单纯重试无效，必须先清洗结构性污染（保留 ours 侧，不动任何净值口径）。
+        # 2026-12-02 E102：手动静默补跑（skip_push=true）不推送、没有用户可见的告警，
+        # 带冲突继续只会把结构性污染静默留在 main 上，因此静默补跑一律强制阻断。
         run: |
           if python daily/heal_data.py; then
             echo "HEAL_OK=1" >> "$GITHUB_ENV"
           else
             echo "::warning::数据自愈未清除全部冲突标记，攻坚可能失败（仍继续后续步骤）" >&2
             echo "HEAL_OK=0" >> "$GITHUB_ENV"
+            if [ "$SKIP_PUSH" = "true" ]; then
+              echo "::error::静默补跑自愈失败，终止本轮，避免冲突标记落库" >&2
+              exit 1
+            fi
           fi
 
       - name: 净值攻坚（NLC165：持仓优先 + 全库精确补漏 + 建信官网）
@@ -229,13 +236,22 @@ jobs:
 
       - name: 提交数据
         id: commit
+        env:
+          SKIP_PUSH: ${{ inputs.skip_push }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           # 2026-12-02 E101：流程中 nav_official 的 autostash 恢复可能把 <<<<<<< 冲突标记
           # 留在 data.js 工作区并被本步骤 git add 推上 main，导致前端解析失败、全站数据空白。
           # 流程开头的「数据自愈」挡不住流程中新产生的标记，故提交前再自愈一次。
-          python daily/heal_data.py || echo "::warning::提交前自愈未完全清除冲突标记" >&2
+          # E102：静默补跑无推送兜底，自愈失败必须终止，绝不把冲突标记静默推上 main。
+          if ! python daily/heal_data.py; then
+            echo "::warning::提交前自愈未完全清除冲突标记" >&2
+            if [ "$SKIP_PUSH" = "true" ]; then
+              echo "::error::静默补跑提交前自愈失败，终止本轮，避免冲突标记落库" >&2
+              exit 1
+            fi
+          fi
           git add assets/data.js assets/library.js assets/newproducts.js assets/transactions.js \
                   assets/risk_levels.js daily/risk_levels.json \
                   daily/stats.json daily/library.json daily/newproducts.json \
@@ -258,6 +274,16 @@ jobs:
                 git checkout --theirs -- "$f" 2>/dev/null || true
                 git add -- "$f" 2>/dev/null || true
               done
+              # E102：--theirs 可能把对方分支的冲突标记原样带进来，冲突解决后再自愈一次。
+              if ! python daily/heal_data.py; then
+                if [ "$SKIP_PUSH" = "true" ]; then
+                  echo "::error::静默补跑 rebase 后自愈失败，终止本轮，避免冲突标记落库" >&2
+                  git rebase --abort 2>/dev/null || true
+                  exit 1
+                fi
+                echo "::warning::rebase 后自愈未完全清除冲突标记，继续" >&2
+              fi
+              git add assets/data.js assets/library.js daily/library.json daily/stats.json assets/newproducts.js daily/newproducts.json 2>/dev/null || true
               if git -c core.editor=true rebase --continue; then ok=1; break; fi
               git rebase --abort 2>/dev/null || true
               sleep 3
@@ -306,11 +332,21 @@ jobs:
       - name: 提交新品并入数据
         id: commit_promote
         if: always() && steps.commit.outputs.changed == 'true'
+        env:
+          SKIP_PUSH: ${{ inputs.skip_push }}
         # 并入只写 library.js / library.json；独立提交，不阻塞上面的推送时点。
         # 复用主提交的三重试 rebase 逻辑：同组 nav-data 串行，但晚间轮/其他 push 仍可能插入。
+        # 2026-12-02 E102：静默补跑也会走到本步，提交前后同样强制自愈，杜绝最后一段落库冲突。
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if ! python daily/heal_data.py; then
+            echo "::warning::新品并入提交前自愈未完全清除冲突标记" >&2
+            if [ "$SKIP_PUSH" = "true" ]; then
+              echo "::error::静默补跑新品并入提交前自愈失败，终止本轮，避免冲突标记落库" >&2
+              exit 1
+            fi
+          fi
           git add assets/library.js daily/library.json
           if git diff --cached --quiet; then
             echo "新品并入无数据变化"
@@ -324,6 +360,15 @@ jobs:
                 git checkout --theirs -- "$f" 2>/dev/null || true
                 git add -- "$f" 2>/dev/null || true
               done
+              if ! python daily/heal_data.py; then
+                if [ "$SKIP_PUSH" = "true" ]; then
+                  echo "::error::静默补跑新品并入 rebase 后自愈失败，终止本轮，避免冲突标记落库" >&2
+                  git rebase --abort 2>/dev/null || true
+                  exit 1
+                fi
+                echo "::warning::新品并入 rebase 后自愈未完全清除冲突标记，继续" >&2
+              fi
+              git add assets/library.js daily/library.json 2>/dev/null || true
               if git -c core.editor=true rebase --continue; then ok=1; break; fi
               git rebase --abort 2>/dev/null || true
               sleep 3

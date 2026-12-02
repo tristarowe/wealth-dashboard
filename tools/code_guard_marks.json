@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-02a04",
+  "version": "2026-12-02a05",
   "protected": {
     "_doc": "受『整批中止』保护的文件：远端内容被他人改过时，整批拒绝推送，必须先 pull 合并。markers 为该文件必须包含的字符串，缺失即判定为旧版/被回退，整批拒推。",
     "index.html": [
@@ -993,7 +993,13 @@
       "补跑时跳过微信推送与长图",
       "E101",
       "提交前再自愈一次",
-      "python daily/heal_data.py || echo \"::warning::提交前自愈"
+      "E102",
+      "SKIP_PUSH: ${{ inputs.skip_push }}",
+      "静默补跑自愈失败，终止本轮，避免冲突标记落库",
+      "静默补跑提交前自愈失败",
+      "静默补跑 rebase 后自愈失败",
+      "静默补跑新品并入提交前自愈失败",
+      "静默补跑新品并入 rebase 后自愈失败"
     ],
     "tools/sync_pages.py": [
       "def guard_marks"
@@ -1221,7 +1227,9 @@
       "CI 数据自愈：清除数据文件中的 git 冲突标记",
       "def strip_conflict_markers",
       "保留 ours",
-      "DATA_FILES = ["
+      "DATA_FILES = [",
+      "assets/risk_levels.js",
+      "daily/trades.json"
     ],
     ".github/workflows/nav-rotate.yml": [
       "actions: write",

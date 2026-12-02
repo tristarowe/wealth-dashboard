@@ -13,16 +13,19 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
-# 与 workflow「提交数据」git add 的文件范围保持一致
+# 覆盖 workflow「提交数据」git add 范围 + nav_official.py 的 CONFLICT_GUARD_FILES，
+# 避免 autostash 把冲突标记留在两者之外的文件里再被后续步骤带上 main。
 DATA_FILES = [
     "assets/data.js",
     "assets/library.js",
     "assets/newproducts.js",
     "assets/transactions.js",
+    "assets/risk_levels.js",
     "daily/library.json",
     "daily/stats.json",
     "daily/newproducts.json",
     "daily/risk_levels.json",
+    "daily/trades.json",
 ]
 
 MARKS = ("<<<<<<<", "=======", ">>>>>>>")
