@@ -1,6 +1,6 @@
 (function () {
   /* 版本标记：index.html 的 boot() 据此识别旧缓存脚本并强制以时间戳重载 */
-  window.__NP_LAYOUT_VERSION = '20261130i';
+  window.__NP_LAYOUT_VERSION = '20261202a';
   var DATA = window.REPORT_DATA;
   if (!DATA || !Array.isArray(DATA.products)) return;
 
@@ -1157,15 +1157,24 @@
   computeHoldings();
 
   // 当前选中的产品（顶部“覆盖产品”多选）
-  /* 顶部产品多选的可选范围：与「交易汇总」联动，列出汇总中的全部产品（含当日清仓、在途申购） */
+  /* 顶部产品多选的可选范围：与「交易汇总」联动，列出汇总中的全部产品（含当日清仓、在途申购）。
+     2026-12-02 E103：已清仓产品在「清仓确认日 +1 天」后会从 summaryRows() 剔除，
+     但持有期内逐日产生的收益是真实历史，盈亏日历必须继续展示。原来范围只取
+     summaryRows，清仓次日 syncPickerScope() 便把它从选中集合移除、buildAggregate()
+     不再遍历，日历里该产品过去所有收益整段消失。这里把「有收益时间线(gainLots)
+     的已清仓产品」补回可选范围（默认仍全选），不影响交易汇总「清仓后不列持仓行」
+     的既有规则，也不改动任何收益计算口径。 */
   function pickableProducts() {
     var seen = {};
     var out = [];
-    summaryRows().forEach(function (r) {
-      var p = r && r.product;
+    function addPickable(p) {
       if (!p || !p.id || seen[p.id]) return;
       seen[p.id] = 1;
       out.push(p);
+    }
+    summaryRows().forEach(function (r) { addPickable(r && r.product); });
+    HOLDINGS.forEach(function (h) {
+      if (h.cleared && h.gainLots && h.gainLots.length) addPickable(h.product);
     });
     return out;
   }
@@ -2637,7 +2646,7 @@
         markPoint/markLine + SVG 渲染器（约 500KB，gzip 173KB），并在首屏 init 后
         立即用 fetch 预热 HTTP 缓存、load 完成后空闲注入脚本——用户读首屏这几秒里
         图库已就绪，切到趋势页几乎不再等待。 */
-  var CHART_URL = './_shared/js/echarts.slim.js?v=20261130i';
+  var CHART_URL = './_shared/js/echarts.slim.js?v=20261202a';
   function injectEcharts() {
     if (window.echarts || window.__ECHARTS_INJECTED__) return;
     window.__ECHARTS_INJECTED__ = true;
