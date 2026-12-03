@@ -1,6 +1,6 @@
 (function () {
   /* 版本标记：index.html 的 boot() 据此识别旧缓存脚本并强制以时间戳重载 */
-  window.__NP_LAYOUT_VERSION = '20261203p';
+  window.__NP_LAYOUT_VERSION = '20261203q';
   var DATA = window.REPORT_DATA;
   if (!DATA || !Array.isArray(DATA.products)) return;
 
@@ -2675,7 +2675,7 @@
         markPoint/markLine + SVG 渲染器（约 500KB，gzip 173KB），并在首屏 init 后
         立即用 fetch 预热 HTTP 缓存、load 完成后空闲注入脚本——用户读首屏这几秒里
         图库已就绪，切到趋势页几乎不再等待。 */
-  var CHART_URL = './_shared/js/echarts.slim.js?v=20261203p';
+  var CHART_URL = './_shared/js/echarts.slim.js?v=20261203q';
   function injectEcharts() {
     if (window.echarts || window.__ECHARTS_INJECTED__) return;
     window.__ECHARTS_INJECTED__ = true;
@@ -7750,6 +7750,29 @@
     var vMin = Math.min.apply(null, nonNull.concat([0]));
     var vMax = Math.max.apply(null, nonNull.concat([0]));
     var pad = (vMax - vMin) * 0.12 || Math.abs(vMax) * 0.02 || 1;
+    /* 2026-12-03 E125：单位净值从 1 起、波动通常只有千分之几，不能再沿用含 0 的轴底，
+       否则 0.8~1.1 的宽轴会把曲线压成直线。按数据跨度选整齐刻度（0.0001 起），
+       同时保证 1.0000 参考线在轴内；收益/年化图仍保留 0 轴。 */
+    var yMin = vMin - pad, yMax = vMax + pad;
+    var isNavChart = (unit === '');
+    if (isNavChart && nonNull.length) {
+      var navLo = Math.min.apply(null, nonNull);
+      var navHi = Math.max.apply(null, nonNull);
+      var navSpan = navHi - navLo;
+      var navSteps = [0.0001, 0.0002, 0.0005, 0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1];
+      var navTarget = (navSpan || 0.0008) / 4;
+      var navStep = navSteps[navSteps.length - 1];
+      for (var ns = 0; ns < navSteps.length; ns++) {
+        if (navSteps[ns] >= navTarget) { navStep = navSteps[ns]; break; }
+      }
+      var navRawLo = Math.min(navLo - navStep * 0.6, 1 - navStep * 0.6);
+      var navRawHi = Math.max(navHi + navStep * 0.6, 1 + navStep * 0.6);
+      yMin = Math.floor(navRawLo / navStep) * navStep;
+      yMax = Math.ceil(navRawHi / navStep) * navStep;
+      if (yMax - yMin < navStep) yMax = yMin + navStep;
+      yMin = Number(yMin.toFixed(4));
+      yMax = Number(yMax.toFixed(4));
+    }
     /* 2026-12-03 E123：仅趋势图内的买卖点用 B/S 字母标注；点用圆圈直接落在趋势线上，
        不再用实体三角形；该日期无序列值时跳过，避免把点画到 0 轴上脱离曲线。 */
     var markData = [];
@@ -7849,7 +7872,8 @@
           formatter: function (v) { return v.slice(5); } }
       },
       yAxis: {
-        type: 'value', min: vMin - pad, max: vMax + pad,
+        type: 'value', min: yMin, max: yMax, splitNumber: isNavChart ? 4 : 5,
+        interval: isNavChart ? navStep : undefined,
         axisLine: { show: false }, axisTick: { show: false },
         axisLabel: { color: muted, fontSize: 11, formatter: function (v) { return fmtVal(v); } },
         splitLine: { lineStyle: { color: rule, type: 'solid' } }
@@ -7859,7 +7883,7 @@
         showSymbol: false, connectNulls: false,
         lineStyle: { width: 1.5, color: color }, itemStyle: { color: color },
         markLine: { silent: true, symbol: 'none', label: { show: false },
-          data: [{ yAxis: 0, lineStyle: { color: rule, type: 'solid', width: 1 } }] },
+          data: [{ yAxis: isNavChart ? 1 : 0, lineStyle: { color: rule, type: 'solid', width: 1 } }] },
         markPoint: { symbolSize: 1, data: markData.concat(extData) }
       }]
     }, true);
