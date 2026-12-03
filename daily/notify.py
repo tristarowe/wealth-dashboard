@@ -31,13 +31,20 @@ BJ_TZ = timezone(timedelta(hours=8))
 
 
 def is_night_run():
-    """是否夜间轮次：北京时间 20:00–23:59。可设 NP_FORCE_NEWPROD=1 强制发、=0 强制跳过。"""
+    """是否夜间轮次：北京时间 20:00–次日 05:59（E109）。
+
+    2026-12-03 事故：晚间轮 23:58 挂号、00:28 才结束，旧窗口只到 23:59，
+    跨零点后按「白天轮」处理，失败告警在 00:30 推到微信。窗口改为跨零点，
+    夜间轮次无论排队到几点都保持静默，由早间看门狗/排查兜底。
+    可设 NP_FORCE_NEWPROD=1 强制发、=0 强制跳过。
+    """
     force = os.environ.get("NP_FORCE_NEWPROD", "").strip()
     if force == "1":
         return False
     if force == "0":
         return True
-    return 20 <= datetime.now(BJ_TZ).hour <= 23
+    hour = datetime.now(BJ_TZ).hour
+    return hour >= 20 or hour < 6
 
 
 def compose(stats, img_url, income, img_link=None):
@@ -141,6 +148,11 @@ def main():
         return 0
 
     if "--fail" in sys.argv:
+        # E109：夜间失败告警也静默（20:00–05:59），避免跨零点的晚间轮在 00:30 推微信；
+        # 早间看门狗（07:30）和每日排查（09:00）会在白天兜底告警。
+        if is_night_run() and os.environ.get("NP_FORCE_PUSH", "").strip() != "1":
+            print("夜间失败告警静默：交由早间看门狗/排查补发", file=sys.stderr)
+            return 0
         msg = os.environ.get("FAIL_MSG", "任务失败，请查看运行日志")
         send("万收看板更新失败", f"**{msg}**")
         return 0
