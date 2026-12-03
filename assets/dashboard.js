@@ -3602,7 +3602,7 @@
     syncSelLabel(sel);
   }
 
-  /* 2026-12-03 E111：产品库「净值日期」多选——选项与表格「净值日期」列同源（m.latestDate），
+  /* 2026-12-03 E111：净值日期多选与表格 latestDate 同源，选项与表格「净值日期」列同源（m.latestDate），
      倒序（新的日期在前）； MANUAL 添加的产品也可能带日期，一并纳入。保留已选，避免数据刷新后筛选丢失。 */
   function populateNavDateSelect() {
     var sel = document.getElementById('navdate-sel');
