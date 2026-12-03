@@ -592,7 +592,6 @@
       "11-30：持仓与收益明细面板已删除，基本信息独占整行（单列）",
       "E111：净值日期多选按钮放发行机构后面",
       "id=\"navdate-sel\"",
-      "E112：净值日期选中后按钮显示 2026-12-03（10 位）",
       "E112：产品库筛选栏每个按钮按当前显示文字实测加宽"
     ],
     "assets/dashboard.js": [
@@ -960,7 +959,6 @@
       "E111：净值日期多选与表格 latestDate 同源",
       "function populateNavDateSelect",
       "prodUi.navdate = selValues",
-      "E112：净值日期选中后显示 10 位日期",
       "E112 统一规则：产品库筛选栏每个按钮"
     ],
     "assets/store.js": [
