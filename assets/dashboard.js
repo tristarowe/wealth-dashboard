@@ -1,6 +1,6 @@
 (function () {
   /* 版本标记：index.html 的 boot() 据此识别旧缓存脚本并强制以时间戳重载 */
-  window.__NP_LAYOUT_VERSION = '20261203h';
+  window.__NP_LAYOUT_VERSION = '20261203i';
   var DATA = window.REPORT_DATA;
   if (!DATA || !Array.isArray(DATA.products)) return;
 
@@ -1175,6 +1175,20 @@
     summaryRows().forEach(function (r) { addPickable(r && r.product); });
     HOLDINGS.forEach(function (h) {
       if (h.cleared && h.gainLots && h.gainLots.length) addPickable(h.product);
+    });
+    return out;
+  }
+
+  /* 2026-12-03 E117（用户：「已清仓的产品无需体现在看板产品搜索里，仅限持仓汇总模块的产品」）：
+     顶部产品面板的候选范围只取 summaryRows()（=持仓汇总模块当前展示的产品）。
+     已清仓产品仍由 E103 留在 pickableProducts()/selectedIds 中参与盈亏日历历史收益统计，
+     这里只收窄「面板里看得到的产品」，不动任何收益口径。 */
+  function pickerProducts() {
+    var seen = {};
+    var out = [];
+    summaryRows().forEach(function (r) {
+      var p = r && r.product;
+      if (p && p.id && !seen[p.id]) { seen[p.id] = 1; out.push(p); }
     });
     return out;
   }
@@ -2646,7 +2660,7 @@
         markPoint/markLine + SVG 渲染器（约 500KB，gzip 173KB），并在首屏 init 后
         立即用 fetch 预热 HTTP 缓存、load 完成后空闲注入脚本——用户读首屏这几秒里
         图库已就绪，切到趋势页几乎不再等待。 */
-  var CHART_URL = './_shared/js/echarts.slim.js?v=20261203h';
+  var CHART_URL = './_shared/js/echarts.slim.js?v=20261203i';
   function injectEcharts() {
     if (window.echarts || window.__ECHARTS_INJECTED__) return;
     window.__ECHARTS_INJECTED__ = true;
@@ -6421,8 +6435,14 @@
   function updatePickerLabel() {
     var el = document.getElementById('ms-label');
     if (!el) return;
-    var n = selectedIds.length;
-    var total = pickableProducts().length;
+    /* E117：按钮上的「N 款」与面板可见产品对齐；已清仓产品虽仍在 selectedIds
+       参与日历收益，但不计入面板口径，避免出现「显示 3 款、面板只有 2 个」 */
+    var scope = pickerProducts();
+    var scopedIds = selectedIds.filter(function (id) {
+      return scope.some(function (p) { return p.id === id; });
+    });
+    var n = scopedIds.length;
+    var total = scope.length;
     el.textContent = n + ' 款';
     var trigger = document.getElementById('ms-trigger');
     if (trigger) {
@@ -6430,7 +6450,7 @@
         ? '未选择产品'
         : n === total
           ? '全部产品（' + n + ' 款）'
-          : (n === 1 ? shortOf(selectedIds[0]) : '已选 ' + n + ' 款');
+          : (n === 1 ? shortOf(scopedIds[0]) : '已选 ' + n + ' 款');
     }
   }
 
@@ -6457,7 +6477,8 @@
      搜索只负责过滤，不改变顺序；复选框只反映面板临时勾选集 pickerSel（初始为空），
      点「选择」或按回车把可见结果（或手动勾选的）替换为全局选中集并收起面板。 */
   function visiblePickerProducts() {
-    return pickableProducts().filter(pickerMatches);
+    /* E117：面板只列持仓汇总模块的产品，已清仓但仍有历史收益的产品不在此露出 */
+    return pickerProducts().filter(pickerMatches);
   }
 
   function renderPickerList() {
@@ -6492,9 +6513,11 @@
        默认全选所有产品时无需打勾，临时集保持空。 */
     pickerQuery = '';
     pickerTouched = false;
-    var allIds = pickableProducts().map(function (p) { return p.id; });
+    /* E117：面板口径只看持仓汇总产品，临时勾选集也只留面板里看得到的 id，
+       避免隐藏的已清仓 id 被误判成「用户本次手动勾过」 */
+    var allIds = pickerProducts().map(function (p) { return p.id; });
     var isAll = allIds.length > 0 && allIds.every(function (id) { return selectedIds.indexOf(id) !== -1; });
-    pickerSel = isAll ? [] : selectedIds.slice();
+    pickerSel = isAll ? [] : selectedIds.filter(function (id) { return allIds.indexOf(id) !== -1; });
     var search = document.getElementById('ms-search');
     if (search) { search.value = ''; search.focus(); }
     renderPickerList();
@@ -6970,7 +6993,7 @@
        恢复默认全选（全部产品）；其余情况仍是「选择」（提交当前搜索/勾选结果）。 */
     function syncPickerToggle() {
       if (!toggleBtn) return;
-      var allIds = pickableProducts().map(function (p) { return p.id; });
+      var allIds = pickerProducts().map(function (p) { return p.id; });
       var isAll = allIds.length > 0 && allIds.every(function (id) { return selectedIds.indexOf(id) !== -1; });
       var searching = !!(pickerQuery && pickerQuery.trim());
       toggleBtn.textContent = (!searching && !pickerTouched && !isAll && allIds.length > 0) ? '清除' : '选择';
@@ -6998,7 +7021,16 @@
     function commitPickerChoice() {
       var ids = visiblePickerProducts().map(function (p) { return p.id; });
       if (!ids.length) return;
-      selectedIds = pickerSel.length ? pickerSel.slice() : ids;
+      /* E103 兼容：已清仓但有收益时间线的产品不出现在面板里，仍要参与盈亏日历统计。
+         面板提交时把它们并回选中集，避免用户只是选了几只在持仓产品，
+         日历里已清仓产品的历史收益就整段消失。 */
+      var shown = {};
+      ids.forEach(function (id) { shown[id] = 1; });
+      var hidden = pickableProducts().filter(function (p) {
+        return !shown[p.id] && pickerProducts().every(function (q) { return q.id !== p.id; });
+      }).map(function (p) { return p.id; });
+      var chosen = pickerSel.length ? pickerSel.slice() : ids;
+      selectedIds = chosen.concat(hidden.filter(function (id) { return chosen.indexOf(id) === -1; }));
       pickerSel = [];
       pickerTouched = false;
       renderPickerList();
