@@ -249,13 +249,22 @@ def extract_dates(flat):
 
     # ② 募集期 / 认购期（建行代销版式的主路径）
     if not start:
-        seg, dd = label_dates(r"(?:募集期|认购期|募集期限|认购期限|认购时间|募集时间)", span=160)
-        if dd:
-            start = dd[0][1]
-            if len(dd) > 1:
-                between = seg[dd[0][0].end():dd[1][0].start()]
-                if len(between) <= 40 and re.search(r"至|到|—|–|-|~|～", between):
-                    end = dd[1][1]
+        # E108b：浦银「最短持有期（鑫）系列」把显式认购区间写在「认购期」标签之前，
+        # 而标签之后紧邻的日期其实是「认购确认日」。旧 label_dates 会把确认日当募集起始。
+        # 先抓「日期 至 日期 …… 认购期」这种区间，取不到再走标签兜底。
+        rng = re.search(DATE + r"(?:\s*\d{1,2}:\d{2})?\s*(?:至|到|~|～|—|–|-)\s*" +
+                        DATE + r"[^\n]{0,120}?认购期", flat)
+        dd = []
+        if rng:
+            start, end = _d(rng), _d(rng, 3)
+        else:
+            seg, dd = label_dates(r"(?:募集期|认购期|募集期限|认购期限|认购时间|募集时间)", span=160)
+            if dd:
+                start = dd[0][1]
+                if len(dd) > 1:
+                    between = seg[dd[0][0].end():dd[1][0].start()]
+                    if len(between) <= 40 and re.search(r"至|到|—|–|-|~|～", between):
+                        end = dd[1][1]
     if not end:
         end = start
 
@@ -544,6 +553,22 @@ def flat_field(flat, label, maxlen=90):
     return ""
 
 
+def product_mode_of(flat, parsed=""):
+    """产品运作模式：优先取说明书核心要素表的显式「运作方式 开放式/封闭式」（E108）。
+
+    2026-12-03：浦银理财「周周鑫/月月鑫/季季鑫最短持有期」三只新品被整批丢掉，
+    根因是解析器把术语释义句「运作方式分为封闭式和开放式」里的「封闭式」当成
+    产品运作模式，R.is_open 判假后 dropped。核心要素表里实际是「运作方式 开放式」。
+    只接受标签后紧跟的开放式/封闭式，排除释义句；取不到才回退解析器字段。
+    """
+    if flat:
+        for label in (r"产品运作模式", r"运作方式", r"运作模式"):
+            m = re.search(label + r"\s*[:：]?\s*(开放式|封闭式)", flat)
+            if m:
+                return m.group(1)
+    return (parsed or "").strip()
+
+
 def flat_reg_code(flat):
     m = re.search(r"登记编码\s*[:：]?\s*[\[【]?\s*([A-Za-z0-9]{6,})", flat)
     return m.group(1).upper() if m else ""
@@ -713,7 +738,8 @@ def build():
         if not R.is_cny({"产品名称": name, "募集币种": cur}):
             dropped += 1
             continue
-        mode = flat_field(flat, r"产品运作模式", 40) or (r.get("产品运作模式") or "")
+        # E108：必须取核心要素表的「运作方式 开放式」，不能被术语释义句里的「封闭式」带偏
+        mode = product_mode_of(flat, r.get("产品运作模式") or "")
         if mode and not R.is_open({"运作模式": mode}):
             dropped += 1
             continue
