@@ -21,10 +21,11 @@
   var RULES = [
     // 顶部 6 张指标卡主值（金额，元）
     { sel: '#metric-today,#metric-yest,#metric-month,#metric-profit,#metric-cum,#metric-value', mode: 'html' },
-    // 盈亏汇总：名称下的持仓市值、今日收益(元)、持仓收益列
-    // 2026-12-03 E120：必须排除双行模式的「年化」子行(tr.mb)——它的 td:nth-child(5) 是 60日年化，
+    // 盈亏汇总：名称下的持仓市值、今日收益(元)、持仓收益(元)
+    // 2026-12-03 E120：必须排除双行模式的「年化」子行(tr.mb)——它的 td:nth-child(5/6) 是 60/90日年化，
     // 旧选择器把它当成今日收益打码，出现 *****.*****%（公开年化不应打码，且三段数字被逐段打码）。
-    { sel: '#hold-body .mv-under,#hold-body .income-col,#hold-body tr:not(.mb) td:nth-child(5)', mode: 'html' },
+    // 2026-12-03 E121：补上 td:nth-child(6)（持仓收益列），此前只有持仓汇总/指标卡打码，盈亏汇总漏遮。
+    { sel: '#hold-body .mv-under,#hold-body .income-col,#hold-body tr:not(.mb) td:nth-child(5),#hold-body tr:not(.mb) td:nth-child(6)', mode: 'html' },
     // 持仓汇总：持仓金额、持仓收益、累计收益、份额
     { sel: '#sum-body .mv-col,#sum-body .shares-col,#sum-body tr td:nth-child(4),#sum-body tr td:nth-child(6)', mode: 'html' },
     // 每日赎回建议 2026-12-03 E116：结论行里的持仓收益/占用金额/持有天数（.sa-amt）
