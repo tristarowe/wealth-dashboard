@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-03a12",
+  "version": "2026-12-03a13",
   "protected": {
     "_doc": [
       "受",
@@ -589,7 +589,9 @@
       "pd-hgrid",
       ".pd-pair.wide{grid-column:span 2}",
       "pd-tagnew",
-      "11-30：持仓与收益明细面板已删除，基本信息独占整行（单列）"
+      "11-30：持仓与收益明细面板已删除，基本信息独占整行（单列）",
+      "E111：净值日期多选按钮放发行机构后面",
+      "id=\"navdate-sel\""
     ],
     "assets/dashboard.js": [
       "2026-11-26 第五轮（用户：「角标改放首行右侧」）",
@@ -952,7 +954,10 @@
       "Object.keys(PD.charts).forEach(function (k) { PD.charts[k].resize(); })",
       "E103",
       "补回可选范围",
-      "h.cleared && h.gainLots && h.gainLots.length"
+      "h.cleared && h.gainLots && h.gainLots.length",
+      "E111：净值日期多选与表格 latestDate 同源",
+      "function populateNavDateSelect",
+      "prodUi.navdate = selValues"
     ],
     "assets/store.js": [
       "sbTombstones",
@@ -1344,7 +1349,8 @@
       "| E107 | 外部调度器 07:30 直接 dispatch",
       "| E108 | 浦银三只最短持有期新品漏抓",
       "| E109 | 跨零点失败告警夜间静默",
-      "| E110 | 交银稳享慧选日开45号募集日期解析为空致卡片消失"
+      "| E110 | 交银稳享慧选日开45号募集日期解析为空致卡片消失",
+      "| E111 | 产品库净值日期多选按钮"
     ],
     "daily/heal_data.py": [
       "CI 数据自愈：清除数据文件中的 git 冲突标记",
