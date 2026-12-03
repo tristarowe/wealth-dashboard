@@ -227,6 +227,10 @@
 - **验证**：`py_compile` 通过；`--dry-run` 实测识别当天已有 run（09:00 补跑，in_progress）并正确跳过；`--force --dry-run` 确认 dispatch 参数固定为 `ref=main / skip_push=false / wait_for_nav=true`；Windows 任务 NextRunTime=2026-12-04 07:30:30，WorkBuddy 自动化 nextRunAt=2026-12-04 07:30 +08:00。守卫 `2026-12-02a10`。缓存戳无需 bump（仅新增运维脚本 + 守卫文档，未动前端）。
 - **边界**：Windows 任务依赖本机在 07:30 处于唤醒状态（已开 StartWhenAvailable）；WorkBuddy 自动化依赖平台调度与模型可用性（429 时按用户级偏好自动降级 lite）。两层同时失效的概率远低于 GitHub 单次 cron 丢事件；若仍失败，E106 的小时任务看门狗仍会在 07:30–11:59 内兜底补发。
 
+| # | 新增回归项 |
+|---|---|
+| E107 | 外部调度器 07:30 直接 dispatch |
+
 ---
 
 ## 核对方式（每日排查）
