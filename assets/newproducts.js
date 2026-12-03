@@ -7,7 +7,8 @@ window.NEW_PRODUCTS = {
     "end": "2026-12-11"
   },
   "institutions": [
-    "建设银行"
+    "招银理财有限责任公司",
+    "交银理财有限责任公司"
   ],
   "items": [
     {
@@ -88,7 +89,7 @@ window.NEW_PRODUCTS = {
   ],
   "lanes": [
     {
-      "channel": "建设银行",
+      "channel": "招银理财有限责任公司",
       "products": [
         {
           "name": "招银理财招睿丰和日开41号固定收益类理财计划风险揭示书-产品说明书",
@@ -104,7 +105,12 @@ window.NEW_PRODUCTS = {
           "mode": "",
           "saleChannel": "建设银行",
           "source": "建行官网新品公告·销售文件要素表"
-        },
+        }
+      ]
+    },
+    {
+      "channel": "交银理财有限责任公司",
+      "products": [
         {
           "name": "浦银理财周周鑫最短持有期286号理财产品",
           "issuer": "浦银理财有限责任公司",
