@@ -1,13 +1,14 @@
 window.NEW_PRODUCTS = {
   "asOf": "2026-12-03",
   "fetchedAt": "2026-12-03 09:20",
-  "source": "六大行及股份制银行新品公告 · 销售文件要素表",
+  "source": "云端登记 + 官网公告",
   "window": {
     "start": "2026-12-03",
     "end": "2026-12-11"
   },
   "institutions": [
-    "建设银行"
+    "招银理财有限责任公司",
+    "交银理财有限责任公司"
   ],
   "items": [
     {
@@ -43,7 +44,7 @@ window.NEW_PRODUCTS = {
   ],
   "lanes": [
     {
-      "channel": "建设银行",
+      "channel": "招银理财有限责任公司",
       "products": [
         {
           "name": "招银理财招睿丰和日开41号固定收益类理财计划",
@@ -59,7 +60,12 @@ window.NEW_PRODUCTS = {
           "mode": "",
           "saleChannel": "建设银行",
           "source": "建行官网新品公告·销售文件要素表"
-        },
+        }
+      ]
+    },
+    {
+      "channel": "交银理财有限责任公司",
+      "products": [
         {
           "name": "交银理财稳享慧选日开45号（90天持有期）理财产品",
           "issuer": "交银理财有限责任公司",
