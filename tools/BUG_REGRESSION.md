@@ -217,6 +217,18 @@
 
 ---
 
+## E107 外部调度器：GitHub 之外 07:30 直接 dispatch（2026-12-03）
+- **症状**：12-03 早间 GitHub cron 主挂号（07:30）与备份挂号（08:15）连续整轮丢失，只有挂在 GitHub 小时任务上的看门狗 09:00 补发；用户要求把第②项外部调度器也一起做，并且同样提前到 07:30。
+- **根因**：GitHub Actions cron 是 best-effort，每日只挂一次/两次的 schedule 事件能被整轮丢弃；看门狗虽然已提前到 07:30，但本身仍依赖 GitHub  hourly workflow 触发，没有真正独立于 GitHub 的定时器。
+- **修复**：
+  - 新增 `tools/external_dispatch.py`：北京时间 06:50–11:59 才允许运行（夜间绝不 dispatch）；先查当天 07:00 后是否已有 daily-fetch run（含 queued/in_progress/completed），有则跳过，无则用 GitHub REST API 直接 dispatch `daily-fetch.yml`，ref=main，inputs=`skip_push=false` + `wait_for_nav=true`。令牌优先读环境变量 `GITHUB_TOKEN`，否则读仓库 `.git/git-credentials`，不落盘不打印；API 重试 3 次，任何异常写日志后返回 0，不给外部定时器制造失败噪音。
+  - 两层外部调度均定在北京时间 **07:30**：① Windows 计划任务 `WealthDashboardExternalDispatch`（系统 Python313 直跑脚本，StartWhenAvailable）；② WorkBuddy 自动化 `外部调度器-早间净值抓取（07:30）`（id `edd7b6f8-0529-478e-8edc-780025bbf048`，含 429 自动降级 lite 模型）。两者都跑同一个幂等脚本，谁先跑谁 dispatch，另一个因「今日已有 run」跳过。
+  - 与 E106 的 `wait_for_nav` 落点守卫配套：07:30 挂号只是占位，真正抓取仍等到 08:00 后，避免源端未披露时抓空；与 GitHub 07:30 cron 重复挂号由「今日已有 run」+ `nav-data` 串行组消化，不会重复推送。
+- **验证**：`py_compile` 通过；`--dry-run` 实测识别当天已有 run（09:00 补跑，in_progress）并正确跳过；`--force --dry-run` 确认 dispatch 参数固定为 `ref=main / skip_push=false / wait_for_nav=true`；Windows 任务 NextRunTime=2026-12-04 07:30:30，WorkBuddy 自动化 nextRunAt=2026-12-04 07:30 +08:00。守卫 `2026-12-02a10`。缓存戳无需 bump（仅新增运维脚本 + 守卫文档，未动前端）。
+- **边界**：Windows 任务依赖本机在 07:30 处于唤醒状态（已开 StartWhenAvailable）；WorkBuddy 自动化依赖平台调度与模型可用性（429 时按用户级偏好自动降级 lite）。两层同时失效的概率远低于 GitHub 单次 cron 丢事件；若仍失败，E106 的小时任务看门狗仍会在 07:30–11:59 内兜底补发。
+
+---
+
 ## 核对方式（每日排查）
 - 自动化流水线：GitHub Actions `.github/workflows/bugcheck-cloud.yml`（北京 09:00 定时 + 手动 dispatch），执行 `daily/cloud_bugcheck.py`，9 项检查全在云端完成、报告直推 Server酱；不再依赖本地 WorkBuddy automation（已暂停）。
 - 旧 automation「全站每日排查与修复（06:00）」prompt 仍保留作口径参考；429 自动换 lite 模型偏好在用户级 MEMORY.md。

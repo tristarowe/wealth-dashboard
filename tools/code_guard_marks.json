@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-02a09",
+  "version": "2026-12-02a10",
   "protected": {
     "_doc": [
       "受",
@@ -1051,6 +1051,14 @@
       "autostash 恢复冲突",
       "扫描范围 = 本次提交文件 + 全量前端数据文件"
     ],
+    "tools/external_dispatch.py": [
+      "GitHub 之外的早间调度器",
+      "06:50–11:59",
+      "wait_for_nav",
+      "skip_push",
+      "def today_runs(",
+      "def main()"
+    ],
     ".github/workflows/daily-fetch.yml": [
       "nav_rotate",
       "nav_holdings_t1",
@@ -1321,7 +1329,8 @@
       "| E91 | 正式站实机点开详情抛",
       "| E92 | 「4 个趋势图很多为空」",
       "| E93 | 未持仓产品仍显示「持仓与收益明细」",
-      "| E94 | 极值标注带「最高/最新 118元」文字冗余"
+      "| E94 | 极值标注带「最高/最新 118元」文字冗余",
+      "| E107 | 外部调度器 07:30 直接 dispatch"
     ],
     "daily/heal_data.py": [
       "CI 数据自愈：清除数据文件中的 git 冲突标记",
