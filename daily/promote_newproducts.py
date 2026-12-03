@@ -36,6 +36,13 @@ def _org_short(issuer):
 NP_JSON = os.path.join(HERE, "newproducts.json")
 LIB_JSON = os.path.join(HERE, "library.json")
 LIB_JS = os.path.join(ROOT, "assets", "library.js")
+# 2026-12-03 E113：用户手工删除的产品登记编码唯一来源。save() 是产品库唯一写出口
+# （promote_newproducts / build_library 都经此），在这里统一剔除，避免日更/周更再塞回来。
+EXCLUDE_JSON = os.path.join(HERE, "excluded_products.json")
+
+
+def excluded_regs():
+    return {str(x).strip() for x in (load_json(EXCLUDE_JSON, {}).get("regCodes") or []) if str(x).strip()}
 
 
 def load_json(path, default):
@@ -111,6 +118,9 @@ def to_item(p, rows):
 
 
 def save(items):
+    excl = excluded_regs()
+    if excl:
+        items = [x for x in items if str(x.get("regCode") or "") not in excl]
     items.sort(key=lambda x: x.get("inception") or "", reverse=True)
     asof = max((x.get("latestDate") or "") for x in items) or datetime.now(CN).strftime("%Y-%m-%d")
     payload = {
@@ -166,6 +176,7 @@ def main():
     items = lib.get("items") or []
 
     have = {str(x.get("regCode") or "") for x in items}
+    excl = excluded_regs()
     pool = list(np.get("items") or []) + list(np.get("established") or [])
 
     def eligible_day(p):
@@ -182,7 +193,7 @@ def main():
     for p in pool:
         reg = str(p.get("regCode") or "").strip()
         day = eligible_day(p)  # T+1 生效日
-        if not reg or reg in have or reg in seen:
+        if not reg or reg in have or reg in seen or reg in excl:
             continue
         if not day or day > a.today or (p.get("raiseStart") or p.get("establish") or "") < LIB_START:
             continue
