@@ -1,6 +1,6 @@
 (function () {
   /* 版本标记：index.html 的 boot() 据此识别旧缓存脚本并强制以时间戳重载 */
-  window.__NP_LAYOUT_VERSION = '20261203j';
+  window.__NP_LAYOUT_VERSION = '20261203k';
   var DATA = window.REPORT_DATA;
   if (!DATA || !Array.isArray(DATA.products)) return;
 
@@ -1228,7 +1228,7 @@
   // 合计口径：按持仓份额把万收折算为当日收益（元），年化按当日前一净值日市值折算
   function buildAggregate(products) {
     if (!products.length) return null;
-    var sums = {}, prevs = {}, counts = {}, byPid = {};
+    var sums = {}, prevs = {}, counts = {}, byPid = {}, anchors = {};
     products.forEach(function (p) {
       var h = HOLD_BY_PID[p.id];
       if (!h) return;
@@ -1255,6 +1255,11 @@
            保留后：能画 0.00、计入挂0，正收益/回撤天数与收益合计均不受影响
            （0 收益日只是把一个 gap 拆成两段，日均与合计口径不变）。 */
         if (!(g.cnt > 0)) continue;
+        /* 2026-12-03 E119：成立日首个净值点是份额净值 1.000000 的占位，
+           gainsOnDate 以该日成交净值为起点，inc 恒为 0，并非真实收益披露。
+           旧口径会让新品成立当天在趋势图/盈亏日历多一个「0.00 / 0.00% / 参与 1 款」点，
+           对收益判断没有意义，故不进入合计；净值持平的普通 0 收益日仍按上面的规则保留。 */
+        if (i === 0 && Math.abs(g.inc) < 1e-12) { anchors[dt] = 1; continue; }
         /* 该产品确实产出了收益点：用于识别「有持仓却完全没进盈亏汇总」的产品（见 AGG_SKIPPED） */
         byPid[p.id] = 1;
         if (!(dt in sums)) { sums[dt] = 0; prevs[dt] = 0; counts[dt] = 0; }
@@ -1264,9 +1269,18 @@
       }
     });
     var dates = Object.keys(sums).sort();
-    /* 每个披露点对应的收益区间 = 上一个披露点 → 当前披露点（首个点区间为 0 天）。
-       记录期初日期与自然日间隔，供月/年/趋势统一按自然日口径摊销收益。 */
-    var prevDates = dates.map(function (d, i) { return i ? dates[i - 1] : d; });
+    /* 每个披露点对应的收益区间 = 上一个披露点 → 当前披露点。
+       E119 成立日占位点不进 dates，但仍是收益区间的起点，必须留在时间轴上，
+       否则「成立日 12-03 → 首个收益日 12-08」会被误算成 1 天而非 5 天，年化被放大。 */
+    var timeline = [], seenDate = {};
+    Object.keys(anchors).concat(dates).forEach(function (d) {
+      if (!seenDate[d]) { seenDate[d] = 1; timeline.push(d); }
+    });
+    timeline.sort();
+    var prevDates = dates.map(function (d) {
+      var idx = timeline.indexOf(d);
+      return idx > 0 ? timeline[idx - 1] : d;
+    });
     var gaps = dates.map(function (d, i) {
       return Math.max(1, dayDiff(parseDate(prevDates[i]), parseDate(d)));
     });
@@ -1314,6 +1328,7 @@
     var last = p.latestDate || p.dates[p.dates.length - 1];
     if (firstLot && last < firstLot) return '最新净值 ' + last + '，还没到确认日 ' + firstLot;
     if (!(h.shares > 0)) return '已清仓，无在持份额';
+    if (p.dates && p.dates.length === 1) return '成立日净值占位，尚无收益点';
     return '暂无可计算的收益点';
   }
 
@@ -2660,7 +2675,7 @@
         markPoint/markLine + SVG 渲染器（约 500KB，gzip 173KB），并在首屏 init 后
         立即用 fetch 预热 HTTP 缓存、load 完成后空闲注入脚本——用户读首屏这几秒里
         图库已就绪，切到趋势页几乎不再等待。 */
-  var CHART_URL = './_shared/js/echarts.slim.js?v=20261203j';
+  var CHART_URL = './_shared/js/echarts.slim.js?v=20261203k';
   function injectEcharts() {
     if (window.echarts || window.__ECHARTS_INJECTED__) return;
     window.__ECHARTS_INJECTED__ = true;
