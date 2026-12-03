@@ -1,6 +1,6 @@
 (function () {
   /* 版本标记：index.html 的 boot() 据此识别旧缓存脚本并强制以时间戳重载 */
-  window.__NP_LAYOUT_VERSION = '20261203f';
+  window.__NP_LAYOUT_VERSION = '20261203g';
   var DATA = window.REPORT_DATA;
   if (!DATA || !Array.isArray(DATA.products)) return;
 
@@ -2646,7 +2646,7 @@
         markPoint/markLine + SVG 渲染器（约 500KB，gzip 173KB），并在首屏 init 后
         立即用 fetch 预热 HTTP 缓存、load 完成后空闲注入脚本——用户读首屏这几秒里
         图库已就绪，切到趋势页几乎不再等待。 */
-  var CHART_URL = './_shared/js/echarts.slim.js?v=20261203f';
+  var CHART_URL = './_shared/js/echarts.slim.js?v=20261203g';
   function injectEcharts() {
     if (window.echarts || window.__ECHARTS_INJECTED__) return;
     window.__ECHARTS_INJECTED__ = true;
@@ -5892,6 +5892,66 @@
         sumFilterEl.hidden = true;
       }
     }
+    renderSumAdvice(rows);
+  }
+
+  /* 每日赎回建议 2026-12-03 E116（用户：「每天需要清仓/赎回一支，你的建议是什么，具体原因」）
+     口径=汰弱 + 资金效率：只从「当下真能赎回」的持仓里选（可卖份额>0、非在途申购、
+     非清仓当日仍有份额者不重复），先按持仓年化从低到高（负收益最该减），同档再按
+     占用金额从大到小，让「低效又占钱」的那支排最前。
+     年化为 null 或短样本（计息<7天）不作为汰弱依据——短样本年化是线性折算，波动极大，
+     拿它当「表现最差」会误导；这类只作为金额候选，年化记为不可比。
+     文案动态拼装真实数字（产品短名/年化/持仓收益/持仓金额/持有天数/净值日），
+     金额段统一 .sa-amt 交给隐私小眼睛打码；无可赎回持仓时不显示建议行。 */
+  function renderSumAdvice(rows) {
+    var box = document.getElementById('sum-advice');
+    var txt = document.getElementById('sum-advice-txt');
+    if (!box || !txt) return;
+    var cands = [];
+    (rows || []).forEach(function (r) {
+      var p = r.product;
+      if (!p || r.cleared || r.pending) return;
+      var canSell = sellableShares(p.id);
+      if (!(canSell > 0.000001)) return;
+      var mv = Number(r.mv) || 0;
+      if (!(mv > 0)) return;
+      var ann = (r.ann === null || r.ann === undefined || isNaN(r.ann)) ? null : Number(r.ann);
+      var shortAnn = !!r.annShort || (r.accrualDays > 0 && r.accrualDays < SHORT_ANN_DAYS);
+      cands.push({
+        p: p, mv: mv, ann: ann, shortAnn: shortAnn, days: r.days,
+        hp: r.holdProfit, latestDate: r.latestDate, canSell: canSell
+      });
+    });
+    if (!cands.length) { box.classList.remove('on'); txt.innerHTML = ''; return; }
+    /* 可比的按年化升序，年化缺失/短样本排最后；同档按金额降序 */
+    cands.sort(function (a, b) {
+      var ao = (a.ann === null || a.shortAnn), bo = (b.ann === null || b.shortAnn);
+      if (ao !== bo) return ao ? 1 : -1;
+      if (!ao && a.ann !== b.ann) return a.ann - b.ann;
+      return b.mv - a.mv;
+    });
+    var pick = cands[0];
+    var nm = shortOf(pick.p.id) || prodDispName(pick.p) || pick.p.name || '该持仓';
+    var annTxt = (pick.ann === null) ? '年化暂无' : (pick.shortAnn ? '年化 ' + fmtAnn(pick.ann) + '（短样本）' : '年化 ' + fmtAnn(pick.ann));
+    var hpTxt = fmtSigned(pick.hp);
+    var hpCls = colorBy(pick.hp);
+    var mvTxt = fmtMoney(pick.mv);
+    var dayTxt = (pick.days === null || pick.days === undefined || isNaN(pick.days)) ? '—' : String(pick.days);
+    var dtTxt = pick.latestDate || '—';
+    var why;
+    if (pick.ann !== null && !pick.shortAnn && pick.ann < 0) {
+      why = '持仓亏损且年化为负，是当下可赎回持仓里表现最弱的一支；先减它可止损并回笼资金';
+    } else if (pick.ann !== null && !pick.shortAnn) {
+      why = '年化在可赎回持仓中最低，占用资金却最多，先减它可把低效资金腾挪到更高收益的产品';
+    } else {
+      why = '年化不可用（缺失或计息不足 ' + SHORT_ANN_DAYS + ' 天），但占用资金最多且可自由赎回，可作为优先腾挪的对象';
+    }
+    txt.innerHTML =
+      '今日若减一支，建议赎回 <span class="sa-pick">' + nm + '</span>：' + annTxt +
+      '、持仓收益 <span class="sa-amt ' + hpCls + '">' + hpTxt + '</span> 元、占用 <span class="sa-amt">' + mvTxt +
+      '</span> 元、已持有 <span class="sa-amt">' + dayTxt + '</span> 天（净值 ' + dtTxt + '）。' +
+      '<span class="sa-reason">原因：' + why + '。</span>';
+    box.classList.add('on');
   }
 
   /* 交易汇总表头排序：点第一次降序，再点升序 */

@@ -25,6 +25,8 @@
     { sel: '#hold-body .mv-under,#hold-body .income-col,#hold-body tr td:nth-child(5)', mode: 'html' },
     // 持仓汇总：持仓金额、持仓收益、累计收益、份额
     { sel: '#sum-body .mv-col,#sum-body .shares-col,#sum-body tr td:nth-child(4),#sum-body tr td:nth-child(6)', mode: 'html' },
+    // 每日赎回建议 2026-12-03 E116：结论行里的持仓收益/占用金额/持有天数（.sa-amt）
+    { sel: '#sum-advice .sa-amt', mode: 'html' },
     // 交易流水：月度汇总金额、确认份额、成交金额（第5、7列）
     { sel: '#flow-body .fm-meta,#flow-body tr.flow-detail td:nth-child(5),#flow-body tr.flow-detail td:nth-child(7)', mode: 'html' },
     // 盈亏日历：年度收益、月度收益、当月收益汇总
@@ -151,7 +153,7 @@
       }
     });
     var roots = ['hold-body', 'sum-body', 'flow-body', 'year-body', 'month-list', 'cal', 'cal-summary', 'trend-sub', 'chart', 'metrics',
-      'pd-kpis', 'pd-hold', 'pd-tx-body'];  /* 产品详情下钻页 2026-11-30：动态渲染的金额必须随闭眼打码 */
+      'pd-kpis', 'pd-hold', 'pd-tx-body', 'sum-advice'];  /* sum-advice 为每日赎回建议行 2026-12-03 E116：动态重绘后需重新打码 */
     // 指标卡(id=metrics)是整块 innerHTML 重渲染，必须监听，否则闭眼刷新后云端异步回填的金额漏打码
     // 日历格子(#cal)同样是整块重绘，切月/切年后新节点必须重新打码
     roots.forEach(function (id) {
