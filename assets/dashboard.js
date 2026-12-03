@@ -1,6 +1,6 @@
 (function () {
   /* 版本标记：index.html 的 boot() 据此识别旧缓存脚本并强制以时间戳重载 */
-  window.__NP_LAYOUT_VERSION = '20261203m';
+  window.__NP_LAYOUT_VERSION = '20261203n';
   var DATA = window.REPORT_DATA;
   if (!DATA || !Array.isArray(DATA.products)) return;
 
@@ -2675,7 +2675,7 @@
         markPoint/markLine + SVG 渲染器（约 500KB，gzip 173KB），并在首屏 init 后
         立即用 fetch 预热 HTTP 缓存、load 完成后空闲注入脚本——用户读首屏这几秒里
         图库已就绪，切到趋势页几乎不再等待。 */
-  var CHART_URL = './_shared/js/echarts.slim.js?v=20261203m';
+  var CHART_URL = './_shared/js/echarts.slim.js?v=20261203n';
   function injectEcharts() {
     if (window.echarts || window.__ECHARTS_INJECTED__) return;
     window.__ECHARTS_INJECTED__ = true;
@@ -7701,11 +7701,14 @@
       var pending = txStatus(t) === '在途';
       var sh = Number(t.shares);
       if (!(sh > 0)) sh = (Number(t.amount) || 0) / (Number(t.confirmNav) || 1);
-      var cls = t.type === '申购' ? 'b' : 's';
-      var sign = t.type === '申购' ? '+' : '−';
+      /* 2026-12-03 E122：详情页买卖标记统一用 B/S 字母，中文全称保留在 title 里。 */
+      var isBuy = t.type === '申购';
+      var cls = isBuy ? 'b' : 's';
+      var sign = isBuy ? '+' : '−';
+      var mark = isBuy ? 'B' : 'S';
       return '<tr>' +
         '<td>' + (t.applyDate || '—') + '</td>' +
-        '<td><span class="pd-pill ' + cls + '">' + t.type + '</span></td>' +
+        '<td><span class="pd-pill ' + cls + '" title="' + t.type + '">' + mark + '</span></td>' +
         '<td>' + sign + (sh > 0 ? sh.toFixed(2) : '—') + '</td>' +
         '<td>' + (pending ? '<span class="muted">待确认</span>' : fmtNav(t.confirmNav)) + '</td>' +
         '<td>' + (t.amount ? Number(t.amount).toFixed(2) : '—') + '</td>' +
@@ -7764,7 +7767,7 @@
         itemStyle: { color: pt.buy ? '#2878af' : '#d98324' },
         label: {
           show: !narrow,
-          formatter: (pt.buy ? '买' : '卖'),
+          formatter: (pt.buy ? 'B' : 'S'),
           position: pt.buy ? 'bottom' : 'top',
           fontSize: 10,
           color: pt.buy ? '#2878af' : '#d98324',
@@ -7835,7 +7838,7 @@
             (v === null || v === undefined || isNaN(v) ? '—' : fmtVal(v) + (unit === '%' ? '%' : ''))];
           var dayPts = points.filter(function (pt) { return pt.date === d2[idx]; });
           dayPts.forEach(function (pt) {
-            lines.push((pt.buy ? '申购 +' : '赎回 −') + pt.shares.toFixed(2) + ' 份 @ ' + fmtNav(pt.nav) + (pt.pending ? '（在途）' : ''));
+            lines.push((pt.buy ? 'B +' : 'S −') + pt.shares.toFixed(2) + ' 份 @ ' + fmtNav(pt.nav) + (pt.pending ? '（在途）' : ''));
           });
           return lines.join('<br/>');
         }
