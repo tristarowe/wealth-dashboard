@@ -1,6 +1,6 @@
 (function () {
   /* 版本标记：index.html 的 boot() 据此识别旧缓存脚本并强制以时间戳重载 */
-  window.__NP_LAYOUT_VERSION = '20261203b';
+  window.__NP_LAYOUT_VERSION = '20261203c';
   var DATA = window.REPORT_DATA;
   if (!DATA || !Array.isArray(DATA.products)) return;
 
@@ -2646,7 +2646,7 @@
         markPoint/markLine + SVG 渲染器（约 500KB，gzip 173KB），并在首屏 init 后
         立即用 fetch 预热 HTTP 缓存、load 完成后空闲注入脚本——用户读首屏这几秒里
         图库已就绪，切到趋势页几乎不再等待。 */
-  var CHART_URL = './_shared/js/echarts.slim.js?v=20261203b';
+  var CHART_URL = './_shared/js/echarts.slim.js?v=20261203c';
   function injectEcharts() {
     if (window.echarts || window.__ECHARTS_INJECTED__) return;
     window.__ECHARTS_INJECTED__ = true;
@@ -3996,6 +3996,8 @@
     if (!label) return;
     /* 2026-11-24：选中非「全部」时给外壳加 on，表头标签才由灰字变蓝字 */
     wrap.classList.toggle('on', !selIsAll(sel));
+    /* 2026-12-03 E112：净值日期选中后显示 10 位日期，单独加宽 + 数字等宽字体，避免裁字/遮挡 */
+    if (sel.id === 'navdate-sel') wrap.classList.toggle('date-on', selValues(sel).length === 1 && !selIsAll(sel));
     var allItem = sel.options[0];
     var firstText = allItem ? allItem.text : '';
     if (selIsAll(sel)) {
@@ -4010,6 +4012,7 @@
         label.innerHTML = firstText + ' <span class="mcount">' + vals.length + '</span>';
       }
     }
+    if (sel.id === 'navdate-sel') label.title = label.textContent || '';
     sizeSelWrap(sel);
   }
 
@@ -4039,7 +4042,7 @@
         Array.prototype.forEach.call(sel.options, function (o, j) { o.selected = (j === 0); });
       }
       var wrap = document.createElement('span');
-      wrap.className = 'sel-wrap';
+      wrap.className = 'sel-wrap' + (sel.id === 'navdate-sel' ? ' navdate-wrap' : '');
       sel.parentNode.insertBefore(wrap, sel);
       wrap.appendChild(sel);
       var label = document.createElement('span');
