@@ -1,6 +1,6 @@
 (function () {
   /* 版本标记：index.html 的 boot() 据此识别旧缓存脚本并强制以时间戳重载 */
-  window.__NP_LAYOUT_VERSION = '20261203n';
+  window.__NP_LAYOUT_VERSION = '20261203o';
   var DATA = window.REPORT_DATA;
   if (!DATA || !Array.isArray(DATA.products)) return;
 
@@ -2675,7 +2675,7 @@
         markPoint/markLine + SVG 渲染器（约 500KB，gzip 173KB），并在首屏 init 后
         立即用 fetch 预热 HTTP 缓存、load 完成后空闲注入脚本——用户读首屏这几秒里
         图库已就绪，切到趋势页几乎不再等待。 */
-  var CHART_URL = './_shared/js/echarts.slim.js?v=20261203n';
+  var CHART_URL = './_shared/js/echarts.slim.js?v=20261203o';
   function injectEcharts() {
     if (window.echarts || window.__ECHARTS_INJECTED__) return;
     window.__ECHARTS_INJECTED__ = true;
@@ -7701,14 +7701,11 @@
       var pending = txStatus(t) === '在途';
       var sh = Number(t.shares);
       if (!(sh > 0)) sh = (Number(t.amount) || 0) / (Number(t.confirmNav) || 1);
-      /* 2026-12-03 E122：详情页买卖标记统一用 B/S 字母，中文全称保留在 title 里。 */
-      var isBuy = t.type === '申购';
-      var cls = isBuy ? 'b' : 's';
-      var sign = isBuy ? '+' : '−';
-      var mark = isBuy ? 'B' : 'S';
+      var cls = t.type === '申购' ? 'b' : 's';
+      var sign = t.type === '申购' ? '+' : '−';
       return '<tr>' +
         '<td>' + (t.applyDate || '—') + '</td>' +
-        '<td><span class="pd-pill ' + cls + '" title="' + t.type + '">' + mark + '</span></td>' +
+        '<td><span class="pd-pill ' + cls + '">' + t.type + '</span></td>' +
         '<td>' + sign + (sh > 0 ? sh.toFixed(2) : '—') + '</td>' +
         '<td>' + (pending ? '<span class="muted">待确认</span>' : fmtNav(t.confirmNav)) + '</td>' +
         '<td>' + (t.amount ? Number(t.amount).toFixed(2) : '—') + '</td>' +
@@ -7752,23 +7749,23 @@
     var vMin = Math.min.apply(null, nonNull.concat([0]));
     var vMax = Math.max.apply(null, nonNull.concat([0]));
     var pad = (vMax - vMin) * 0.12 || Math.abs(vMax) * 0.02 || 1;
-    /* 买卖点标记：只保留落在当前区间内的点，值取该日期对应序列值 */
+    /* 2026-12-03 E123：仅趋势图内的买卖点用 B/S 字母标注；点用圆圈直接落在趋势线上，
+       不再用实体三角形；该日期无序列值时跳过，避免把点画到 0 轴上脱离曲线。 */
     var markData = [];
     points.forEach(function (pt) {
       var idx = d2.indexOf(pt.date);
       if (idx < 0) return;
       var val = v2[idx];
-      if (val === null || val === undefined || isNaN(val)) val = 0;
+      if (val === null || val === undefined || isNaN(val)) return;
       markData.push({
         coord: [pt.date, val],
-        symbol: 'triangle',
-        symbolRotate: pt.buy ? 0 : 180,
-        symbolSize: 11,
-        itemStyle: { color: pt.buy ? '#2878af' : '#d98324' },
+        symbol: 'circle',
+        symbolSize: 7,
+        itemStyle: { color: pt.buy ? '#2878af' : '#d98324', borderColor: '#fff', borderWidth: 1 },
         label: {
           show: !narrow,
           formatter: (pt.buy ? 'B' : 'S'),
-          position: pt.buy ? 'bottom' : 'top',
+          position: 'top',
           fontSize: 10,
           color: pt.buy ? '#2878af' : '#d98324',
           distance: 6
@@ -7838,7 +7835,7 @@
             (v === null || v === undefined || isNaN(v) ? '—' : fmtVal(v) + (unit === '%' ? '%' : ''))];
           var dayPts = points.filter(function (pt) { return pt.date === d2[idx]; });
           dayPts.forEach(function (pt) {
-            lines.push((pt.buy ? 'B +' : 'S −') + pt.shares.toFixed(2) + ' 份 @ ' + fmtNav(pt.nav) + (pt.pending ? '（在途）' : ''));
+            lines.push((pt.buy ? '申购 +' : '赎回 −') + pt.shares.toFixed(2) + ' 份 @ ' + fmtNav(pt.nav) + (pt.pending ? '（在途）' : ''));
           });
           return lines.join('<br/>');
         }
