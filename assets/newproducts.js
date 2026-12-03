@@ -1,21 +1,19 @@
 window.NEW_PRODUCTS = {
   "asOf": "2026-12-03",
-  "fetchedAt": "2026-12-03 09:42",
-  "source": "云端登记 + 官网公告",
+  "fetchedAt": "2026-12-03 11:05",
+  "source": "六大行及股份制银行新品公告 · 销售文件要素表",
   "window": {
     "start": "2026-12-03",
     "end": "2026-12-11"
   },
   "institutions": [
-    "招银理财有限责任公司",
-    "交银理财有限责任公司",
-    "浦银理财有限责任公司"
+    "建设银行"
   ],
   "items": [
     {
-      "name": "招银理财招睿丰和日开41号固定收益类理财计划风险揭示书-产品说明书",
+      "name": "招银理财招睿丰和日开41号固定收益类理财计划",
       "issuer": "招银理财有限责任公司",
-      "short": "招睿丰和日开41号理财计划风险揭示书-产品说明书",
+      "short": "招睿丰和日开41号理财计划",
       "regCode": "Z7001626000965",
       "raiseStart": "2026-12-02",
       "raiseEnd": "2026-12-03",
@@ -90,12 +88,12 @@ window.NEW_PRODUCTS = {
   ],
   "lanes": [
     {
-      "channel": "招银理财有限责任公司",
+      "channel": "建设银行",
       "products": [
         {
-          "name": "招银理财招睿丰和日开41号固定收益类理财计划风险揭示书-产品说明书",
+          "name": "招银理财招睿丰和日开41号固定收益类理财计划",
           "issuer": "招银理财有限责任公司",
-          "short": "招睿丰和日开41号理财计划风险揭示书-产品说明书",
+          "short": "招睿丰和日开41号理财计划",
           "regCode": "Z7001626000965",
           "raiseStart": "2026-12-02",
           "raiseEnd": "2026-12-03",
@@ -106,12 +104,7 @@ window.NEW_PRODUCTS = {
           "mode": "",
           "saleChannel": "建设银行",
           "source": "建行官网新品公告·销售文件要素表"
-        }
-      ]
-    },
-    {
-      "channel": "交银理财有限责任公司",
-      "products": [
+        },
         {
           "name": "交银理财稳享慧选日开45号（90天持有期）理财产品",
           "issuer": "交银理财有限责任公司",
@@ -126,32 +119,12 @@ window.NEW_PRODUCTS = {
           "mode": "开放式",
           "saleChannel": "建设银行",
           "source": "建行官网新品公告·销售文件要素表"
-        }
-      ]
-    },
-    {
-      "channel": "浦银理财有限责任公司",
-      "products": [
+        },
         {
           "name": "浦银理财周周鑫最短持有期286号理财产品",
           "issuer": "浦银理财有限责任公司",
           "short": "周周鑫最短持有期286号",
           "regCode": "Z7006926003085",
-          "raiseStart": "2026-12-03",
-          "raiseEnd": "2026-12-07",
-          "establish": "2026-12-08",
-          "quotaWan": null,
-          "risk": "R2",
-          "riskRaw": "R2 中低风险",
-          "mode": "开放式",
-          "saleChannel": "建设银行",
-          "source": "建行官网新品公告·销售文件要素表"
-        },
-        {
-          "name": "浦银理财季季鑫最短持有期112号理财产品",
-          "issuer": "浦银理财有限责任公司",
-          "short": "季季鑫最短持有期112号",
-          "regCode": "Z7006926001770",
           "raiseStart": "2026-12-03",
           "raiseEnd": "2026-12-07",
           "establish": "2026-12-08",
@@ -176,15 +149,30 @@ window.NEW_PRODUCTS = {
           "mode": "开放式",
           "saleChannel": "建设银行",
           "source": "建行官网新品公告·销售文件要素表"
+        },
+        {
+          "name": "浦银理财季季鑫最短持有期112号理财产品",
+          "issuer": "浦银理财有限责任公司",
+          "short": "季季鑫最短持有期112号",
+          "regCode": "Z7006926001770",
+          "raiseStart": "2026-12-03",
+          "raiseEnd": "2026-12-07",
+          "establish": "2026-12-08",
+          "quotaWan": null,
+          "risk": "R2",
+          "riskRaw": "R2 中低风险",
+          "mode": "开放式",
+          "saleChannel": "建设银行",
+          "source": "建行官网新品公告·销售文件要素表"
         }
       ]
     }
   ],
   "stats": {
-    "notices": 82,
+    "notices": 87,
     "candidates": 12,
     "kept": 5,
-    "dropped": 13,
+    "dropped": 16,
     "failed": 0,
     "quotaRejected": 0
   }
