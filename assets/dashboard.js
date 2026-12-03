@@ -1,6 +1,6 @@
 (function () {
   /* 版本标记：index.html 的 boot() 据此识别旧缓存脚本并强制以时间戳重载 */
-  window.__NP_LAYOUT_VERSION = '20261203c';
+  window.__NP_LAYOUT_VERSION = '20261203d';
   var DATA = window.REPORT_DATA;
   if (!DATA || !Array.isArray(DATA.products)) return;
 
@@ -2646,7 +2646,7 @@
         markPoint/markLine + SVG 渲染器（约 500KB，gzip 173KB），并在首屏 init 后
         立即用 fetch 预热 HTTP 缓存、load 完成后空闲注入脚本——用户读首屏这几秒里
         图库已就绪，切到趋势页几乎不再等待。 */
-  var CHART_URL = './_shared/js/echarts.slim.js?v=20261203c';
+  var CHART_URL = './_shared/js/echarts.slim.js?v=20261203d';
   function injectEcharts() {
     if (window.echarts || window.__ECHARTS_INJECTED__) return;
     window.__ECHARTS_INJECTED__ = true;
@@ -3996,8 +3996,9 @@
     if (!label) return;
     /* 2026-11-24：选中非「全部」时给外壳加 on，表头标签才由灰字变蓝字 */
     wrap.classList.toggle('on', !selIsAll(sel));
-    /* 2026-12-03 E112：净值日期选中后显示 10 位日期，单独加宽 + 数字等宽字体，避免裁字/遮挡 */
-    if (sel.id === 'navdate-sel') wrap.classList.toggle('date-on', selValues(sel).length === 1 && !selIsAll(sel));
+    /* 2026-12-03 E112：日期型选中后显示年月/年月日，单独加宽 + 数字等宽字体，避免裁字/遮挡 */
+    var dateSel = sel.id === 'navdate-sel' || sel.id === 'incep-sel';
+    if (dateSel) wrap.classList.toggle('date-on', selValues(sel).length === 1 && !selIsAll(sel));
     var allItem = sel.options[0];
     var firstText = allItem ? allItem.text : '';
     if (selIsAll(sel)) {
@@ -4012,26 +4013,60 @@
         label.innerHTML = firstText + ' <span class="mcount">' + vals.length + '</span>';
       }
     }
-    if (sel.id === 'navdate-sel') label.title = label.textContent || '';
+    label.dataset.fullLabel = label.textContent || '';
+    label.title = label.dataset.fullLabel;
     sizeSelWrap(sel);
+    fitFilterLabel(sel);
   }
 
-  /* 发行机构选项文字过长（如「贝莱德建信理财」）时按实测宽度加宽，避免当前值被截断 */
-  function sizeSelWrap(sel) {
+  /* 窄屏（横屏九列 / 竖屏三列）等宽按钮放不下长机构名时，按钮内改为省略号显示，
+     完整文字保留在 title；桌面按 --fit-w 实测加宽后仍显示全文。 */
+  function fitFilterLabel(sel) {
     var wrap = sel && sel.parentNode;
-    if (!sel || sel.id !== 'org-sel') return;
-    if (!wrap || !wrap.classList || !wrap.classList.contains('sel-wrap')) return;
+    var label = wrap && wrap.querySelector ? wrap.querySelector('.sel-label') : null;
+    if (!label || label.querySelector('.mcount')) return;
+    var full = label.dataset.fullLabel || label.textContent || '';
+    var avail = (wrap.clientWidth || 0) - 2 - parseFloat(getComputedStyle(label).paddingLeft || 0)
+      - parseFloat(getComputedStyle(label).paddingRight || 0);
+    if (avail <= 0) { label.textContent = full; return; }
     var cv = document.createElement('canvas');
     var ctx = cv.getContext ? cv.getContext('2d') : null;
     if (!ctx) return;
-    ctx.font = '12px ' + getComputedStyle(sel).fontFamily;
+    var cs = getComputedStyle(label);
+    ctx.font = (cs.fontWeight || '500') + ' ' + (cs.fontSize || '12px') + ' ' + (cs.fontFamily || '');
+    if (ctx.measureText(full).width <= avail) { label.textContent = full; return; }
+    for (var n = full.length - 1; n > 1; n--) {
+      var s = full.slice(0, n) + '…';
+      if (ctx.measureText(s).width <= avail) { label.textContent = s; return; }
+    }
+    label.textContent = '…';
+  }
+
+  /* E112 统一规则：产品库筛选栏每个按钮都按「当前显示文字」实测加宽，避免裁字/遮挡。
+     宽度只写入 --fit-w（CSS 里 .fits 用它），横屏九列 / 竖屏三列的等宽布局由媒体查询盖掉。
+     净值日期已有专属 104px 规则，这里跳过；机构类取所有选项最长值，切换选项时宽度不跳动。 */
+  function sizeSelWrap(sel) {
+    var wrap = sel && sel.parentNode;
+    if (!sel || !wrap || !wrap.classList || !wrap.classList.contains('sel-wrap')) return;
+    if (sel.id === 'navdate-sel') return;
+    var label = wrap.querySelector('.sel-label');
+    if (!label) return;
+    var cv = document.createElement('canvas');
+    var ctx = cv.getContext ? cv.getContext('2d') : null;
+    if (!ctx) return;
+    var cs = getComputedStyle(label);
+    ctx.font = (cs.fontWeight || '500') + ' ' + (cs.fontSize || '12px') + ' ' + (cs.fontFamily || '');
+    var texts = [];
+    if (sel.id === 'org-sel') {
+      Array.prototype.forEach.call(sel.options, function (o) { texts.push(o.text); });
+    } else {
+      texts.push(label.dataset.fullLabel || label.textContent || '');
+    }
     var needW = 0;
-    Array.prototype.forEach.call(sel.options, function (o) {
-      needW = Math.max(needW, ctx.measureText(o.text).width);
-    });
-    /* 左右内距 6 + 17、边框 2，另留 5px 余量；不足 80px 时保持统一宽度 */
-    var w = Math.ceil(needW) + 30;
-    wrap.style.width = (w > 80 ? w : 80) + 'px';
+    texts.forEach(function (t) { needW = Math.max(needW, ctx.measureText(t).width); });
+    /* 左右内距 6 + 17、边框 2，另留 4px 余量；不足 80px 时保持统一宽度 */
+    var w = Math.ceil(needW) + 29;
+    wrap.style.setProperty('--fit-w', (w > 80 ? w : 80) + 'px');
   }
 
   function beautifyFilterSelects() {
@@ -4042,7 +4077,7 @@
         Array.prototype.forEach.call(sel.options, function (o, j) { o.selected = (j === 0); });
       }
       var wrap = document.createElement('span');
-      wrap.className = 'sel-wrap' + (sel.id === 'navdate-sel' ? ' navdate-wrap' : '');
+      wrap.className = 'sel-wrap' + (sel.id === 'navdate-sel' ? ' navdate-wrap' : ' fits');
       sel.parentNode.insertBefore(wrap, sel);
       wrap.appendChild(sel);
       var label = document.createElement('span');
@@ -4075,7 +4110,12 @@
     document.addEventListener('keydown', function (e) {
       if (e.key === 'Escape' || e.key === 'Esc') closeSelPop();
     });
-    window.addEventListener('resize', closeSelPop);
+    window.addEventListener('resize', function () {
+      closeSelPop();
+      Array.prototype.forEach.call(document.querySelectorAll('.filters select'), function (s) {
+        if (s.parentNode && s.parentNode.classList && s.parentNode.classList.contains('sel-wrap')) fitFilterLabel(s);
+      });
+    });
     window.addEventListener('scroll', function (e) {
       if (!selPop) return;
       /* 下拉列表自身滚动、以及打开瞬间由点击带入视口造成的滚动，都不关闭 */

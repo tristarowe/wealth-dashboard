@@ -286,6 +286,15 @@
 - **验证**：临时目录模拟「被删产品重新进入待保存列表」→ `save()` 后编码消失；全仓扫描登记编码仅剩排除清单与临时日志。
 - **边界**：这是产品库剔除，不改动用户持仓/流水；若后续公告再出现该产品，仍由排除清单拦住。
 
+| E114 | 筛选栏其余按钮未统一防裁字规则 |
+
+## E114 产品库筛选栏其余按钮统一防裁字（2026-12-03）
+- **需求**：用户要求把净值日期按钮的加宽/防遮挡规则推广到该模块其他筛选按钮。
+- **根因**：全局 `.filters .sel-wrap{width:auto!important;min-width:80px!important}` 使按钮统一 80px，机构名「贝莱德建信理财」等长文本被 `overflow:hidden` 裁掉；旧 `sizeSelWrap()` 只对 `org-sel` 写内联宽度，又被 `!important` 覆盖，实际不生效。
+- **修法**：`dashboard.js` 的 `sizeSelWrap()` 改为对所有筛选按钮按当前显示文字（机构类取所有选项最长值）实测宽度，写入 CSS 变量 `--fit-w`；`syncSelLabel()` 统一写 `dataset.fullLabel` + `title`，日期型（`navdate-sel`/`incep-sel`）单选时加 `date-on` 用 `var(--mono)`；`fitFilterLabel()` 在横屏九列/竖屏三列等宽布局下对放不下的长文本做省略号显示，完整文字保留在 title，并在 resize 时重算。`index.html` 的 `.fits` 规则用 `!important` 覆盖全局 80px，媒体查询继续保证横屏九列、竖屏三列等宽。
+- **验证**：Chrome 五视口（1440/900/780/390/320）遍历每个按钮选最长选项，全部 `scrollWidth<=clientWidth`、文档无横向溢出、0 JS 错误；多选标签 `风险 2` 的 `mcount` 结构完整，重置恢复全部默认标签。
+- **边界**：窄屏长机构名会显示省略号（hover/长按看完整 title），这是保持等宽网格的必要折中；桌面和竖屏 390 以上显示全文。
+
 ---
 
 ## 核对方式（每日排查）

@@ -8,7 +8,7 @@
 <!-- 2026-11-24 u 首屏优化：看板脚本提前并行下载，云端域名提前握手；
      两者都不阻塞 HTML 解析，避免旧版「大库先下载完才开始拉 dashboard.js」的串行等待。 -->
 <link rel="preconnect" href="https://asqaxvrovorqfqwpgjkb.supabase.co" crossorigin>
-<link rel="preload" as="script" href="./assets/dashboard.js?v=20261203c" fetchpriority="low">
+<link rel="preload" as="script" href="./assets/dashboard.js?v=20261203d" fetchpriority="low">
 <style>
   :root{
     --bg:#f3f5f7; --card:#fff; --soft:#F9FFFF;
@@ -2422,17 +2422,21 @@
     .pd-charts-grid{grid-template-columns:1fr}
     .pd-chart-body{height:260px}
   }
-  /* 2026-12-03 E112：净值日期选中后按钮显示 2026-12-03（10 位），统一 80px 胶囊会裁字/遮挡。
-     单独加宽并用等宽数字字体；横屏九列保持等宽网格，只收紧内距，竖屏三列仍给足空间。 */
+  /* 2026-12-03 E112：产品库筛选栏每个按钮按当前显示文字实测加宽，避免裁字/遮挡。
+     宽度由 sizeSelWrap() 写入 --fit-w；横屏九列保持等宽网格、竖屏三列保持等宽，只收紧内距/字号。
+     净值日期选中后显示 10 位日期，沿用专属 104px；日期型选中态统一用等宽数字字体。 */
+  .filters .sel-wrap.fits{width:var(--fit-w,80px)!important;min-width:var(--fit-w,80px)!important;
+    flex:0 0 var(--fit-w,80px)!important;max-width:none!important}
   .filters .sel-wrap.navdate-wrap{width:104px!important;min-width:104px!important;flex:0 0 104px!important;max-width:none!important}
   .filters .sel-wrap.navdate-wrap .sel-label{padding:0 15px 0 4px!important;letter-spacing:0}
-  .filters .sel-wrap.navdate-wrap.date-on .sel-label{font-family:var(--mono)!important}
+  .filters .sel-wrap.date-on .sel-label{font-family:var(--mono)!important}
   @media (min-width:761px) and (max-width:968px){
-    #pane-prod .filters .sel-wrap.navdate-wrap{width:auto!important;min-width:0!important;flex:none!important}
-    #pane-prod .filters .sel-wrap.navdate-wrap .sel-label{padding:0 12px 0 2px!important;font-size:11px!important}
-    #pane-prod .filters .sel-wrap.navdate-wrap.date-on .sel-label{font-size:10.5px!important}
+    #pane-prod .filters .sel-wrap.fits,#pane-prod .filters .sel-wrap.navdate-wrap{width:auto!important;min-width:0!important;flex:none!important}
+    #pane-prod .filters .sel-wrap.fits .sel-label,#pane-prod .filters .sel-wrap.navdate-wrap .sel-label{padding:0 10px 0 3px!important;font-size:11px!important}
+    #pane-prod .filters .sel-wrap.date-on .sel-label{font-size:10.5px!important}
   }
   @media (max-width:760px){
+    .filters .sel-wrap.fits{width:auto!important;min-width:0!important;flex:0 1 calc(33.333% - 5px)!important}
     .filters .sel-wrap.navdate-wrap{width:104px!important;min-width:96px!important;flex:0 1 104px!important}
   }
 </style>
@@ -2898,7 +2902,7 @@
             <div class="att-title">数据说明与口径（PDF）</div>
             <div class="att-sub">含全局口径、顶部指标卡、盈亏、年化口径辨析、交易、新品预告、产品库、添加产品、数据体检九组 · 更新于 2026-11-26（含份额确认日 T+1/T+2 规则）</div>
           </div>
-          <a class="btn primary" href="./assets/数据说明.pdf?v=20261203c" target="_blank" rel="noopener">点击查看</a>
+          <a class="btn primary" href="./assets/数据说明.pdf?v=20261203d" target="_blank" rel="noopener">点击查看</a>
         </div>
       </div>
     </section>
@@ -3118,9 +3122,9 @@
      「新 HTML + 旧渲染」的错位（表现为新品预告仍是拉伸甘特卡片 + 巨大原生多选框）。 -->
 <!-- 2026-11-24 u：ECharts / html2canvas 改按需加载（趋势图、导出长图才拉），
      不再让 338KB + 47KB 的库阻塞首屏；加载器分别在 dashboard.js 与本页导出逻辑内。 -->
-<script src="./assets/data.js?v=20261203c" onerror="this.onerror=null;this.src='./assets/data.js?t='+Date.now()"></script>
-<script src="./assets/risk_levels.js?v=20261203c"></script>
-<script src="./assets/transactions.js?v=20261203c"></script>
+<script src="./assets/data.js?v=20261203d" onerror="this.onerror=null;this.src='./assets/data.js?t='+Date.now()"></script>
+<script src="./assets/risk_levels.js?v=20261203d"></script>
+<script src="./assets/transactions.js?v=20261203d"></script>
 <script>
   /* 公开底稿已脱敏：只含 id+pid 的占位行供后台抓净值，不含 applyDate 等明细。
      前端渲染前剔除这类行，真实交易明细由登录后从 Supabase 云端拉取。 */
@@ -3129,16 +3133,16 @@
     if (T && T.items) T.items = T.items.filter(function (t) { return !!t.applyDate; });
   })();
 </script>
-<script src="./assets/newproducts.js?v=20261203c"></script>
-<script src="./assets/library.js?v=20261203c"></script>
-<script src="./assets/supabase-config.js?v=20261203c"></script>
-<script src="./assets/auth.js?v=20261203c"></script>
-<script src="./assets/store.js?v=20261203c" onerror="this.onerror=null;this.src='./assets/store.js?t='+Date.now()"></script>
+<script src="./assets/newproducts.js?v=20261203d"></script>
+<script src="./assets/library.js?v=20261203d"></script>
+<script src="./assets/supabase-config.js?v=20261203d"></script>
+<script src="./assets/auth.js?v=20261203d"></script>
+<script src="./assets/store.js?v=20261203d" onerror="this.onerror=null;this.src='./assets/store.js?t='+Date.now()"></script>
 <script>
   /* 先用本地缓存/内置底稿立即渲染，云端数据在后台取回后再重绘，避免等待网络白屏 */
   /* 前序脚本缺失或命中旧缓存时（STORE_READY 不存在）也照常加载看板，避免页面停在空白骨架 */
   (function () {
-    var NP_BUILD = '20261203c';
+    var NP_BUILD = '20261203d';
     function boot(msg, forced) {
       var tip = document.getElementById('boot-tip');
       if (tip && msg) { tip.textContent = msg; tip.hidden = false; }
@@ -3165,7 +3169,7 @@
       // 隐私小眼睛：dashboard.js 就绪后再加载，才能包装 DASHBOARD_REFRESH 并在渲染后套用打码
       if (!window.PRIVACY) {
         var pv = document.createElement('script');
-        pv.src = './assets/privacy.js?v=20261203c';
+        pv.src = './assets/privacy.js?v=20261203d';
         document.body.appendChild(pv);
       }
       if (!window.STORE_REFRESH || typeof window.STORE_REFRESH.then !== 'function') return;
@@ -3608,7 +3612,7 @@
       if (h2cLoading) return h2cLoading;
       h2cLoading = new Promise(function (resolve, reject) {
         var s = document.createElement('script');
-        s.src = './assets/html2canvas.min.js?v=20261203c';
+        s.src = './assets/html2canvas.min.js?v=20261203d';
         s.onload = resolve;
         s.onerror = function () { h2cLoading = null; reject(new Error('截图组件加载失败')); };
         document.head.appendChild(s);
