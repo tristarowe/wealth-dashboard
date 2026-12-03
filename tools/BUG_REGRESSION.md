@@ -206,6 +206,17 @@
 
 ---
 
+## E106 看门狗窗口提前到 07:30 + 早间补跑落点守卫（2026-12-03）
+- **症状**：12-03 早间数据又没更新——用户 09:01 反馈。查 `assets/data.js` fetchedAt 仍是 12-02 09:08。
+- **根因**：GitHub 原生 cron 连续第二天整轮丢弃：07:30 主挂号 + 08:15 备份挂号均未生成 run；靠看门狗 08:57 落点、09:00:15 才 dispatch 补跑，比正常 08:20 到手晚约 40 分钟（日志坐实「今天07:00后无 daily-fetch run，补发」）。看门狗机制本身有效，只是窗口 08:00 起太晚、09:00 前 bugcheck 判定起点未到也会在 08:xx 误补发。
+- **修复**：
+  - `daily/morning_watchdog.py`：窗口 08:00 → **07:30**（`WINDOW_START=7` + `WINDOW_START_MIN=30`，07:00–07:29 不触发）；daily-fetch 补发 inputs 增 `wait_for_nav=true`；`check_one()` 加「判定起点未到就跳过」守卫——bugcheck 09:00 起点在 07:xx/08:xx 直接跳过，不再每天误 dispatch 一个多余的排查。
+  - `.github/workflows/daily-fetch.yml`：新增 `wait_for_nav` dispatch 输入（默认 false，schedule/普通手动不受影响）；「早间落点守卫」步骤（`if: inputs.wait_for_nav == 'true'`）在攻坚前把早于 08:00 的落点 sleep 到 08:00——避免源端未披露时抓空（2026-11-27 事故 07:42 落点 T-1 达标 0/104），同时抢先挂号占位使后续看门狗认作「今天已触发」不重复补发。`timeout-minutes` 30 → 60（07:30 落点等 30 分钟 + 抓取 10–20 分钟，30 分钟上限会被强杀）。
+- **验证**：py_compile + 三个 workflow YAML 解析通过；6 个 mock 场景全过（窗口边界 07:29 不触发/07:30 触发/12:00 止、07:35 daily-fetch 带 wait_for_nav 补发且 bugcheck 不误发、当天已有 run 不补发、08:57 bugcheck 跳过、09:01 bugcheck 补发、dry-run 不 dispatch）；等待秒数计算 07:30→1800s/07:59→60s/08:00 后秒过。守卫 `2026-12-02a09`。缓存戳无需 bump（仅改 workflow + 看门狗脚本、未动前端）。
+- **边界**：07:30 补跑只是「挂号占位 + 等到 08:00 抓」，实际抓取仍在 08:00 后，不会抓空；重复挂号由「当天已有 run」判定 + nav-data 串行组消化，不会重复推送。真正根治 cron 丢弃需外部调度器（Gitee Go 已停用，未选）。
+
+---
+
 ## 核对方式（每日排查）
 - 自动化流水线：GitHub Actions `.github/workflows/bugcheck-cloud.yml`（北京 09:00 定时 + 手动 dispatch），执行 `daily/cloud_bugcheck.py`，9 项检查全在云端完成、报告直推 Server酱；不再依赖本地 WorkBuddy automation（已暂停）。
 - 旧 automation「全站每日排查与修复（06:00）」prompt 仍保留作口径参考；429 自动换 lite 模型偏好在用户级 MEMORY.md。

@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-02a08",
+  "version": "2026-12-02a09",
   "protected": {
     "_doc": [
       "受",
@@ -1093,7 +1093,11 @@
       "静默补跑 rebase 后自愈失败",
       "静默补跑新品并入提交前自愈失败",
       "静默补跑新品并入 rebase 后自愈失败",
-      "--psbc-pages 60"
+      "--psbc-pages 60",
+      "wait_for_nav",
+      "早间落点守卫",
+      "timeout-minutes: 60",
+      "target = now.replace(hour=8"
     ],
     "tools/sync_pages.py": [
       "def guard_marks"
@@ -1334,11 +1338,15 @@
     ],
     "daily/morning_watchdog.py": [
       "GitHub 原生 cron 是 best-effort",
-      "WINDOW_START = 8",
+      "WINDOW_START = 7",
       "看门狗：今天 %02d:00 后无 %s run，补发%s",
       "bugcheck-cloud.yml",
       "def check_one",
-      "TARGETS"
+      "TARGETS",
+      "WINDOW_START_MIN = 30",
+      "判定起点 %02d:00 未到",
+      "wait_for_nav",
+      "2026-12-03：窗口由 08:00 提前到 07:30"
     ]
   },
   "min_counts": {

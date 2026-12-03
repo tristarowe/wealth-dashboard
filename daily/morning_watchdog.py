@@ -7,9 +7,14 @@
 「整天漏跑」压到极低概率；两个 workflow 各自再加错峰 cron 做第二层冗余。
 
 判定口径（全部按北京时间）：
-  - 只在 08:00–11:59 窗口检查，避免夜间误触发（保持夜间不推送规则）；
-  - daily-fetch：查当天 07:00 后是否有 run —— 无则 dispatch 补跑；
+  - 2026-12-03：窗口由 08:00 提前到 07:30——GitHub cron 连续两天整轮丢失，
+    09:00 才补发太晚。提前到 07:30 可让 07:xx 落点的小时任务尽早补发，
+    补跑先挂号占位、在 daily-fetch 内部等到 08:00 再抓（见 wait_for_nav），
+    既不抓空、也避免 08:00 后重复补发；
+  - 只在 07:30–11:59 窗口检查，避免夜间误触发（保持夜间不推送规则）；
+  - daily-fetch：查当天 07:00 后是否有 run —— 无则 dispatch 补跑（带 wait_for_nav=true）；
   - bugcheck-cloud：查当天 09:00 后是否有 run —— 无则 dispatch 补跑；
+    判定起点未到（当前 < 09:00）时直接跳过，防窗口提前后在 07:xx 误补发；
   - 含 queued / in_progress / completed 任意状态都算已触发；已触发则跳过。
 
 用法：
@@ -28,13 +33,16 @@ from datetime import datetime, timedelta, timezone
 BJ = timezone(timedelta(hours=8))
 REPO = "tristarowe/wealth-dashboard"
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-WINDOW_START = 8
+WINDOW_START = 7          # 2026-12-03：由 8 提前到 7（配合下方分钟阈值 = 07:30）
+WINDOW_START_MIN = 30     # 07:30 整开始检查；07:00–07:29 不触发（cron 挂号 07:30，提前判定无意义）
 WINDOW_END = 12
 API_BASE = "https://api.github.com/repos/%s/actions/workflows" % REPO
 
 # (workflow 文件名, 当天判定起点北京时间小时, 中文说明, dispatch inputs)
+# daily-fetch 带 wait_for_nav=true：补跑若落在 08:00 前，先挂号占位、内部等到 08:00 再抓，
+# 避免源端未披露时抓空（2026-11-27 事故：07:42 落点当天 T-1 达标 0/104）。
 TARGETS = [
-    ("daily-fetch.yml", 7, "早间数据抓取", {"skip_push": "false"}),
+    ("daily-fetch.yml", 7, "早间数据抓取", {"skip_push": "false", "wait_for_nav": "true"}),
     ("bugcheck-cloud.yml", 9, "每日全站排查", {}),
 ]
 
@@ -84,8 +92,14 @@ def parse_created(s):
 
 def check_one(wf, start_hour, label, inputs, now, dry):
     api_url = API_BASE + "/" + wf
-    runs = api("GET", api_url + "/runs?per_page=50").get("workflow_runs", [])
     threshold = datetime(now.year, now.month, now.day, start_hour, 0, tzinfo=BJ).astimezone(timezone.utc)
+    # 2026-12-03：窗口提前到 07:30 后，09:00 起点的 bugcheck 在 07:xx/08:xx 会被误判为「漏跑」。
+    # 判定起点未到就跳过，避免每天提前 dispatch 一个多余的全站排查。
+    if now.astimezone(timezone.utc) < threshold:
+        print("看门狗：%s 判定起点 %02d:00 未到（当前 %s），跳过" %
+              (wf, start_hour, now.strftime("%H:%M")))
+        return
+    runs = api("GET", api_url + "/runs?per_page=50").get("workflow_runs", [])
     today = []
     for r in runs:
         c = parse_created(r.get("created_at"))
@@ -106,9 +120,12 @@ def check_one(wf, start_hour, label, inputs, now, dry):
 def main():
     dry = "--dry-run" in sys.argv
     now = datetime.now(BJ)
-    if not (WINDOW_START <= now.hour < WINDOW_END):
-        print("看门狗：北京时间 %s 不在早间窗口 %d:00–%d:00，跳过" %
-              (now.strftime("%Y-%m-%d %H:%M"), WINDOW_START, WINDOW_END))
+    # 2026-12-03：窗口提前到 07:30。hour==7 时要求分钟 >= 30。
+    in_window = (WINDOW_START < now.hour < WINDOW_END) or \
+                (now.hour == WINDOW_START and now.minute >= WINDOW_START_MIN)
+    if not in_window:
+        print("看门狗：北京时间 %s 不在早间窗口 %d:%02d–%d:00，跳过" %
+              (now.strftime("%Y-%m-%d %H:%M"), WINDOW_START, WINDOW_START_MIN, WINDOW_END))
         return 0
 
     tok = token()

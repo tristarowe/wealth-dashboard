@@ -34,6 +34,19 @@ on:
         options:
           - "false"
           - "true"
+      wait_for_nav:
+        # 2026-12-03：看门狗窗口提前到 07:30 后，补跑挂号即启动，落点可能早于 08:00。
+        # 源端（建信/建行代销/理财网）8 点前后才挂 T-1 净值，07:42 曾实测达标 0/104。
+        # 该开关让补跑先挂号占位（使后续看门狗认作「今天已触发」不再重复补发），
+        # 但抓取动作等到北京时间 08:00 再执行，既不抓空、也不重复补发。
+        # schedule / 普通手动 dispatch 不传此值，行为完全不变。
+        description: "早间补跑落点早于 08:00 时等到 08:00 再抓（看门狗专用）：true=等待 / false=立即"
+        required: false
+        default: "false"
+        type: choice
+        options:
+          - "false"
+          - "true"
 
 permissions:
   contents: write
@@ -47,7 +60,10 @@ concurrency:
 jobs:
   update:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # 2026-12-03：由 30 提到 60。看门狗 07:30 补跑会在「早间落点守卫」等到 08:00
+    # （最长 30 分钟），再跑完整抓取（实测 10–20 分钟），30 分钟上限会被强杀导致
+    # 补跑挂号后拿不到数据；60 分钟留足余量。正常 schedule 落点 08:05 的流程不受影响。
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
 
@@ -93,6 +109,31 @@ jobs:
               exit 1
             fi
           fi
+
+      - name: 早间落点守卫（看门狗 07:30 补跑：等到 08:00 再抓，防源端未披露抓空）
+        # 2026-12-03：看门狗由 08:00 提前到 07:30。补跑是 dispatch 秒级启动，
+        # 若 07:3x 直接抓取，建信/建行/理财网还没挂 T-1（历史 07:42 达标 0/104）。
+        # 这里先挂号占位、sleep 到 08:00（如落点已过 08:00 则秒过），再进抓取步骤。
+        # 只认 wait_for_nav=true（看门狗补发专用），schedule / 普通手动不受影响。
+        if: inputs.wait_for_nav == 'true'
+        env:
+          PYTHONIOENCODING: utf-8
+        run: |
+          python - <<'PY'
+          from datetime import datetime, timezone, timedelta
+          import time
+          BJ = timezone(timedelta(hours=8))
+          now = datetime.now(BJ)
+          target = now.replace(hour=8, minute=0, second=0, microsecond=0)
+          if now < target:
+              secs = int((target - now).total_seconds())
+              print("早间补跑落点 %s 早于 08:00，等待 %d 秒到源端披露 T-1 后抓取" %
+                    (now.strftime("%H:%M:%S"), secs), flush=True)
+              time.sleep(secs)
+              print("等待结束，当前 %s，开始抓取" % datetime.now(BJ).strftime("%H:%M:%S"), flush=True)
+          else:
+              print("落点 %s 已过 08:00，直接抓取" % now.strftime("%H:%M:%S"), flush=True)
+          PY
 
       - name: 净值攻坚（NLC165：持仓优先 + 全库精确补漏 + 建信官网）
         id: attack
