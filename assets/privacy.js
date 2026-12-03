@@ -22,7 +22,9 @@
     // 顶部 6 张指标卡主值（金额，元）
     { sel: '#metric-today,#metric-yest,#metric-month,#metric-profit,#metric-cum,#metric-value', mode: 'html' },
     // 盈亏汇总：名称下的持仓市值、今日收益(元)、持仓收益列
-    { sel: '#hold-body .mv-under,#hold-body .income-col,#hold-body tr td:nth-child(5)', mode: 'html' },
+    // 2026-12-03 E120：必须排除双行模式的「年化」子行(tr.mb)——它的 td:nth-child(5) 是 60日年化，
+    // 旧选择器把它当成今日收益打码，出现 *****.*****%（公开年化不应打码，且三段数字被逐段打码）。
+    { sel: '#hold-body .mv-under,#hold-body .income-col,#hold-body tr:not(.mb) td:nth-child(5)', mode: 'html' },
     // 持仓汇总：持仓金额、持仓收益、累计收益、份额
     { sel: '#sum-body .mv-col,#sum-body .shares-col,#sum-body tr td:nth-child(4),#sum-body tr td:nth-child(6)', mode: 'html' },
     // 每日赎回建议 2026-12-03 E116：结论行里的持仓收益/占用金额/持有天数（.sa-amt）
@@ -50,13 +52,22 @@
     return String(s).replace(NUMRE, STAR);
   }
 
-  /* 递归遍历元素下的文本节点，把每个文本节点里的数字打码；保留 <em>元</em> 等标签结构。 */
+  /* 递归遍历元素下的文本节点，把每个文本节点里的数字打码；保留 <em>元</em> 等标签结构。
+     2026-12-03 E120：金额/年化单元格用 .mcell 拆成「整数 / 小数点 / 小数」三段，
+     逐段打码会得到 *****.*****%；整段替换成单个 STAR，所有私密金额统一只显示一串星号。 */
   function maskTextNodes(node) {
     if (node.nodeType === 3) { // TEXT_NODE
       if (node.nodeValue && /\d/.test(node.nodeValue)) node.nodeValue = maskNumbers(node.nodeValue);
       return;
     }
     if (node.nodeType !== 1) return; // ELEMENT_NODE
+    if (node.classList && node.classList.contains('mcell')) {
+      if (node.parentNode) {
+        var doc = node.ownerDocument || document;
+        node.parentNode.replaceChild(doc.createTextNode(STAR), node);
+      }
+      return;
+    }
     // 不深入 #gate 等无关区域；这里只对传入的金额元素处理
     for (var i = 0; i < node.childNodes.length; i++) maskTextNodes(node.childNodes[i]);
   }
