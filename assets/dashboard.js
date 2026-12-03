@@ -1,6 +1,6 @@
 (function () {
   /* 版本标记：index.html 的 boot() 据此识别旧缓存脚本并强制以时间戳重载 */
-  window.__NP_LAYOUT_VERSION = '20261203d';
+  window.__NP_LAYOUT_VERSION = '20261203e';
   var DATA = window.REPORT_DATA;
   if (!DATA || !Array.isArray(DATA.products)) return;
 
@@ -2646,7 +2646,7 @@
         markPoint/markLine + SVG 渲染器（约 500KB，gzip 173KB），并在首屏 init 后
         立即用 fetch 预热 HTTP 缓存、load 完成后空闲注入脚本——用户读首屏这几秒里
         图库已就绪，切到趋势页几乎不再等待。 */
-  var CHART_URL = './_shared/js/echarts.slim.js?v=20261203d';
+  var CHART_URL = './_shared/js/echarts.slim.js?v=20261203e';
   function injectEcharts() {
     if (window.echarts || window.__ECHARTS_INJECTED__) return;
     window.__ECHARTS_INJECTED__ = true;
@@ -4042,13 +4042,14 @@
     label.textContent = '…';
   }
 
-  /* E112 统一规则：产品库筛选栏每个按钮都按「当前显示文字」实测加宽，避免裁字/遮挡。
-     宽度只写入 --fit-w（CSS 里 .fits 用它），横屏九列 / 竖屏三列的等宽布局由媒体查询盖掉。
-     净值日期已有专属 104px 规则，这里跳过；机构类取所有选项最长值，切换选项时宽度不跳动。 */
+  /* 2026-12-03 E115：产品库筛选栏宽度口径
+     ① 未筛选（wrap 无 on）全部按钮统一 80px，视觉对齐；
+     ② 筛选后按「当前显示文字」实测宽度写入 --fit-w，自动加宽、不裁字不遮挡；
+     ③ 净值日期与成立期同样走此口径（选中日期时 date-on 用等宽字体，实测会按等宽字号计算）。
+     横屏九列 / 竖屏三列的等宽布局仍由媒体查询覆盖。 */
   function sizeSelWrap(sel) {
     var wrap = sel && sel.parentNode;
     if (!sel || !wrap || !wrap.classList || !wrap.classList.contains('sel-wrap')) return;
-    if (sel.id === 'navdate-sel') return;
     var label = wrap.querySelector('.sel-label');
     if (!label) return;
     var cv = document.createElement('canvas');
@@ -4056,14 +4057,8 @@
     if (!ctx) return;
     var cs = getComputedStyle(label);
     ctx.font = (cs.fontWeight || '500') + ' ' + (cs.fontSize || '12px') + ' ' + (cs.fontFamily || '');
-    var texts = [];
-    if (sel.id === 'org-sel') {
-      Array.prototype.forEach.call(sel.options, function (o) { texts.push(o.text); });
-    } else {
-      texts.push(label.dataset.fullLabel || label.textContent || '');
-    }
-    var needW = 0;
-    texts.forEach(function (t) { needW = Math.max(needW, ctx.measureText(t).width); });
+    var text = label.dataset.fullLabel || label.textContent || '';
+    var needW = ctx.measureText(text).width;
     /* 左右内距 6 + 17、边框 2，另留 4px 余量；不足 80px 时保持统一宽度 */
     var w = Math.ceil(needW) + 29;
     wrap.style.setProperty('--fit-w', (w > 80 ? w : 80) + 'px');
