@@ -1,6 +1,6 @@
 (function () {
   /* 版本标记：index.html 的 boot() 据此识别旧缓存脚本并强制以时间戳重载 */
-  window.__NP_LAYOUT_VERSION = '20261203a';
+  window.__NP_LAYOUT_VERSION = '20261203b';
   var DATA = window.REPORT_DATA;
   if (!DATA || !Array.isArray(DATA.products)) return;
 
@@ -2646,7 +2646,7 @@
         markPoint/markLine + SVG 渲染器（约 500KB，gzip 173KB），并在首屏 init 后
         立即用 fetch 预热 HTTP 缓存、load 完成后空闲注入脚本——用户读首屏这几秒里
         图库已就绪，切到趋势页几乎不再等待。 */
-  var CHART_URL = './_shared/js/echarts.slim.js?v=20261203a';
+  var CHART_URL = './_shared/js/echarts.slim.js?v=20261203b';
   function injectEcharts() {
     if (window.echarts || window.__ECHARTS_INJECTED__) return;
     window.__ECHARTS_INJECTED__ = true;
@@ -3116,7 +3116,7 @@
   var PROD_PAGE_SIZE = 20;
   var prodUi = {
     /* 多选筛选：数组为空表示不限；多选时按「命中任一」过滤 */
-    sale: [], org: [], risk: [], term: [], incep: [], q: '',
+    sale: [], org: [], risk: [], term: [], incep: [], navdate: [], q: '',
     /* 从持仓/流水产品名跳转过来的唯一产品 id：非空时产品库只显示这一只，
        搜索框里的名字只是回显，不再走「名称包含」匹配（否则建信嘉鑫30天会带出第53期等同系列） */
     onlyPid: '',
@@ -3400,6 +3400,8 @@
       if (prodUi.term.length && prodUi.term.indexOf(termBucket(term)) === -1) return false;
       /* 成立月份：按产品成立日所在月份筛选（手工添加/无成立日的不参与） */
       if (prodUi.incep.length && prodUi.incep.indexOf(String(p.inception || '').slice(0, 7)) === -1) return false;
+      /* 2026-12-03 E111：净值日期按表格同款 m.latestDate 精确匹配，多选＝命中任一；待披露（空）不参与 */
+      if (prodUi.navdate.length && prodUi.navdate.indexOf(String(item.m && item.m.latestDate || '').slice(0, 10)) === -1) return false;
       if (prodUi.flagNew && !isNew) return false;
       if (prodUi.flagFav && !isFav) return false;
       /* 仅持仓/仅清仓为唯一选择：未持有的产品不再出现 */
@@ -3590,6 +3592,32 @@
       return '<option value="' + o + '">' + o + '</option>';
     }).join('');
     var restored = current.filter(function (v) { return orgs.indexOf(v) !== -1; });
+    if (restored.length) {
+      Array.prototype.forEach.call(sel.options, function (o, j) {
+        o.selected = (j === 0) ? false : (restored.indexOf(o.value) !== -1);
+      });
+    } else {
+      Array.prototype.forEach.call(sel.options, function (o, j) { o.selected = (j === 0); });
+    }
+    syncSelLabel(sel);
+  }
+
+  /* 2026-12-03 E111：净值日期多选与表格 latestDate 同源，选项与表格「净值日期」列同源（m.latestDate），
+     倒序（新的日期在前）； MANUAL 添加的产品也可能带日期，一并纳入。保留已选，避免数据刷新后筛选丢失。 */
+  function populateNavDateSelect() {
+    var sel = document.getElementById('navdate-sel');
+    if (!sel) return;
+    var dates = [];
+    mergeProductModels().forEach(function (item) {
+      var d = item && item.m && item.m.latestDate ? String(item.m.latestDate).slice(0, 10) : '';
+      if (d && dates.indexOf(d) === -1) dates.push(d);
+    });
+    dates.sort().reverse();
+    var current = selValues(sel);
+    sel.innerHTML = '<option value="">净值日期</option>' + dates.map(function (d) {
+      return '<option value="' + d + '">' + d + '</option>';
+    }).join('');
+    var restored = current.filter(function (v) { return dates.indexOf(v) !== -1; });
     if (restored.length) {
       Array.prototype.forEach.call(sel.options, function (o, j) {
         o.selected = (j === 0) ? false : (restored.indexOf(o.value) !== -1);
@@ -4239,6 +4267,7 @@
     prodUi.risk = selValues(document.getElementById('risk-sel'));
     prodUi.term = selValues(document.getElementById('term-sel'));
     prodUi.incep = selValues(document.getElementById('incep-sel'));
+    prodUi.navdate = selValues(document.getElementById('navdate-sel'));
     /* 持仓状态：holding / cleared 可多选；均为空等同全部 */
     var holdSel = document.getElementById('hold-sel');
     var hv = selValues(holdSel);
@@ -4253,7 +4282,7 @@
 
   var prodSearchTimer = null;
   function bindProductFilters() {
-    var ids = ['sale-sel', 'org-sel', 'risk-sel', 'term-sel', 'incep-sel', 'hold-sel', 'm-sel'];
+    var ids = ['sale-sel', 'org-sel', 'navdate-sel', 'risk-sel', 'term-sel', 'incep-sel', 'hold-sel', 'm-sel'];
     ids.forEach(function (id) {
       var el = document.getElementById(id);
       if (!el) return;
@@ -4294,7 +4323,7 @@
       if (search) search.value = '';
       if (prodSearchTimer) { clearTimeout(prodSearchTimer); prodSearchTimer = null; }
       closeProdSug();
-      ['sale-sel', 'org-sel', 'risk-sel', 'term-sel', 'incep-sel', 'hold-sel', 'm-sel'].forEach(function (id) {
+      ['sale-sel', 'org-sel', 'navdate-sel', 'risk-sel', 'term-sel', 'incep-sel', 'hold-sel', 'm-sel'].forEach(function (id) {
         var el = document.getElementById(id);
         if (!el) return;
         Array.prototype.forEach.call(el.options, function (o, j) { o.selected = (j === 0); });
@@ -4305,7 +4334,7 @@
       });
       prodUi.onlyPid = '';
       prodUi.q = ''; prodUi.sale = []; prodUi.org = []; prodUi.risk = [];
-      prodUi.term = []; prodUi.incep = [];
+      prodUi.term = []; prodUi.incep = []; prodUi.navdate = [];
       prodUi.flagNew = false; prodUi.flagFav = false;
       prodUi.holdHolding = true; prodUi.holdCleared = true;
       prodUi.mPer10k = true; prodUi.mAnn = true;
@@ -5639,13 +5668,13 @@
     if (!p) return;
     switchTab('prod');
     showProdSubpage('sec-prod-lib');
-    ['sale-sel', 'org-sel', 'risk-sel', 'term-sel', 'incep-sel', 'hold-sel'].forEach(function (id) {
+    ['sale-sel', 'org-sel', 'navdate-sel', 'risk-sel', 'term-sel', 'incep-sel', 'hold-sel'].forEach(function (id) {
       var sel = document.getElementById(id);
       if (!sel) return;
       Array.prototype.forEach.call(sel.options, function (o, j) { o.selected = (j === 0); });
       syncSelLabel(sel);
     });
-    prodUi.sale = []; prodUi.org = []; prodUi.risk = []; prodUi.term = []; prodUi.incep = [];
+    prodUi.sale = []; prodUi.org = []; prodUi.risk = []; prodUi.term = []; prodUi.incep = []; prodUi.navdate = [];
     prodUi.flagNew = false; prodUi.flagFav = false;
     Array.prototype.forEach.call(document.querySelectorAll('.filters .chip[data-flag]'), function (b) {
       b.classList.remove('on');
@@ -6734,6 +6763,7 @@
     renderProductTable();
     populateOrgSelect();
     populateIncepSelect();
+    populateNavDateSelect();
     renderTradeSummary();
     populateFlowSelects();
     renderFlows();
@@ -6910,6 +6940,7 @@
     renderProductTable();
     populateOrgSelect();
     populateIncepSelect();
+    populateNavDateSelect();
     renderTradeSummary();
     populateFlowSelects();
     renderFlows();
@@ -7248,6 +7279,7 @@
     suppressInputCallouts();
     populateOrgSelect();
     populateIncepSelect();
+    populateNavDateSelect();
     initPicker();
     bindProfitSort();
     bindSumSort();
