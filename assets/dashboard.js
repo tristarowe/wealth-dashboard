@@ -1,6 +1,6 @@
 (function () {
   /* 版本标记：index.html 的 boot() 据此识别旧缓存脚本并强制以时间戳重载 */
-  window.__NP_LAYOUT_VERSION = '20261203o';
+  window.__NP_LAYOUT_VERSION = '20261203p';
   var DATA = window.REPORT_DATA;
   if (!DATA || !Array.isArray(DATA.products)) return;
 
@@ -2675,7 +2675,7 @@
         markPoint/markLine + SVG 渲染器（约 500KB，gzip 173KB），并在首屏 init 后
         立即用 fetch 预热 HTTP 缓存、load 完成后空闲注入脚本——用户读首屏这几秒里
         图库已就绪，切到趋势页几乎不再等待。 */
-  var CHART_URL = './_shared/js/echarts.slim.js?v=20261203o';
+  var CHART_URL = './_shared/js/echarts.slim.js?v=20261203p';
   function injectEcharts() {
     if (window.echarts || window.__ECHARTS_INJECTED__) return;
     window.__ECHARTS_INJECTED__ = true;
@@ -7674,10 +7674,11 @@
     var incDays = (asOf && inc) ? dayDiff(parseDate(inc), parseDate(asOf)) : null;
     var holdDays = (h && !h.cleared && h.startDate && asOf) ? dayDiff(parseDate(h.startDate), parseDate(asOf)) : null;
     var daysVal = (incDays === null ? '—' : incDays + ' 天') + ' / ' + (holdDays === null ? '-' : holdDays + ' 天');
+    /* 2026-12-03 E124：取消「新增」角标与 pd-new 蓝色高亮，字体颜色与其它单元格一致 */
     document.getElementById('pd-base').innerHTML =
       cell('产品全称', p.name || '', true, 'wide') +
       cell('净值日/净值', (m.latestDate || '—') + ' / ' + (m.latestNav !== null && m.latestNav !== undefined ? fmtNav(m.latestNav) : '—')) +
-      cell('成立/持仓天数', '<span class="pd-tagnew">新增</span>' + daysVal, false, 'pd-new') +
+      cell('成立/持仓天数', daysVal, false) +
       cell('登记编码', p.regCode) +
       cell('份额代码', p.shareCode) +
       cell('发行机构', p.org || '', true) +
