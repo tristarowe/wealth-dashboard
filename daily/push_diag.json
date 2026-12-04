@@ -1,0 +1,14 @@
+{
+  "key_len": 34,
+  "key_type": "SCT (Server酱 Turbo 旧前缀)",
+  "http_status": 400,
+  "response": {
+    "message": "[AUTH]超过当天的发送次数限制[5]，请稍后再试",
+    "code": 40001,
+    "info": "超过当天的发送次数限制[5]，请稍后再试",
+    "args": [
+      null
+    ],
+    "scode": 471
+  }
+}
