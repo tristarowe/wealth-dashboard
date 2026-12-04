@@ -8,6 +8,7 @@ import os
 import sys
 
 from notify import send
+from push_once import has_sent_today, mark_sent, status_text
 
 
 def main():
@@ -16,7 +17,12 @@ def main():
     if not report:
         print("报告正文为空，跳过推送")
         return 0
-    send(title, report)
+    if has_sent_today("bugcheck"):
+        print("当日已推送排查报告，跳过：", status_text(), file=sys.stderr)
+        return 0
+    if send(title, report):
+        mark_sent("bugcheck", "手动排查报告已推送")
+        print("当日推送状态：", status_text())
     return 0
 
 

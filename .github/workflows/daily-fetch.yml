@@ -359,6 +359,14 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python daily/notify.py
 
+      - name: 提交当日已推送标记（E128，后续轮次静默补数据）
+        # notify.py 会把 income/newprod/bugcheck 的当日处理结果写入 daily/push_state.json。
+        # 09:00 的 bugcheck-cloud 与后续 daily-fetch 轮次都读这份标记，避免重复打扰。
+        if: always() && inputs.skip_push != 'true'
+        env:
+          PYTHONIOENCODING: utf-8
+        run: python tools/commit_push_state.py || true
+
       - name: 新品成立后并入产品库（推送后后台静默执行）
         # 2026-12-01：从「提交数据」之前移到推送之后，避免用户为并入多等约 5 分钟。
         # 幂等：仅并入"成立日<=今天且登记编码未入库"的新品，并为占位产品补抓净值。
@@ -421,33 +429,16 @@ jobs:
             git push origin HEAD:main
           fi
 
-      - name: 任务失败告警（无推送或阻断失败时兜底）
-        # 2026-12-01：抓取失败已在各步骤消化，job 可能显示 success 但用户什么都没收到。
-        # 这里统一兜底：①job 真失败；②本轮无数据变化（无常规推送）且关键抓取步骤报过异常
-        # 才发一条告警，避免每天无意义的通知。notify.py --fail 走独立标题；
-        # 2026-12-03 E109：夜间（20:00–05:59）连告警也静默，由早间看门狗/排查兜底。
-        # 2026-12-02：skip_push=true 的手动静默补跑连告警也不发（用户明确要求补跑不推送）。
-        if: always() && inputs.skip_push != 'true'
+      - name: 失败仅记录日志（E128，不再单独推微信）
+        # E109：夜间（20:00–05:59）连告警也静默，由 notify.py 的夜间门禁继续执行。
+        # 2026-12-04：用户要求失败告警不单独推送；异常在首轮三连推的排查报告里汇总，
+        # 后续轮次静默补数据。这里只把关键状态写进 Actions 日志，便于回溯。
+        if: always()
         env:
-          SERVERCHAN_SENDKEY: ${{ secrets.SERVERCHAN_SENDKEY }}
           CHANGED: ${{ steps.commit.outputs.changed }}
           JOB_STATUS: ${{ job.status }}
         run: |
-          need=0
-          msg=""
-          if [ "$JOB_STATUS" != "success" ]; then
-            need=1
-            msg="daily-fetch 本轮失败（$JOB_STATUS），详见 GitHub Actions 日志"
-          fi
-          if [ "${NAV_ATTACK_FAILED:-0}" = "1" ] || [ "${FETCH_DATA_FAILED:-0}" = "1" ] || \
-             [ "${NAV_OFFICIAL_FAILED:-0}" = "1" ] || [ "${SYNC_NAV_FAILED:-0}" = "1" ]; then
-            if [ "$CHANGED" != "true" ]; then
-              need=1
-              msg="daily-fetch 抓取异常且本轮无数据变化（未发常规推送），详见 GitHub Actions 日志"
-            fi
-          fi
-          if [ "$need" = "1" ]; then
-            FAIL_MSG="$msg" python daily/notify.py --fail || true
-          else
-            echo "无需失败告警"
-          fi
+          echo "job=$JOB_STATUS changed=$CHANGED nav_attack=${NAV_ATTACK_FAILED:-0} \
+          fetch_data=${FETCH_DATA_FAILED:-0} nav_official=${NAV_OFFICIAL_FAILED:-0} \
+          sync_nav=${SYNC_NAV_FAILED:-0}"
+          echo "按 E128：失败告警不单独推送微信，仅记录日志（首轮排查报告统一汇总）"

@@ -1,0 +1,9 @@
+{
+  "date": "",
+  "sent": [],
+  "skipped": [],
+  "updatedAt": "",
+  "completed": false,
+  "runId": "",
+  "note": "当日推送幂等标记；由 notify.py / cloud_bugcheck.py / notify_report.py 维护。"
+}

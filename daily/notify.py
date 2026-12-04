@@ -9,6 +9,8 @@ from pathlib import Path
 import requests
 
 from img_host import upload
+from push_once import (already_pushed_today, force_enabled, has_sent_today,
+                       mark_sent, mark_skipped, status_text, today_str)
 
 ROOT = Path(__file__).resolve().parent.parent
 STATS = Path(__file__).resolve().parent / "stats.json"
@@ -117,6 +119,58 @@ def fallback_groups():
     return groups
 
 
+def cloud_bugcheck_report():
+    """生成当日排查报告正文（E128）：首轮推送把它作为第三条一起发出。
+
+    排查脚本自身失败也要留一条可送出的降级说明，不能让「当日已推送」标记因为
+    非关键检查异常而永远写不下去；真正的检查明细仍写入 Actions 日志。
+    """
+    fallback = (
+        "## 全站排查（当日汇总）%s：排查脚本异常\n\n"
+        "- ⚠️ 本轮排查脚本执行失败，未能完成全部检查；详见 GitHub Actions 日志。\n"
+        "- 收益与新品数据不受影响，已按当日汇总正常推送。\n"
+    ) % today_str()
+    try:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import cloud_bugcheck
+        cloud_bugcheck.run_checks()
+        report, _verdict = cloud_bugcheck.build_report([])
+        return report or fallback
+    except Exception as exc:
+        return fallback + "\n- 异常：%s\n" % repr(exc)[:180]
+
+
+# E129：Server酱 40001 额度耗尽时把未送达报告写入待补推队列，
+# 不再 mark_skipped（那会被 has_sent_today 误判为已处理而永久静默）。
+def _queue_pending(kind, title, desp):
+    """Server酱 40001 额度用尽时，把未送达的报告写入待补推队列。
+
+    队列按 (日期, 类型) 存一条，次日额度重置后由 push_pending.py 补推。
+    绝不 mark_skipped——skip 会被 has_sent_today 当成"已处理"而永久静默。
+    """
+    try:
+        p = ROOT / "daily" / "push_pending.json"
+        data = {}
+        if p.exists():
+            data = json.loads(p.read_text(encoding="utf-8") or "{}")
+        if not isinstance(data, dict):
+            data = {}
+        items = data.get("items") or []
+        items = [x for x in items if not (x.get("kind") == kind and x.get("date") == today_str())]
+        items.append({
+            "kind": kind,
+            "date": today_str(),
+            "title": title,
+            "report": desp[:12000],
+            "queued_at": datetime.now(BJ_TZ).isoformat(timespec="seconds"),
+        })
+        data["items"] = items
+        p.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+        print("已入队待补推：%s" % kind, file=sys.stderr)
+    except Exception as e:
+        print("写入待补推队列失败：%s" % repr(e), file=sys.stderr)
+
+
 def send(title, desp):
     resp = requests.post(
         f"https://sctapi.ftqq.com/{KEY}.send",
@@ -148,13 +202,11 @@ def main():
         return 0
 
     if "--fail" in sys.argv:
-        # E109：夜间失败告警也静默（20:00–05:59），避免跨零点的晚间轮在 00:30 推微信；
-        # 早间看门狗（07:30）和每日排查（09:00）会在白天兜底告警。
-        if is_night_run() and os.environ.get("NP_FORCE_PUSH", "").strip() != "1":
-            print("夜间失败告警静默：交由早间看门狗/排查补发", file=sys.stderr)
-            return 0
+        # 夜间失败告警静默（E109 夜间门禁仍保留在普通推送分支）；E128 起白天也不单独推。
+        # E128：失败告警不再单独推微信，只在 Actions 日志留痕；真正的异常会在首轮
+        # 三连推的排查报告里汇总，后续轮次静默补数据。
         msg = os.environ.get("FAIL_MSG", "任务失败，请查看运行日志")
-        send("万收看板更新失败", f"**{msg}**")
+        print("失败告警仅记录日志，不单独推送微信：%s" % msg, file=sys.stderr)
         return 0
 
     # 2026-11-26 用户要求：晚间轮次（北京 20:00 后，实际约 22:30）整轮不推微信，
@@ -162,6 +214,15 @@ def main():
     # 需要临时补推时设 NP_FORCE_PUSH=1。
     if is_night_run() and os.environ.get("NP_FORCE_PUSH", "").strip() != "1":
         print("夜间轮次：整轮不推送微信（收益长图+新品预告均跳过，早间轮次正常）", file=sys.stderr)
+        return 0
+
+    # E128：北京自然日内首轮已完成收益推送后，后续轮次只静默补数据。
+    # 排查报告可能由 09:00 云端任务先推，此时收益仍可补发，但报告不重复。
+    if has_sent_today("income") and not force_enabled():
+        print("当日已推送（收益）：%s；本轮静默补数据" % status_text(), file=sys.stderr)
+        return 0
+    if already_pushed_today() and not force_enabled():
+        print("当日已推送完成：%s；本轮静默补数据" % status_text(), file=sys.stderr)
         return 0
 
     if not STATS.exists():
@@ -209,8 +270,15 @@ def main():
     if "--test" in sys.argv:
         title = "【测试】" + title
     if not send(title, desp):
-        # 当日额度已用尽：不必再试新品预告那条，直接正常结束（数据已提交，不判失败）
+        # 12-04 根因：Server酱免费版每天 5 条，09:00 排查报告常撞 code 40001。
+        # 旧逻辑把 newprod/bugcheck 都 mark_skipped（=已处理），导致排查看起来
+        # "已完成"却从未送达，用户连续多天收不到且不告警。
+        # 修复：把未送出的每条写入待补推队列，由 bugcheck-retry 次日补推；
+        # 不 mark_skipped，避免 has_sent_today 误判为已处理而永久静默。
+        _queue_pending("收益长图", title, desp)
+        print("Server酱额度用尽：收益长图已入队待补推（不当作已处理）", file=sys.stderr)
         return 0
+    mark_sent("income", "收益长图已推送")
 
     # 夜间轮次只发收益长图，跳过新品预告那条（用户 2026-11-24 要求）
     if NIGHT_SKIP_NEWPROD and is_night_run():
@@ -243,9 +311,29 @@ def main():
             np_desp += "\n\n（新品预告图片生成失败，本条仅文字）"
         if "--test" in sys.argv:
             np_title = "【测试】" + np_title
-        send(np_title, np_desp)
+        if send(np_title, np_desp):
+            mark_sent("newprod", "新品预告已推送")
+        else:
+            _queue_pending("新品预告", np_title, np_desp)
+            print("Server酱额度用尽：新品预告已入队待补推", file=sys.stderr)
     else:
         print("无新品预告数据，跳过该条推送", file=sys.stderr)
+        mark_skipped("newprod", "无新品预告数据")
+
+    # E128：同一天只推一次，收益 + 新品之后把排查报告作为第三条一起发出。
+    # 若 09:00 云端排查已经推过报告，这里直接跳过，避免同日重复。
+    if has_sent_today("bugcheck"):
+        print("当日排查报告已推送，本轮跳过该条：", status_text(), file=sys.stderr)
+    else:
+        rp_title = "全站排查 %s（当日汇总）" % today_str()
+        rp_desp = cloud_bugcheck_report()
+        if "--test" in sys.argv:
+            rp_title = "【测试】" + rp_title
+        if send(rp_title, rp_desp):
+            mark_sent("bugcheck", "首轮三连推已包含排查报告")
+        else:
+            _queue_pending("排查报告", rp_title, rp_desp)
+            print("Server酱额度用尽：排查报告已入队待补推（不当作已处理）", file=sys.stderr)
 
     # 2026-11-24：推送本身成功（send 未抛异常即成功）就返回 0；
     # 长图/新品图缺失已回退文字推送，不能让整条 CI 误报 failure

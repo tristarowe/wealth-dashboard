@@ -30,6 +30,8 @@ import urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from push_once import has_sent_today, mark_sent, status_text, today_str
+
 ROOT = Path(__file__).resolve().parent.parent
 PY = sys.executable
 BJ_TZ = timezone(timedelta(hours=8))
@@ -359,6 +361,24 @@ def regression_summary():
         add("历史 Bug 回归清单", "WARN", "清单文件缺失")
 
 
+def run_checks():
+    """执行全部检查；notify.py 生成当日三连推的排查报告时也走这里。"""
+    global results, regressions
+    results = []
+    regressions = []
+    regression_summary()
+    token = github_token()
+    check_ci(token)
+    check_guards()
+    check_ann()
+    check_data()
+    check_freshness()
+    check_stamps()
+    check_sites()
+    check_pw_smoke()
+    return results, regressions
+
+
 def build_report(bugs):
     now = datetime.now(BJ_TZ).strftime("%Y-%m-%d %H:%M")
     date = datetime.now(BJ_TZ).strftime("%Y-%m-%d")
@@ -388,32 +408,40 @@ def build_report(bugs):
 
 def main():
     dry = "--dry-run" in sys.argv
-    token = github_token()
     print("=== 云端全站排查 %s ===" % datetime.now(BJ_TZ).strftime("%Y-%m-%d %H:%M:%S"))
-    regression_summary()
-    check_ci(token)
-    check_guards()
-    check_ann()
-    check_data()
-    check_freshness()
-    check_stamps()
-    check_sites()
-    check_pw_smoke()
+    # E128：首轮 daily-fetch 已把排查报告作为三连推第三条发出时，09:00 定时轮静默。
+    if has_sent_today("bugcheck"):
+        print("当日已推送排查报告：%s；本轮静默不重复推送" % status_text(), file=sys.stderr)
+        return 0
 
+    run_checks()
     report, verdict = build_report([])
     print("\n=== 报告 ===\n" + report)
 
     if dry:
         print("\n[dry-run] 不推送微信")
         return 0
+    title = "全站排查 %s（云端）：%s" % (today_str(), verdict)
     try:
         sys.path.insert(0, str(ROOT / "daily"))
         from notify import send
-        ok = send("全站排查 %s（云端）：%s" % (datetime.now(BJ_TZ).strftime("%Y-%m-%d"), verdict), report)
+        ok = send(title, report)
         print("推送结果：", ok)
+        if ok:
+            mark_sent("bugcheck", "云端定时排查已推送")
+            print("当日推送状态：", status_text())
     except Exception as e:
-        print("推送失败：", repr(e), file=sys.stderr)
-        return 1
+        print("推送失败：%s" % repr(e), file=sys.stderr)
+        ok = False
+    if not ok:
+        # E129：12-04 根因——code 40001 额度用尽时不能直接 return 1 丢报告。
+        # 写入待补推队列，由 bugcheck-retry 次日额度重置后补推。
+        try:
+            from notify import _queue_pending
+            _queue_pending("排查报告", title, report)
+        except Exception as e:
+            print("写待补推队列失败：%s" % repr(e), file=sys.stderr)
+        return 0
     return 0
 
 

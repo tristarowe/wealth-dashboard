@@ -1,5 +1,5 @@
-"""06:00 全站排查看门狗：本地自动化若被限流/中断而没有发出微信推送，
-由 GitHub Actions 独立发一条告警，避免任务失联。
+"""06:00 全站排查看门狗（E128 后仅记录日志，不再单独推微信）：
+检查本地自动化是否产生排查报告 dispatch，未产生时在 Actions 日志留痕。
 
 工作背景：2026-11-25 06:00 的「全站每日排查与修复」在本地第一轮模型调用即遇到
 平台 429（使用量超限，09:11 才重置），任务没有执行到第五步的 workflow_dispatch，
@@ -11,8 +11,6 @@ import sys
 from datetime import datetime, timedelta, timezone
 
 import requests
-
-from notify import send
 
 BJ_TZ = timezone(timedelta(hours=8))
 REPO = "tristarowe/wealth-dashboard"
@@ -53,16 +51,10 @@ def main():
         print("当天已发出排查报告，跳过告警：", hits[:2])
         return 0
 
-    title = f"全站排查未送达告警 {now:%Y-%m-%d}"
-    desp = "\n\n".join([
-        f"**{now:%Y-%m-%d %H:%M} 北京时间**",
-        "今早 06:00 的全站排查自动化没有产生微信推送。常见原因是 WorkBuddy 平台限流（429）"
-        "或任务在本地第一步即中断，导致排查报告没有触发 GitHub Actions 推送。",
-        "请到 WorkBuddy「自动化」查看今早运行记录；需要补跑时可手动触发"
-        "「全站每日排查与修复」，或在对话中要求立即排查。",
-        "本告警由 GitHub Actions 看门狗独立发出，不依赖本地 WorkBuddy 运行环境。",
-    ])
-    send(title, desp)
+    # E128：失败告警仅记录日志，不单独推送微信；漏推异常由首轮排查报告汇总。
+    # 当日首轮三连推里的排查报告会汇总异常，后续轮次静默补数据。
+    print("全站排查未在窗口内 dispatch：%s（北京时间）；仅记录日志，不单独推送微信。"
+          % now.strftime("%Y-%m-%d %H:%M"), file=sys.stderr)
     return 0
 
 

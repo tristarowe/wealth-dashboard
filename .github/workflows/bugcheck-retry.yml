@@ -1,0 +1,48 @@
+name: bugcheck-retry
+
+# 12-04 E129：Server酱免费版每天 5 条，早间 daily-fetch 的收益长图+新品预告
+# 加上排查报告常撞 code 40001，导致「Actions 天天 success、用户却收不到」。
+# notify.py / cloud_bugcheck.py 遇到额度耗尽会把未送达内容写入
+# daily/push_pending.json 队列；本工作流在额度重置后补推，并清队提交回仓库。
+#
+# 两个时点：北京 00:05（额度刚重置）与北京 08:50（早间推送前兜底，
+# 防 GitHub cron  best-effort 漏触发）。无队列时秒退，不打扰用户。
+
+on:
+  schedule:
+    - cron: "5 16 * * *"    # UTC 16:05 = 北京次日 00:05，Server酱额度自然日重置后
+    - cron: "50 0 * * *"    # UTC 00:50 = 北京 08:50，早间推送前的兜底补推
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: bugcheck-retry
+  cancel-in-progress: false
+
+jobs:
+  retry:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: 安装依赖
+        run: pip install -r daily/requirements.txt
+
+      - name: 补推队列中的报告
+        env:
+          PYTHONIOENCODING: utf-8
+          SERVERCHAN_SENDKEY: ${{ secrets.SERVERCHAN_SENDKEY }}
+        run: python daily/push_pending.py
+
+      - name: 提交队列变更
+        if: always()
+        env:
+          PYTHONIOENCODING: utf-8
+        run: python tools/commit_push_pending.py || true

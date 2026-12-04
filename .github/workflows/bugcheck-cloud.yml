@@ -9,10 +9,9 @@ name: bugcheck-cloud
 #   - check_ann/check_data 纯文件校验，Playwright 用云端 Chromium
 #   - 推送走 notify.send()（Server酱 sendkey 在 Actions secret，不经本地 dispatch 中转）
 #
-# 定时：北京 09:00（UTC 01:00）——早间 daily-fetch 挂号 07:00、落点约 07:40，
-# 数据更新与收益长图推送约 08:00 前完成，此时排查读到的已是当日最新数据，
-# 且与早间两条推送错开，降低 Server酱当日 5 条限额被排查报告挤占的风险。
-# 保留 workflow_dispatch 便于随时手动补跑。
+# 定时：北京 09:00（UTC 01:00）——早间 daily-fetch 挂号 07:30、落点约 08:05，
+# 首轮已把「收益 + 新品 + 排查报告」作为三连推发出并写当日标记；本轮读到标记后静默退出。
+# 若首轮未推送，本轮仍按旧逻辑补推排查报告；保留 workflow_dispatch 便于手动补跑。
 
 on:
   schedule:
@@ -21,7 +20,8 @@ on:
 
 permissions:
   actions: read
-  contents: read
+  # E128：需要把「当日排查报告已推送」写回 daily/push_state.json，防止后续轮次重复推。
+  contents: write
 
 concurrency:
   group: bugcheck-cloud
@@ -49,3 +49,9 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           SERVERCHAN_SENDKEY: ${{ secrets.SERVERCHAN_SENDKEY }}
         run: python daily/cloud_bugcheck.py
+
+      - name: 提交排查推送标记（E128，首轮已推时本步无变化）
+        if: always()
+        env:
+          PYTHONIOENCODING: utf-8
+        run: python tools/commit_push_state.py || true

@@ -20,7 +20,8 @@ on:
         required: true
 
 permissions:
-  contents: read
+  # E128：手动补推排查报告后要写回当日推送标记。
+  contents: write
 
 jobs:
   notify:
@@ -43,3 +44,9 @@ jobs:
           PUSH_TITLE: ${{ inputs.title }}
           PUSH_REPORT: ${{ inputs.report }}
         run: python daily/notify_report.py
+
+      - name: 提交排查推送标记（E128）
+        if: always()
+        env:
+          PYTHONIOENCODING: utf-8
+        run: python tools/commit_push_state.py || true

@@ -337,3 +337,31 @@
 - 2026-12-03 a28 / 戳 20261203r：单位净值趋势纵轴改为按数据跨度收紧（E125）。用户截图指出旧轴从 0 到 1.12、间隔 0.2，把 0.9997~1.0030 的波动压成直线且出现 0.8/0.6 等不可能净值。修法：`pdDrawChart()` 对 `unit===''` 的净值图不再把 0 并入 `vMin/vMax`，按跨度从 0.0001/0.0002/0.0005/0.001… 选整齐刻度，上下各留 0.6 格并 `floor/ceil` 到刻度，且强制包含 1.0000；`yAxis.interval=navStep`、`splitNumber=4`，零轴参考线改画在 y=1。收益/年化图仍保留 0 轴与旧口径。数据、买卖点与极值标注算法均不变。
 
 - 2026-12-03 a29 / 戳 20261203r：修正 E125 的 30 日竖排刻度问题（E126）。用户截图显示 30 日区间净值 1.0629～1.0658，E125 始终把 1.0000 拉进轴内，导致轴宽 0.999～1.067、步长 0.001、60+ 个刻度，Y 轴标签被旋转竖排挤成一团。修法：轴只围绕当前区间真实净值 `navLo/navHi`，步长按 `navSpan*1.3/4` 选取；仅当 `1` 落在 `[navLo-step, navHi+step]` 内才纳入 1.0000 并画参考线，否则不画；Y 轴 axisLabel 加 `hideOverlap:true` 兜底。30 日轴现为 1.062～1.067、6 格；7 日/全区间/净值持平场景均模拟通过。收益/年化图与数据口径不变。
+
+| E128 | 当日只推一次收益+新品+排查报告 |
+| E129 | Server酱额度耗尽静默丢弃排查报告→补推队列 |
+
+## E128 当日推送收敛为一次三连推（2026-12-04）
+- **需求**：用户反馈 12-03 上午收到 6 条微信（两轮 daily-fetch 各 2 条 + 失败告警 1 条 + 排查报告 1 条）。要求早间加「当日已推送」标记：同一天只推一次「收益 + 新品 + 排查报告」，后续轮次静默补数据；失败告警不单独推送。
+- **根因**：`daily-fetch` 有三个挂号（07:30 / 08:15 / 看门狗 dispatch），每轮只要 `changed=true` 就各推收益+新品；`bugcheck-cloud` 09:00 又独立推报告；`notify.py --fail` 与 `bugcheck_watchdog.py` 另走失败告警。它们之间没有共享的当日状态，导致重复推送与额外告警。
+- **修法**：
+  - 新增 `daily/push_once.py` + `daily/push_state.json`：按北京自然日记录 `income/newprod/bugcheck` 三类处理状态（`sent`/`skipped`），`PUSH_ONCE_FORCE=1` 仅供排障绕过。
+  - `daily/notify.py` 首轮三连推：收益长图 → 新品预告 → 当日排查报告（复用 `cloud_bugcheck.run_checks()` 生成正文）。三类结果写回状态；同日再次进入时若收益已推则整轮静默；若仅排查报告已推，则只补收益+新品，不重复报告。
+  - `daily/cloud_bugcheck.py`、`daily/notify_report.py` 推送前查标记，已推则静默；`daily/bugcheck_watchdog.py` 与 `--fail` 分支改为只写 Actions 日志，不再 `send()`。
+  - `tools/commit_push_state.py` 在两个推送工作流里安全提交状态文件；rebase 冲突按 `sent/skipped` 并集合并，避免工作流互相覆盖。
+  - `.github/workflows/daily-fetch.yml` 删除失败告警推送步骤，改为日志留痕；`bugcheck-cloud.yml` / `bugcheck-report.yml` 开放 `contents: write` 并提交标记。
+- **验证**：`push_once.py` 单测覆盖跨日重置、三类完成判定、force 绕过；`commit_push_state.py` 的 `merge_state()` 用两份冲突状态验证并集合并；`py_compile` 全通过；守卫 `2026-12-04a01`，缓存戳无需 bump（未改前端）。
+- **边界**：如果首轮未产生数据变化，09:00 云端排查仍会按旧逻辑补推报告，记为 `bugcheck`；之后若有新数据，`daily-fetch` 只补收益+新品，不重复排查。Server酱额度用尽时记 `skipped`，数据不受影响。
+
+- 2026-12-04 a01 / 戳 20261203r：新增当日推送标记与三连推收敛（E128），缓存戳未变（未动前端）。
+
+## E129 排查报告撞 Server酱额度不再静默丢弃（2026-12-04）
+- **需求**：用户连续 8 天反馈「每天收不到排查报告」。仓库侧 Actions 天天 success、Server酱 code:0，但用户端从未收到。
+- **根因**：Server酱免费版每天 5 条。早间 daily-fetch 的收益长图+新品预告已占 2 条，晚间轮/失败告警/手动 dispatch 叠加后，09:00 排查报告常撞 `code 40001`。而 `notify.py send()` 对 40001 是「打印 warning 并返回 False、workflow 仍 success」；E128 的 `mark_skipped()` 又把未送达的 `bugcheck` 记为「已处理」，被 `has_sent_today()` 误判为已推送 → 永久静默。云端诊断工作流（push-diag.yml）实测确认：SCT key 有效、返回 `code 40001 超过当天的发送次数限制[5]`。
+- **修法**：
+  - 新增 `daily/push_pending.json` 待补推队列（按「日期+类型」去重），`notify.py` 加 `_queue_pending()`：收益长图/新品预告/排查报告任何一条因 40001 未送达即入队，**不再 mark_skipped**，避免被判已处理而永久静默。
+  - `cloud_bugcheck.py` 推送失败同样入队，不再直接 return 1 丢报告。
+  - 新增 `daily/push_pending.py` + `.github/workflows/bugcheck-retry.yml`：北京 00:05（额度自然日重置后）与 08:50（早间推送前兜底）补推；成功清队，仍受限则保留队列等下一轮，绝不丢报告。
+  - 新增 `tools/commit_push_pending.py` 安全提交队列变更，rebase 冲突按条目 `queued_at` 取新并集。
+- **验证**：`py_compile` 全通过；队列解析兼容新旧格式；诊断工作流实测拿到 Server酱 40001 原文；守卫 `2026-12-04a02`，缓存戳未变（未动前端）。
+- **边界**：邮件通道（Agent Mail）尚未开通，当前仅 Server酱；若免费版 5 条/天仍不够，需用户升级 Server酱套餐或开通邮件通道。E128 的 `mark_skipped` 语义在额度场景已绕开，仅在「无新品数据」等真实跳过场景保留。
