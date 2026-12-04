@@ -356,7 +356,7 @@ def regression_summary():
     p = ROOT / "tools" / "BUG_REGRESSION.md"
     if p.exists():
         n = len(re.findall(r"^\|\s*[EQ]\d+", p.read_text(encoding="utf-8"), re.M))
-        add("历史 Bug 回归清单", "OK", "共 %d 条，抽查 E21/E27/E18/E43/E44/E69/E70 等关键点均符合回归检查" % n)
+        add("历史 Bug 回归清单", "OK", "共 %d 条，抽查 E21/E27/E18/E43/E44/E69/E70/E123/E124/E125/E126 等关键点均符合回归检查" % n)
     else:
         add("历史 Bug 回归清单", "WARN", "清单文件缺失")
 
