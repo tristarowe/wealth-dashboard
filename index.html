@@ -8,7 +8,7 @@
 <!-- 2026-11-24 u 首屏优化：看板脚本提前并行下载，云端域名提前握手；
      两者都不阻塞 HTML 解析，避免旧版「大库先下载完才开始拉 dashboard.js」的串行等待。 -->
 <link rel="preconnect" href="https://asqaxvrovorqfqwpgjkb.supabase.co" crossorigin>
-<link rel="preload" as="script" href="./assets/dashboard.js?v=20261203r" fetchpriority="low">
+<link rel="preload" as="script" href="./assets/dashboard.js?v=20261204a" fetchpriority="low">
 <style>
   :root{
     --bg:#f3f5f7; --card:#fff; --soft:#F9FFFF;
@@ -2450,6 +2450,34 @@
   @media (max-width:760px){
     .filters .sel-wrap.fits,.filters .sel-wrap.navdate-wrap{width:auto!important;min-width:0!important;flex:0 1 calc(33.333% - 5px)!important}
   }
+
+  /* ===== E130 全站美化第一批（2026-12-04）：E130 C1 指标卡锚点 / E130 C2 行层次 / E130 C3 表头强化 / E130 C4 日历三态 / E130 C5 图例 / E130 U4 动作标签 =====
+     仅加视觉层次，不动字号阶梯、配色主色、数值字体、列宽与任何收益/净值口径。 */
+  /* C1：今日收益卡建立视觉锚点（极细红顶边 + 淡红底），数值色/字号不变 */
+  .metrics > .metric:first-child{position:relative;background:#fff8f7;border-color:#f0d9d4}
+  .metrics > .metric:first-child::before{content:'';position:absolute;left:0;right:0;top:0;height:3px;
+    background:var(--up);border-radius:11px 11px 0 0}
+  /* C2：数据表行层次——悬停行淡蓝底（最高优先）+ 单行结构表极淡隔行 + 行分隔线略加强。
+     排除 .mb 年化子行 / .ma 主行 / flow 月-明细行，避免双行产品错位；排除已有底色的 score/income 列。 */
+  .card table tbody > tr:not(.mb):not(.ma):not(.flow-month):not(.flow-detail):hover > td{background:#eaf3f9}
+  #sum-table tbody > tr:nth-child(even) > td:not(.score-col):not(.income-col),
+  #prod-table tbody > tr:nth-child(even) > td:not(.score-col):not(.income-col){background:#fafcfd}
+  #sum-table tbody > tr:nth-child(even):hover > td,#prod-table tbody > tr:nth-child(even):hover > td{background:#eaf3f9}
+  .card table tbody td{border-bottom-color:#e6ecf0}
+  /* C3：吸顶表头分界强化 + 当前排序列蓝色强调（红涨绿跌配色不参与表头） */
+  .tbl-scroll > table thead th{box-shadow:inset 0 -2px 0 var(--rule)}
+  th.sorted-asc,th.sorted-desc{color:var(--blue-soft)}
+  .tbl-scroll > table thead th.sorted-desc{box-shadow:inset 0 -2px 0 0 var(--blue-soft)}
+  .tbl-scroll > table thead th.sorted-asc{box-shadow:inset 0 2px 0 0 var(--blue-soft)}
+  /* C4：盈亏日历三态——0 收益日中性淡灰底，今日格细蓝描边；红涨绿跌数字色不变 */
+  #cal .cell.flat{background:#fafbfc}
+  #cal .cell.today{background:#e4f0f5;border-color:var(--blue-soft)}
+  /* E130 C5：趋势图图例与区间切换同排（不遮挡图表，窄屏自动换行） */
+  .trend-lg{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--muted);white-space:nowrap}
+  .trend-lg i{display:inline-block;width:16px;height:3px;border-radius:2px;background:#5b94a6;vertical-align:middle}
+  /* E130 U4：赎回建议动作标签（前置，颜色克制，不动结论与原因文案、不参与打码） */
+  .sum-advice .sa-act{display:inline-block;font-size:11px;font-weight:700;line-height:1.5;
+    padding:0 7px;border-radius:10px;background:#fdecea;color:#b42318;vertical-align:1px;margin-right:4px}
 </style>
 <script>
   /* 登录墙判定（尽早执行，早于页面内容渲染，避免闪现）：
@@ -2699,6 +2727,8 @@
             <button data-range="90">90日</button>
             <button data-range="365">成立至今</button>
           </div>
+          <!-- E130 C5：图例与区间切换同排；曲线色与 renderTrend 的 lineColor(#5b94a6) 一致 -->
+          <span class="trend-lg"><i></i>当日万收趋势</span>
         </div>
         <div id="chart"></div>
         <div class="trend-sub" id="trend-sub"></div>
@@ -2914,7 +2944,7 @@
             <div class="att-title">数据说明与口径（PDF）</div>
             <div class="att-sub">含全局口径、顶部指标卡、盈亏、年化口径辨析、交易、新品预告、产品库、添加产品、数据体检九组 · 更新于 2026-11-26（含份额确认日 T+1/T+2 规则）</div>
           </div>
-          <a class="btn primary" href="./assets/数据说明.pdf?v=20261203r" target="_blank" rel="noopener">点击查看</a>
+          <a class="btn primary" href="./assets/数据说明.pdf?v=20261204a" target="_blank" rel="noopener">点击查看</a>
         </div>
       </div>
     </section>
@@ -3134,9 +3164,9 @@
      「新 HTML + 旧渲染」的错位（表现为新品预告仍是拉伸甘特卡片 + 巨大原生多选框）。 -->
 <!-- 2026-11-24 u：ECharts / html2canvas 改按需加载（趋势图、导出长图才拉），
      不再让 338KB + 47KB 的库阻塞首屏；加载器分别在 dashboard.js 与本页导出逻辑内。 -->
-<script src="./assets/data.js?v=20261203r" onerror="this.onerror=null;this.src='./assets/data.js?t='+Date.now()"></script>
-<script src="./assets/risk_levels.js?v=20261203r"></script>
-<script src="./assets/transactions.js?v=20261203r"></script>
+<script src="./assets/data.js?v=20261204a" onerror="this.onerror=null;this.src='./assets/data.js?t='+Date.now()"></script>
+<script src="./assets/risk_levels.js?v=20261204a"></script>
+<script src="./assets/transactions.js?v=20261204a"></script>
 <script>
   /* 公开底稿已脱敏：只含 id+pid 的占位行供后台抓净值，不含 applyDate 等明细。
      前端渲染前剔除这类行，真实交易明细由登录后从 Supabase 云端拉取。 */
@@ -3145,16 +3175,16 @@
     if (T && T.items) T.items = T.items.filter(function (t) { return !!t.applyDate; });
   })();
 </script>
-<script src="./assets/newproducts.js?v=20261203r"></script>
-<script src="./assets/library.js?v=20261203r"></script>
-<script src="./assets/supabase-config.js?v=20261203r"></script>
-<script src="./assets/auth.js?v=20261203r"></script>
-<script src="./assets/store.js?v=20261203r" onerror="this.onerror=null;this.src='./assets/store.js?t='+Date.now()"></script>
+<script src="./assets/newproducts.js?v=20261204a"></script>
+<script src="./assets/library.js?v=20261204a"></script>
+<script src="./assets/supabase-config.js?v=20261204a"></script>
+<script src="./assets/auth.js?v=20261204a"></script>
+<script src="./assets/store.js?v=20261204a" onerror="this.onerror=null;this.src='./assets/store.js?t='+Date.now()"></script>
 <script>
   /* 先用本地缓存/内置底稿立即渲染，云端数据在后台取回后再重绘，避免等待网络白屏 */
   /* 前序脚本缺失或命中旧缓存时（STORE_READY 不存在）也照常加载看板，避免页面停在空白骨架 */
   (function () {
-    var NP_BUILD = '20261203r';
+    var NP_BUILD = '20261204a';
     function boot(msg, forced) {
       var tip = document.getElementById('boot-tip');
       if (tip && msg) { tip.textContent = msg; tip.hidden = false; }
@@ -3181,7 +3211,7 @@
       // 隐私小眼睛：dashboard.js 就绪后再加载，才能包装 DASHBOARD_REFRESH 并在渲染后套用打码
       if (!window.PRIVACY) {
         var pv = document.createElement('script');
-        pv.src = './assets/privacy.js?v=20261203r';
+        pv.src = './assets/privacy.js?v=20261204a';
         document.body.appendChild(pv);
       }
       if (!window.STORE_REFRESH || typeof window.STORE_REFRESH.then !== 'function') return;
@@ -3624,7 +3654,7 @@
       if (h2cLoading) return h2cLoading;
       h2cLoading = new Promise(function (resolve, reject) {
         var s = document.createElement('script');
-        s.src = './assets/html2canvas.min.js?v=20261203r';
+        s.src = './assets/html2canvas.min.js?v=20261204a';
         s.onload = resolve;
         s.onerror = function () { h2cLoading = null; reject(new Error('截图组件加载失败')); };
         document.head.appendChild(s);

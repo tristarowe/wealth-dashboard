@@ -1,6 +1,6 @@
 (function () {
   /* 版本标记：index.html 的 boot() 据此识别旧缓存脚本并强制以时间戳重载 */
-  window.__NP_LAYOUT_VERSION = '20261203r';
+  window.__NP_LAYOUT_VERSION = '20261204a';
   var DATA = window.REPORT_DATA;
   if (!DATA || !Array.isArray(DATA.products)) return;
 
@@ -2462,6 +2462,7 @@
          「格子逐格相加」会比这里的合计多出月初/月末那几天，属口径统一的必然代价；
          跨月格已加 title 说明覆盖哪几天。 */
       var ai = (AGG && AGG.dates) ? AGG.dates.indexOf(ds) : -1;
+      var isFlat = !(v > 0.005) && !(v < -0.005);   // E130 C4：0 收益日（含无数据之外的挂0）单独标中性底
       if (v > 0.005) pos += 1; else if (v < -0.005) neg += 1; else flat += 1;
       /* 2026-11-26：挂0 日（收益恰为 0）保留后，不能让 0 抢走「最佳/最低」角标 ——
          整月无回撤时 0 会变成最小值、被误标成「今日收益最低」。
@@ -2477,7 +2478,10 @@
         spanTip = ' title="' + ds + ' 覆盖 ' + AGG.prevDates[ai] + ' 至 ' + ds + ' 共 ' + AGG.gaps[ai] +
           ' 天的收益；月度/年度统计按自然日拆到各自月份，本格只显示整段披露值' + '"';
       }
-      cells.push('<div class="cell' + (best ? ' best' : '') + '"' + spanTip + '>' +
+      /* E130 C4：三态 class —— 挂0 中性灰底、今日细蓝描边；best/worst 角标与红涨绿跌数字色保持原样。 */
+      var isTodayCell = (ds === isoDate(new Date()));
+      cells.push('<div class="cell' + (best ? ' best' : '') + (isFlat ? ' flat' : '') +
+        (isTodayCell ? ' today' : '') + '"' + spanTip + '>' +
         '<div class="d">' + d2 + (best ? '<span class="thumb">' + THUMB_UP + '</span>' : '')
           + (worst ? '<span class="thumb thumb-down" title="今日收益最低">' + THUMB_DOWN + '</span>' : '') + '</div>' +
         '<div class="vrow"><span class="v ' + colorBy(v) + '">' + txt + '</span></div>' +
@@ -2675,7 +2679,7 @@
         markPoint/markLine + SVG 渲染器（约 500KB，gzip 173KB），并在首屏 init 后
         立即用 fetch 预热 HTTP 缓存、load 完成后空闲注入脚本——用户读首屏这几秒里
         图库已就绪，切到趋势页几乎不再等待。 */
-  var CHART_URL = './_shared/js/echarts.slim.js?v=20261203r';
+  var CHART_URL = './_shared/js/echarts.slim.js?v=20261204a';
   function injectEcharts() {
     if (window.echarts || window.__ECHARTS_INJECTED__) return;
     window.__ECHARTS_INJECTED__ = true;
@@ -5975,8 +5979,9 @@
     } else {
       why = '年化不可用（缺失或计息不足 ' + SHORT_ANN_DAYS + ' 天），但占用资金最多且可自由赎回，可作为优先腾挪的对象';
     }
+    /* E130 U4：动作标签前置（清仓/赎回语义由建议逻辑决定，此处恒为「赎回」），文案与数值口径不变。 */
     txt.innerHTML =
-      '今日若减一支，建议赎回 <span class="sa-pick">' + nm + '</span>：' + annTxt +
+      '今日若减一支，建议<span class="sa-act">赎回</span> <span class="sa-pick">' + nm + '</span>：' + annTxt +
       '、持仓收益 <span class="sa-amt ' + hpCls + '">' + hpTxt + '</span> 元、占用 <span class="sa-amt">' + mvTxt +
       '</span> 元、已持有 <span class="sa-amt">' + dayTxt + '</span> 天（净值 ' + dtTxt + '）。' +
       '<div class="sa-reason">原因：' + why + '。</div>';
