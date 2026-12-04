@@ -350,10 +350,12 @@
   - `daily/cloud_bugcheck.py`、`daily/notify_report.py` 推送前查标记，已推则静默；`daily/bugcheck_watchdog.py` 与 `--fail` 分支改为只写 Actions 日志，不再 `send()`。
   - `tools/commit_push_state.py` 在两个推送工作流里安全提交状态文件；rebase 冲突按 `sent/skipped` 并集合并，避免工作流互相覆盖。
   - `.github/workflows/daily-fetch.yml` 删除失败告警推送步骤，改为日志留痕；`bugcheck-cloud.yml` / `bugcheck-report.yml` 开放 `contents: write` 并提交标记。
-- **验证**：`push_once.py` 单测覆盖跨日重置、三类完成判定、force 绕过；`commit_push_state.py` 的 `merge_state()` 用两份冲突状态验证并集合并；`py_compile` 全通过；守卫 `2026-12-04a01`，缓存戳无需 bump（未改前端）。
-- **边界**：如果首轮未产生数据变化，09:00 云端排查仍会按旧逻辑补推报告，记为 `bugcheck`；之后若有新数据，`daily-fetch` 只补收益+新品，不重复排查。Server酱额度用尽时记 `skipped`，数据不受影响。
+- **验证**：`push_once.py` 单测覆盖跨日重置、三类完成判定、force 绕过；`commit_push_state.py` 的 `merge_state()` 用两份冲突状态验证并集合并；`py_compile` 全通过；守卫最终 `2026-12-04a02`（与 E129 合并），缓存戳无需 bump（未改前端）。
+- **边界**：如果首轮未产生数据变化，09:00 云端排查仍会按旧逻辑补推报告，记为 `bugcheck`；之后若有新数据，`daily-fetch` 只补收益+新品，不重复排查。Server酱额度用尽时不记 `skipped`，改由 E129 待补推队列处理，数据不受影响。
 
 - 2026-12-04 a01 / 戳 20261203r：新增当日推送标记与三连推收敛（E128），缓存戳未变（未动前端）。
+
+- 2026-12-04 a02 / 戳 20261203r：Server酱额度耗尽改入待补推队列（E129），缓存戳未变（未动前端）。
 
 ## E129 排查报告撞 Server酱额度不再静默丢弃（2026-12-04）
 - **需求**：用户连续 8 天反馈「每天收不到排查报告」。仓库侧 Actions 天天 success、Server酱 code:0，但用户端从未收到。
