@@ -1,9 +1,9 @@
 {
-  "asOf": "2026-12-04",
-  "fetchedAt": "2026-12-04 23:06",
+  "asOf": "2026-12-05",
+  "fetchedAt": "2026-12-05 08:15",
   "source": "六大行及股份制银行新品公告 · 销售文件要素表",
   "window": {
-    "start": "2026-12-04",
+    "start": "2026-12-05",
     "end": "2026-12-14"
   },
   "institutions": [
@@ -229,44 +229,13 @@
     }
   ],
   "stats": {
-    "notices": 92,
+    "notices": 88,
     "candidates": 0,
     "kept": 7,
-    "dropped": 18,
+    "dropped": 17,
     "failed": 0,
     "quotaRejected": 0
   },
   "failed": [],
-  "established": [
-    {
-      "name": "交银理财稳享慧选日开45号（90天持有期）理财产品",
-      "issuer": "交银理财有限责任公司",
-      "short": "稳享慧选日开45号",
-      "regCode": "Z7000926002551",
-      "raiseStart": "2026-12-03",
-      "raiseEnd": "2026-12-03",
-      "establish": "2026-12-04",
-      "quotaWan": null,
-      "risk": "R2",
-      "riskRaw": "",
-      "mode": "开放式",
-      "saleChannel": "建设银行",
-      "source": "建行官网新品公告·销售文件要素表"
-    },
-    {
-      "name": "招银理财招睿丰和日开41号固定收益类理财计划",
-      "issuer": "招银理财有限责任公司",
-      "short": "招睿丰和日开41号理财计划",
-      "regCode": "Z7001626000965",
-      "raiseStart": "2026-12-02",
-      "raiseEnd": "2026-12-03",
-      "establish": "2026-12-04",
-      "quotaWan": null,
-      "risk": "R2",
-      "riskRaw": "PR2 中低风险",
-      "mode": "",
-      "saleChannel": "建设银行",
-      "source": "建行官网新品公告·销售文件要素表"
-    }
-  ]
+  "established": []
 }
