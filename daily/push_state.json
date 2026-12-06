@@ -1,9 +1,14 @@
 {
-  "date": "",
-  "sent": [],
+  "date": "2026-12-06",
+  "sent": [
+    "bugcheck"
+  ],
   "skipped": [],
-  "updatedAt": "",
+  "updatedAt": "2026-12-06T09:05:51+08:00",
   "completed": false,
-  "runId": "",
-  "note": "当日推送幂等标记；由 notify.py / cloud_bugcheck.py / notify_report.py 维护。"
+  "runId": "47591185060",
+  "note": "当日推送幂等标记；由 notify.py / cloud_bugcheck.py / notify_report.py 维护。",
+  "reasons": {
+    "bugcheck": "云端定时排查已推送"
+  }
 }
