@@ -1,6 +1,6 @@
 {
   "asOf": "2026-12-07",
-  "fetchedAt": "2026-12-07 08:37",
+  "fetchedAt": "2026-12-07 10:06",
   "source": "六大行及股份制银行新品公告 · 销售文件要素表",
   "window": {
     "start": "2026-12-07",
@@ -229,8 +229,8 @@
     }
   ],
   "stats": {
-    "notices": 88,
-    "candidates": 0,
+    "notices": 89,
+    "candidates": 24,
     "kept": 7,
     "dropped": 17,
     "failed": 0,
