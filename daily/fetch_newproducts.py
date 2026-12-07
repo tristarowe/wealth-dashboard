@@ -759,11 +759,14 @@ def build():
         # flat_field 单独用会命中正文噪音（如「销售服务费支付给理财产品销售机构」），
         # 故先各自 clean_channels，取第一个非空结果，避免噪音顶掉后面的有效来源。
         channel_raw = ""
-        for cand in (r.get("产品销售机构_简称") or "",
+        # E132 内层渠道循环变量改名 ch_raw：内层循环变量不得复用外层候选列表名 cand，
+        # 否则会把 cand 覆盖成字符串，使末尾 stats.candidates / 完成日志的
+        # len(cand) 恒为 0（实际进入解析 24 条）。
+        for ch_raw in (r.get("产品销售机构_简称") or "",
                      flat_field(flat, r"理财产品销售机构", 120),
                      sale_channel_fallback(flat)):
-            if clean_channels(cand):
-                channel_raw = cand
+            if clean_channels(ch_raw):
+                channel_raw = ch_raw
                 break
         # 2026-11-24 修复「未匹配代销机构」：本脚本全部数据来自建行官网「新品公告」，
         # 说明书里产品即通过建设银行代销。招银/工银等部分销售文件要素表未写明确的

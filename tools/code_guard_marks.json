@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-07a05",
+  "version": "2026-12-07a06",
   "protected": {
     "index.html": [
       "mv-under",
@@ -1188,7 +1188,10 @@
       "rng = re.search(DATE",
       "E110",
       "tm = r\"(?:\\s*\\d{1,2}:\\d{2}",
-      "(?:认购期|募集期)"
+      "(?:认购期|募集期)",
+      "E132 内层渠道循环变量改名 ch_raw",
+      "内层循环变量不得复用外层候选列表名 cand",
+      "for ch_raw in ("
     ],
     "assets/auth.js": [
       "wealth3.auth.session",
@@ -1401,7 +1404,10 @@
       "## E126 30 日区间净值轴标签竖排挤成一团",
       "| E131 | 推送标记被 rebase 冲突静默丢弃→API 直写 |",
       "2026-12-07 a05 / 戳 20261204a",
-      "E131 推送标记被 rebase 冲突静默丢弃"
+      "E131 推送标记被 rebase 冲突静默丢弃",
+      "| E132 | 新品抓取 candidates 统计被内层循环变量覆盖 |",
+      "2026-12-07 a06 / 戳 20261204a",
+      "E132 新品抓取 candidates 统计被内层循环变量覆盖"
     ],
     "daily/heal_data.py": [
       "CI 数据自愈：清除数据文件中的 git 冲突标记",
