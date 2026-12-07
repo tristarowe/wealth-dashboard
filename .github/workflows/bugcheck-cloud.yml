@@ -50,8 +50,9 @@ jobs:
           SERVERCHAN_SENDKEY: ${{ secrets.SERVERCHAN_SENDKEY }}
         run: python daily/cloud_bugcheck.py
 
-      - name: 提交排查推送标记（E128，首轮已推时本步无变化）
+      - name: 提交排查推送标记（E128/E131，首轮已推时本步无变化）
         if: always()
         env:
           PYTHONIOENCODING: utf-8
-        run: python tools/commit_push_state.py || true
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python tools/commit_push_state.py || echo "::warning::排查推送标记提交失败，请排查"

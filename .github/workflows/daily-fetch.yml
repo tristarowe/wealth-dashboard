@@ -359,13 +359,15 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python daily/notify.py
 
-      - name: 提交当日已推送标记（E128，后续轮次静默补数据）
+      - name: 提交当日已推送标记（E128/E131，后续轮次静默补数据）
         # notify.py 会把 income/newprod/bugcheck 的当日处理结果写入 daily/push_state.json。
         # 09:00 的 bugcheck-cloud 与后续 daily-fetch 轮次都读这份标记，避免重复打扰。
+        # E131：改用 GitHub Contents API 直写，不受推送图 untracked / rebase 冲突影响。
         if: always() && inputs.skip_push != 'true'
         env:
           PYTHONIOENCODING: utf-8
-        run: python tools/commit_push_state.py || true
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python tools/commit_push_state.py || echo "::warning::推送标记提交失败，下一轮可能重复推送，请排查"
 
       - name: 新品成立后并入产品库（推送后后台静默执行）
         # 2026-12-01：从「提交数据」之前移到推送之后，避免用户为并入多等约 5 分钟。

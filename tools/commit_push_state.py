@@ -1,30 +1,57 @@
 # -*- coding: utf-8 -*-
-"""把 daily/push_state.json 的当日推送标记安全提交到 main（E128）。
+"""把 daily/push_state.json 的当日推送标记安全提交到 main（E128/E131）。
 
-只在 GitHub Actions 里运行：工作区是当次 main 的干净 checkout，推送/排查脚本改完标记后
-调本脚本。rebase 撞车时按「并集」合并 sent/skipped，避免两个工作流互相吃掉对方的标记。
+2026-12-07 E131 修复：原实现用 git commit + rebase + push，但 notify.py 推送时
+img_host.py 会通过 GitHub Contents API 把长图提交到 snapshots/，本地工作区这些图是
+untracked 文件。rebase 撞上「untracked working tree files would be overwritten」失败；
+脚本判断冲突不在 push_state.json 就退出，外层 `|| true` 又把失败吞掉，导致标记从
+12-06 起再没写回远端——幂等闸门形同虚设，后续轮次仍会重复推微信。
+
+改为直接走 GitHub Contents API（与 img_host.py 同一通道）：
+  1. GET 远端当前 push_state.json（拿 sha 与并发方写入内容）
+  2. 与本地（notify.py 刚写入）按日期合并：同日并集、跨日以新日期为准
+  3. PUT 带 sha 写回；409 冲突则重新 GET 合并，最多 3 次
+完全不碰 git，不受 untracked 快照、并发数据提交、rebase 中间态影响。
+E131 GitHub Contents API 直写；409 冲突则重新 GET 合并；并发合并跨日以较新日期为准。
 """
+import base64
 import json
-import subprocess
+import os
+import re
 import sys
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+
+import requests
 
 ROOT = Path(__file__).resolve().parent.parent
 REL = "daily/push_state.json"
 TARGET = ROOT / REL
 BJ_TZ = timezone(timedelta(hours=8))
 PARTS = ("income", "newprod", "bugcheck")
+OWNER = "tristarowe"
+REPO = "wealth-dashboard"
+BRANCH = "main"
+API = "https://api.github.com/repos/%s/%s/contents/%s" % (OWNER, REPO, REL)
 
 
-def run(args, check=True):
-    cp = subprocess.run(args, cwd=ROOT, capture_output=True, text=True,
-                        encoding="utf-8", errors="replace")
-    if check and cp.returncode != 0:
-        print("命令失败：%s\n%s%s" % (" ".join(args), cp.stdout, cp.stderr), file=sys.stderr)
-        raise SystemExit(cp.returncode)
-    return cp
+def get_token():
+    """令牌优先级：GitHub Actions 内置 > 本地 github.token > git-credentials。"""
+    tok = os.environ.get("GITHUB_TOKEN", "").strip()
+    if tok:
+        return tok
+    tf = ROOT / "daily" / "github.token"
+    if tf.exists():
+        tok = tf.read_text(encoding="utf-8", errors="replace").strip()
+        if tok:
+            return tok
+    cred = ROOT / ".git" / "git-credentials"
+    if cred.exists():
+        m = re.search(r"gh[A-Za-z0-9_]{20,}", cred.read_text(encoding="utf-8", errors="replace"))
+        if m:
+            return m.group(0)
+    return ""
 
 
 def parse(text):
@@ -48,17 +75,27 @@ def parse(text):
 
 
 def merge_state(ours_text, theirs_text):
-    """rebase 冲突时合并两份状态：日期取较新，sent/skipped 取并集。"""
+    """并发合并两份状态：同日 sent/skipped 取并集；跨日以较新日期为准。
+
+    E131：旧实现无条件并集 sent，会把「昨天已推」带进今天的标记，让今天的
+    排查报告被误判为已处理而永久静默。跨日时状态按北京自然日维度，必须整体
+    以新日期一侧为准。
+    """
     a, b = parse(ours_text), parse(theirs_text)
-    newer = a if str(a.get("updatedAt", "")) >= str(b.get("updatedAt", "")) else b
+    if a.get("date") != b.get("date"):
+        newer = a if str(a.get("updatedAt", "")) >= str(b.get("updatedAt", "")) else b
+        out = dict(newer)
+        handled = set(out["sent"]) | set(out["skipped"])
+        out["completed"] = all(p in handled for p in PARTS)
+        return json.dumps(out, ensure_ascii=False, indent=2) + "\n"
     out = {
-        "date": newer.get("date", ""),
+        "date": a.get("date", ""),
         "sent": list(dict.fromkeys(a["sent"] + b["sent"])),
         "skipped": [],
-        "updatedAt": newer.get("updatedAt", ""),
+        "updatedAt": a.get("updatedAt", "") if str(a.get("updatedAt", "")) >= str(b.get("updatedAt", "")) else b.get("updatedAt", ""),
         "completed": False,
-        "runId": newer.get("runId", ""),
-        "note": newer.get("note", "") or "当日推送幂等标记；由 notify.py / cloud_bugcheck.py / notify_report.py 维护。",
+        "runId": a.get("runId", "") or b.get("runId", ""),
+        "note": a.get("note", "") or b.get("note", "") or "当日推送幂等标记；由 notify.py / cloud_bugcheck.py / notify_report.py 维护。",
     }
     for p in a["skipped"] + b["skipped"]:
         if p not in out["sent"] and p not in out["skipped"]:
@@ -73,52 +110,73 @@ def merge_state(ours_text, theirs_text):
     return json.dumps(out, ensure_ascii=False, indent=2) + "\n"
 
 
+def fetch_remote(session, headers):
+    """返回 (远端文本, sha)；远端不存在返回 (None, None)。"""
+    r = session.get(API, headers=headers, params={"ref": BRANCH}, timeout=30)
+    if r.status_code == 404:
+        return None, None
+    r.raise_for_status()
+    j = r.json()
+    text = base64.b64decode(j.get("content", "")).decode("utf-8", errors="replace")
+    return text, j.get("sha")
+
+
+def put_remote(session, headers, text, sha):
+    body = {
+        "message": "chore: daily push state %s (E131)" % datetime.now(BJ_TZ).strftime("%Y-%m-%d"),
+        "content": base64.b64encode(text.encode("utf-8")).decode("ascii"),
+        "branch": BRANCH,
+    }
+    if sha:
+        body["sha"] = sha
+    return session.put(API, headers=headers, json=body, timeout=90)
+
+
 def main():
     if not TARGET.exists():
         print("推送标记文件不存在，跳过：", REL)
         return 0
-    run(["git", "config", "user.name", "github-actions[bot]"])
-    run(["git", "config", "user.email", "41898282+github-actions[bot]@users.noreply.github.com"])
-    run(["git", "add", "--", REL])
-    if run(["git", "diff", "--cached", "--quiet"], check=False).returncode == 0:
-        print("推送标记无变化")
-        return 0
-    today = datetime.now(BJ_TZ).strftime("%Y-%m-%d")
-    run(["git", "commit", "-m", "chore: daily push state %s (E128)" % today])
-
-    ok = False
-    for i in range(1, 4):
-        run(["git", "fetch", "origin", "main"], check=False)
-        cp = run(["git", "rebase", "origin/main"], check=False)
-        if cp.returncode == 0:
-            ok = True
-            break
-        # 只有状态文件冲突才自动合并；其他冲突不猜解法，直接退出等人处理。
-        st = run(["git", "status", "--porcelain"], check=False).stdout
-        if REL not in st:
-            print("rebase 冲突不在推送标记文件，保留现场供人工处理：\n" + st, file=sys.stderr)
-            return 1
-        ours = run(["git", "show", ":2:%s" % REL], check=False).stdout
-        theirs = run(["git", "show", ":3:%s" % REL], check=False).stdout
-        if not ours or not theirs:
-            print("无法读取冲突双方状态，终止：", file=sys.stderr)
-            run(["git", "rebase", "--abort"], check=False)
-            return 1
-        TARGET.write_text(merge_state(ours, theirs), encoding="utf-8")
-        run(["git", "add", "--", REL])
-        cp = run(["git", "-c", "core.editor=true", "rebase", "--continue"], check=False)
-        if cp.returncode == 0:
-            ok = True
-            break
-        run(["git", "rebase", "--abort"], check=False)
-        time.sleep(2)
-    if not ok:
-        print("推送标记 rebase 三次失败", file=sys.stderr)
+    tok = get_token()
+    if not tok:
+        print("未找到 GitHub 令牌，跳过推送标记提交", file=sys.stderr)
         return 1
-    # 对应命令：git push origin HEAD:main（禁用 force，失败即中止）
-    run(["git", "push", "origin", "HEAD:main"])
-    print("推送标记已提交：", REL)
-    return 0
+
+    headers = {
+        "Authorization": "token " + tok,
+        "Accept": "application/vnd.github+json",
+        "User-Agent": "wealth-dashboard-push-state",
+    }
+    local = TARGET.read_text(encoding="utf-8")
+    session = requests.Session()
+
+    for attempt in range(1, 4):
+        try:
+            remote, sha = fetch_remote(session, headers)
+        except Exception as exc:
+            print("读取远端标记失败：%r" % exc, file=sys.stderr)
+            return 1
+        if remote is None:
+            merged = local
+        elif parse(remote) == parse(local):
+            print("推送标记与远端一致，无需提交")
+            return 0
+        else:
+            merged = merge_state(local, remote)
+        try:
+            resp = put_remote(session, headers, merged, sha)
+        except Exception as exc:
+            print("提交远端标记失败：%r" % exc, file=sys.stderr)
+            return 1
+        if resp.status_code in (200, 201):
+            print("推送标记已提交：", REL)
+            return 0
+        if resp.status_code == 409 and attempt < 3:
+            print("标记并发更新，重试 %d/3" % attempt, file=sys.stderr)
+            time.sleep(2)
+            continue
+        print("推送标记提交失败：%s %s" % (resp.status_code, resp.text[:240]), file=sys.stderr)
+        return 1
+    return 1
 
 
 if __name__ == "__main__":

@@ -45,8 +45,9 @@ jobs:
           PUSH_REPORT: ${{ inputs.report }}
         run: python daily/notify_report.py
 
-      - name: 提交排查推送标记（E128）
+      - name: 提交排查推送标记（E128/E131）
         if: always()
         env:
           PYTHONIOENCODING: utf-8
-        run: python tools/commit_push_state.py || true
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python tools/commit_push_state.py || echo "::warning::排查推送标记提交失败，请排查"

@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-04a04",
+  "version": "2026-12-07a05",
   "protected": {
     "index.html": [
       "mv-under",
@@ -1059,8 +1059,8 @@
       "FETCH_DATA_FAILED",
       "NAV_OFFICIAL_FAILED",
       "净值底稿同步失败",
-      "提交当日已推送标记（E128，后续轮次静默补数据）",
-      "python tools/commit_push_state.py || true",
+      "提交当日已推送标记（E128/E131，后续轮次静默补数据）",
+      "python tools/commit_push_state.py || echo \"::warning::推送标记提交失败，下一轮可能重复推送，请排查\"",
       "失败仅记录日志（E128，不再单独推微信）",
       "skip_push",
       "inputs.skip_push != 'true'",
@@ -1101,7 +1101,12 @@
       "REL = \"daily/push_state.json\"",
       "def merge_state",
       "def main",
-      "git push origin HEAD:main"
+      "E131 GitHub Contents API 直写",
+      "def fetch_remote",
+      "def put_remote",
+      "def get_token",
+      "409 冲突则重新 GET 合并",
+      "跨日以较新日期为准"
     ],
     "daily/push_once.py": [
       "PARTS = (\"income\", \"newprod\", \"bugcheck\")",
@@ -1312,8 +1317,8 @@
       "workflow_dispatch",
       "notify_report.py",
       "secrets.SERVERCHAN_SENDKEY",
-      "提交排查推送标记（E128）",
-      "python tools/commit_push_state.py || true"
+      "提交排查推送标记（E128/E131）",
+      "python tools/commit_push_state.py || echo \"::warning::排查推送标记提交失败，请排查\""
     ],
     ".github/workflows/bugcheck-cloud.yml": [
       "bugcheck-cloud",
@@ -1322,8 +1327,8 @@
       "GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}",
       "SERVERCHAN_SENDKEY: ${{ secrets.SERVERCHAN_SENDKEY }}",
       "contents: write",
-      "提交排查推送标记（E128，首轮已推时本步无变化）",
-      "python tools/commit_push_state.py || true"
+      "提交排查推送标记（E128/E131，首轮已推时本步无变化）",
+      "python tools/commit_push_state.py || echo \"::warning::排查推送标记提交失败，请排查\""
     ],
     "daily/cloud_bugcheck.py": [
       "def check_ci",
@@ -1393,7 +1398,10 @@
       "| E125 | 单位净值趋势纵轴并入 0 轴",
       "| E126 | E125 强制纳入 1.0000 致 30 日区间",
       "## E123 趋势图买卖点口径反复",
-      "## E126 30 日区间净值轴标签竖排挤成一团"
+      "## E126 30 日区间净值轴标签竖排挤成一团",
+      "| E131 | 推送标记被 rebase 冲突静默丢弃→API 直写 |",
+      "2026-12-07 a05 / 戳 20261204a",
+      "E131 推送标记被 rebase 冲突静默丢弃"
     ],
     "daily/heal_data.py": [
       "CI 数据自愈：清除数据文件中的 git 冲突标记",

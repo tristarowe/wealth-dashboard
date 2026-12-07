@@ -345,6 +345,7 @@
 | E128 | 当日只推一次收益+新品+排查报告 |
 | E129 | Server酱额度耗尽静默丢弃排查报告→补推队列 |
 | E130 | 全站网页美化第一批阅读清晰与操作便捷 |
+| E131 | 推送标记被 rebase 冲突静默丢弃→API 直写 |
 
 ## E123 趋势图买卖点口径反复：字母范围与圆点图示（2026-12-03）
 - **需求**：用户两轮修正——先要求「趋势图按字母表示、买卖点用点不要实体三角」，随即再收窄为「只有四张趋势图内的买卖点文字标签保留 B/S，其他区域正常用中文」。
@@ -412,3 +413,16 @@
 - **边界**：本轮只改展示层，不改任何数据与收益口径；U1/U2/U3 用户明确不做，后续若要做需单独确认。
 
 - 2026-12-04 a03 / 戳 20261204a：全站美化第一批 C1/C2/C3/C4/C5/U4，跳过 U1/U2/U3。
+
+## E131 推送标记被 rebase 冲突静默丢弃→改 API 直写（2026-12-07）
+- **现象**：用户反馈「推送仍有 bug」。查 12-07 08:12 那轮 daily-fetch（run 47720799337）日志：三连推 3 条全部 Server酱 SUCCESS（pushid 73562682/73562706/73562794），但 `daily/push_state.json` 远端仍停在 12-06 且只有 `bugcheck`，`completed=false`——幂等闸门从未生效；09:00 云端排查若触发会重复推第 4 条。
+- **根因**：`commit_push_state.py` 用 `git commit + rebase + push` 写标记；`notify.py` 推送时 `img_host.py` 已通过 Contents API 把当天的长图/新品图提交到 `snapshots/`，本地工作区这些图是 untracked。rebase 撞「untracked working tree files would be overwritten」失败，脚本判定「冲突不在 push_state.json」直接 return 1，外层 `|| true` 吞掉失败，标记再没写回。自 12-04 E128 上线以来 income 标记从未落库。
+- **修法**：
+  - `tools/commit_push_state.py` 整段重写为 **GitHub Contents API 直写**（与 `img_host.py` 同通道）：GET 远端拿 sha → 与本地按日期合并 → PUT 带 sha 写回；409 冲突重新 GET 合并，最多 3 次；完全不碰 git，不受推送图 untracked / 并发提交 / rebase 中间态影响。令牌优先 `GITHUB_TOKEN` 环境变量（Actions 内置），本地回退 `daily/github.token` 与 `.git/git-credentials`。
+  - 并发合并 `merge_state()` 修正跨日污染：旧实现无条件并集 `sent`，会把昨天的 `bugcheck` 带进今天，导致今天的排查报告被误判「已推」而永久静默。改为「同日并集、跨日以较新日期一侧为准」。
+  - 三个工作流（daily-fetch / bugcheck-cloud / bugcheck-report）标记步骤补 `GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}`，`|| true` 改为 `|| echo "::warning::…"` 便于在 Actions 日志发现失败；权限本就为 `contents: write`，无需改。
+- **数据修复**：本地补写 12-07 三连推完成态标记，用新脚本真实写入远端，API 核验 `date=2026-12-07 / sent=[income,newprod,bugcheck] / completed=true`，提交 `9edcbb4b chore: daily push state 2026-12-07 (E131)`。
+- **验证**：`py_compile` 通过；单测覆盖同日并集、跨日隔离（双向参数）、409 冲突重试写回；新脚本用真实令牌向远端写入成功并 API 核验。守卫 `2026-12-04a04` → `2026-12-07a05`。缓存戳未变（未改前端）。
+- **边界**：本轮只修推送标记落库与并发合并，不改推送条数口径（仍为一日一次三连推）与 Server酱额度补推队列（E129）。
+
+- 2026-12-07 a05 / 戳 20261204a：E131 推送标记改 API 直写，修复 rebase 冲突静默丢弃。
