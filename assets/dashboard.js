@@ -1,6 +1,7 @@
 (function () {
-  /* 版本标记：index.html 的 boot() 据此识别旧缓存脚本并强制以时间戳重载 */
-  window.__NP_LAYOUT_VERSION = '20261204a';
+  /* 版本标记：index.html 的 boot() 据此识别旧缓存脚本并强制以时间戳重载
+     E137：持仓年化折线断线修复，缓存戳 20261208a */
+  window.__NP_LAYOUT_VERSION = '20261208a';
   var DATA = window.REPORT_DATA;
   if (!DATA || !Array.isArray(DATA.products)) return;
 
@@ -1006,7 +1007,12 @@
         rec.gainLots.forEach(function (gl) {
           if (gl.soldDate || glRemain <= 1e-9) { glNext.push(gl); return; }
           var gt = Math.min(gl.shares, glRemain);
-          glNext.push({ date: gl.date, buyNav: gl.buyNav, shares: gt, soldDate: sellDate });
+          /* E137：记录该卖出段对应的现金流入账日（确认日，与上方 cashFlows.push 的 d 完全同源）。
+             持仓年化逐日 XIRR 必须用「份额退出市值」与「赎回现金入账」同一天，
+             T+2 产品若仍按成交净值日 T 扣份额，会在 T+1~T+2 之间出现份额已扣、
+             现金未入的空洞，XIRR 算出约 -54% 被 |ann|<=50 判 null，折线断裂。
+             gainsOnDate 的计息到成交净值日 T 口径不变（仍读 soldDate）。 */
+          glNext.push({ date: gl.date, buyNav: gl.buyNav, shares: gt, soldDate: sellDate, flowDate: t.confirmDate || t.applyDate });
           glRemain -= gt;
           if (gl.shares - gt > 1e-9) {
             glNext.push({ date: gl.date, buyNav: gl.buyNav, shares: gl.shares - gt, soldDate: null });
@@ -2679,7 +2685,7 @@
         markPoint/markLine + SVG 渲染器（约 500KB，gzip 173KB），并在首屏 init 后
         立即用 fetch 预热 HTTP 缓存、load 完成后空闲注入脚本——用户读首屏这几秒里
         图库已就绪，切到趋势页几乎不再等待。 */
-  var CHART_URL = './_shared/js/echarts.slim.js?v=20261204a';
+  var CHART_URL = './_shared/js/echarts.slim.js?v=20261208a';
   function injectEcharts() {
     if (window.echarts || window.__ECHARTS_INJECTED__) return;
     window.__ECHARTS_INJECTED__ = true;
@@ -7556,7 +7562,13 @@
         if (lots && lots.length) {
           lots.forEach(function (gl) {
             if (gl.date > dates[i]) return;
-            if (gl.soldDate && dates[i] > gl.soldDate) return;  /* 已卖出段在卖出日后不再持有 */
+            /* 已卖出段：份额退出市值的日期必须与赎回现金入账日（确认日）一致。
+               E137：原按 soldDate（成交净值日 T）扣除，T+2 产品会在 T+1/T+2
+               出现「份额已扣、现金未入」→ XIRR 失真被 |ann|<=50 过滤成 null →
+               持仓年化折线断线。改用 flowDate（确认日）扣除，与 ended 现金流同源。
+               无 flowDate 的老数据回退到 soldDate，保持旧行为。 */
+            var outDate = gl.flowDate || gl.soldDate;
+            if (gl.soldDate && dates[i] >= outDate) return;
             mvDay += (Number(gl.shares) || 0) * (nav[i] || 0);
           });
         }
