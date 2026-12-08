@@ -398,6 +398,13 @@ jobs:
               exit 1
             fi
           fi
+          # E133（2026-12-08）：E131 把推送标记改成 API 直写后，步骤 19 用 API 把
+          # daily/push_state.json 写到远端，但本地工作区那一份仍是「已改未提交」状态
+          # （notify.py 在本轮写过它）。本步 commit 只 add 了 library 两个文件，
+          # 工作区残留的 unstaged push_state.json 会让 git rebase 直接报
+          # "cannot rebase: You have unstaged changes" 并三次失败（12-08 run 47957191075 实测）。
+          # 远端标记已是权威版本且与本地内容一致，这里先还原本地副本再 rebase；不动其它文件。
+          git checkout -- daily/push_state.json 2>/dev/null || true
           git add assets/library.js daily/library.json
           if git diff --cached --quiet; then
             echo "新品并入无数据变化"
@@ -406,6 +413,8 @@ jobs:
             ok=0
             for i in 1 2 3; do
               git fetch origin main
+              # E133：每轮 rebase 前都再还原一次，防 fetch 后 autostash 重新带入标记文件改动
+              git checkout -- daily/push_state.json 2>/dev/null || true
               if git rebase origin/main; then ok=1; break; fi
               for f in assets/library.js daily/library.json; do
                 git checkout --theirs -- "$f" 2>/dev/null || true

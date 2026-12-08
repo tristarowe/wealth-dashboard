@@ -347,6 +347,7 @@
 | E130 | 全站网页美化第一批阅读清晰与操作便捷 |
 | E131 | 推送标记被 rebase 冲突静默丢弃→API 直写 |
 | E132 | 新品抓取 candidates 统计被内层循环变量覆盖 |
+| E133 | E131 副作用：推送标记本地改动致步骤21 rebase 失败 |
 
 ## E123 趋势图买卖点口径反复：字母范围与圆点图示（2026-12-03）
 - **需求**：用户两轮修正——先要求「趋势图按字母表示、买卖点用点不要实体三角」，随即再收窄为「只有四张趋势图内的买卖点文字标签保留 B/S，其他区域正常用中文」。
@@ -436,3 +437,12 @@
 - **边界**：本轮只修统计显示，不重跑抓取（避免刷新 `fetchedAt` 与触发源端限频）；新品口径成立日≥今天、当日成立转已在库，均未改。
 
 - 2026-12-07 a06 / 戳 20261204a：E132 新品抓取 candidates 统计变量覆盖修复。
+
+## E133 E131 副作用：推送标记本地改动致步骤21 rebase 失败（2026-12-08）
+- **现象**：用户问「今日是否抓取异常，没有收到推送，什么原因」。核查 12-08 那轮 daily-fetch（run 47957191075，08:49 外部调度器补跑）：9 个抓取步骤全部 success，数据 09:21 落库（`d1ef664`），三条 Server酱推送全 SUCCESS（pushid 73843537/73843562/73843677），`push_state.json` 已落 `date=2026-12-08 / sent=[income,newprod,bugcheck] / completed=true`。**抓取与推送均无异常，用户当时看不到仅因整轮 08:49 才启动、09:21 才推完**。但 job 最终 `conclusion=failure`——失败在推送之后的步骤 21「提交新品并入数据」。
+- **根因**：E131 把 `commit_push_state.py` 改为 API 直写后，步骤 19 用 API 把当日标记写到远端，但 `notify.py` 在本轮已写过本地 `daily/push_state.json`，该文件在 runner 工作区是「已改未提交」状态。步骤 21 的 `git commit` 只 add 了 library 两个文件，残留的 unstaged `push_state.json` 让 `git rebase origin/main` 直接报 `error: cannot rebase: You have unstaged changes`，三次重试全失败（远端 `50d5dfd` 已含标记、本地 `47aa1df` 未并入）。此为 E131「不碰 git」改造的副作用——标记改走 API 后，本地那份副本没人还原了。
+- **修法**：在 `.github/workflows/daily-fetch.yml` 步骤 21 的 `git add` 之前加 `git checkout -- daily/push_state.json 2>/dev/null || true`，把本地副本还原到 HEAD（远端标记才是权威版本，且已 API 落库、内容一致）；每轮 rebase 前再还原一次，防 `fetch` 后 autostash 重新带入。不碰其它文件、不改推送口径与幂等逻辑。
+- **验证**：YAML 解析 21 个 step 全通过、E133 标记就位；守卫 `2026-12-07a06` → `2026-12-08a07`。缓存戳未变（未改前端）。
+- **边界**：本轮只修 CI 状态误报（failure→success 的收尾步骤），不改抓取/推送链路；今日数据、三条推送、推送标记均已成功，无需补推或重跑。
+
+- 2026-12-08 a07 / 戳 20261204a：E133 步骤21 rebase unstaged 推送标记还原修复。

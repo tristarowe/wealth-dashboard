@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-07a06",
+  "version": "2026-12-08a07",
   "protected": {
     "index.html": [
       "mv-under",
@@ -1050,6 +1050,8 @@
       "always() && steps.commit.outputs.changed == 'true'",
       "python daily/promote_newproducts.py --gap 1.2 --no-self-commit || true",
       "git add assets/library.js daily/library.json",
+      "E133：每轮 rebase 前都再还原一次，防 fetch 后 autostash 重新带入标记文件改动",
+      "git checkout -- daily/push_state.json 2>/dev/null || true",
       "rebase 三次失败，请人工干预",
       "数据自愈（清除冲突标记，防攻坚启动即失败）",
       "python daily/heal_data.py",
@@ -1407,7 +1409,10 @@
       "E131 推送标记被 rebase 冲突静默丢弃",
       "| E132 | 新品抓取 candidates 统计被内层循环变量覆盖 |",
       "2026-12-07 a06 / 戳 20261204a",
-      "E132 新品抓取 candidates 统计被内层循环变量覆盖"
+      "E132 新品抓取 candidates 统计被内层循环变量覆盖",
+      "| E133 | E131 副作用：推送标记本地改动致步骤21 rebase 失败 |",
+      "2026-12-08 a07 / 戳 20261204a",
+      "E133 步骤21 rebase unstaged 推送标记还原修复"
     ],
     "daily/heal_data.py": [
       "CI 数据自愈：清除数据文件中的 git 冲突标记",
