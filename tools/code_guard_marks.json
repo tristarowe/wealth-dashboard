@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-08a09",
+  "version": "2026-12-08a10",
   "protected": {
     "index.html": [
       "mv-under",
@@ -1045,16 +1045,16 @@
       "python daily/nav_sites.py",
       "group: nav-data",
       "rebase 三次失败，数据未提交",
-      "--theirs",
-      "新品成立后并入产品库（推送后后台静默执行）",
-      "always() && steps.commit.outputs.changed == 'true'",
+      "2026-12-08 E136 方案二：重写冲突解决",
+      "git -c core.editor=true rebase -X theirs origin/main",
+      "2026-12-08 E136 方案一：新品并入从「推送后」移回抓取阶段串行执行",
+      "新品成立后并入产品库（E136：抓取阶段串行，随主提交一次落库）",
       "python daily/promote_newproducts.py --gap 1.2 --no-self-commit || true",
-      "git add assets/library.js daily/library.json",
-      "E133：每轮 rebase 前都再还原一次，防 fetch 后 autostash 重新带入标记文件改动",
+      "并入产物交给下方「提交数据」统一 add+commit+push，避免双重提交点",
       "git checkout -- daily/push_state.json 2>/dev/null || true",
       "E134：第三错峰点",
       "cron: \"35 0 * * *\"",
-      "rebase 三次失败，请人工干预",
+      "rebase 三次失败，数据未提交，请人工干预",
       "数据自愈（清除冲突标记，防攻坚启动即失败）",
       "python daily/heal_data.py",
       "净值攻坚 第 $i/3 次",
@@ -1077,8 +1077,6 @@
       "静默补跑自愈失败，终止本轮，避免冲突标记落库",
       "静默补跑提交前自愈失败",
       "静默补跑 rebase 后自愈失败",
-      "静默补跑新品并入提交前自愈失败",
-      "静默补跑新品并入 rebase 后自愈失败",
       "--psbc-pages 60",
       "wait_for_nav",
       "早间落点守卫",
@@ -1432,7 +1430,10 @@
       "E133 步骤21 rebase unstaged 推送标记还原修复",
       "| E134 | 早间抓取反复启动晚/不跑：本机未开机 + GitHub cron 整轮停摆 → cron-job.org 7×24 云端兜底 |",
       "2026-12-08 a08 / 戳 20261204a",
-      "E134 cron-job.org 7×24 云端兜底 + 本机登录触发 + GitHub 第三错峰点"
+      "E134 cron-job.org 7×24 云端兜底 + 本机登录触发 + GitHub 第三错峰点",
+      "| E136 | 新品并入独立提交与下一轮并发写 library",
+      "2026-12-08 a10 / 戳 20261204a",
+      "E136 静默测试轮提交失败：并入独立提交并发冲突 + rebase 冲突解决脆弱"
     ],
     "daily/heal_data.py": [
       "CI 数据自愈：清除数据文件中的 git 冲突标记",

@@ -264,11 +264,19 @@ jobs:
         # 代销机构从销售文件要素表实测（A/B/F 级证据），未取到才留"待核实"
         run: python daily/fetch_newproducts.py --days 14 --limit 200 --gap 1.2 || true
 
-      # 2026-12-01：新品并入产品库移到微信推送之后「后台静默」执行。
-      # 理由：并入耗时约 5 分钟（今日 304s），且与当日收益/新品预告推送内容无关——
-      # 推送读的是 shots_meta.json + assets/newproducts.js（fetch_newproducts 产物），
-      # 均在本步骤之前就绪；并入只写 library.js/library.json，不参与截图与推送。
-      # 用户先收到收益长图，不再为并入等待 5 分钟。
+      # 2026-12-08 E136 方案一：新品并入从「推送后」移回抓取阶段串行执行。
+      # 旧布局：并入 + 独立提交在推送后跑，形成当天第二个提交点，与下一轮在 nav-data
+      # 组内并发写 library.js/library.json，rebase 需 replay 多提交 → 冲突反复失败
+      # （12-08 实测 47993546246/47996282059 提交步骤均因并发并入失败）。
+      # 新布局：并入产物在「提交数据」前就绪，随主提交一次落库，全轮只有一个提交点。
+
+      - name: 新品成立后并入产品库（E136：抓取阶段串行，随主提交一次落库）
+        env:
+          PYTHONIOENCODING: utf-8
+        # 幂等：仅并入"成立日<=今天且登记编码未入库"的新品，并为占位产品补抓净值。
+        # 无条件执行（幂等脚本无新品改动时零 diff）；失败不阻断主提交。
+        # --no-self-commit：并入产物交给下方「提交数据」统一 add+commit+push，避免双重提交点。
+        run: python daily/promote_newproducts.py --gap 1.2 --no-self-commit || true
 
       - name: 同步产品库较新净值到持仓底稿（按登记编码，防双源不同步）
         env:
@@ -311,36 +319,38 @@ jobs:
             echo "changed=false" >> "$GITHUB_OUTPUT"
           else
             git commit -m "data: update $(date -u +'%Y-%m-%d')"
-            # 2026-11-24 修复：原 `git pull --rebase ... || true` 在并发冲突时会吞掉错误，
-            # 随后 git push 因处于 rebase 中间态显示「Everything up-to-date」却没推上去，
-            # 导致新抓取的 fetchedAt/净值被丢弃（页面时间戳停在昨晚）。
-            # 改为带冲突解决的显式重试：数据文件冲突时保留本轮刚抓取的版本（--theirs 在 rebase 中即本轮提交）。
+            # 2026-12-08 E136 方案二：重写冲突解决。
+            # 旧逻辑：rebase 撞冲突后手工 checkout --theirs 6 个文件 → rebase --continue；
+            # 若 rebase 需 replay 多个本地提交（并发轮各留一个提交），continue 后下一提交
+            # 再冲突时直接 abort，三次全败（12-08 实测 47996282059 步骤16）。
+            # 新逻辑：git rebase -X theirs —— rebase 中 ours=已重放的 origin/main，
+            # theirs=正在重放的本地提交（即本轮刚抓取数据）；-X theirs 对每个提交、
+            # 每个冲突文件都自动保留本轮版本，一次跑完所有提交，无需手工 continue。
+            # 只影响真正冲突的 hunk，非冲突的对方更新（如新交易）照常合入。
+            # E133 保留：还原 E131 由 API 直写的推送标记本地副本，避免 unstaged 挡 rebase。
             ok=0
             for i in 1 2 3; do
               git fetch origin main
-              if git rebase origin/main; then ok=1; break; fi
-              # rebase 冲突：data.js/library.js 以本轮抓取结果为准，其余自动合并
-              for f in assets/data.js assets/library.js daily/library.json daily/stats.json assets/newproducts.js daily/newproducts.json; do
-                git checkout --theirs -- "$f" 2>/dev/null || true
-                git add -- "$f" 2>/dev/null || true
-              done
-              # E102：--theirs 可能把对方分支的冲突标记原样带进来，冲突解决后再自愈一次。
-              if ! python daily/heal_data.py; then
-                if [ "$SKIP_PUSH" = "true" ]; then
-                  echo "::error::静默补跑 rebase 后自愈失败，终止本轮，避免冲突标记落库" >&2
-                  git rebase --abort 2>/dev/null || true
-                  exit 1
-                fi
-                echo "::warning::rebase 后自愈未完全清除冲突标记，继续" >&2
+              git checkout -- daily/push_state.json 2>/dev/null || true
+              if git -c core.editor=true rebase -X theirs origin/main; then
+                ok=1
+                break
               fi
-              git add assets/data.js assets/library.js daily/library.json daily/stats.json assets/newproducts.js daily/newproducts.json 2>/dev/null || true
-              if git -c core.editor=true rebase --continue; then ok=1; break; fi
+              echo "::warning::rebase -X theirs 第 $i/3 次失败（非内容冲突，可能 add/delete 冲突），abort 后重试" >&2
               git rebase --abort 2>/dev/null || true
               sleep 3
             done
             if [ "$ok" != 1 ]; then
               echo "::error::rebase 三次失败，数据未提交，请人工干预" >&2
               exit 1
+            fi
+            # -X theirs 保留的是本轮干净版本，但对方分支若残留冲突标记需再自愈一次。
+            if ! python daily/heal_data.py; then
+              if [ "$SKIP_PUSH" = "true" ]; then
+                echo "::error::静默补跑 rebase 后自愈失败，终止本轮，避免冲突标记落库" >&2
+                exit 1
+              fi
+              echo "::warning::rebase 后自愈未完全清除冲突标记，继续" >&2
             fi
             git push origin HEAD:main
             echo "changed=true" >> "$GITHUB_OUTPUT"
@@ -378,76 +388,9 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python tools/commit_push_state.py || echo "::warning::推送标记提交失败，下一轮可能重复推送，请排查"
 
-      - name: 新品成立后并入产品库（推送后后台静默执行）
-        # 2026-12-01：从「提交数据」之前移到推送之后，避免用户为并入多等约 5 分钟。
-        # 幂等：仅并入"成立日<=今天且登记编码未入库"的新品，并为占位产品补抓净值。
-        # 本步只改 library.js/library.json，不触碰任何推送/截图数据，失败不影响已收到的推送。
-        # always()：即使推送步骤因第三方/网络异常失败，仍照常后台并入
-        if: always() && steps.commit.outputs.changed == 'true'
-        env:
-          PYTHONIOENCODING: utf-8
-        run: python daily/promote_newproducts.py --gap 1.2 --no-self-commit || true
-        # --no-self-commit：并入产物统一交给下方「提交新品并入数据」步骤，避免双重 push 竞态
-
-      - name: 提交新品并入数据
-        id: commit_promote
-        if: always() && steps.commit.outputs.changed == 'true'
-        env:
-          SKIP_PUSH: ${{ inputs.skip_push }}
-        # 并入只写 library.js / library.json；独立提交，不阻塞上面的推送时点。
-        # 复用主提交的三重试 rebase 逻辑：同组 nav-data 串行，但晚间轮/其他 push 仍可能插入。
-        # 2026-12-02 E102：静默补跑也会走到本步，提交前后同样强制自愈，杜绝最后一段落库冲突。
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          if ! python daily/heal_data.py; then
-            echo "::warning::新品并入提交前自愈未完全清除冲突标记" >&2
-            if [ "$SKIP_PUSH" = "true" ]; then
-              echo "::error::静默补跑新品并入提交前自愈失败，终止本轮，避免冲突标记落库" >&2
-              exit 1
-            fi
-          fi
-          # E133（2026-12-08）：E131 把推送标记改成 API 直写后，步骤 19 用 API 把
-          # daily/push_state.json 写到远端，但本地工作区那一份仍是「已改未提交」状态
-          # （notify.py 在本轮写过它）。本步 commit 只 add 了 library 两个文件，
-          # 工作区残留的 unstaged push_state.json 会让 git rebase 直接报
-          # "cannot rebase: You have unstaged changes" 并三次失败（12-08 run 47957191075 实测）。
-          # 远端标记已是权威版本且与本地内容一致，这里先还原本地副本再 rebase；不动其它文件。
-          git checkout -- daily/push_state.json 2>/dev/null || true
-          git add assets/library.js daily/library.json
-          if git diff --cached --quiet; then
-            echo "新品并入无数据变化"
-          else
-            git commit -m "data: promote new products $(date -u +'%Y-%m-%d')"
-            ok=0
-            for i in 1 2 3; do
-              git fetch origin main
-              # E133：每轮 rebase 前都再还原一次，防 fetch 后 autostash 重新带入标记文件改动
-              git checkout -- daily/push_state.json 2>/dev/null || true
-              if git rebase origin/main; then ok=1; break; fi
-              for f in assets/library.js daily/library.json; do
-                git checkout --theirs -- "$f" 2>/dev/null || true
-                git add -- "$f" 2>/dev/null || true
-              done
-              if ! python daily/heal_data.py; then
-                if [ "$SKIP_PUSH" = "true" ]; then
-                  echo "::error::静默补跑新品并入 rebase 后自愈失败，终止本轮，避免冲突标记落库" >&2
-                  git rebase --abort 2>/dev/null || true
-                  exit 1
-                fi
-                echo "::warning::新品并入 rebase 后自愈未完全清除冲突标记，继续" >&2
-              fi
-              git add assets/library.js daily/library.json 2>/dev/null || true
-              if git -c core.editor=true rebase --continue; then ok=1; break; fi
-              git rebase --abort 2>/dev/null || true
-              sleep 3
-            done
-            if [ "$ok" != 1 ]; then
-              echo "::error::新品并入数据 rebase 三次失败，请人工干预" >&2
-              exit 1
-            fi
-            git push origin HEAD:main
-          fi
+      # 2026-12-08 E136 方案一：原「推送后并入 + 提交新品并入数据」两步已删除。
+      # 并入已前移到抓取阶段（提交数据之前），产物随主提交一次落库，全轮只有一个提交点，
+      # 彻底消除与下一轮并发写 library 造成的 rebase 多提交冲突（旧步骤20/21）。
 
       - name: 失败仅记录日志（E128，不再单独推微信）
         # E109：夜间（20:00–05:59）连告警也静默，由 notify.py 的夜间门禁继续执行。
