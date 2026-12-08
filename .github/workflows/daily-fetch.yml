@@ -22,6 +22,10 @@ on:
     # 加一个错峰挂号做备份；与 07:30 都成功时，后一轮因「无数据变化」快速结束、不会重复推送。
     # 真正兜底是挂在小时任务上的 morning_watchdog.py（见 nav-ccb / nav-rotate 末尾）。
     - cron: "15 0 * * *"   # UTC 00:15 = 北京 08:15 挂号（备份，只补当日 T-1）
+    # 2026-12-08 E134：第三错峰点。当天 GitHub cron 曾整轮停摆 8h46m（00:03→08:49），
+    # 连 hourly 看门狗一并失效。再加一个 08:35 挂号点，与 07:30/08:15 形成三错峰；
+    # 真正的 7×24 主力兜底是 cron-job.org（见 tools/cloud_clock.py），此点仅作 GitHub 侧冗余。
+    - cron: "35 0 * * *"   # UTC 00:35 = 北京 08:35 挂号（第三错峰，GitHub 侧冗余）
   workflow_dispatch:
     inputs:
       skip_push:

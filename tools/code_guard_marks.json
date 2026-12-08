@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-08a07",
+  "version": "2026-12-08a08",
   "protected": {
     "index.html": [
       "mv-under",
@@ -1052,6 +1052,8 @@
       "git add assets/library.js daily/library.json",
       "E133：每轮 rebase 前都再还原一次，防 fetch 后 autostash 重新带入标记文件改动",
       "git checkout -- daily/push_state.json 2>/dev/null || true",
+      "E134：第三错峰点",
+      "cron: \"35 0 * * *\"",
       "rebase 三次失败，请人工干预",
       "数据自愈（清除冲突标记，防攻坚启动即失败）",
       "python daily/heal_data.py",
@@ -1098,6 +1100,16 @@
     ],
     "tools/api_push.py": [
       "def load_marks"
+    ],
+    "tools/cloud_clock.py": [
+      "E134",
+      "CRON_URL = API + \"/dispatches\"",
+      "CJC-MORNING-1",
+      "CJC-MORNING-2",
+      "CJC-MORNING-3",
+      "def show_config",
+      "def check",
+      "def test_dispatch"
     ],
     "tools/commit_push_state.py": [
       "REL = \"daily/push_state.json\"",
@@ -1412,7 +1424,10 @@
       "E132 新品抓取 candidates 统计被内层循环变量覆盖",
       "| E133 | E131 副作用：推送标记本地改动致步骤21 rebase 失败 |",
       "2026-12-08 a07 / 戳 20261204a",
-      "E133 步骤21 rebase unstaged 推送标记还原修复"
+      "E133 步骤21 rebase unstaged 推送标记还原修复",
+      "| E134 | 早间抓取反复启动晚/不跑：本机未开机 + GitHub cron 整轮停摆 → cron-job.org 7×24 云端兜底 |",
+      "2026-12-08 a08 / 戳 20261204a",
+      "E134 cron-job.org 7×24 云端兜底 + 本机登录触发 + GitHub 第三错峰点"
     ],
     "daily/heal_data.py": [
       "CI 数据自愈：清除数据文件中的 git 冲突标记",

@@ -348,6 +348,7 @@
 | E131 | 推送标记被 rebase 冲突静默丢弃→API 直写 |
 | E132 | 新品抓取 candidates 统计被内层循环变量覆盖 |
 | E133 | E131 副作用：推送标记本地改动致步骤21 rebase 失败 |
+| E134 | 早间抓取反复启动晚/不跑：本机未开机 + GitHub cron 整轮停摆 → cron-job.org 7×24 云端兜底 |
 
 ## E123 趋势图买卖点口径反复：字母范围与圆点图示（2026-12-03）
 - **需求**：用户两轮修正——先要求「趋势图按字母表示、买卖点用点不要实体三角」，随即再收窄为「只有四张趋势图内的买卖点文字标签保留 B/S，其他区域正常用中文」。
@@ -446,3 +447,17 @@
 - **边界**：本轮只修 CI 状态误报（failure→success 的收尾步骤），不改抓取/推送链路；今日数据、三条推送、推送标记均已成功，无需补推或重跑。
 
 - 2026-12-08 a07 / 戳 20261204a：E133 步骤21 rebase unstaged 推送标记还原修复。
+
+## E134 早间抓取反复启动晚/不跑 → cron-job.org 7×24 云端兜底（2026-12-08）
+- **现象**：用户反馈「外部调度器为什么今天才补跑，已经无数次这样了，一次性修复」。12-08 早间 daily-fetch 07:30 未触发，08:49 才由外部调度器开机补跑、09:21 才推完。
+- **根因（两层共用失效窗口）**：① 本机层——事件日志 EventLog 6005 显示当天 08:44:11 才开机；Windows 任务 `WealthDashboardExternalDispatch` 虽设 07:30，但 `WakeToRun=False`（不唤醒）+ `LogonType=Interactive`（需登录），机器没开就完全不跑，只能开机后补跑；WorkBuddy automation 同样依赖客户端在线。历史日志证明本地调度每天都是 08:49–09:20 才跑。② GitHub cron 层——API 时间线显示北京 00:03→08:49 长达 8h46m，daily-fetch 两个挂号点与挂在 nav-ccb/nav-rotate 上的 hourly 看门狗一次都没触发（GitHub cron best-effort，整轮丢弃是已知行为）。两层兜底共用同一失效窗口，本地开机晚与 GitHub 停摆叠加必然晚跑。
+- **修法（四层冗余，主力换成 7×24 外部时钟）**：
+  - 云端（新增主力）：cron-job.org 三个错峰 job（北京 08:05/08:20/08:40，时区 Asia/Shanghai），POST GitHub workflow_dispatch API，直接触发 daily-fetch，完全绕开本机开机与 GitHub cron。用 fine-grained token（仅授权本仓库 Actions: read and write）。重复 dispatch 安全：concurrency group=nav-data 串行 + changed 门禁 + E128 推送标记三道保护。
+  - 本机（加固）：Windows 任务增加「登录时触发」触发器，开机后第一时间补跑，不再等已错过的 07:30 点。
+  - GitHub（冗余）：daily-fetch.yml 增加第三错峰 cron 点 `35 0 * * *`（北京 08:35）。
+  - 工具：`tools/cloud_clock.py` 配置助手（打印配置 `--header`/`--check`/`--test`）；说明文档 `云端定时器根治方案_cron-job.org配置说明_E134.html`。
+- **验证**：`cloud_clock.py` py_compile 通过、`--check` 只读查询正常；YAML 解析 21 step 通过、3 个早间 cron 点就位；守卫 `2026-12-08a07`→`2026-12-08a08`。缓存戳未变（未改前端）。
+- **边界 / 待用户操作**：cron-job.org 需用户一次性注册并建 3 个 job（文档已给逐项可照抄配置），本轮无法代注册。配好后次日验收：不开机也能 08:40 前收到三连推。
+- **回归检查**：① 用户本机 `cloud_clock.py --check` 每天 08:40 后应有 08:05/08:20/08:40 至少一个 dispatch run；② cron-job.org 三个 job 的 History 连续 204；③ 重复 dispatch 不产生重复推送（E128 标记拦截）。
+
+- 2026-12-08 a08 / 戳 20261204a：E134 cron-job.org 7×24 云端兜底 + 本机登录触发 + GitHub 第三错峰点。
