@@ -1,18 +1,18 @@
 {
-  "date": "2026-12-07",
+  "date": "2026-12-08",
   "sent": [
     "income",
     "newprod",
     "bugcheck"
   ],
   "skipped": [],
-  "updatedAt": "2026-12-07T08:38:15+08:00",
+  "updatedAt": "2026-12-08T09:21:55+08:00",
   "completed": true,
-  "runId": "47720799337",
+  "runId": "47957191075",
   "note": "当日推送幂等标记；由 notify.py / cloud_bugcheck.py / notify_report.py 维护。",
   "reasons": {
-    "income": "收益长图已推送（Server酱 pushid 73562682）",
-    "newprod": "新品预告已推送（Server酱 pushid 73562706）",
-    "bugcheck": "首轮三连推已包含排查报告（Server酱 pushid 73562794）"
+    "income": "收益长图已推送",
+    "newprod": "新品预告已推送",
+    "bugcheck": "首轮三连推已包含排查报告"
   }
 }
