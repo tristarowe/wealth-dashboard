@@ -7,10 +7,10 @@
      所有 schedule 事件（含 hourly 看门狗）整轮停摆。
 本地兜底与 GitHub cron 共用同一失效窗口，必须有一个 7×24 完全独立的外部时钟。
 
-本脚本配合 cron-job.org（免费）使用：三个错峰 job 在北京时间 08:05/08:20/08:40
+本脚本配合 cron-job.org（免费）使用：两个 job 在北京时间 08:05（主）/ 09:00（兜底）
 直接 POST GitHub workflow_dispatch API，完全绕开本机与 GitHub cron。
-重复触发是安全的：workflow 的 concurrency group=nav-data 串行化，重复轮次因
-「无数据变化」快速结束，E128 推送标记保证一天只推一次三连推。
+重复触发是安全的：workflow 的 concurrency group=nav-data + queue:max 串行化不互相取消，
+重复轮次因「无数据变化」快速结束，E128 推送标记保证一天只推一次三连推。
 
 用法：
   python tools/cloud_clock.py            # 打印三个 job 的完整配置（token 占位，可安全分享）
@@ -33,12 +33,17 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 API = "https://api.github.com/repos/%s/actions/workflows/%s" % (REPO, WF)
 CRON_URL = API + "/dispatches"
 
-# 三个错峰时间点（北京时间）：均在 08:00 源端披露 T-1 之后，直接抓不抓空。
-# 08:05 主 / 08:20 备 / 08:40 兜底；任一到达即可完成当日推送。
+# 两个时间点（北京时间），按实测耗时设计，不是拍脑袋：
+#   2026-12-08 实测（近 10 次真实运行）：workflow_dispatch 排队仅 3–8 秒（GitHub cron 挂号
+#   排队 35–45 分钟），但抓取整轮耗时 25–45 分钟，触发→微信推送 21–41 分钟。
+#   故 08:05 触发 → 推送实际落点约 08:26–08:46；主 job 最坏 08:50 结束。
+# 09:00 兜底：留 10 分钟余量，确保主 job 已结束、兜底真正生效。
+#   原 08:20 备份点已移除：那时主 job 仍在跑，cancel-in-progress:false 会让它排队等待
+#   而非抢占，备份价值失效；且默认 queue:single 下新 run 会取消已有 pending run，
+#   08:20 的 pending 会被 08:37 的 nav-ccb 顶掉。三个 workflow 已改 queue:max（E135）。
 JOBS = [
-    ("CJC-MORNING-1", "05 08 * * *", "08:05", "主触发"),
-    ("CJC-MORNING-2", "20 08 * * *", "08:20", "备份（主触发 5 分钟内未起时）"),
-    ("CJC-MORNING-3", "40 08 * * *", "08:40", "兜底（前两个都丢时）"),
+    ("CJC-MORNING-1", "05 08 * * *", "08:05", "主触发（推送约 08:26–08:46）"),
+    ("CJC-MORNING-2", "00 09 * * *", "09:00", "兜底（主 job 最坏 08:50 结束，留 10 分钟余量）"),
 ]
 PAYLOAD = {"ref": "main", "inputs": {"skip_push": "false", "wait_for_nav": "false"}}
 
@@ -86,7 +91,7 @@ def show_config():
     print("=" * 72)
     print("cron-job.org 云端定时器配置（北京时间时区 Asia/Shanghai）")
     print("=" * 72)
-    print("在 cron-job.org 创建 3 个 cronjob，逐项填写如下：\n")
+    print("在 cron-job.org 创建 2 个 cronjob，逐项填写如下：\n")
     for name, cron, bjt, role in JOBS:
         print("-" * 72)
         print("Title      :", name)
@@ -104,9 +109,11 @@ def show_config():
     print("\n说明：")
     print("1. <GITHUB_TOKEN> 用一个 fine-grained token：仅授权 wealth-dashboard 仓库，")
     print("   Permissions 只开 Actions: read and write，有效期设最长，随时可撤销。")
-    print("2. 三个 job 故意错峰，任一成功即可；重复 dispatch 安全（详见模块文档）。")
+    print("2. 两个 job 故意错峰，任一成功即可；重复 dispatch 安全（详见模块文档）。")
     print("3. 用 --header 打印本机现有令牌的完整 header（勿贴到公开场合）。")
     print("4. 配好后用 --check 看今天是否已有 run；用 --test 可立即验证一个 job。")
+    print("5. 务必在 cron-job.org 开启 job 失败通知（邮件/Webhook），否则它自身静默")
+    print("   宕机时你只能等次日才发现又晚了。")
 
 
 def show_header():

@@ -30,6 +30,9 @@ permissions:
 concurrency:
   # 2026-11-24 修复：与 daily-fetch / nav-rotate 统一分组，避免并发写 data.js 触发 rebase 冲突
   group: nav-data
+  # 2026-12-08 E135：与 daily-fetch / nav-rotate 同改 queue:max。本 workflow 每小时 :37 触发，
+  # 默认 queue:single 会取消同组已有的 pending run（早间 daily-fetch 兜底会被顶掉）。
+  queue: max
   cancel-in-progress: false
 
 jobs:

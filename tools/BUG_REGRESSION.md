@@ -349,6 +349,7 @@
 | E132 | 新品抓取 candidates 统计被内层循环变量覆盖 |
 | E133 | E131 副作用：推送标记本地改动致步骤21 rebase 失败 |
 | E134 | 早间抓取反复启动晚/不跑：本机未开机 + GitHub cron 整轮停摆 → cron-job.org 7×24 云端兜底 |
+| E135 | E134 方案验证后修正：云端 job 改 08:05+09:00 两点 + 三 workflow 加 queue:max 防兜底被取消 |
 
 ## E123 趋势图买卖点口径反复：字母范围与圆点图示（2026-12-03）
 - **需求**：用户两轮修正——先要求「趋势图按字母表示、买卖点用点不要实体三角」，随即再收窄为「只有四张趋势图内的买卖点文字标签保留 B/S，其他区域正常用中文」。
@@ -461,3 +462,20 @@
 - **回归检查**：① 用户本机 `cloud_clock.py --check` 每天 08:40 后应有 08:05/08:20/08:40 至少一个 dispatch run；② cron-job.org 三个 job 的 History 连续 204；③ 重复 dispatch 不产生重复推送（E128 标记拦截）。
 
 - 2026-12-08 a08 / 戳 20261204a：E134 cron-job.org 7×24 云端兜底 + 本机登录触发 + GitHub 第三错峰点。
+- 2026-12-08 a09 / 戳 20261204a：E135 云端 job 改 08:05+09:00 两点 + 三 workflow queue:max 防兜底被取消。
+
+## E135 E134 方案验证后修正：两点错峰 + queue:max 防兜底被取消（2026-12-08）
+
+- **背景**：用户要求「验证方案可行性，是否可根治启动晚/不启动」。实测近 10 次真实运行后发现 E134 方案有两处设计缺陷。
+- **实测数据（决定性）**：
+  - `workflow_dispatch` runner 排队仅 **3–8 秒**（中位 5s），而 GitHub cron 挂号排队 35–45 分钟 —— 云端触发确实快。
+  - 但抓取整轮耗时 **25–45 分钟**，触发→微信推送 **21–41 分钟**。故 08:05 触发 → 推送实际落点约 **08:26–08:46**（不是 08:05），主 job 最坏 08:50 结束。
+  - 仓库 `private=False`，Actions 免费无额度顾虑；cron-job.org 官网确认免费版支持自定义 method/headers/body、每分钟最高 60 次、执行历史、失败邮件/Webhook 告警。
+- **缺陷①：08:20 备份点无效**。那时主 job 仍在跑，`cancel-in-progress: false` 使其排队等待而非抢占，备份价值为零。
+- **缺陷②（真实漏洞）：兜底 run 会被小时任务静默取消**。GitHub 官方文档确认并发组默认 `queue: single`，**新排队的 run 会取消并替换已有的 pending run**；而 nav-ccb（每小时 :37）/ nav-rotate（每小时 :07）与 daily-fetch **共用 `nav-data` 组**，早间兜底 run 若处于 pending 会被整点小时任务顶掉。12-06 08:08 那次 daily-fetch 被 `cancelled` 正是此机制（`created 08:08:13` → `cancelled 08:17:40`）。
+- **修法**：
+  - `tools/cloud_clock.py` 的 `JOBS` 由 08:05/08:20/08:40 三点改为 **08:05 主 + 09:00 兜底**两点；09:00 相对主 job 最坏 08:50 结束留 10 分钟余量，确保兜底真正生效。
+  - daily-fetch / nav-ccb / nav-rotate 三个 workflow 的 `concurrency` 统一加 **`queue: max`**（同组最多 100 个 pending 排队而不互相取消）。注意 `queue: max` 不可与 `cancel-in-progress: true` 组合（会报 workflow 验证错误），本项目用 `false`，合法。
+  - 文档补充实测数据表、queue:max 机制说明、以及**必须开启 cron-job.org 失败通知**（云端时钟自身宕机是唯一剩余盲区）。
+- **验证**：三份 YAML 解析通过且 `queue=max` + `cancel-in-progress=False` 组合合法；`cloud_clock.py` py_compile 通过、输出为两个 job；守卫 `2026-12-08a08`→`2026-12-08a09`。缓存戳未变（未改前端）。
+- **回归检查**：① 次日不开机也应收到三连推（08:05 触发→推送约 08:26–08:46）；② 主 job 失败时 09:00 兜底接手，且**不再出现 `cancelled` 的 daily-fetch run**；③ `cloud_clock.py --check` 显示 08:05/09:00 至少一个 dispatch 成功；④ cron-job.org 两个 job History 连续 204 且失败通知已开启。

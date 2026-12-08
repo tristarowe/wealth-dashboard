@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-08a08",
+  "version": "2026-12-08a09",
   "protected": {
     "index.html": [
       "mv-under",
@@ -1084,7 +1084,9 @@
       "早间落点守卫",
       "timeout-minutes: 60",
       "target = now.replace(hour=8",
-      "E109：夜间（20:00–05:59）连告警也静默"
+      "E109：夜间（20:00–05:59）连告警也静默",
+      "E135",
+      "queue: max"
     ],
     "tools/sync_pages.py": [
       "def guard_marks"
@@ -1106,7 +1108,8 @@
       "CRON_URL = API + \"/dispatches\"",
       "CJC-MORNING-1",
       "CJC-MORNING-2",
-      "CJC-MORNING-3",
+      "E135",
+      "00 09 * * *",
       "def show_config",
       "def check",
       "def test_dispatch"
@@ -1300,7 +1303,9 @@
       "python daily/sync_nav_data.py",
       "actions: write",
       "早间 daily-fetch 漏触发看门狗",
-      "python daily/morning_watchdog.py || true"
+      "python daily/morning_watchdog.py || true",
+      "E135",
+      "queue: max"
     ],
     "daily/notify.py": [
       "NIGHT_SKIP_NEWPROD",
@@ -1440,7 +1445,9 @@
     ".github/workflows/nav-rotate.yml": [
       "actions: write",
       "早间 daily-fetch 漏触发看门狗",
-      "python daily/morning_watchdog.py || true"
+      "python daily/morning_watchdog.py || true",
+      "E135",
+      "queue: max"
     ],
     "daily/morning_watchdog.py": [
       "GitHub 原生 cron 是 best-effort",
