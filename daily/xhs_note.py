@@ -20,7 +20,8 @@
   整体改莫兰迪浅色系；E151：与网页预告窗口（add_workdays(today,6)）同源过滤，去掉窗口外产品。
   2026-12-09 E152：提高配色对比度消除灰蒙蒙；泳道铺满上半屏、抢购攻略收拢贴底无留白。
   2026-12-09 E153：卡片曾改统一网格行高；E154 曾按线上模块保留 7 个工作日空列；
-  E155 用户定案作废空列口径：删除无新品泳道、只画有产品的日期列，表头紧贴标题，今日高亮改鲜明薄荷绿；卡片紧凑自适应并同时显示募集区间与成立日；文案标签含 #建行理财 #建行新品 #理财新品。
+  E155 用户定案作废空列口径：删除无新品泳道、只画有产品的日期列，表头紧贴标题；文案标签含 #建行理财 #建行新品 #理财新品。
+  2026-12-09 E156：用户三选一改选 C 清爽天蓝；卡片改等高（同一行卡片拉伸到统一高度）；「今日」徽章移到表头日期同行右侧（原在日期下一行）。
 - 文案：daily/xhs_note.md（标题 + 正文 + 话题标签 + 图片直链），手机复制即用。
 - 图床：复用 img_host.upload_self 上传到 snapshots/xhs/（GitHub CDN/Pages），拿直链写进文案；
   上传失败不阻断，图仍落本地 snapshots/xhs/ 供人工取用。
@@ -245,25 +246,25 @@ def build_pages(products):
 
 CSS = """
 :root{
-  /* E155 A版清新薄荷配色 */
-  --ink:#2C443C;--ink-strong:#173B30;--ink-soft:#4E6B60;--muted:#759087;
-  --accent:#2E8B6B;--accent-deep:#1E6B51;
-  --pagebar:#2E8B6B;--head-bg:#EAF5EF;--head-bd:#2E8B6B;
-  --today-bg:#BCEBD6;--today-ink:#124B38;--today-bd:#2E8B6B;
-  --tag-bg:#2E8B6B;--tag-ink:#FFFFFF;
-  --card-bg:#FFFFFF;--card-bd:#D7E8E0;
-  --rk-bg:#EAF5EF;--rk-ink:#1E6B51;
-  --guide-bg:#FFFFFF;--guide-bd:#D7E8E0;
+  /* E156 C版清爽天蓝配色（用户三选一定案） */
+  --ink:#2B4051;--ink-strong:#173B57;--ink-soft:#46657C;--muted:#7A93A5;
+  --accent:#2B7AC7;--accent-deep:#1F5F9E;
+  --pagebar:#2B7AC7;--head-bg:#E6F1FB;--head-bd:#2B7AC7;
+  --today-bg:#BFE3FA;--today-ink:#164A70;--today-bd:#2B7AC7;
+  --tag-bg:#2B7AC7;--tag-ink:#FFFFFF;
+  --card-bg:#FFFFFF;--card-bd:#CDE0F0;
+  --rk-bg:#E6F1FB;--rk-ink:#1F5F9E;
+  --guide-bg:#FFFFFF;--guide-bd:#CDE0F0;
   --notice-bg:#FFF6DC;--notice-bd:#F0D98C;--notice-ink:#7A6320;
-  --col-bg:#F3F9F6;--h4:#1E6B51;--bar:#2E8B6B;
-  --step-n:#2E8B6B;--buy-h4:#B5613F;--buy-bar:#C9754F;--buy-n:#B5613F;
-  --badge:#2E8B6B;--badge-ink:#FFFFFF;--title-em:#2E8B6B;
+  --col-bg:#F2F8FD;--h4:#1F5F9E;--bar:#2B7AC7;
+  --step-n:#2B7AC7;--buy-h4:#B5613F;--buy-bar:#C9754F;--buy-n:#B5613F;
+  --badge:#2B7AC7;--badge-ink:#FFFFFF;--title-em:#2B7AC7;
 }
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{width:1080px;height:1440px;overflow:hidden}
 body{font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC","Noto Sans CJK JP",sans-serif;
   color:var(--ink);padding:48px 42px 40px;display:flex;flex-direction:column;-webkit-font-smoothing:antialiased;
-  background:linear-gradient(160deg,#F7FBF9 0%,#EEF6F2 60%,#E6F1EC 100%)}
+  background:linear-gradient(160deg,#F7FBFE 0%,#EFF5FC 60%,#E6F1FA 100%)}
 .pagehead{flex:none;display:flex;align-items:flex-end;justify-content:space-between;
   padding-left:18px;border-left:8px solid var(--pagebar);padding-bottom:12px;margin-bottom:22px}
 .pagehead h2{font-size:50px;font-weight:900;color:var(--ink-strong);letter-spacing:1px;line-height:1.1}
@@ -273,18 +274,20 @@ body{font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC","Noto Sans C
   border-radius:30px;padding:12px 22px;letter-spacing:1px;box-shadow:0 4px 12px rgba(0,0,0,.06)}
 /* E155 表头紧贴标题：align-content:start，不再垂直居中；空泳道已删除 */
 .lanes{flex:none;display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));
-  grid-template-rows:auto repeat(var(--rows),auto);gap:12px 14px;align-content:start}
+  grid-template-rows:auto repeat(var(--rows),minmax(0,1fr));gap:12px 14px;align-content:start;align-items:stretch}
 .lane-hd{min-width:0;background:var(--head-bg);border-top:6px solid var(--head-bd);border-radius:10px 10px 4px 4px;
   padding:11px 6px;text-align:center;font-size:20px;font-weight:900;color:var(--ink-strong);
-  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px}
-.lane-hd .cnt{font-size:14px;font-weight:700;color:var(--ink-soft)}
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
+/* E156：日期与「今日」徽章同一行，徽章紧跟在「周三」右侧；只数单独第二行 */
+.lane-hd .hd-top{display:flex;align-items:center;justify-content:center;gap:7px;white-space:nowrap;line-height:1.2}
+.lane-hd .cnt{font-size:14px;font-weight:700;color:var(--ink-soft);line-height:1.2}
 .lane-hd.today{background:var(--today-bg);border-top-color:var(--today-bd);color:var(--today-ink);
   box-shadow:0 0 0 3px var(--today-bg)}
 .lane-hd.today .cnt{color:var(--today-ink)}
-.today-tag{display:inline-block;background:var(--tag-bg);color:var(--tag-ink);font-size:13px;font-weight:900;
-  border-radius:5px;padding:1px 9px;letter-spacing:1px;vertical-align:2px}
-.card{min-width:0;background:var(--card-bg);border:2px solid var(--card-bd);border-radius:12px;
-  padding:13px 12px;border-left:7px solid var(--c);display:flex;flex-direction:column;gap:8px;
+.today-tag{display:inline-block;background:var(--tag-bg);color:var(--tag-ink);font-size:12px;font-weight:900;
+  border-radius:5px;padding:1px 8px;letter-spacing:1px;line-height:1.2}
+.card{min-width:0;height:100%;background:var(--card-bg);border:2px solid var(--card-bd);border-radius:12px;
+  padding:13px 12px;border-left:7px solid var(--c);display:flex;flex-direction:column;justify-content:center;gap:8px;
   box-shadow:0 3px 10px rgba(20,50,40,.05)}
 .card .top{display:flex;align-items:flex-start;gap:7px}
 .card .nm{flex:1;min-width:0;font-size:18px;font-weight:800;color:var(--ink-strong);line-height:1.36;
@@ -336,10 +339,10 @@ def render_html_cover(date_cn, count, org_count, day_range):
 
 
 def render_html_page(lane_rows, date_cn, total_count, today=""):
-    """E155 横向泳道页：lane_rows = [(募集起始日, [产品...]), ...]，已删除无新品泳道。
-    列头紧贴标题、今日列头薄荷绿高亮标「今日」；卡片紧凑自适应、显示募集区间与成立日；
-    下半段为抢购建议流程图。"""
-    colors = ["#3E9C7B", "#6FBF9B", "#2E8B6B", "#88CDB0", "#4AA585", "#A3D8C2"]
+    """E156 横向泳道页：lane_rows = [(募集起始日, [产品...]), ...]，已删除无新品泳道。
+    列头紧贴标题、今日列头天蓝浅色高亮且「今日」徽章在「周三」右侧同行；卡片等高对齐、
+    显示募集区间与成立日；下半段为抢购建议流程图。"""
+    colors = ["#2B7AC7", "#6AA9DA", "#1F5F9E", "#8FC2E8", "#4A90C9", "#A9D2EE"]
     max_rows = max((len(items) for _, items in lane_rows), default=0)
     heads = []
     for col, (day, items) in enumerate(lane_rows, 1):
@@ -348,7 +351,8 @@ def render_html_page(lane_rows, date_cn, total_count, today=""):
         badge = '<span class="today-tag">今日</span>' if is_today else ""
         heads.append(
             f'<div class="lane-hd{" today" if is_today else ""}" style="grid-column:{col};grid-row:1">'
-            f'{html.escape(day_label)}{badge}<span class="cnt">{len(items)} 只</span></div>'
+            f'<div class="hd-top">{html.escape(day_label)}{badge}</div>'
+            f'<span class="cnt">{len(items)} 只</span></div>'
         )
     cells = []
     ci = 0
