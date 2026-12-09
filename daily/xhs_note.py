@@ -22,6 +22,7 @@
   2026-12-09 E153：卡片曾改统一网格行高；E154 曾按线上模块保留 7 个工作日空列；
   E155 用户定案作废空列口径：删除无新品泳道、只画有产品的日期列，表头紧贴标题；文案标签含 #建行理财 #建行新品 #理财新品。
   2026-12-09 E156：用户三选一改选 C 清爽天蓝；卡片改等高（同一行卡片拉伸到统一高度）；「今日」徽章移到表头日期同行右侧（原在日期下一行）。
+  2026-12-09 E157：删右上角「N只在售」胶囊徽章；图片标题与文案标题「N只在售」改「N只预售」。
 - 文案：daily/xhs_note.md（标题 + 正文 + 话题标签 + 图片直链），手机复制即用。
 - 图床：复用 img_host.upload_self 上传到 snapshots/xhs/（GitHub CDN/Pages），拿直链写进文案；
   上传失败不阻断，图仍落本地 snapshots/xhs/ 供人工取用。
@@ -394,9 +395,8 @@ def render_html_page(lane_rows, date_cn, total_count, today=""):
         '</div></div></div>'
     )
     body = (
-        f'<div class="pagehead"><div><h2>建行新品 · <em>{total_count}</em> 只在售</h2>'
-        f'<div class="sub">{html.escape(date_cn)} · 募集日时间轴</div></div>'
-        f'<div class="badge">{total_count} 只在售</div></div>'
+        f'<div class="pagehead"><div><h2>建行新品 · <em>{total_count}</em> 只预售</h2>'
+        f'<div class="sub">{html.escape(date_cn)} · 募集日时间轴</div></div></div>'
         f'<div class="lanes" style="--cols:{len(lane_rows)};--rows:{max_rows}">'
         + "".join(heads) + "".join(cells) + '</div>'
         + guide
@@ -430,7 +430,7 @@ def shoot(pages_html, out_dir, date_compact):
 def compose_note(products, image_urls, base_date):
     date_cn = datetime.strptime(base_date, "%Y-%m-%d").strftime("%m月%d日")
     # E146：标题改「建行理财新品速览」
-    title = f"{date_cn}建行理财新品速览｜{len(products)}只在售"
+    title = f"{date_cn}建行理财新品速览｜{len(products)}只预售"
     lines = [
         f"# {title}",
         "",

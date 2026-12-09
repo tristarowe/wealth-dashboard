@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-09a29",
+  "version": "2026-12-09a30",
   "protected": {
     "index.html": [
       "mv-under",
@@ -1316,7 +1316,8 @@
       "def build_pages(products)",
       "LANES_PER_PAGE = 4",
       "E146：去掉封面页；泳道页标题「建行新品」；产品名用简称（prodDispName 口径）",
-      "title = f\"{date_cn}建行理财新品速览｜{len(products)}只在售\"",
+      "title = f\"{date_cn}建行理财新品速览｜{len(products)}只预售\"",
+      "f'<div class=\"pagehead\"><div><h2>建行新品 · <em>{total_count}</em> 只预售</h2>'",
       "E147：简称与网页新品卡片 npShortName() 完全一致（保留机构前缀、去「人民币」）",
       "def short_label(p):",
       "f'<div class=\"lanes\" style=\"--cols:{len(lane_rows)};--rows:{max_rows}\">'",
