@@ -12,6 +12,8 @@
   2026-12-09 E145：内容页改「泳道模式」——按募集起始日分泳道，只列有新品的日子（剔除空日期）。
   2026-12-09 E146：去掉封面页；泳道页标题「建行新品」；产品名用简称（prodDispName 口径）；
   文案标题「X月X日建行理财新品速览｜N只在售」，正文按募集日期分段、删去来源说明句。
+  2026-12-09 E147：简称与网页新品卡片 npShortName() 完全一致（保留机构前缀、去「人民币」）；
+  泳道改为日期横向成列、列内卡片竖排（对齐网页新品预告）；16 只新品压进一张图、去掉右上角品牌水印。
 - 文案：daily/xhs_note.md（标题 + 正文 + 话题标签 + 图片直链），手机复制即用。
 - 图床：复用 img_host.upload_self 上传到 snapshots/xhs/（GitHub CDN/Pages），拿直链写进文案；
   上传失败不阻断，图仍落本地 snapshots/xhs/ 供人工取用。
@@ -118,14 +120,16 @@ def prod_name(p):
     """
     s = str(p.get("short") or p.get("name") or "—")
     s = re.sub(r"[（(][^）)]*[）)]", "", s)
-    s = re.sub(r"[\u4e00-\u9fa5]{2,6}[·•\-－—]", "", s)
+    # E147：网页 prodDispName 的系列前缀正则无 g 标志，只替换首次；这里 count=1 对齐
+    s = re.sub(r"[\u4e00-\u9fa5]{2,6}[·•\-－—]", "", s, count=1)
     s = re.sub(r"最短持有期|最低持有期|最短持有|最低持有|持有期|固定收益类|固收类|增强型|增强类|理财产品|理财计划", "", s)
     s = re.sub(r"固收稳利|增利稳健|固收增利|固收增强|固收精选|固收添益|固收", "", s)
     s = re.sub(r"产品(?=第\d+期|$)", "", s)
     s = re.sub(r"按日开放式|按日开放", "日开", s)
     s = re.sub(r"现金管理类产品|现金管理类", "现金管理", s)
     s = re.sub(r"\s{2,}", " ", s).strip()
-    org = org_short(p.get("issuer"))
+    # E147：对齐网页 orgShort || org || issuer 的兜底顺序
+    org = org_short(p.get("orgShort") or p.get("org") or p.get("issuer"))
     if org and not s.startswith(org):
         s = org + s
     m = re.search(r"(\d+)\s*天\s*(?:持有期|最低持有|持有)|(?:最短持有|最低持有)\s*(\d+)\s*天", str(p.get("name") or ""))
@@ -136,12 +140,9 @@ def prod_name(p):
 
 
 def short_label(p):
-    """卡片上的产品名：prod_name 去掉机构前缀（机构已用彩色标签单独展示）。"""
-    s = prod_name(p)
-    org = org_short(p.get("issuer"))
-    if org and s.startswith(org):
-        s = s[len(org):]
-    return s or "—"
+    """E147：与网页新品卡片 npShortName() 完全一致 = prodDispName() 去「人民币」。
+    网页保留机构前缀（如「中邮鸿运14天9号」「交银稳享灵动慧利日开127号90天」）。"""
+    return prod_name(p).replace("人民币", "").strip() or "—"
 
 
 def quota_text(p):
@@ -206,8 +207,7 @@ CSS = """
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{width:1080px;height:1440px;overflow:hidden}
 body{font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC","Noto Sans CJK JP",sans-serif;
-  background:linear-gradient(160deg,#f2f7fa 0%,#e7f0f5 55%,#dfeaf1 100%);color:#1f2933;padding:64px 72px;position:relative}
-.brand{position:absolute;right:72px;top:66px;font-size:20px;letter-spacing:2px;color:#7b96a8;font-weight:600}
+  background:linear-gradient(160deg,#f2f7fa 0%,#e7f0f5 55%,#dfeaf1 100%);color:#1f2933;padding:56px 40px;position:relative}
 .cover .kicker{font-size:26px;letter-spacing:6px;color:#2878af;font-weight:700;margin-bottom:26px}
 .cover h1{font-size:92px;line-height:1.14;font-weight:800;color:#16394f;letter-spacing:2px}
 .cover h1 em{font-style:normal;color:#2878af}
@@ -217,24 +217,23 @@ body{font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC","Noto Sans C
 .cover .stat .n{font-size:74px;font-weight:800;color:#2878af;line-height:1}
 .cover .stat .l{font-size:24px;color:#6b8595;margin-top:16px}
 .cover .tip{margin-top:64px;background:#fff8ea;border:2px solid #f0dcae;border-radius:18px;padding:28px 32px;font-size:26px;color:#8a6a20;line-height:1.6}
-.cover .foot{position:absolute;left:72px;bottom:70px;font-size:22px;color:#93a9b6}
-.pagehead{display:flex;align-items:baseline;justify-content:space-between;border-bottom:3px solid #2878af;padding-bottom:18px;margin-bottom:26px}
-.pagehead h2{font-size:48px;font-weight:800;color:#16394f}
-.pagehead .date{font-size:26px;color:#6b8595}
-.lane{margin-bottom:22px}
-.lane-hd{display:flex;align-items:center;gap:16px;margin:0 0 14px;padding:0 4px}
-.lane-hd .dt{font-size:26px;font-weight:800;color:#16394f;background:#dcebf3;border-left:9px solid #2878af;
-  border-radius:10px;padding:8px 18px;letter-spacing:1px}
-.lane-hd .cnt{font-size:19px;color:#5d7c8c;font-weight:600}
-.card{background:#fff;border:2px solid #d6e4ec;border-left:10px solid var(--c,#2878af);border-radius:16px;
-  padding:15px 22px;margin-bottom:13px;min-height:116px;display:flex;flex-direction:column;justify-content:center}
-.card .top{display:flex;align-items:flex-start;gap:12px}
-.card .nm{font-size:24px;font-weight:700;color:#1f2933;line-height:1.32;flex:1;overflow:hidden}
-.card .rk{font-family:ui-monospace,Menlo,monospace;font-size:20px;font-weight:700;color:#41606f;background:#eef4f7;border-radius:6px;padding:2px 10px;flex:none}
-.card .meta{display:flex;gap:26px;margin-top:10px;font-size:20px;color:#627d8d}
+.cover .foot{position:absolute;left:56px;bottom:70px;font-size:22px;color:#93a9b6}
+.pagehead{display:flex;align-items:baseline;justify-content:space-between;border-bottom:3px solid #2878af;padding-bottom:16px;margin-bottom:22px}
+.pagehead h2{font-size:46px;font-weight:800;color:#16394f}
+.pagehead .date{font-size:24px;color:#6b8595}
+/* E147 横向泳道：日期为列，列内卡片竖排，一图容纳全部新品 */
+.lanes{display:flex;gap:10px;align-items:stretch}
+.lane{flex:1;min-width:0;display:flex;flex-direction:column}
+.lane-hd{font-size:19px;font-weight:800;color:#16394f;background:#dcebf3;border-radius:10px 10px 0 0;
+  border-top:7px solid #2878af;padding:10px 4px;text-align:center;letter-spacing:0;margin-bottom:10px}
+.lane-hd .cnt{display:block;font-size:15px;color:#5d7c8c;font-weight:600;margin-top:3px}
+.card{background:#fff;border:2px solid #d6e4ec;border-radius:11px;padding:11px 9px;margin-bottom:10px;
+  border-left:6px solid var(--c,#2878af);display:flex;flex-direction:column;gap:6px}
+.card .nm{font-size:17px;font-weight:700;color:#1f2933;line-height:1.34;overflow-wrap:break-word;word-break:normal}
+.card .rk{font-family:ui-monospace,Menlo,monospace;font-size:15px;font-weight:700;color:#41606f;background:#eef4f7;border-radius:5px;padding:1px 7px;align-self:flex-start}
+.card .meta{font-size:15px;color:#627d8d;line-height:1.5}
 .card .meta b{color:#2878af;font-weight:700}
-.pagefoot{position:absolute;left:72px;right:72px;bottom:56px;display:flex;justify-content:space-between;font-size:20px;color:#93a9b6;border-top:2px solid #cfe0ea;padding-top:14px}
-.warn{position:absolute;left:72px;right:72px;bottom:118px;font-size:20px;color:#a2701f;text-align:center}
+.warn{position:absolute;left:56px;right:56px;bottom:40px;font-size:19px;color:#a2701f;text-align:center}
 """
 
 
@@ -255,8 +254,10 @@ def render_html_cover(date_cn, count, org_count, day_range):
     return f"<!doctype html><html><head><meta charset=utf-8><style>{CSS}</style></head><body class='cover'><div class='brand'>WEALTH DASHBOARD</div>{cards}</body></html>"
 
 
-def render_html_page(lane_rows, page_no, total_pages, date_cn):
-    """E145 泳道页：lane_rows = [(日期标题, [产品...]), ...]，产品名用官网全称。"""
+def render_html_page(lane_rows, date_cn, total_count):
+    """E147 横向泳道页：lane_rows = [(日期标题, [产品...]), ...]。
+    日期横向成列、列内卡片竖排（对齐网页新品预告），简称与网页 npShortName 一致；
+    一图容纳全部新品，去掉右上角品牌水印。"""
     colors = ["#2878af", "#1f7a4d", "#9a6700", "#6b5bb5", "#b0453a", "#2e7d7d", "#8a5a2b"]
     lane_html = []
     ci = 0
@@ -265,38 +266,32 @@ def render_html_page(lane_rows, page_no, total_pages, date_cn):
         for p in items:
             color = colors[ci % len(colors)]
             ci += 1
-            # E146：用户改回简称（prodDispName 口径，去机构前缀，机构已由色标体现）
-            nm = html.escape(short_label(p))
+            nm = html.escape(short_label(p))  # E147：与网页新品卡片简称完全一致
             rk = html.escape(p.get("risk") or "")
-            quota = quota_text(p)
-            raise_md = md_day(p.get("raiseStart"))
-            est_md = md_day(p.get("establish"))
-            metas = [f"募集 <b>{raise_md}</b>"]
-            if est_md and est_md != "—":
-                metas.append(f"成立 <b>{est_md}</b>")
-            if quota:
-                metas.append(f"额度 <b>{quota}</b>")
+            metas = []
+            if p.get("raiseStart"):
+                metas.append(f"募集 <b>{md_day(p['raiseStart'])}</b>")
+            q = quota_text(p)
+            if q:
+                metas.append(f"额度 <b>{q}</b>")
             cards.append(
                 f'<div class="card" style="--c:{color}">'
-                f'<div class="top">'
-                f'<span class="nm">{nm}</span>'
-                f'{"<span class=rk>" + rk + "</span>" if rk else ""}</div>'
-                f'<div class="meta">{"".join("<span>" + m + "</span>" for m in metas)}</div>'
+                f'<div class="nm">{nm}</div>'
+                f'{"<span class=rk>" + rk + "</span>" if rk else ""}'
+                f'<div class="meta">{" · ".join(metas)}</div>'
                 f'</div>'
             )
         lane_html.append(
-            f'<div class="lane"><div class="lane-hd"><span class="dt">{html.escape(day_label)}</span>'
+            f'<div class="lane"><div class="lane-hd">{html.escape(day_label)}'
             f'<span class="cnt">{len(items)} 只</span></div>'
             + "".join(cards) + '</div>'
         )
     body = (
-        f'<div class="pagehead"><h2>建行新品</h2>'
-        f'<span class="date">{html.escape(date_cn)} · 第 {page_no}/{total_pages} 页</span></div>'
-        + "".join(lane_html)
+        f'<div class="pagehead"><h2>建行新品 · {total_count} 只在售</h2></div>'
+        f'<div class="lanes">{"".join(lane_html)}</div>'
         + '<div class="warn">理财非存款 · 投资须谨慎 · 以产品说明书为准</div>'
-        + f'<div class="pagefoot"><span>银行理财每日收益看板</span><span>{page_no} / {total_pages}</span></div>'
     )
-    return f"<!doctype html><html><head><meta charset=utf-8><style>{CSS}</style></head><body><div class='brand'>WEALTH DASHBOARD</div>{body}</body></html>"
+    return f"<!doctype html><html><head><meta charset=utf-8><style>{CSS}</style></head><body>{body}</body></html>"
 
 
 def shoot(pages_html, out_dir, date_compact):
@@ -338,9 +333,8 @@ def compose_note(products, image_urls, base_date):
         lines.append(f"【{lane_day_label(day)}】")
         seg_count += 1
         for p in day_items:
-            org = org_short(p["issuer"])
-            # E146：产品名用简称
-            bits = [f"【{org}】{short_label(p)}"]
+            # E147：简称已带机构前缀（与网页一致），不再额外加【机构】标签
+            bits = [short_label(p)]
             if p.get("risk"):
                 bits.append(p["risk"])
             q = quota_text(p)
@@ -393,12 +387,12 @@ def main():
         return 0
 
     date_compact = base_date.replace("-", "")
-    pages = build_pages(products)
-    # E146：去掉封面图，只有泳道内容页
-    total_pages = len(pages)
+    # E147：一图容纳全部新品，横向泳道单页（不分页、无封面）
+    lane_rows = [(lane_day_label(day), items) for day, items in group_lanes(products)]
+    total_pages = 1
 
     def expected_names():
-        return [f"xhs-{date_compact}-{i:02d}.png" for i in range(1, total_pages + 1)]
+        return [f"xhs-{date_compact}-01.png"]
 
     if not args.force and already_done(date_compact, expected_names()):
         print(f"当日 {date_compact} 小红书图文已生成，跳过（--force 强制）", file=sys.stderr)
@@ -406,9 +400,7 @@ def main():
 
     date_cn = datetime.strptime(base_date, "%Y-%m-%d").strftime("%Y年%m月%d日")
 
-    docs = []
-    for i, page_items in enumerate(pages, 1):
-        docs.append(render_html_page(page_items, i, total_pages, date_cn))
+    docs = [render_html_page(lane_rows, date_cn, len(products))]
     made = shoot(docs, OUT_DIR, date_compact)
 
     # 图床上传（失败不阻断）：只上传图片，拿直链
