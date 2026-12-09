@@ -367,6 +367,18 @@ jobs:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: python daily/shot.py || true
 
+      # 2026-12-09 E144：抓取完成后生成小红书待发布图文（竖版 3:4 图 + 文案），人工发布。
+      # 半自动：脚本内做夜间门禁（20:00–05:59 跳过），只生成不发布账号（小红书无官方发布 API，
+      # 模拟登录有封号与合规风险）。图上传图床拿直链，文案 daily/xhs_note.md 供人工复制发布。
+      # 失败不阻断主流程（|| true），异常由首轮排查报告统一汇总；与看板长图同一门禁。
+      - name: 生成小红书待发布图文（E144）
+        if: steps.commit.outputs.changed == 'true' && inputs.skip_push != 'true'
+        env:
+          PYTHONIOENCODING: utf-8
+          PW_CHANNEL: ""
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python daily/xhs_note.py || true
+
       - name: 微信推送
         # 2026-11-26：推送唯一触发条件 = 全部抓取步骤跑完 + 确有新数据提交（不再按钟点无条件发）
         # 2026-12-01：并入已后置，此步只依赖收益数据与新品预告数据，二者此前已就绪
