@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-09a25",
+  "version": "2026-12-09a26",
   "protected": {
     "index.html": [
       "mv-under",
@@ -1308,7 +1308,7 @@
       "def is_night_run()",
       "def compose_note(",
       "xhs_note.md",
-      "E145 泳道模式：按募集起始日分泳道，剔除无新品的日期。",
+      "E153 泳道按「成立日」分组（与卡片 meta 的「成立 MM.DD」一致），剔除无新品的日期。",
       "def group_lanes(products)",
       "def build_pages(products)",
       "LANES_PER_PAGE = 4",
@@ -1316,7 +1316,8 @@
       "title = f\"{date_cn}建行理财新品速览｜{len(products)}只在售\"",
       "E147：简称与网页新品卡片 npShortName() 完全一致（保留机构前缀、去「人民币」）",
       "def short_label(p):",
-      "f'<div class=\"lanes\">{\"\".join(lane_html)}</div>'",
+      "f'<div class=\"lanes\" style=\"--cols:{len(lane_rows)};--rows:{max_rows}\">'",
+      "grid-template-columns:repeat(var(--cols),minmax(0,1fr))",
       "E148 今日泳道加亮 + 「今日」标记",
       "def render_html_page(lane_rows, date_cn, total_count, today=\"\"):",
       "badge = '<span class=\"today-tag\">今日</span>' if is_today else \"\"",

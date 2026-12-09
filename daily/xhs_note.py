@@ -11,7 +11,7 @@
   产品多时自动分页，每页固定 3:4，生成 01/02… 多张；首图为封面（标题+日期+数量+提示）。
   2026-12-09 E145：内容页改「泳道模式」——按募集起始日分泳道，只列有新品的日子（剔除空日期）。
   2026-12-09 E146：去掉封面页；泳道页标题「建行新品」；产品名用简称（prodDispName 口径）；
-  文案标题「X月X日建行理财新品速览｜N只在售」，正文按募集起始日分段、删去来源说明句。
+  文案标题「X月X日建行理财新品速览｜N只在售」，正文按成立日分段（E153）、删去来源说明句。
   2026-12-09 E147：简称与网页新品卡片 npShortName() 完全一致（保留机构前缀、去「人民币」）；
   泳道改为日期横向成列、列内卡片竖排（对齐网页新品预告）；16 只新品压进一张图、去掉右上角品牌水印。
   2026-12-09 E148：今日募集日泳道高亮并标「今日」；下半段新增 9:00 抢购建议流程图（盘前准备/9:00 抢购两列），
@@ -19,6 +19,7 @@
   2026-12-09 E150：攻略文案按截图逐词修正（搜索关键字 / 进入产品页购买 / 全部买入→连点确定→资金冻结），
   整体改莫兰迪浅色系；E151：与网页预告窗口（add_workdays(today,6)）同源过滤，去掉窗口外产品。
   2026-12-09 E152：提高配色对比度消除灰蒙蒙；泳道铺满上半屏、抢购攻略收拢贴底无留白。
+  2026-12-09 E153：泳道与正文统一按成立日分组（12.17 独立成列）；卡片改统一网格行高，跨列等高对齐。
 - 文案：daily/xhs_note.md（标题 + 正文 + 话题标签 + 图片直链），手机复制即用。
 - 图床：复用 img_host.upload_self 上传到 snapshots/xhs/（GitHub CDN/Pages），拿直链写进文案；
   上传失败不阻断，图仍落本地 snapshots/xhs/ 供人工取用。
@@ -174,7 +175,7 @@ def md_day(s):
 
 
 def lane_day_label(day):
-    """泳道日期标题（募集起始日，与网页预告一致）：12.07 周日。解析失败只回退原文。"""
+    """泳道日期标题（E153 起按成立日，与卡片「成立 MM.DD」一致）：12.07 周日。解析失败只回退原文。"""
     try:
         d = datetime.strptime(day, "%Y-%m-%d")
         return f"{d.month:02d}.{d.day:02d} 周{WD[d.weekday()]}"
@@ -183,11 +184,11 @@ def lane_day_label(day):
 
 
 def group_lanes(products):
-    """E145 泳道模式：按募集起始日分泳道，剔除无新品的日期。
-    与网页预告时间轴一致；返回 [(day, [product,...]), ...]，按日期升序，产品保持入参顺序。"""
+    """E153 泳道按「成立日」分组（与卡片 meta 的「成立 MM.DD」一致），剔除无新品的日期。
+    缺失成立日时回退募集起始日；返回 [(day, [product,...]), ...]，按日期升序，产品保持入参顺序。"""
     groups = {}
     for p in products:
-        day = p.get("raiseStart") or "日期待定"
+        day = p.get("establish") or p.get("raiseStart") or "日期待定"
         groups.setdefault(day, []).append(p)
     return sorted(groups.items(), key=lambda kv: (kv[0] == "日期待定", kv[0]))
 
@@ -242,24 +243,27 @@ body{font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC","Noto Sans C
 .pagehead{flex:none;display:flex;align-items:baseline;justify-content:space-between;border-bottom:3px solid var(--accent-deep);padding-bottom:14px;margin-bottom:18px}
 .pagehead h2{font-size:48px;font-weight:800;color:var(--ink-strong);letter-spacing:1px}
 .pagehead .date{font-size:24px;color:var(--muted)}
-/* E147 横向泳道：日期为列，列内卡片竖排；E152 铺满上半屏，避免下半段孤立悬空 */
-.lanes{flex:1;min-height:0;display:flex;gap:12px;align-items:stretch}
-.lane{flex:1;min-width:0;display:flex;flex-direction:column}
-.lane-hd{flex:none;font-size:22px;font-weight:800;color:var(--ink-strong);background:var(--accent-soft);border-radius:10px 10px 0 0;
-  border-top:7px solid var(--accent);padding:12px 4px;text-align:center;letter-spacing:0;margin-bottom:12px}
-.lane-hd .cnt{display:block;font-size:16px;color:var(--ink-soft);font-weight:600;margin-top:4px}
-/* E148 今日泳道加亮 + 「今日」标记 */
-.lane.today .lane-hd{background:var(--accent-deep);color:var(--paper);border-top-color:#2F596C}
-.lane.today .lane-hd .cnt{color:#E8F1F4}
-/* E149：今日高亮仅作用于表头，卡片保持统一样式 */
-.lane-hd .today-tag{display:inline-block;background:var(--tag);color:var(--tag-ink);font-size:14px;font-weight:800;
-  border-radius:5px;padding:1px 8px;margin-left:6px;vertical-align:2px;letter-spacing:0}
-.card{flex:1;min-height:0;background:var(--paper);border:2px solid var(--line);border-radius:12px;padding:18px 14px;margin-bottom:12px;
-  border-left:7px solid var(--c,var(--accent));display:flex;flex-direction:column;justify-content:center;gap:10px}
-.card .top{display:flex;align-items:flex-start;gap:8px}
-.card .nm{flex:1;min-width:0;font-size:20px;font-weight:700;color:var(--ink-strong);line-height:1.4;overflow-wrap:break-word;word-break:normal}
-.card .rk{flex:none;font-family:ui-monospace,Menlo,monospace;font-size:16px;font-weight:700;color:var(--accent-deep);background:var(--paper-2);border-radius:5px;padding:2px 8px;white-space:nowrap}
-.card .meta{font-size:17px;color:var(--ink-soft);line-height:1.5}
+/* E153 横向泳道改统一网格：列=成立日，行=产品序号；所有卡片等高、跨列对齐 */
+.lanes{flex:1;min-height:0;display:grid;
+  grid-template-columns:repeat(var(--cols),minmax(0,1fr));
+  grid-template-rows:64px repeat(var(--rows),minmax(0,1fr));
+  gap:10px 12px;align-items:stretch}
+.lane-hd{min-width:0;font-size:20px;font-weight:800;color:var(--ink-strong);background:var(--accent-soft);border-radius:10px 10px 0 0;
+  border-top:7px solid var(--accent);padding:10px 4px;text-align:center;letter-spacing:0;display:flex;flex-direction:column;justify-content:center}
+.lane-hd .hd-top{display:flex;align-items:center;justify-content:center;gap:5px;white-space:nowrap;line-height:1.2}
+.lane-hd .cnt{display:block;font-size:16px;color:var(--ink-soft);font-weight:600;margin-top:3px;line-height:1.2}
+/* E148 今日泳道加亮 + 「今日」标记（E153 起标记贴上列表头，卡片不高亮） */
+.lane-hd.today{background:var(--accent-deep);color:var(--paper);border-top-color:#2F596C}
+.lane-hd.today .cnt{color:#E8F1F4}
+.lane-hd .today-tag{display:inline-block;background:var(--tag);color:var(--tag-ink);font-size:13px;font-weight:800;
+  border-radius:5px;padding:1px 7px;margin-left:5px;vertical-align:1px;letter-spacing:0}
+.card{min-width:0;min-height:0;background:var(--paper);border:2px solid var(--line);border-radius:12px;padding:14px 12px;
+  border-left:7px solid var(--c,var(--accent));display:flex;flex-direction:column;justify-content:center;gap:8px}
+.card-empty{background:transparent}
+.card .top{display:flex;align-items:flex-start;gap:6px}
+.card .nm{flex:1;min-width:0;font-size:18px;font-weight:700;color:var(--ink-strong);line-height:1.38;overflow-wrap:break-word;word-break:normal}
+.card .rk{flex:none;font-family:ui-monospace,Menlo,monospace;font-size:15px;font-weight:700;color:var(--accent-deep);background:var(--paper-2);border-radius:5px;padding:1px 6px;white-space:nowrap}
+.card .meta{font-size:16px;color:var(--ink-soft);line-height:1.45}
 .card .meta b{color:var(--accent-deep);font-weight:700}
 /* E152 下半段：攻略收拢贴底、内部无空白 */
 .guide{flex:none;background:var(--paper);border:2px solid var(--line);border-radius:16px;
@@ -303,43 +307,48 @@ def render_html_cover(date_cn, count, org_count, day_range):
 
 
 def render_html_page(lane_rows, date_cn, total_count, today=""):
-    """E148 横向泳道页：lane_rows = [(原始日期, [产品...]), ...]。
-    日期横向成列、列内卡片竖排（对齐网页新品预告），简称与网页 npShortName 一致；
-    一图容纳全部新品，今日泳道高亮并标「今日」；下半段为抢购建议流程图。"""
+    """E153 横向泳道页：lane_rows = [(成立日, [产品...]), ...]。
+    列=成立日、行=产品序号的统一网格，所有卡片等高且跨列对齐；简称与网页 npShortName 一致。
+    今日在售（募集起始日=T）所在列头加亮并标「今日」；下半段为抢购建议流程图。"""
     # E150 莫兰迪低饱和色：雾蓝/灰绿/灰粉/灰紫/暖褐/青灰/燕麦
     colors = ["var(--accent)", "#9BAF9B", "#C2A79A", "#A79BB0", "#B49C8E", "#8FA9A6", "#C0B49A"]
-    lane_html = []
-    ci = 0
+    max_rows = max((len(items) for _, items in lane_rows), default=0)
+    header_html = []
     for day, items in lane_rows:
         day_label = lane_day_label(day)
-        is_today = bool(today) and day == today
-        cards = []
-        for p in items:
+        # 列头日期是成立日；「今日」按募集起始日=T 判定，标在实际包含今日在售的列头
+        is_today = bool(today) and any((p.get("raiseStart") or "") == today for p in items)
+        badge = '<span class="today-tag">今日</span>' if is_today else ""
+        header_html.append(
+            f'<div class="lane-hd{" today" if is_today else ""}">'
+            f'<div class="hd-top">{html.escape(day_label)}{badge}</div>'
+            f'<span class="cnt">{len(items)} 只</span></div>'
+        )
+    cell_html = []
+    ci = 0
+    for row in range(max_rows):
+        for _, items in lane_rows:
+            if row >= len(items):
+                cell_html.append('<div class="card-empty"></div>')
+                continue
+            p = items[row]
             color = colors[ci % len(colors)]
             ci += 1
             nm = html.escape(short_label(p))  # E147：与网页新品卡片简称完全一致
             rk = html.escape(p.get("risk") or "")
-            # E149：卡片 meta 显示成立日（不再显示募集日）；R 等级放首行右侧
             metas = []
             if p.get("establish"):
                 metas.append(f"成立 <b>{md_day(p['establish'])}</b>")
             q = quota_text(p)
             if q:
                 metas.append(f"额度 <b>{q}</b>")
-            cards.append(
+            cell_html.append(
                 f'<div class="card" style="--c:{color}">'
                 f'<div class="top"><span class="nm">{nm}</span>'
                 f'{"<span class=rk>" + rk + "</span>" if rk else ""}</div>'
                 f'<div class="meta">{" · ".join(metas)}</div>'
                 f'</div>'
             )
-        badge = '<span class="today-tag">今日</span>' if is_today else ""
-        lane_html.append(
-            f'<div class="lane{" today" if is_today else ""}">'
-            f'<div class="lane-hd">{html.escape(day_label)}{badge}'
-            f'<span class="cnt">{len(items)} 只</span></div>'
-            + "".join(cards) + '</div>'
-        )
     guide = (
         '<div class="guide">'
         '<h3>抢购攻略</h3>'
@@ -359,7 +368,8 @@ def render_html_page(lane_rows, date_cn, total_count, today=""):
     )
     body = (
         f'<div class="pagehead"><h2>建行新品 · {total_count} 只在售</h2></div>'
-        f'<div class="lanes">{"".join(lane_html)}</div>'
+        f'<div class="lanes" style="--cols:{len(lane_rows)};--rows:{max_rows}">'
+        + "".join(header_html) + "".join(cell_html) + '</div>'
         + guide
         + '<div class="warn">理财非存款 · 投资须谨慎 · 以产品说明书为准</div>'
     )
@@ -396,7 +406,7 @@ def compose_note(products, image_urls, base_date):
         f"# {title}",
         "",
     ]
-    # E146：正文按募集起始日分段，段内用简称（与图片一致）
+    # E153：正文按成立日分段（与图片泳道一致），段内用简称
     shown = products[:BODY_ITEM_LIMIT]
     seg_count = 0
     for day, day_items in group_lanes(shown):
