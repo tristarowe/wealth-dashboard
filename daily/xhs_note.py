@@ -14,6 +14,8 @@
   文案标题「X月X日建行理财新品速览｜N只在售」，正文按募集日期分段、删去来源说明句。
   2026-12-09 E147：简称与网页新品卡片 npShortName() 完全一致（保留机构前缀、去「人民币」）；
   泳道改为日期横向成列、列内卡片竖排（对齐网页新品预告）；16 只新品压进一张图、去掉右上角品牌水印。
+  2026-12-09 E148：今日募集日泳道高亮并标「今日」；下半段新增 9:00 抢购建议流程图（盘前准备/9:00 抢购两列），
+  文案同步精简版流程（含仅当日可搜、9点前无效、余额只留购买金额、资金冻结确认、持仓页撤销）。
 - 文案：daily/xhs_note.md（标题 + 正文 + 话题标签 + 图片直链），手机复制即用。
 - 图床：复用 img_host.upload_self 上传到 snapshots/xhs/（GitHub CDN/Pages），拿直链写进文案；
   上传失败不阻断，图仍落本地 snapshots/xhs/ 供人工取用。
@@ -207,7 +209,8 @@ CSS = """
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{width:1080px;height:1440px;overflow:hidden}
 body{font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC","Noto Sans CJK JP",sans-serif;
-  background:linear-gradient(160deg,#f2f7fa 0%,#e7f0f5 55%,#dfeaf1 100%);color:#1f2933;padding:56px 40px;position:relative}
+  background:linear-gradient(160deg,#f2f7fa 0%,#e7f0f5 55%,#dfeaf1 100%);color:#1f2933;padding:56px 40px;position:relative;
+  display:flex;flex-direction:column}
 .cover .kicker{font-size:26px;letter-spacing:6px;color:#2878af;font-weight:700;margin-bottom:26px}
 .cover h1{font-size:92px;line-height:1.14;font-weight:800;color:#16394f;letter-spacing:2px}
 .cover h1 em{font-style:normal;color:#2878af}
@@ -218,22 +221,47 @@ body{font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC","Noto Sans C
 .cover .stat .l{font-size:24px;color:#6b8595;margin-top:16px}
 .cover .tip{margin-top:64px;background:#fff8ea;border:2px solid #f0dcae;border-radius:18px;padding:28px 32px;font-size:26px;color:#8a6a20;line-height:1.6}
 .cover .foot{position:absolute;left:56px;bottom:70px;font-size:22px;color:#93a9b6}
-.pagehead{display:flex;align-items:baseline;justify-content:space-between;border-bottom:3px solid #2878af;padding-bottom:16px;margin-bottom:22px}
+.pagehead{flex:none;display:flex;align-items:baseline;justify-content:space-between;border-bottom:3px solid #2878af;padding-bottom:16px;margin-bottom:22px}
 .pagehead h2{font-size:46px;font-weight:800;color:#16394f}
 .pagehead .date{font-size:24px;color:#6b8595}
 /* E147 横向泳道：日期为列，列内卡片竖排，一图容纳全部新品 */
-.lanes{display:flex;gap:10px;align-items:stretch}
+.lanes{flex:none;display:flex;gap:10px;align-items:stretch}
 .lane{flex:1;min-width:0;display:flex;flex-direction:column}
 .lane-hd{font-size:19px;font-weight:800;color:#16394f;background:#dcebf3;border-radius:10px 10px 0 0;
   border-top:7px solid #2878af;padding:10px 4px;text-align:center;letter-spacing:0;margin-bottom:10px}
 .lane-hd .cnt{display:block;font-size:15px;color:#5d7c8c;font-weight:600;margin-top:3px}
+/* E148 今日泳道加亮 + 「今日」标记 */
+.lane.today .lane-hd{background:#2878af;color:#fff;border-top-color:#14507a}
+.lane.today .lane-hd .cnt{color:#d6eaf5}
+.lane.today .card{border-color:#9dc5dd;border-left-color:#2878af}
+.lane-hd .today-tag{display:inline-block;background:#ffd34d;color:#5a4100;font-size:13px;font-weight:800;
+  border-radius:5px;padding:1px 8px;margin-left:6px;vertical-align:2px;letter-spacing:0}
 .card{background:#fff;border:2px solid #d6e4ec;border-radius:11px;padding:11px 9px;margin-bottom:10px;
   border-left:6px solid var(--c,#2878af);display:flex;flex-direction:column;gap:6px}
 .card .nm{font-size:17px;font-weight:700;color:#1f2933;line-height:1.34;overflow-wrap:break-word;word-break:normal}
 .card .rk{font-family:ui-monospace,Menlo,monospace;font-size:15px;font-weight:700;color:#41606f;background:#eef4f7;border-radius:5px;padding:1px 7px;align-self:flex-start}
 .card .meta{font-size:15px;color:#627d8d;line-height:1.5}
 .card .meta b{color:#2878af;font-weight:700}
-.warn{position:absolute;left:56px;right:56px;bottom:40px;font-size:19px;color:#a2701f;text-align:center}
+/* E148 下半段：抢购建议流程图 */
+.guide{flex:1;min-height:0;background:#fff;border:2px solid #cfe0ea;border-radius:18px;
+  margin-top:34px;padding:22px 26px 16px;display:flex;flex-direction:column;gap:14px}
+.guide h3{font-size:30px;font-weight:800;color:#16394f;display:flex;align-items:center;gap:12px;flex:none}
+.guide h3 .tag{font-size:15px;font-weight:700;color:#fff;background:#2878af;border-radius:6px;padding:4px 10px;letter-spacing:1px}
+.guide .notice{flex:none;background:#fff8ea;border:2px solid #f0dcae;border-radius:10px;padding:12px 15px;
+  font-size:19px;color:#8a6a20;line-height:1.5}
+.guide .cols{flex:1;min-height:0;display:flex;gap:16px}
+.guide .col{flex:1;min-width:0;background:#f2f7fa;border-radius:12px;padding:18px 18px;display:flex;flex-direction:column}
+.guide .col h4{font-size:23px;font-weight:800;color:#2878af;margin-bottom:16px;display:flex;align-items:center;gap:8px}
+.guide .col h4:before{content:"";width:6px;height:22px;background:#2878af;border-radius:3px}
+.guide .step{display:flex;align-items:flex-start;gap:10px;font-size:19px;color:#31434f;line-height:1.5;margin-bottom:17px}
+.guide .step .n{flex:none;width:27px;height:27px;border-radius:50%;background:#2878af;color:#fff;
+  font-size:15px;font-weight:800;display:flex;align-items:center;justify-content:center}
+.guide .step b{color:#16394f}
+.guide .col.buy h4{color:#b0453a}
+.guide .col.buy h4:before{background:#b0453a}
+.guide .col.buy .step .n{background:#b0453a}
+.guide .col.buy .step{margin-bottom:15px}
+.warn{flex:none;text-align:center;font-size:19px;color:#a2701f;margin-top:14px}
 """
 
 
@@ -254,14 +282,16 @@ def render_html_cover(date_cn, count, org_count, day_range):
     return f"<!doctype html><html><head><meta charset=utf-8><style>{CSS}</style></head><body class='cover'><div class='brand'>WEALTH DASHBOARD</div>{cards}</body></html>"
 
 
-def render_html_page(lane_rows, date_cn, total_count):
-    """E147 横向泳道页：lane_rows = [(日期标题, [产品...]), ...]。
+def render_html_page(lane_rows, date_cn, total_count, today=""):
+    """E148 横向泳道页：lane_rows = [(原始日期, [产品...]), ...]。
     日期横向成列、列内卡片竖排（对齐网页新品预告），简称与网页 npShortName 一致；
-    一图容纳全部新品，去掉右上角品牌水印。"""
+    一图容纳全部新品，今日泳道高亮并标「今日」；下半段为抢购建议流程图。"""
     colors = ["#2878af", "#1f7a4d", "#9a6700", "#6b5bb5", "#b0453a", "#2e7d7d", "#8a5a2b"]
     lane_html = []
     ci = 0
-    for day_label, items in lane_rows:
+    for day, items in lane_rows:
+        day_label = lane_day_label(day)
+        is_today = bool(today) and day == today
         cards = []
         for p in items:
             color = colors[ci % len(colors)]
@@ -281,14 +311,34 @@ def render_html_page(lane_rows, date_cn, total_count):
                 f'<div class="meta">{" · ".join(metas)}</div>'
                 f'</div>'
             )
+        badge = '<span class="today-tag">今日</span>' if is_today else ""
         lane_html.append(
-            f'<div class="lane"><div class="lane-hd">{html.escape(day_label)}'
+            f'<div class="lane{" today" if is_today else ""}">'
+            f'<div class="lane-hd">{html.escape(day_label)}{badge}'
             f'<span class="cnt">{len(items)} 只</span></div>'
             + "".join(cards) + '</div>'
         )
+    guide = (
+        '<div class="guide">'
+        '<h3><span class="tag">抢购流程</span>9:00 买入这样操作</h3>'
+        '<div class="notice">⚠ 仅当日新品可搜 · 9点前买入无效 · 余额只留购买金额（余款可暂存龙钱宝）</div>'
+        '<div class="cols">'
+        '<div class="col"><h4>盘前准备</h4>'
+        '<div class="step"><span class="n">1</span><div>建行App → 理财产品，右上角开启<b>模糊搜索</b></div></div>'
+        '<div class="step"><span class="n">2</span><div>收益率按<b>降序</b>排列</div></div>'
+        '<div class="step"><span class="n">3</span><div>选中产品 → <b>加入关注</b></div></div>'
+        '<div class="step"><span class="n">4</span><div>临近9点，打开<b>桌面闹钟</b></div></div>'
+        '</div>'
+        '<div class="col buy"><h4>9:00 抢购</h4>'
+        '<div class="step"><span class="n">5</span><div>打开「我的关注」，闹钟跳 9:00 立即点<b>购买</b></div></div>'
+        '<div class="step"><span class="n">6</span><div>金额选<b>全部购买</b> → 确认 → 连点确定，直到出现「<b>资金冻结</b>」即成功</div></div>'
+        '<div class="step"><span class="n">7</span><div>想取消交易：回<b>持仓页</b>撤销</div></div>'
+        '</div></div></div>'
+    )
     body = (
         f'<div class="pagehead"><h2>建行新品 · {total_count} 只在售</h2></div>'
         f'<div class="lanes">{"".join(lane_html)}</div>'
+        + guide
         + '<div class="warn">理财非存款 · 投资须谨慎 · 以产品说明书为准</div>'
     )
     return f"<!doctype html><html><head><meta charset=utf-8><style>{CSS}</style></head><body>{body}</body></html>"
@@ -345,7 +395,17 @@ def compose_note(products, image_urls, base_date):
         lines.append(f"…… 另有 {len(products) - BODY_ITEM_LIMIT} 只见图片")
     lines += [
         "",
-        "💡 理财非存款，投资须谨慎。风险等级、募集额度以产品说明书为准；本清单仅作信息汇总，不构成投资建议。",
+        "【9:00 抢购流程】",
+        "⚠ 仅当日新品可搜 · 9点前买入无效 · 余额只留购买金额（余款可暂存龙钱宝）",
+        "1 建行App→理财产品→右上角开模糊搜索",
+        "2 收益率降序排列",
+        "3 选中产品→加入关注",
+        "4 临近9点设好桌面闹钟",
+        "5 打开「我的关注」，9:00 立即购买",
+        "6 全部购买→确认→连点确定至「资金冻结」即成功",
+        "7 撤销：回持仓页操作",
+        "",
+        "💡 理财非存款，投资须谨慎；以产品说明书为准，不构成投资建议。",
         "",
         "#银行理财 #理财新品 #新品预告 #稳健理财 #低风险理财 #存钱打卡 #理财日记",
         "",
@@ -388,7 +448,8 @@ def main():
 
     date_compact = base_date.replace("-", "")
     # E147：一图容纳全部新品，横向泳道单页（不分页、无封面）
-    lane_rows = [(lane_day_label(day), items) for day, items in group_lanes(products)]
+    # E148：保留原始日期供「今日」泳道判断
+    lane_rows = [(day, items) for day, items in group_lanes(products)]
     total_pages = 1
 
     def expected_names():
@@ -400,7 +461,7 @@ def main():
 
     date_cn = datetime.strptime(base_date, "%Y-%m-%d").strftime("%Y年%m月%d日")
 
-    docs = [render_html_page(lane_rows, date_cn, len(products))]
+    docs = [render_html_page(lane_rows, date_cn, len(products), today=base_date)]
     made = shoot(docs, OUT_DIR, date_compact)
 
     # 图床上传（失败不阻断）：只上传图片，拿直链
