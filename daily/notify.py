@@ -124,14 +124,25 @@ def xhs_today():
     return urls[0], body
 
 
+def md_hard_breaks(text):
+    """E165：Server酱 Turbo 渲染时把单个换行吞成空格，产品/攻略步骤会连成一长段。
+    给每个非空行行尾补两个空格 → Markdown 硬换行，微信里每行独立成行。
+    空行保持空行（段落分隔），不改文案文件本身（小红书复制仍干净）。"""
+    out = []
+    for line in text.split("\n"):
+        out.append((line + "  ") if line.strip() else line)
+    return "\n".join(out)
+
+
 def compose_xhs_push(image_url, note_body):
     """E158：把小红书图文塞进原「新品预告」推送位——标题「建行新品」，
-    正文 = 竖版图（可点开放大）+ 分隔线 + 文案全文，不新增推送条数、不额外花额度。"""
+    正文 = 竖版图（可点开放大）+ 分隔线 + 文案全文，不新增推送条数、不额外花额度。
+    E165：正文经 md_hard_breaks 处理，避免 Server酱把多段挤成一段。"""
     desp = (
         f"![建行新品]({image_url})\n\n"
         f"[点此查看原图（可放大）]({image_url})\n\n"
         f"{DIVIDER}\n\n"
-        f"{note_body}"
+        f"{md_hard_breaks(note_body)}"
     )
     return "建行新品", desp
 
