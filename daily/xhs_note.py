@@ -417,7 +417,7 @@ def render_html_page(lane_rows, date_cn, total_count, today=""):
         + '<div class="wm-slot"><div class="xhs-wm"><span>📕95088452077</span></div></div>'
         + guide
         + '<div class="warn">理财非存款 · 投资须谨慎 · 以产品说明书为准</div>'
-        + '<div class="xhs-sign">美美吃上了</div>'
+        + '<div class="xhs-sign">From 美美吃上了</div>'
     )
     return f"<!doctype html><html><head><meta charset=utf-8><style>{CSS}</style></head><body>{body}</body></html>"
 
