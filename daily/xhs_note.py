@@ -88,7 +88,8 @@ def load_products(today):
     items = (payload or {}).get("items") or []
     out = []
     for p in items:
-        if (p.get("establish") or "") < today:
+        # E149：只保留募集起始日 >= T 日的产品，剔除 T-1 及更早
+        if (p.get("raiseStart") or "") < today:
             continue
         out.append({
             "name": p.get("name") or "",
@@ -233,13 +234,14 @@ body{font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC","Noto Sans C
 /* E148 今日泳道加亮 + 「今日」标记 */
 .lane.today .lane-hd{background:#2878af;color:#fff;border-top-color:#14507a}
 .lane.today .lane-hd .cnt{color:#d6eaf5}
-.lane.today .card{border-color:#9dc5dd;border-left-color:#2878af}
+/* E149：今日高亮仅作用于表头，卡片保持统一样式 */
 .lane-hd .today-tag{display:inline-block;background:#ffd34d;color:#5a4100;font-size:13px;font-weight:800;
   border-radius:5px;padding:1px 8px;margin-left:6px;vertical-align:2px;letter-spacing:0}
 .card{background:#fff;border:2px solid #d6e4ec;border-radius:11px;padding:11px 9px;margin-bottom:10px;
   border-left:6px solid var(--c,#2878af);display:flex;flex-direction:column;gap:6px}
-.card .nm{font-size:17px;font-weight:700;color:#1f2933;line-height:1.34;overflow-wrap:break-word;word-break:normal}
-.card .rk{font-family:ui-monospace,Menlo,monospace;font-size:15px;font-weight:700;color:#41606f;background:#eef4f7;border-radius:5px;padding:1px 7px;align-self:flex-start}
+.card .top{display:flex;align-items:flex-start;gap:6px}
+.card .nm{flex:1;min-width:0;font-size:17px;font-weight:700;color:#1f2933;line-height:1.34;overflow-wrap:break-word;word-break:normal}
+.card .rk{flex:none;font-family:ui-monospace,Menlo,monospace;font-size:15px;font-weight:700;color:#41606f;background:#eef4f7;border-radius:5px;padding:1px 7px;white-space:nowrap}
 .card .meta{font-size:15px;color:#627d8d;line-height:1.5}
 .card .meta b{color:#2878af;font-weight:700}
 /* E148 下半段：抢购建议流程图 */
@@ -298,16 +300,17 @@ def render_html_page(lane_rows, date_cn, total_count, today=""):
             ci += 1
             nm = html.escape(short_label(p))  # E147：与网页新品卡片简称完全一致
             rk = html.escape(p.get("risk") or "")
+            # E149：卡片 meta 显示成立日（不再显示募集日）；R 等级放首行右侧
             metas = []
-            if p.get("raiseStart"):
-                metas.append(f"募集 <b>{md_day(p['raiseStart'])}</b>")
+            if p.get("establish"):
+                metas.append(f"成立 <b>{md_day(p['establish'])}</b>")
             q = quota_text(p)
             if q:
                 metas.append(f"额度 <b>{q}</b>")
             cards.append(
                 f'<div class="card" style="--c:{color}">'
-                f'<div class="nm">{nm}</div>'
-                f'{"<span class=rk>" + rk + "</span>" if rk else ""}'
+                f'<div class="top"><span class="nm">{nm}</span>'
+                f'{"<span class=rk>" + rk + "</span>" if rk else ""}</div>'
                 f'<div class="meta">{" · ".join(metas)}</div>'
                 f'</div>'
             )
@@ -320,17 +323,17 @@ def render_html_page(lane_rows, date_cn, total_count, today=""):
         )
     guide = (
         '<div class="guide">'
-        '<h3><span class="tag">抢购流程</span>9:00 买入这样操作</h3>'
+        '<h3>抢购攻略</h3>'
         '<div class="notice">⚠ 仅当日新品可搜 · 9点前买入无效 · 余额只留购买金额（余款可暂存龙钱宝）</div>'
         '<div class="cols">'
-        '<div class="col"><h4>盘前准备</h4>'
-        '<div class="step"><span class="n">1</span><div>建行App → 理财产品，右上角开启<b>模糊搜索</b></div></div>'
+        '<div class="col"><h4>抢前准备</h4>'
+        '<div class="step"><span class="n">1</span><div>建行App → 理财产品，<b>模糊搜索</b></div></div>'
         '<div class="step"><span class="n">2</span><div>收益率按<b>降序</b>排列</div></div>'
         '<div class="step"><span class="n">3</span><div>选中产品 → <b>加入关注</b></div></div>'
-        '<div class="step"><span class="n">4</span><div>临近9点，打开<b>桌面闹钟</b></div></div>'
+        '<div class="step"><span class="n">4</span><div>临近9点，打开<b>悬浮闹钟</b></div></div>'
         '</div>'
         '<div class="col buy"><h4>9:00 抢购</h4>'
-        '<div class="step"><span class="n">5</span><div>打开「我的关注」，闹钟跳 9:00 立即点<b>购买</b></div></div>'
+        '<div class="step"><span class="n">5</span><div>打开「我的关注」，闹钟跳 9:00 <b>进入产品页</b></div></div>'
         '<div class="step"><span class="n">6</span><div>金额选<b>全部购买</b> → 确认 → 连点确定，直到出现「<b>资金冻结</b>」即成功</div></div>'
         '<div class="step"><span class="n">7</span><div>想取消交易：回<b>持仓页</b>撤销</div></div>'
         '</div></div></div>'
@@ -395,13 +398,15 @@ def compose_note(products, image_urls, base_date):
         lines.append(f"…… 另有 {len(products) - BODY_ITEM_LIMIT} 只见图片")
     lines += [
         "",
-        "【9:00 抢购流程】",
+        "【抢购攻略】",
         "⚠ 仅当日新品可搜 · 9点前买入无效 · 余额只留购买金额（余款可暂存龙钱宝）",
-        "1 建行App→理财产品→右上角开模糊搜索",
+        "抢前准备：",
+        "1 建行App→理财产品→模糊搜索",
         "2 收益率降序排列",
         "3 选中产品→加入关注",
-        "4 临近9点设好桌面闹钟",
-        "5 打开「我的关注」，9:00 立即购买",
+        "4 临近9点打开悬浮闹钟",
+        "9:00 抢购：",
+        "5 打开「我的关注」，9:00 进入产品页",
         "6 全部购买→确认→连点确定至「资金冻结」即成功",
         "7 撤销：回持仓页操作",
         "",
