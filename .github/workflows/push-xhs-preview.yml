@@ -1,0 +1,25 @@
+name: push-xhs-preview
+
+# 一次性人工验证入口：真实推送一条「建行新品」图文到微信，核对渲染效果。
+# 只在手动 dispatch 时运行，不参与日常三连推、不占用/修改当日推送幂等状态。
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  push:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install requests
+      - name: 推送建行新品图文到微信
+        env:
+          PYTHONIOENCODING: utf-8
+          SERVERCHAN_SENDKEY: ${{ secrets.SERVERCHAN_SENDKEY }}
+        run: python tools/push_xhs_preview.py
