@@ -9,8 +9,9 @@
   与 notify.py 的 fallback_groups 同源，只保留未成立（establish >= 今天）的产品。
 - 图片：Playwright 渲染内嵌 HTML，视口 1080×1440（3:4），中文字体走系统栈；
   产品多时自动分页，每页固定 3:4，生成 01/02… 多张；首图为封面（标题+日期+数量+提示）。
-  2026-12-09 E145：内容页改「泳道模式」——按募集起始日分泳道，只列有新品的日子（剔除空日期），
-  产品名一律用官网全称（name 字段），与看板新品泳道口径一致。
+  2026-12-09 E145：内容页改「泳道模式」——按募集起始日分泳道，只列有新品的日子（剔除空日期）。
+  2026-12-09 E146：去掉封面页；泳道页标题「建行新品」；产品名用简称（prodDispName 口径）；
+  文案标题「X月X日建行理财新品速览｜N只在售」，正文按募集日期分段、删去来源说明句。
 - 文案：daily/xhs_note.md（标题 + 正文 + 话题标签 + 图片直链），手机复制即用。
 - 图床：复用 img_host.upload_self 上传到 snapshots/xhs/（GitHub CDN/Pages），拿直链写进文案；
   上传失败不阻断，图仍落本地 snapshots/xhs/ 供人工取用。
@@ -264,8 +265,8 @@ def render_html_page(lane_rows, page_no, total_pages, date_cn):
         for p in items:
             color = colors[ci % len(colors)]
             ci += 1
-            # 用户要求：产品名用全称（官网 name 字段），不再用精简展示名
-            nm = html.escape(p.get("name") or p.get("short") or "—")
+            # E146：用户改回简称（prodDispName 口径，去机构前缀，机构已由色标体现）
+            nm = html.escape(short_label(p))
             rk = html.escape(p.get("risk") or "")
             quota = quota_text(p)
             raise_md = md_day(p.get("raiseStart"))
@@ -289,8 +290,8 @@ def render_html_page(lane_rows, page_no, total_pages, date_cn):
             + "".join(cards) + '</div>'
         )
     body = (
-        f'<div class="pagehead"><h2>新品预告 · 第 {page_no} 页</h2>'
-        f'<span class="date">{html.escape(date_cn)} · 共 {total_pages} 页</span></div>'
+        f'<div class="pagehead"><h2>建行新品</h2>'
+        f'<span class="date">{html.escape(date_cn)} · 第 {page_no}/{total_pages} 页</span></div>'
         + "".join(lane_html)
         + '<div class="warn">理财非存款 · 投资须谨慎 · 以产品说明书为准</div>'
         + f'<div class="pagefoot"><span>银行理财每日收益看板</span><span>{page_no} / {total_pages}</span></div>'
@@ -322,26 +323,30 @@ def shoot(pages_html, out_dir, date_compact):
 
 def compose_note(products, image_urls, base_date):
     date_cn = datetime.strptime(base_date, "%Y-%m-%d").strftime("%m月%d日")
-    title = f"{date_cn}银行理财新品速览｜{len(products)}只在售"
+    # E146：标题改「建行理财新品速览」
+    title = f"{date_cn}建行理财新品速览｜{len(products)}只在售"
     lines = [
         f"# {title}",
         "",
-        "近一周银行理财新品整理，按募集起始日排序，数据来自各行官网公告与销售文件要素表。",
-        "",
     ]
+    # E146：正文按募集起始日分段，段内用简称（与图片一致）
     shown = products[:BODY_ITEM_LIMIT]
-    for p in shown:
-        org = org_short(p["issuer"])
-        # E145：图文与文案统一用官网全称
-        bits = [f"【{org}】{p.get('name') or p.get('short') or '—'}"]
-        if p.get("risk"):
-            bits.append(p["risk"])
-        q = quota_text(p)
-        if q:
-            bits.append(f"额度{q}")
-        if p.get("raiseStart"):
-            bits.append(f"募集{md_day(p['raiseStart'])}起")
-        lines.append(" · ".join(bits))
+    seg_count = 0
+    for day, day_items in group_lanes(shown):
+        if seg_count:
+            lines.append("")
+        lines.append(f"【{lane_day_label(day)}】")
+        seg_count += 1
+        for p in day_items:
+            org = org_short(p["issuer"])
+            # E146：产品名用简称
+            bits = [f"【{org}】{short_label(p)}"]
+            if p.get("risk"):
+                bits.append(p["risk"])
+            q = quota_text(p)
+            if q:
+                bits.append(f"额度{q}")
+            lines.append(" · ".join(bits))
     if len(products) > BODY_ITEM_LIMIT:
         lines.append(f"…… 另有 {len(products) - BODY_ITEM_LIMIT} 只见图片")
     lines += [
@@ -389,7 +394,8 @@ def main():
 
     date_compact = base_date.replace("-", "")
     pages = build_pages(products)
-    total_pages = len(pages) + 1  # 含封面
+    # E146：去掉封面图，只有泳道内容页
+    total_pages = len(pages)
 
     def expected_names():
         return [f"xhs-{date_compact}-{i:02d}.png" for i in range(1, total_pages + 1)]
@@ -399,13 +405,10 @@ def main():
         return 0
 
     date_cn = datetime.strptime(base_date, "%Y-%m-%d").strftime("%Y年%m月%d日")
-    starts = [p["raiseStart"] for p in products if p["raiseStart"]]
-    day_range = f"{md_day(min(starts))}–{md_day(max(starts))}" if starts else date_cn
-    org_count = len({p["issuer"] for p in products if p["issuer"]})
 
-    docs = [render_html_cover(date_cn, len(products), org_count, day_range)]
+    docs = []
     for i, page_items in enumerate(pages, 1):
-        docs.append(render_html_page(page_items, i + 1, total_pages, date_cn))
+        docs.append(render_html_page(page_items, i, total_pages, date_cn))
     made = shoot(docs, OUT_DIR, date_compact)
 
     # 图床上传（失败不阻断）：只上传图片，拿直链
@@ -430,7 +433,7 @@ def main():
         "generatedAt": datetime.now(BJ_TZ).strftime("%Y-%m-%d %H:%M:%S"),
         "title": title,
         "count": len(products),
-        "orgCount": org_count,
+        "orgCount": len({p["issuer"] for p in products if p["issuer"]}),
         "pages": total_pages,
         "images": [str(p.relative_to(ROOT)) for p in made],
         "imageUrls": urls,
