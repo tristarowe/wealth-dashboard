@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-09a17",
+  "version": "2026-12-09a18",
   "protected": {
     "index.html": [
       "mv-under",
@@ -1112,7 +1112,10 @@
       "target = now.replace(hour=8",
       "E109：夜间（20:00–05:59）连告警也静默",
       "E135",
-      "queue: max"
+      "queue: max",
+      "生成小红书待发布图文（E144）",
+      "python daily/xhs_note.py || true",
+      "E144：抓取完成后生成小红书待发布图文"
     ],
     "tools/sync_pages.py": [
       "def guard_marks"
@@ -1296,6 +1299,14 @@
       "2026-11-26 净份额口径：清仓产品不计入应识别持仓",
       "net_shares[pid] = net_shares.get(pid, 0.0) - sh",
       "未识别 pid：{missing}"
+    ],
+    "daily/xhs_note.py": [
+      "E144，半自动：生成图+文案，人工在小红书 App 发布",
+      "def prod_name(p)",
+      "PER_PAGE = 6",
+      "def is_night_run()",
+      "def compose_note(",
+      "xhs_note.md"
     ],
     "assets/privacy.js": [
       "产品详情下钻页 2026-11-30",
