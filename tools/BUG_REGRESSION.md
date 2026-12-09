@@ -508,7 +508,7 @@
 - **现象**：用户截图反馈同一看板顶部产品按钮显示「2 款」，而「01 持仓汇总」「02 交易流水」的筛选提示均显示「已选 7 款」，产品数对不上。
 - **根因**：三处文案取自两个不同的产品集合。顶部按钮自 E117 起按 `pickerProducts()`（=`summaryRows()`，只含面板可见的未清仓产品）过滤计数；持仓汇总与交易流水仍用 `selectedIds.length`，该集合按 E103 保留已清仓产品以参与盈亏日历历史收益，于是把已清仓产品也算进「已选」，出现 7 vs 2 的矛盾。
 - **修法（assets/dashboard.js）**：新增 `visiblePickedIds()` 作为产品数文案唯一入口——`selectedIds` 与 `pickerProducts()` 取交集；顶部按钮、持仓汇总、交易流水三处显示的数字全部改用它。「筛选激活」判断仍按全局选中集 `selectedIds.length < pickableProducts().length`，保留筛选态提示，只把提示里的「N 款」换成面板口径，避免提示消失。已清仓产品仍留在 `pickableProducts()/selectedIds` 参与日历历史收益，`gainsOnDate()`/XIRR 口径完全不动。
-- **版本**：2026-12-09 a12 / 戳 20261209b。
+- **版本**：2026-12-09 a12 / 戳 20261209c。
 - **验证**：node --check 通过；守卫标记含 E138/visiblePickedIds/sumScopedIds/visPickedIds 字面存在。
 - **回归检查**：① 顶部「N 款」= 持仓汇总「已选 N 款」= 交易流水「已选 N 款」；② 面板全选时两处筛选提示自动隐藏；③ 已清仓产品仍计入盈亏日历历史收益；④ 搜索/筛选/隐私打码/每日赎回建议不受影响。
 
@@ -516,6 +516,13 @@
 - **现象**：用户导出长图出现「格式和布局有问题」——顶部刷新按钮居中独占一行、三个 chip 通栏且文字丢失；持仓汇总操作列三按钮竖排；「02 产品库」标题逐字换行成三行；同页指标卡、表格列宽却是桌面档。真机浏览器（iOS/微信内核）上 html2canvas 克隆文档的媒体查询仍按窄屏断点，而 `.page.is-exporting` 已把画布撑到 1320px，形成「宽画布 + 窄屏局部排版」。
 - **根因**：① `html2canvas()` 的 `windowWidth` 在部分真机内核里未正确作用于克隆 iframe 的布局视口，克隆文档按手机断点渲染；② `.page.is-exporting` 的宽度撑开与断点判断脱节，少数 flex 容器（`.hero-subline`、`.sec-head`、表格操作列）被挤成窄栏并触发换行。
 - **修法（index.html）**：① 导出期间把主文档与 `onclone` 克隆文档的 `<meta name="viewport">` 统一固定为 `width=1360`（`EXPORT_VIEWPORT`），导出后 `restoreLayout()` 恢复原 meta；② 导出时给 `.page` 加 `is-export-layout`，用高优先级规则锁回桌面形态：`.hero-subline` 横排不换行、子元素 `flex:0 0 auto`、`sec-head` 标题不换行/不竖排、三张表操作列按钮 `inline-block` 且 `white-space:nowrap`。
-- **版本**：2026-12-09 a13 / 戳 20261209b（index.html 13 处 + dashboard.js 3 处含 `__NP_LAYOUT_VERSION`/`CHART_URL`）。
+- **版本**：2026-12-09 a13 / 戳 20261209c（index.html 13 处 + dashboard.js 3 处含 `__NP_LAYOUT_VERSION`/`CHART_URL`）。
 - **验证**：Chromium 桌面/手机/iPhone 三种视口本地实跑导出均成功、PNG 尺寸正常、页面无报错；守卫标记含 E139/EXPORT_VIEWPORT/is-export-layout/cloneVp 字面存在。
 - **回归检查**：① 真机导出长图顶部 chip 横排且文字完整；② 操作列三按钮横排不竖排；③ 模块标题单行不逐字断开；④ 指标卡/表格列宽/隐私打码/日历配色未被新规则破坏；⑤ 导出后页面 viewport 与子页显隐恢复原状。
+
+## E140 产品详情页支持图片导出（2026-12-09）
+- **需求**：用户要求产品详情页也支持导出图片。
+- **实现（index.html）**：① 详情页 `.pd-actions` 增加导出按钮 `#pd-export-shot`（与看板同款相机图标）；② 把原看板导出 IIFE 收敛为可复用的 `bindExport(opts)`，opts 提供 `btn/getTarget/hideEls/namePrefix`；③ 看板按钮仍导出 `.page`、隐藏 `.hero-actions`+看板小眼睛；详情按钮同样导出 `.page`（详情打开时 hero/tabs/三个主 pane 全部 hidden，`.page` 内仅详情 pane 可见，故导出内容即单产品详情），隐藏 `.pd-actions`（含导出/小眼睛/返回三个控件）；④ 复用 E139 全套加固（EXPORT_VIEWPORT 桌面视口、is-export-layout 排版锁定、隐私 maskClone、图表 resize、trimCanvas 留白）；⑤ 文件名前缀支持函数，详情用 `产品详情_<产品名称>_日期.png`，看板保持 `银行理财每日收益看板_日期.png`。
+- **版本**：2026-12-09 a14 / 戳 20261209c。
+- **验证**：内联 JS `node --check` 通过；Chromium 桌面/手机视口本地实跑详情页导出均成功、PNG 2864×2474 布局正常（标题/指标卡/基本信息表/四图/买卖点表完整、无操作按钮残留、无重叠截断）、导出后按钮与视口状态恢复、页面无报错。
+- **回归检查**：① 详情页右上角三控件不进导出图，导出后自动恢复；② 看板导出按钮行为、文件名不变；③ 未持仓产品两图隐藏与空态、图例、买卖点空表显示正常；④ 隐私闭眼时详情导出图同样打码；⑤ E138/E139 既有口径与布局不受影响。
