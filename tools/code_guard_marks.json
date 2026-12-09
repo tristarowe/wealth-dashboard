@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-09a40",
+  "version": "2026-12-09a41",
   "protected": {
     "index.html": [
       "mv-under",
@@ -1334,21 +1334,22 @@
       "<div class=\"xhs-sign\">From 美美吃上了</div>",
       "【抢前准备】",
       "【9:00 抢购】",
-      "E168：版式改「竖向时间轴」",
       "def render_html_page(lane_rows, date_cn, total_count, today=\"\", scale_override=None):",
       ".wm-slot{flex:1;min-height:56px;",
       ".xhs-sign{position:absolute;top:30px;right:26px;",
-      "E168：时间轴纵向堆叠，剔除「今日」泳道",
       "future = [p for p in products if (p.get(\"raiseStart\") or \"\") > base_date]",
       "def measure_bottom(doc):",
-      "scale = 1.25 if n_groups == 2 else (1.40 if n_groups == 1 else 1.0)",
-      "时间轴字号档位 scale=",
-      "tl-day:before{content:\"\";position:absolute;left:15px;",
-      ".tl-node .dot{position:absolute;left:6px;width:22px;height:22px;",
       "f'<div class=\"pagehead\"><div><h2>建行新品 · <em>{total_count}</em> 只预售</h2></div></div>'",
-      "募集 <span class=\"v\">",
+      "<span class=\"k\">募集</span><span class=\"v\">",
       "tag = '<span class=\"today-tag\">今日</span>' if is_today else \"\"",
-      "f'<div class=\"tl\">{\"\".join(parts)}</div>'"
+      "E169：A 清爽卡片定案",
+      "def scale_for_lanes(n_lanes)",
+      "LANE_SCALE_STEP = 0.2",
+      ".card .nm{flex:1;min-width:0;font-size:var(--d-nm)",
+      ".lane-hd{min-width:0;background:var(--head-bg);border-top:6px solid var(--head-bd);",
+      "f'<div class=\"lanes\" style=\"--cols:{n_lanes};--rows:{max_rows}\">'",
+      "泳道卡片字号档位 scale=",
+      "f'<div class=\"lane-hd{\" today\" if is_today else \"\"}\" style=\"grid-column:{li + 1};grid-row:1\">'"
     ],
     "assets/privacy.js": [
       "产品详情下钻页 2026-11-30",

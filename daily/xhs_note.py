@@ -295,25 +295,26 @@ body{position:relative;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJ
 .lanes{flex:none;display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));
   grid-template-rows:auto repeat(var(--rows),minmax(0,1fr));gap:12px 14px;align-content:start;align-items:stretch}
 .lane-hd{min-width:0;background:var(--head-bg);border-top:6px solid var(--head-bd);border-radius:10px 10px 4px 4px;
-  padding:11px 6px;text-align:center;font-size:20px;font-weight:900;color:var(--ink-strong);
+  padding:11px 6px;text-align:center;font-size:var(--d-day);font-weight:900;color:var(--ink-strong);
   display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
 /* E156：日期与「今日」徽章同一行，徽章紧跟在「周三」右侧；只数单独第二行 */
 .lane-hd .hd-top{display:flex;align-items:center;justify-content:center;gap:7px;white-space:nowrap;line-height:1.2}
-.lane-hd .cnt{font-size:14px;font-weight:700;color:var(--ink-soft);line-height:1.2}
+.lane-hd .cnt{font-size:var(--d-cnt);font-weight:700;color:var(--ink-soft);line-height:1.2}
 .lane-hd.today{background:var(--today-bg);border-top-color:var(--today-bd);color:var(--today-ink);
   box-shadow:0 0 0 3px var(--today-bg)}
 .lane-hd.today .cnt{color:var(--today-ink)}
-.today-tag{display:inline-block;background:var(--tag-bg);color:var(--tag-ink);font-size:12px;font-weight:900;
+.today-tag{display:inline-block;background:var(--tag-bg);color:var(--tag-ink);font-size:var(--d-tag);font-weight:900;
   border-radius:5px;padding:1px 8px;letter-spacing:1px;line-height:1.2}
 .card{min-width:0;height:100%;background:var(--card-bg);border:2px solid var(--card-bd);border-radius:12px;
   padding:13px 12px;border-left:7px solid var(--c);display:flex;flex-direction:column;justify-content:center;gap:8px;
   box-shadow:0 3px 10px rgba(20,50,40,.05)}
 .card .top{display:flex;align-items:flex-start;gap:7px}
-.card .nm{flex:1;min-width:0;font-size:18px;font-weight:800;color:var(--ink-strong);line-height:1.36;
+/* E169：A 清爽卡片定案——字号按泳道列数分档（--d-* 由渲染时按 1列×1.5 / 2列×1.3 / 3列×1.1 … 注入） */
+.card .nm{flex:1;min-width:0;font-size:var(--d-nm);font-weight:800;color:var(--ink-strong);line-height:1.36;
   overflow-wrap:break-word;word-break:normal}
-.card .rk{flex:none;font-family:ui-monospace,Menlo,monospace;font-size:14px;font-weight:800;
+.card .rk{flex:none;font-family:ui-monospace,Menlo,monospace;font-size:var(--d-rk);font-weight:800;
   color:var(--rk-ink);background:var(--rk-bg);border-radius:5px;padding:1px 7px;white-space:nowrap}
-.card .meta{font-size:14px;color:var(--ink-soft);line-height:1.35;display:flex;gap:3px;white-space:nowrap}
+.card .meta{font-size:var(--d-meta);color:var(--ink-soft);line-height:1.35;display:flex;gap:3px;white-space:nowrap}
 .card .meta .k{color:var(--muted)}
 .card .meta .v{color:var(--ink-strong);font-weight:800}
 /* E152 下半段：攻略收拢贴底、内部无空白 */
@@ -337,30 +338,8 @@ body{position:relative;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJ
 .guide .col.buy .step .n{background:var(--buy-n)}
 .guide .col.buy .step{margin-bottom:5px}
 .warn{flex:none;text-align:center;font-size:21px;color:var(--muted);margin:5px 0 52px;font-weight:600}
-/* E168：版式改「竖向时间轴」——左轴 + 日期圆点节点，产品为横向行条（不再用泳道网格）。
-   字号按日期组数分档：3+ 组基准、2 组×1.25、1 组×1.4（--nm 等由渲染时注入）。 */
-.tl{flex:none;display:flex;flex-direction:column;gap:14px;padding-left:6px}
-.tl-day{position:relative;padding-left:46px}
-.tl-day:before{content:"";position:absolute;left:15px;top:12px;bottom:-14px;width:4px;
-  background:#D5E7F6;border-radius:2px}
-.tl-day:last-child:before{bottom:12px}
-.tl-node{display:flex;align-items:center;gap:10px;margin-bottom:9px}
-.tl-node .dot{position:absolute;left:6px;width:22px;height:22px;border-radius:50%;
-  background:var(--accent);border:5px solid #E1EEF9;box-shadow:0 0 0 2px rgba(43,122,199,.28)}
-.tl-node .d{font-size:var(--d-day);font-weight:900;color:var(--ink-strong);letter-spacing:.5px}
-.tl-node .c{font-size:var(--d-cnt);font-weight:700;color:var(--muted)}
-.tl-node.today .dot{background:var(--tag-ink);border-color:#BFE3FA;box-shadow:0 0 0 2px rgba(43,122,199,.45)}
-.tl-node.today .d{color:var(--accent-deep)}
-.tl-node .today-tag{margin-left:2px}
-.tl-rows{display:flex;flex-direction:column;gap:9px}
-.row{display:flex;align-items:center;gap:14px;background:var(--card-bg);border:2px solid var(--card-bd);
-  border-left:9px solid var(--c);border-radius:11px;padding:12px 16px;box-shadow:0 3px 9px rgba(20,50,40,.05)}
-.row .nm{flex:1;min-width:0;font-size:var(--d-nm);font-weight:800;color:var(--ink-strong);
-  line-height:1.24;overflow-wrap:break-word;word-break:normal}
-.row .rk{flex:none;font-family:ui-monospace,Menlo,monospace;font-size:var(--d-rk);font-weight:800;
-  color:var(--rk-ink);background:var(--rk-bg);border-radius:6px;padding:2px 9px;white-space:nowrap}
-.row .mt{flex:none;font-size:var(--d-meta);color:var(--ink-soft);white-space:nowrap;text-align:right;line-height:1.3}
-.row .mt .v{color:var(--ink-strong);font-weight:800}
+/* E169：版式回到「A 清爽卡片」泳道网格（用户重新选定案）——时间轴 .tl/.row 结构已废弃删除，
+   卡片/表头字号统一走 --d-* 变量，按泳道列数分档：单列×1.5、双列×1.3、三列×1.1、四列×0.9，每多一列 -0.2。 */
 """
 
 
@@ -381,28 +360,41 @@ def render_html_cover(date_cn, count, org_count, day_range):
     return f"<!doctype html><html><head><meta charset=utf-8><style>{CSS}</style></head><body class='cover'><div class='brand'>WEALTH DASHBOARD</div>{cards}</body></html>"
 
 
+# E169：A 清爽卡片定案——字号按泳道（日期列）数分档：1 列×1.5、2 列×1.3、3 列×1.1、4 列×0.9，每多一列 -0.2
+LANE_SCALE_TOP = 1.5
+LANE_SCALE_STEP = 0.2
+FONT_BASE = {"day": 20, "cnt": 14, "nm": 18, "rk": 14, "meta": 14, "tag": 12}
+
+
+def scale_for_lanes(n_lanes):
+    """按泳道列数取字号档位，下限 0.5（列数极多时不至于缩到看不清）。"""
+    return round(max(0.5, LANE_SCALE_TOP - LANE_SCALE_STEP * (max(n_lanes, 1) - 1)), 2)
+
+
 def render_html_page(lane_rows, date_cn, total_count, today="", scale_override=None):
-    """E168 竖向时间轴页：lane_rows = [(募集起始日, [产品...]), ...]，已删除无新品泳道。
-    左侧竖轴 + 日期圆点节点，产品为横向行条（产品名 / R 等级 / 募集→成立）；
-    删除标题下日期副标题；字号按日期组数分档：3+ 组基准、2 组×1.25、1 组×1.4。"""
+    """E169 A 清爽卡片页：lane_rows = [(募集起始日, [产品...]), ...]，只保留有产品的日期列。
+    表头行 + 卡片行按列对齐（grid-column/grid-row 显式定位），同行卡片等高；
+    字号按列数分档（1列×1.5 / 2列×1.3 / 3列×1.1 / 4列×0.9 …），调用方可传 scale_override 实测降档。"""
     colors = ["#2B7AC7", "#6AA9DA", "#1F5F9E", "#8FC2E8", "#4A90C9", "#A9D2EE"]
-    n_groups = max(len(lane_rows), 1)
-    # 组数档位：3+ 组基准、2 组×1.25、1 组×1.4（调用方可传 scale_override 做实测降档）
-    scale = scale_override if scale_override is not None else (
-        1.25 if n_groups == 2 else (1.40 if n_groups == 1 else 1.0))
+    n_lanes = max(len(lane_rows), 1)
+    scale = scale_override if scale_override is not None else scale_for_lanes(n_lanes)
     scale = round(scale, 2)
     vars_css = (
-        ":root{--d-day:%dpx;--d-cnt:%dpx;--d-nm:%dpx;--d-rk:%dpx;--d-meta:%dpx}"
-        % (round(36 * scale), round(24 * scale), round(32 * scale),
-           round(22 * scale), round(23 * scale))
+        ":root{--d-day:%dpx;--d-cnt:%dpx;--d-nm:%dpx;--d-rk:%dpx;--d-meta:%dpx;--d-tag:%dpx}"
+        % tuple(round(FONT_BASE[k] * scale) for k in ("day", "cnt", "nm", "rk", "meta", "tag"))
     )
-    parts = []
+    heads, cards = [], []
     ci = 0
-    for day, items in lane_rows:
+    max_rows = 1
+    for li, (day, items) in enumerate(lane_rows):
         is_today = bool(today) and day == today
         tag = '<span class="today-tag">今日</span>' if is_today else ""
-        rows = []
-        for p in items:
+        heads.append(
+            f'<div class="lane-hd{" today" if is_today else ""}" style="grid-column:{li + 1};grid-row:1">'
+            f'<div class="hd-top">{html.escape(lane_day_label(day))}{tag}</div>'
+            f'<div class="cnt">{len(items)} 只</div></div>'
+        )
+        for ri, p in enumerate(items):
             c = colors[ci % len(colors)]
             ci += 1
             st = p.get("raiseStart") or ""
@@ -410,19 +402,20 @@ def render_html_page(lane_rows, date_cn, total_count, today="", scale_override=N
             span = md_day(st) + (f"→{md_day(en)}" if en and en != st else "")
             est = md_day(p["establish"]) if p.get("establish") else "—"
             rk = html.escape(p.get("risk") or "")
-            rows.append(
-                f'<div class="row" style="--c:{c}"><span class="nm">{html.escape(short_label(p))}</span>'
+            cards.append(
+                f'<div class="card" style="grid-column:{li + 1};grid-row:{ri + 2};--c:{c}">'
+                '<div class="top"><span class="nm">' + html.escape(short_label(p)) + '</span>'
                 + (f'<span class="rk">{rk}</span>' if rk else "")
-                + f'<div class="mt">募集 <span class="v">{html.escape(span)}</span><br>'
-                f'成立 <span class="v">{html.escape(est)}</span></div></div>'
+                + '</div>'
+                + f'<div class="meta"><span class="k">募集</span><span class="v">{html.escape(span)}</span>'
+                + f'<span class="k">·</span><span class="k">成立</span><span class="v">{html.escape(est)}</span></div>'
+                + '</div>'
             )
-        parts.append(
-            f'<div class="tl-day"><div class="tl-node{" today" if is_today else ""}">'
-            f'<span class="dot"></span>'
-            f'<span class="d">{html.escape(lane_day_label(day))}</span>'
-            f'<span class="c">{len(items)} 只</span>{tag}</div>'
-            f'<div class="tl-rows">{"".join(rows)}</div></div>'
-        )
+        max_rows = max(max_rows, len(items))
+    lanes = (
+        f'<div class="lanes" style="--cols:{n_lanes};--rows:{max_rows}">'
+        + "".join(heads) + "".join(cards) + '</div>'
+    )
     guide = (
         '<div class="guide"><h3>抢购攻略</h3>'
         '<div class="notice">⚠️ 仅当日新品可搜 · 9点前买入无效 · 余额只留购买金额（其它可暂存龙钱宝）</div>'
@@ -442,7 +435,7 @@ def render_html_page(lane_rows, date_cn, total_count, today="", scale_override=N
     body = (
         f'<div class="pagehead"><div><h2>建行新品 · <em>{total_count}</em> 只预售</h2></div></div>'
         + '<div class="title-rule"></div>'
-        + f'<div class="tl">{"".join(parts)}</div>'
+        + lanes
         + '<div class="wm-slot"><div class="xhs-wm"><span>📕95088452077</span></div></div>'
         + guide
         + '<div class="warn">理财非存款 · 投资须谨慎 · 以产品说明书为准</div>'
@@ -452,7 +445,7 @@ def render_html_page(lane_rows, date_cn, total_count, today="", scale_override=N
 
 
 def measure_bottom(doc):
-    """E168：渲染一页并返回内容最低点的 y 坐标（用于判断时间轴是否撑出 1080×1440 画布）。"""
+    """E169：渲染一页并返回内容最低点的 y 坐标（用于判断卡片区是否撑出 1080×1440 画布）。"""
     from playwright.sync_api import sync_playwright
 
     with sync_playwright() as p:
@@ -573,8 +566,8 @@ def main():
         print("无未成立新品，跳过小红书图文生成", file=sys.stderr)
         return 0
 
-    # E168：时间轴纵向堆叠，剔除「今日」泳道（当日 9 点即抢、过期无用），只留未来募集日，
-    # 这样日期组数与产品数更少、字号可放大到 ×1.25/×1.4，手机更易读。
+    # E169：沿用「剔除今日泳道」口径（当日 9 点即抢、过期无用），只留未来募集日，
+    # 列数越少字号档位越大，手机更易读。
     future = [p for p in products if (p.get("raiseStart") or "") > base_date]
     if future:
         products = future
@@ -596,9 +589,9 @@ def main():
     _dt = datetime.strptime(base_date, "%Y-%m-%d")
     date_cn = f"{_dt.month:02d}月{_dt.day:02d}日 周{WD[_dt.weekday()]}"
 
-    # E168：时间轴纵向堆叠——按「日期组数」定档后再实测，超高就降档重渲，保证一屏放下
-    n_groups = max(len(lane_rows), 1)
-    scale = 1.25 if n_groups == 2 else (1.40 if n_groups == 1 else 1.0)
+    # E169：A 清爽卡片——按泳道列数定档（1列×1.5 / 2列×1.3 / 3列×1.1 / 4列×0.9 …），再实测防溢出
+    n_lanes = max(len(lane_rows), 1)
+    scale = scale_for_lanes(n_lanes)
     doc = None
     for _ in range(14):
         doc = render_html_page(lane_rows, date_cn, len(products), today=base_date,
@@ -606,9 +599,9 @@ def main():
         if measure_bottom(doc) <= 1440:
             break
         scale = round(scale - 0.04, 2)
-        if scale <= 0.6:
+        if scale <= 0.5:
             break
-    print(f"时间轴字号档位 scale={scale}（{n_groups} 组 {len(products)} 只）", flush=True)
+    print(f"泳道卡片字号档位 scale={scale}（{n_lanes} 列 {len(products)} 只）", flush=True)
     docs = [doc]
     made = shoot(docs, OUT_DIR, date_compact)
 
