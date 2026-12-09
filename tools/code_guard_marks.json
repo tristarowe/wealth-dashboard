@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-09a12",
+  "version": "2026-12-09a13",
   "protected": {
     "index.html": [
       "mv-under",
@@ -21,7 +21,7 @@
       "data-stamp",
       "B2/Q2：横屏全表由 11px 提到 11.5px",
       "Q1：手机年表/月表",
-      "v=20261209a",
+      "v=20261209b",
       ".tag.ttype-buy",
       ".tag.ttype-sell",
       ".tag.ttype-warn",
@@ -302,7 +302,7 @@
       "公开底稿已脱敏",
       "T.items = T.items.filter(function (t) { return !!t.applyDate; })",
       "登录后可保存你的交易与手工产品数据",
-      "auth.js?v=20261209a",
+      "auth.js?v=20261209b",
       "退出后会清除本机交易缓存",
       "label.innerHTML = CHECK",
       "btn.title = '已登录（点击退出登录）'",
@@ -311,7 +311,7 @@
       "window.__GATE_BYPASS__",
       "id=\"gate-submit\"",
       "id=\"privacy-eye\"",
-      "privacy.js?v=20261209a",
+      "privacy.js?v=20261209b",
       "window.PRIVACY.maskClone",
       ".hero-title-row",
       "if (eye) eye.style.visibility",
@@ -330,7 +330,7 @@
       "multiple size=\"1\"",
       ".ts-cell span{display:block}",
       ".ts-lane{width:176px",
-      "var NP_BUILD = '20261209a'",
+      "var NP_BUILD = '20261209b'",
       "window.__NP_LAYOUT_VERSION !== NP_BUILD",
       ".ts-cell{width:176px;flex:none;padding:6px 2px",
       "2026-11-24 三行版",
@@ -367,7 +367,7 @@
       "nth-child(n+2):nth-child(-n+6){text-align:right!important}",
       "2026-11-24 角标恢复填充/胶囊白底/金额三段对齐/数据说明并入产品库",
       "更新于 2026-11-26（含份额确认日 T+1/T+2 规则）",
-      "数据说明.pdf?v=20261209a",
+      "数据说明.pdf?v=20261209b",
       "mcell{display:inline-grid;grid-template-columns:minmax(0,1fr) auto auto;width:100%",
       "doc-attach-line{border-top:1px solid var(--rule);margin-bottom:12px}",
       "cloud-chip.on,.auth-chip.on{background:#fff!important;font-weight:500!important}",
@@ -529,7 +529,12 @@
       "E130 C5 图例",
       "trend-lg",
       "E130 U4 动作标签",
-      ".sum-advice .sa-act"
+      ".sum-advice .sa-act",
+      "E139 导出态锁定关键局部排版",
+      "EXPORT_VIEWPORT",
+      "is-export-layout",
+      "cloneVp",
+      "page.is-export-layout .hero-subline"
     ],
     "assets/dashboard.js": [
       "2026-11-26 第五轮（用户：「角标改放首行右侧」）",
@@ -733,7 +738,7 @@
       "2026-11-24 卡片改版：三行呈现",
       "'<div class=\"nhead\">' +",
       "class=\"kl kl-e\">成立",
-      "window.__NP_LAYOUT_VERSION = '20261209a'",
+      "window.__NP_LAYOUT_VERSION = '20261209b'",
       ".ptags 提到名称之前 —— 与产品库一致",
       "var selQ = null;",
       "days.length < 7",
@@ -775,7 +780,7 @@
       "window.__DASH_TREND_SHOW__ = function () { renderTrend(); };",
       "y === String(calState.y)",
       "if (sel.id === 'incep-sel') openIncepPop(sel, wrap);",
-      "var CHART_URL = './_shared/js/echarts.slim.js?v=20261209a'",
+      "var CHART_URL = './_shared/js/echarts.slim.js?v=20261209b'",
       "if (!el.querySelector('.chart-loading'))",
       "var phOld = el.querySelector('.chart-loading');",
       "function injectEcharts()",
@@ -1448,7 +1453,9 @@
       "| E137 | 持仓年化趋势线断线",
       "2026-12-08 a11 / 戳 20261208a",
       "E138 产品数三处口径统一",
-      "2026-12-09 a12 / 戳 20261209a"
+      "2026-12-09 a12 / 戳 20261209b",
+      "E139 导出图片格式与布局修复",
+      "2026-12-09 a13 / 戳 20261209b"
     ],
     "daily/heal_data.py": [
       "CI 数据自愈：清除数据文件中的 git 冲突标记",

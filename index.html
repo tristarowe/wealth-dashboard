@@ -8,7 +8,7 @@
 <!-- 2026-11-24 u 首屏优化：看板脚本提前并行下载，云端域名提前握手；
      两者都不阻塞 HTML 解析，避免旧版「大库先下载完才开始拉 dashboard.js」的串行等待。 -->
 <link rel="preconnect" href="https://asqaxvrovorqfqwpgjkb.supabase.co" crossorigin>
-<link rel="preload" as="script" href="./assets/dashboard.js?v=20261209a" fetchpriority="low">
+<link rel="preload" as="script" href="./assets/dashboard.js?v=20261209b" fetchpriority="low">
 <style>
   :root{
     --bg:#f3f5f7; --card:#fff; --soft:#F9FFFF;
@@ -1941,6 +1941,18 @@
   .page.is-exporting .tbl-scroll{overflow:visible;max-height:none}
   .page.is-exporting .card{overflow:visible}
 
+  /* E139：导出态锁定关键局部排版。真机（iOS/微信内核）html2canvas 克隆文档里，
+     少数 flex 容器被挤成窄栏：顶部三个 chip 通栏且文字丢失、操作列三按钮竖排、
+     .sec-head 标题逐字换行。导出时统一锁回桌面形态，避免「宽画布+窄屏排版」。 */
+  .page.is-export-layout .hero-subline{flex-direction:row!important;flex-wrap:nowrap!important;align-items:center!important;justify-content:center!important}
+  .page.is-export-layout .hero-subline>*{flex:0 0 auto!important;width:auto!important}
+  .page.is-export-layout .sec-head{display:flex!important;flex-direction:row!important;align-items:baseline!important;flex-wrap:nowrap!important}
+  .page.is-export-layout .sec-head h2,.page.is-export-layout .sec-head .idx{flex:0 0 auto!important;white-space:nowrap!important;writing-mode:horizontal-tb!important}
+  .page.is-export-layout #sum-table tbody td:last-child .mini,
+  .page.is-export-layout #flow-table tbody .mini,
+  .page.is-export-layout #prod-table tbody .mini{display:inline-block!important;width:auto!important;white-space:nowrap!important}
+  .page.is-export-layout #sum-table tbody td:last-child{white-space:nowrap!important}
+
   /* 盈亏日历「收益」列挂白：桌面 14px（两侧 47/46 均衡），竖屏列窄只需 5px（17/17）。
      放在样式表末尾，保证覆盖上面的 14px 规则 */
   @media (max-width:760px){
@@ -2944,7 +2956,7 @@
             <div class="att-title">数据说明与口径（PDF）</div>
             <div class="att-sub">含全局口径、顶部指标卡、盈亏、年化口径辨析、交易、新品预告、产品库、添加产品、数据体检九组 · 更新于 2026-11-26（含份额确认日 T+1/T+2 规则）</div>
           </div>
-          <a class="btn primary" href="./assets/数据说明.pdf?v=20261209a" target="_blank" rel="noopener">点击查看</a>
+          <a class="btn primary" href="./assets/数据说明.pdf?v=20261209b" target="_blank" rel="noopener">点击查看</a>
         </div>
       </div>
     </section>
@@ -3164,9 +3176,9 @@
      「新 HTML + 旧渲染」的错位（表现为新品预告仍是拉伸甘特卡片 + 巨大原生多选框）。 -->
 <!-- 2026-11-24 u：ECharts / html2canvas 改按需加载（趋势图、导出长图才拉），
      不再让 338KB + 47KB 的库阻塞首屏；加载器分别在 dashboard.js 与本页导出逻辑内。 -->
-<script src="./assets/data.js?v=20261209a" onerror="this.onerror=null;this.src='./assets/data.js?t='+Date.now()"></script>
-<script src="./assets/risk_levels.js?v=20261209a"></script>
-<script src="./assets/transactions.js?v=20261209a"></script>
+<script src="./assets/data.js?v=20261209b" onerror="this.onerror=null;this.src='./assets/data.js?t='+Date.now()"></script>
+<script src="./assets/risk_levels.js?v=20261209b"></script>
+<script src="./assets/transactions.js?v=20261209b"></script>
 <script>
   /* 公开底稿已脱敏：只含 id+pid 的占位行供后台抓净值，不含 applyDate 等明细。
      前端渲染前剔除这类行，真实交易明细由登录后从 Supabase 云端拉取。 */
@@ -3175,16 +3187,16 @@
     if (T && T.items) T.items = T.items.filter(function (t) { return !!t.applyDate; });
   })();
 </script>
-<script src="./assets/newproducts.js?v=20261209a"></script>
-<script src="./assets/library.js?v=20261209a"></script>
-<script src="./assets/supabase-config.js?v=20261209a"></script>
-<script src="./assets/auth.js?v=20261209a"></script>
-<script src="./assets/store.js?v=20261209a" onerror="this.onerror=null;this.src='./assets/store.js?t='+Date.now()"></script>
+<script src="./assets/newproducts.js?v=20261209b"></script>
+<script src="./assets/library.js?v=20261209b"></script>
+<script src="./assets/supabase-config.js?v=20261209b"></script>
+<script src="./assets/auth.js?v=20261209b"></script>
+<script src="./assets/store.js?v=20261209b" onerror="this.onerror=null;this.src='./assets/store.js?t='+Date.now()"></script>
 <script>
   /* 先用本地缓存/内置底稿立即渲染，云端数据在后台取回后再重绘，避免等待网络白屏 */
   /* 前序脚本缺失或命中旧缓存时（STORE_READY 不存在）也照常加载看板，避免页面停在空白骨架 */
   (function () {
-    var NP_BUILD = '20261209a';
+    var NP_BUILD = '20261209b';
     function boot(msg, forced) {
       var tip = document.getElementById('boot-tip');
       if (tip && msg) { tip.textContent = msg; tip.hidden = false; }
@@ -3211,7 +3223,7 @@
       // 隐私小眼睛：dashboard.js 就绪后再加载，才能包装 DASHBOARD_REFRESH 并在渲染后套用打码
       if (!window.PRIVACY) {
         var pv = document.createElement('script');
-        pv.src = './assets/privacy.js?v=20261209a';
+        pv.src = './assets/privacy.js?v=20261209b';
         document.body.appendChild(pv);
       }
       if (!window.STORE_REFRESH || typeof window.STORE_REFRESH.then !== 'function') return;
@@ -3647,6 +3659,11 @@
 
     var EXPORT_WIDTH = 1320;
     var EXPORT_WINDOW_WIDTH = EXPORT_WIDTH + 40;
+    /* E139：真机（iOS/微信等）上 html2canvas 克隆文档的媒体查询仍按手机视口，
+       1320px 画布里落进手机排版：筛选栏竖排、操作按钮竖排、模块标题折行。
+       导出期间把 layout viewport 固定成 1360px，强制整页走桌面断点；主文档与
+       克隆文档各设一次，导出后恢复原 meta。 */
+    var EXPORT_VIEWPORT = 'width=1360, initial-scale=1, maximum-scale=1, user-scalable=no';
     /* 2026-11-24 u：html2canvas 只在点「导出长图」时加载，首屏少一个 47KB 请求 */
     var h2cLoading = null;
     function loadHtml2canvas() {
@@ -3654,7 +3671,7 @@
       if (h2cLoading) return h2cLoading;
       h2cLoading = new Promise(function (resolve, reject) {
         var s = document.createElement('script');
-        s.src = './assets/html2canvas.min.js?v=20261209a';
+        s.src = './assets/html2canvas.min.js?v=20261209b';
         s.onload = resolve;
         s.onerror = function () { h2cLoading = null; reject(new Error('截图组件加载失败')); };
         document.head.appendChild(s);
@@ -3678,6 +3695,12 @@
       var scrollY = window.scrollY;
       window.scrollTo(0, 0);
 
+      /* E139 导出态锁定关键局部排版：导出期间固定 layout viewport 为桌面宽度，避免克隆文档仍按手机断点排版 */
+      var vpMeta = document.querySelector('meta[name="viewport"]');
+      var vpBase = vpMeta ? vpMeta.getAttribute('content') : null;
+      if (vpMeta) vpMeta.setAttribute('content', EXPORT_VIEWPORT);
+      target.classList.add('is-export-layout');
+
       var prevWidth = target.style.width;
       var widened = target.getBoundingClientRect().width < EXPORT_WIDTH - 1;
       /* 手机 export 第二处坑：趋势图子页平时 .subpage-off 隐藏（宽度 0），图表按窄尺寸画成一条竖线。
@@ -3694,6 +3717,11 @@
 
       function restoreLayout() {
         hiddenSubs.forEach(function (s) { s.classList.add('subpage-off'); });
+        if (vpMeta) {
+          if (vpBase === null) vpMeta.removeAttribute('content');
+          else vpMeta.setAttribute('content', vpBase);
+        }
+        target.classList.remove('is-export-layout');
         if (!widened) return;
         target.style.width = prevWidth;
         target.classList.remove('is-exporting');
@@ -3714,6 +3742,10 @@
             量宽度/字号，插入的代理块宽度与桌面列宽对不上，导致表头下拉错位重叠。 */
       function swapSelectsInClone(doc) {
         var win = doc.defaultView || window;
+        /* E139：克隆文档可能自带原始 viewport meta，这里再固定一次桌面宽度，
+           保证 iOS/微信内核下媒体查询按桌面断点渲染，而不是「宽画布+手机排版」 */
+        var cloneVp = doc.querySelector('meta[name="viewport"]');
+        if (cloneVp) cloneVp.setAttribute('content', EXPORT_VIEWPORT);
         Array.prototype.forEach.call(doc.querySelectorAll('select'), function (sel) {
           /* 2026-11-21 四轮：产品库筛选栏的 select 是「透明覆盖层 + 自绘 .sel-label」，
              label 里已有真实文字节点在渲染；再插一个代理 span 就会与 label 叠成重影（图3 的模糊双字）。
