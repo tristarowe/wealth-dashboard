@@ -282,7 +282,10 @@ body{position:relative;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJ
 .xhs-sign{position:absolute;top:48px;right:42px;font-size:20px;font-weight:700;
   color:rgba(122,147,165,.62);letter-spacing:1px;z-index:2;pointer-events:none}
 .pagehead{flex:none;display:flex;align-items:flex-end;justify-content:space-between;
-  padding-left:18px;border-left:8px solid var(--pagebar);padding-bottom:12px;margin-bottom:22px}
+  padding-left:18px;border-left:8px solid var(--pagebar);padding-bottom:12px;margin-bottom:16px}
+/* E167：标题下方分割线；表头随之下移一点 */
+.title-rule{flex:none;height:2px;margin:0 0 18px;border-radius:2px;
+  background:linear-gradient(90deg,rgba(43,122,199,0),rgba(43,122,199,.28) 12%,rgba(43,122,199,.28) 88%,rgba(43,122,199,0))}
 .pagehead h2{font-size:50px;font-weight:900;color:var(--ink-strong);letter-spacing:1px;line-height:1.1}
 .pagehead h2 em{font-style:normal;color:var(--title-em)}
 .pagehead .sub{font-size:19px;color:var(--ink-soft);margin-top:8px;font-weight:600}
@@ -395,7 +398,7 @@ def render_html_page(lane_rows, date_cn, total_count, today=""):
             )
     guide = (
         '<div class="guide"><h3>抢购攻略</h3>'
-        '<div class="notice">‼️ 仅当日新品可搜 · 9点前买入无效 · 余额只留购买金额（其它可暂存龙钱宝）</div>'
+        '<div class="notice">⚠️ 仅当日新品可搜 · 9点前买入无效 · 余额只留购买金额（其它可暂存龙钱宝）</div>'
         '<div class="cols">'
         '<div class="col"><h4>抢前准备</h4>'
         '<div class="step"><span class="n">1</span><div>建行APP理财产品→<b>搜索关键字</b></div></div>'
@@ -412,7 +415,8 @@ def render_html_page(lane_rows, date_cn, total_count, today=""):
     body = (
         f'<div class="pagehead"><div><h2>建行新品 · <em>{total_count}</em> 只预售</h2>'
         f'<div class="sub">{html.escape(date_cn)} · 募集日时间轴</div></div></div>'
-        f'<div class="lanes" style="--cols:{len(lane_rows)};--rows:{max_rows}">'
+        + '<div class="title-rule"></div>'
+        + f'<div class="lanes" style="--cols:{len(lane_rows)};--rows:{max_rows}">'
         + "".join(heads) + "".join(cells) + '</div>'
         + '<div class="wm-slot"><div class="xhs-wm"><span>📕95088452077</span></div></div>'
         + guide
