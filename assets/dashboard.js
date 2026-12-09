@@ -1,7 +1,7 @@
 (function () {
   /* 版本标记：index.html 的 boot() 据此识别旧缓存脚本并强制以时间戳重载
-     E137：持仓年化折线断线修复，缓存戳 20261208a */
-  window.__NP_LAYOUT_VERSION = '20261208a';
+     E138：产品数三处口径统一（顶部/持仓汇总/交易流水），缓存戳 20261209a */
+  window.__NP_LAYOUT_VERSION = '20261209a';
   var DATA = window.REPORT_DATA;
   if (!DATA || !Array.isArray(DATA.products)) return;
 
@@ -2685,7 +2685,7 @@
         markPoint/markLine + SVG 渲染器（约 500KB，gzip 173KB），并在首屏 init 后
         立即用 fetch 预热 HTTP 缓存、load 完成后空闲注入脚本——用户读首屏这几秒里
         图库已就绪，切到趋势页几乎不再等待。 */
-  var CHART_URL = './_shared/js/echarts.slim.js?v=20261208a';
+  var CHART_URL = './_shared/js/echarts.slim.js?v=20261209a';
   function injectEcharts() {
     if (window.echarts || window.__ECHARTS_INJECTED__) return;
     window.__ECHARTS_INJECTED__ = true;
@@ -5920,11 +5920,14 @@
     var sumFilterEl = document.getElementById('sum-filter');
     var sumNameEl = document.getElementById('sum-filter-name');
     if (sumFilterEl) {
+      var sumScopedIds = visiblePickedIds();
+      /* E138：是否处于筛选态仍看全局选中集（含清仓），保留筛选提示；
+         但提示里的「N 款」必须与顶部按钮同口径（面板可见产品），否则数字对不上。 */
       var sumScopeActive = selectedIds.length < pickableProducts().length;
       if (flowState.pid || sumScopeActive) {
         sumFilterEl.hidden = false;
         var sumParts = [];
-        if (sumScopeActive) sumParts.push(selectedIds.length ? '已选 ' + selectedIds.length + ' 款' : '未选择产品');
+        if (sumScopeActive) sumParts.push(sumScopedIds.length ? '已选 ' + sumScopedIds.length + ' 款' : '未选择产品');
         if (flowState.pid) sumParts.push(shortOf(flowState.pid));
         if (sumNameEl) sumNameEl.textContent = sumParts.join(' · ');
       } else {
@@ -6233,11 +6236,13 @@
     var filterEl = document.getElementById('trade-filter');
     var nameEl = document.getElementById('trade-filter-name');
     if (filterEl) {
+      var visPickedIds = visiblePickedIds();
+      /* E138：同上——筛选态按全局选中集判断，显示的「N 款」按面板可见口径。 */
       var scopeActive = selectedIds.length < pickableProducts().length;
       if (flowState.pid || scopeActive) {
         filterEl.hidden = false;
         var parts = [];
-        if (scopeActive) parts.push(selectedIds.length ? '已选 ' + selectedIds.length + ' 款' : '未选择产品');
+        if (scopeActive) parts.push(visPickedIds.length ? '已选 ' + visPickedIds.length + ' 款' : '未选择产品');
         if (flowState.pid) parts.push(shortOf(flowState.pid));
         if (nameEl) nameEl.textContent = parts.join(' · ');
       } else {
@@ -6450,6 +6455,17 @@
   }
 
   /* ---------------- 顶部产品多选 ---------------- */
+  /* E138 2026-12-09（用户截图「顶部 2 款 / 持仓汇总·交易流水已选 7 款」）：
+     产品数文案唯一口径 = 面板可见产品（pickerProducts()=summaryRows()）中被选中的数量。
+     已清仓产品仍由 E103 留在 pickableProducts()/selectedIds 参与盈亏日历历史收益，
+     但面板不显示、也不计入任何「N 款 / 已选 N 款」，避免同页数字互相矛盾。 */
+  function visiblePickedIds() {
+    var scope = pickerProducts();
+    return selectedIds.filter(function (id) {
+      return scope.some(function (p) { return p.id === id; });
+    });
+  }
+
   function shortOf(id) {
     var list = pickableProducts();
     for (var i = 0; i < list.length; i++) {
@@ -6461,14 +6477,11 @@
   function updatePickerLabel() {
     var el = document.getElementById('ms-label');
     if (!el) return;
-    /* E117：按钮上的「N 款」与面板可见产品对齐；已清仓产品虽仍在 selectedIds
+    /* E117/E138：按钮上的「N 款」与面板可见产品对齐；已清仓产品虽仍在 selectedIds
        参与日历收益，但不计入面板口径，避免出现「显示 3 款、面板只有 2 个」 */
-    var scope = pickerProducts();
-    var scopedIds = selectedIds.filter(function (id) {
-      return scope.some(function (p) { return p.id === id; });
-    });
+    var scopedIds = visiblePickedIds();
+    var total = pickerProducts().length;
     var n = scopedIds.length;
-    var total = scope.length;
     el.textContent = n + ' 款';
     var trigger = document.getElementById('ms-trigger');
     if (trigger) {
