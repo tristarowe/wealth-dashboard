@@ -401,10 +401,10 @@ def render_html_page(lane_rows, date_cn, total_count, today=""):
         '<div class="step"><span class="n">1</span><div>建行APP理财产品→<b>搜索关键字</b></div></div>'
         '<div class="step"><span class="n">2</span><div>收益率按<b>降序</b>排列</div></div>'
         '<div class="step"><span class="n">3</span><div>选中产品 → <b>加入关注</b></div></div>'
-        '<div class="step"><span class="n">4</span><div>临近9点，打开<b>悬浮闹钟</b></div></div>'
+        '<div class="step"><span class="n">4</span><div>临近9点，打开<b>悬浮时钟</b></div></div>'
         '</div>'
         '<div class="col buy"><h4>9:00 抢购</h4>'
-        '<div class="step"><span class="n">5</span><div>打开「我的关注」，闹钟跳 9:00 <b>进入产品页购买</b></div></div>'
+        '<div class="step"><span class="n">5</span><div>打开「我的关注」，时钟跳 9:00 <b>进入产品页购买</b></div></div>'
         '<div class="step"><span class="n">6</span><div><b>全部买入</b>→连点确定→【<b>资金冻结</b>】即成功</div></div>'
         '<div class="step"><span class="n">7</span><div>想取消交易：回<b>持仓页</b>撤销</div></div>'
         '</div></div></div>'
@@ -479,7 +479,7 @@ def compose_note(products, image_urls, base_date):
         "1 建行APP理财产品→搜索关键字",
         "2 收益率降序排列",
         "3 选中产品→加入关注",
-        "4 临近9点打开悬浮闹钟",
+        "4 临近9点打开悬浮时钟",
         "",
         "【9:00 抢购】",
         "5 打开「我的关注」，9:00 进入产品页购买",
