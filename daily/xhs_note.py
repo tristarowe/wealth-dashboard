@@ -9,6 +9,8 @@
   与 notify.py 的 fallback_groups 同源，只保留未成立（establish >= 今天）的产品。
 - 图片：Playwright 渲染内嵌 HTML，视口 1080×1440（3:4），中文字体走系统栈；
   产品多时自动分页，每页固定 3:4，生成 01/02… 多张；首图为封面（标题+日期+数量+提示）。
+  2026-12-09 E145：内容页改「泳道模式」——按募集起始日分泳道，只列有新品的日子（剔除空日期），
+  产品名一律用官网全称（name 字段），与看板新品泳道口径一致。
 - 文案：daily/xhs_note.md（标题 + 正文 + 话题标签 + 图片直链），手机复制即用。
 - 图床：复用 img_host.upload_self 上传到 snapshots/xhs/（GitHub CDN/Pages），拿直链写进文案；
   上传失败不阻断，图仍落本地 snapshots/xhs/ 供人工取用。
@@ -38,11 +40,13 @@ NOTE = DAILY / "xhs_note.md"
 META = DAILY / "xhs_note_meta.json"
 BJ_TZ = timezone(timedelta(hours=8))
 
-# 每页最多放几条产品：封面之外的页，1080×1440 下每条卡约 150px + 16px 间距，
-# 标题/页脚/底部提示占约 300px，6 条 = 996px 余量充足；7 条底部提示会压到末卡
-PER_PAGE = 6
+# E145 泳道模式：内容页按募集起始日分泳道，泳道内产品用官网全称（较长），
+# 因此每页容量按「泳道条数 + 产品条数」双重约束，避免全称换行挤压重叠。
+LANES_PER_PAGE = 4      # 每页最多泳道数（每条泳道含日期标题 + 卡片）
+ITEMS_PER_PAGE = 8      # 每页最多产品卡片数（全称单行 + meta，1080×1440 下 8 条仍留白充足）
 # 小红书笔记正文上限 1000 字，正文列表最多列 20 条，其余引导看图
 BODY_ITEM_LIMIT = 20
+WD = ['一', '二', '三', '四', '五', '六', '日']
 
 
 def is_night_run():
@@ -155,13 +159,45 @@ def md_day(s):
     return s or "—"
 
 
+def lane_day_label(day):
+    """泳道日期标题：12.07 周日。解析失败只回退原文。"""
+    try:
+        d = datetime.strptime(day, "%Y-%m-%d")
+        return f"{d.month:02d}.{d.day:02d} 周{WD[d.weekday()]}"
+    except (ValueError, TypeError):
+        return day or "日期待定"
+
+
+def group_lanes(products):
+    """E145 泳道模式：按募集起始日分泳道，剔除无新品的日期。
+    返回 [(day, [product,...]), ...]，按日期升序；产品保持入参顺序（已按名称排序）。"""
+    groups = {}
+    for p in products:
+        day = p.get("raiseStart") or "日期待定"
+        groups.setdefault(day, []).append(p)
+    return sorted(groups.items(), key=lambda kv: (kv[0] == "日期待定", kv[0]))
+
+
 def build_pages(products):
-    """分页：返回 [[产品,...],...]，首页封面由模板单独处理。"""
-    if not products:
+    """E145 按泳道分页：返回 [[(day_label, [product,...]), ...], ...]，每页受泳道数与产品数双约束。
+    单条泳道产品超过 ITEMS_PER_PAGE 时拆到下一页（泳道标题重复），保证全称换行不挤压。"""
+    lanes = group_lanes(products)
+    if not lanes:
         return []
     pages = []
-    for i in range(0, len(products), PER_PAGE):
-        pages.append(products[i:i + PER_PAGE])
+    cur, cur_items = [], 0
+    for day, items in lanes:
+        # 单泳道超容量：先切出 ITEMS_PER_PAGE 一块，剩余作为新泳道续页
+        chunks = [items[i:i + ITEMS_PER_PAGE] for i in range(0, len(items), ITEMS_PER_PAGE)]
+        for ci, chunk in enumerate(chunks):
+            label = lane_day_label(day) + ("（续）" if ci else "")
+            if cur and (len(cur) >= LANES_PER_PAGE or cur_items + len(chunk) > ITEMS_PER_PAGE):
+                pages.append(cur)
+                cur, cur_items = [], 0
+            cur.append((label, chunk))
+            cur_items += len(chunk)
+    if cur:
+        pages.append(cur)
     return pages
 
 
@@ -184,13 +220,17 @@ body{font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC","Noto Sans C
 .pagehead{display:flex;align-items:baseline;justify-content:space-between;border-bottom:3px solid #2878af;padding-bottom:18px;margin-bottom:26px}
 .pagehead h2{font-size:48px;font-weight:800;color:#16394f}
 .pagehead .date{font-size:26px;color:#6b8595}
+.lane{margin-bottom:22px}
+.lane-hd{display:flex;align-items:center;gap:16px;margin:0 0 14px;padding:0 4px}
+.lane-hd .dt{font-size:26px;font-weight:800;color:#16394f;background:#dcebf3;border-left:9px solid #2878af;
+  border-radius:10px;padding:8px 18px;letter-spacing:1px}
+.lane-hd .cnt{font-size:19px;color:#5d7c8c;font-weight:600}
 .card{background:#fff;border:2px solid #d6e4ec;border-left:10px solid var(--c,#2878af);border-radius:16px;
-  padding:18px 24px;margin-bottom:16px;display:flex;flex-direction:column;justify-content:center;height:150px}
-.card .top{display:flex;align-items:center;gap:12px}
-.card .org{font-size:20px;color:#fff;background:var(--c,#2878af);border-radius:8px;padding:3px 12px;font-weight:700;flex:none}
-.card .nm{font-size:27px;font-weight:700;color:#1f2933;line-height:1.3;flex:1;overflow:hidden}
+  padding:15px 22px;margin-bottom:13px;min-height:116px;display:flex;flex-direction:column;justify-content:center}
+.card .top{display:flex;align-items:flex-start;gap:12px}
+.card .nm{font-size:24px;font-weight:700;color:#1f2933;line-height:1.32;flex:1;overflow:hidden}
 .card .rk{font-family:ui-monospace,Menlo,monospace;font-size:20px;font-weight:700;color:#41606f;background:#eef4f7;border-radius:6px;padding:2px 10px;flex:none}
-.card .meta{display:flex;gap:26px;margin-top:12px;font-size:21px;color:#627d8d}
+.card .meta{display:flex;gap:26px;margin-top:10px;font-size:20px;color:#627d8d}
 .card .meta b{color:#2878af;font-weight:700}
 .pagefoot{position:absolute;left:72px;right:72px;bottom:56px;display:flex;justify-content:space-between;font-size:20px;color:#93a9b6;border-top:2px solid #cfe0ea;padding-top:14px}
 .warn{position:absolute;left:72px;right:72px;bottom:118px;font-size:20px;color:#a2701f;text-align:center}
@@ -214,36 +254,44 @@ def render_html_cover(date_cn, count, org_count, day_range):
     return f"<!doctype html><html><head><meta charset=utf-8><style>{CSS}</style></head><body class='cover'><div class='brand'>WEALTH DASHBOARD</div>{cards}</body></html>"
 
 
-def render_html_page(items, page_no, total_pages, date_cn):
+def render_html_page(lane_rows, page_no, total_pages, date_cn):
+    """E145 泳道页：lane_rows = [(日期标题, [产品...]), ...]，产品名用官网全称。"""
     colors = ["#2878af", "#1f7a4d", "#9a6700", "#6b5bb5", "#b0453a", "#2e7d7d", "#8a5a2b"]
-    cards = []
-    for idx, p in enumerate(items):
-        org = org_short(p["issuer"])
-        color = colors[idx % len(colors)]
-        nm = html.escape(short_label(p))
-        if len(nm) > 30:
-            nm = nm[:29] + "…"
-        rk = html.escape(p.get("risk") or "")
-        quota = quota_text(p)
-        raise_md = md_day(p.get("raiseStart"))
-        est_md = md_day(p.get("establish"))
-        metas = [f"募集 <b>{raise_md}</b>"]
-        if est_md and est_md != "—":
-            metas.append(f"成立 <b>{est_md}</b>")
-        if quota:
-            metas.append(f"额度 <b>{quota}</b>")
-        cards.append(
-            f'<div class="card" style="--c:{color}">'
-            f'<div class="top"><span class="org">{html.escape(org)}</span>'
-            f'<span class="nm">{nm}</span>'
-            f'{"<span class=rk>" + rk + "</span>" if rk else ""}</div>'
-            f'<div class="meta">{"".join("<span>" + m + "</span>" for m in metas)}</div>'
-            f'</div>'
+    lane_html = []
+    ci = 0
+    for day_label, items in lane_rows:
+        cards = []
+        for p in items:
+            color = colors[ci % len(colors)]
+            ci += 1
+            # 用户要求：产品名用全称（官网 name 字段），不再用精简展示名
+            nm = html.escape(p.get("name") or p.get("short") or "—")
+            rk = html.escape(p.get("risk") or "")
+            quota = quota_text(p)
+            raise_md = md_day(p.get("raiseStart"))
+            est_md = md_day(p.get("establish"))
+            metas = [f"募集 <b>{raise_md}</b>"]
+            if est_md and est_md != "—":
+                metas.append(f"成立 <b>{est_md}</b>")
+            if quota:
+                metas.append(f"额度 <b>{quota}</b>")
+            cards.append(
+                f'<div class="card" style="--c:{color}">'
+                f'<div class="top">'
+                f'<span class="nm">{nm}</span>'
+                f'{"<span class=rk>" + rk + "</span>" if rk else ""}</div>'
+                f'<div class="meta">{"".join("<span>" + m + "</span>" for m in metas)}</div>'
+                f'</div>'
+            )
+        lane_html.append(
+            f'<div class="lane"><div class="lane-hd"><span class="dt">{html.escape(day_label)}</span>'
+            f'<span class="cnt">{len(items)} 只</span></div>'
+            + "".join(cards) + '</div>'
         )
     body = (
         f'<div class="pagehead"><h2>新品预告 · 第 {page_no} 页</h2>'
         f'<span class="date">{html.escape(date_cn)} · 共 {total_pages} 页</span></div>'
-        + "".join(cards)
+        + "".join(lane_html)
         + '<div class="warn">理财非存款 · 投资须谨慎 · 以产品说明书为准</div>'
         + f'<div class="pagefoot"><span>银行理财每日收益看板</span><span>{page_no} / {total_pages}</span></div>'
     )
@@ -284,7 +332,8 @@ def compose_note(products, image_urls, base_date):
     shown = products[:BODY_ITEM_LIMIT]
     for p in shown:
         org = org_short(p["issuer"])
-        bits = [f"【{org}】{short_label(p)}"]
+        # E145：图文与文案统一用官网全称
+        bits = [f"【{org}】{p.get('name') or p.get('short') or '—'}"]
         if p.get("risk"):
             bits.append(p["risk"])
         q = quota_text(p)
