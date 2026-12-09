@@ -1,7 +1,7 @@
 (function () {
   /* 版本标记：index.html 的 boot() 据此识别旧缓存脚本并强制以时间戳重载
-     E138：产品数三处口径统一（顶部/持仓汇总/交易流水），缓存戳 20261209e */
-  window.__NP_LAYOUT_VERSION = '20261209e';
+     E138：产品数三处口径统一（顶部/持仓汇总/交易流水），缓存戳 20261209f */
+  window.__NP_LAYOUT_VERSION = '20261209f';
   var DATA = window.REPORT_DATA;
   if (!DATA || !Array.isArray(DATA.products)) return;
 
@@ -2685,7 +2685,7 @@
         markPoint/markLine + SVG 渲染器（约 500KB，gzip 173KB），并在首屏 init 后
         立即用 fetch 预热 HTTP 缓存、load 完成后空闲注入脚本——用户读首屏这几秒里
         图库已就绪，切到趋势页几乎不再等待。 */
-  var CHART_URL = './_shared/js/echarts.slim.js?v=20261209e';
+  var CHART_URL = './_shared/js/echarts.slim.js?v=20261209f';
   function injectEcharts() {
     if (window.echarts || window.__ECHARTS_INJECTED__) return;
     window.__ECHARTS_INJECTED__ = true;
@@ -3396,13 +3396,15 @@
       .trim();
     /* 若短名尚未带机构简称，则补上；已带则避免重复 */
     if (org && base.indexOf(org) !== 0) base = org + base;
-    /* E141 新品卡片持有期括号回填。2026-12-09：官网全名把持有期写在括号里时（如「交银理财稳享灵动慧利日开127号
-       （90天持有期）理财产品」），上面的去括号规则会把持有期连括号一起删掉，简称只剩
-       「交银稳享灵动慧利日开127号」。这里从 p.name 原文回填括号里的持有期天数：
-       仅当简称尚无「N天」时补——招银「180天持有期11号」主体自带天数不重复，
-       中邮「日开」型没有括号持有期则不虚构。 */
-    var m = String((p && p.name) || '').match(/[（(](\d+)\s*天持有期[）)]/);
-    if (m && m[1] && !/\d+\s*天/.test(base)) base += m[1] + '天';
+    /* E141 持有期回填，E143 扩展写法覆盖。2026-12-09：官网全名把持有期写在括号里时（如「交银理财稳享灵动慧利日开127号
+       （90天持有期）理财产品」「光大阳光金乐盈日开31号（180天最低持有）」），上面的去括号规则会连持有期一起删掉；
+       浦银「月月鑫最短持有30天178号A」这类天数写在主体、short 生成时被删。三种写法统一从 p.name 原文提取数值：
+       ① N天持有期/最低持有/持有  ② 最短持有/最低持有N天。仅当简称尚无「N天」时补——
+       招银「180天持有期11号」、贝莱德「60天持有期」主体自带天数不重复；信银中文「七天持有期」数值语义已在简称不补；
+       中邮「日开」型、浦银「最短持有期286号」无具体天数则不虚构。中文数字不补（口径：天数/月数即可）。 */
+    var m = String((p && p.name) || '').match(/(\d+)\s*天\s*(?:持有期|最低持有|持有)|(?:最短持有|最低持有)\s*(\d+)\s*天/);
+    var termDays = m && (m[1] || m[2]);
+    if (termDays && !/\d+\s*天/.test(base)) base += termDays + '天';
     return base || '—';
   }
 
