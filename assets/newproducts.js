@@ -204,51 +204,6 @@ window.NEW_PRODUCTS = {
       "mode": "开放式",
       "saleChannel": "建设银行",
       "source": "建行官网新品公告·销售文件要素表"
-    },
-    {
-      "name": "贝莱德建信理财贝淳添元14天持有期固定收益类理财产品3期",
-      "issuer": "贝莱德建信理财有限责任公司",
-      "short": "贝淳添元14天持有期3期",
-      "regCode": "Z7005126000204",
-      "raiseStart": "2026-12-21",
-      "raiseEnd": "2026-12-21",
-      "establish": "2026-12-22",
-      "quotaWan": null,
-      "risk": "R2",
-      "riskRaw": "R2 中低风险",
-      "mode": "开放式",
-      "saleChannel": "建设银行",
-      "source": "建行官网新品公告·销售文件要素表"
-    },
-    {
-      "name": "贝莱德建信理财贝淳固定收益类理财产品28期",
-      "issuer": "贝莱德建信理财有限责任公司",
-      "short": "贝淳28期",
-      "regCode": "Z7005126000203",
-      "raiseStart": "2026-12-21",
-      "raiseEnd": "2026-12-21",
-      "establish": "2026-12-22",
-      "quotaWan": null,
-      "risk": "R2",
-      "riskRaw": "R2 中低风险",
-      "mode": "开放式",
-      "saleChannel": "建设银行",
-      "source": "建行官网新品公告·销售文件要素表"
-    },
-    {
-      "name": "贝莱德建信理财贝淳固定收益类理财产品27期",
-      "issuer": "贝莱德建信理财有限责任公司",
-      "short": "贝淳27期",
-      "regCode": "Z7005126000214",
-      "raiseStart": "2026-12-21",
-      "raiseEnd": "2026-12-21",
-      "establish": "2026-12-22",
-      "quotaWan": null,
-      "risk": "R2",
-      "riskRaw": "R2 中低风险",
-      "mode": "开放式",
-      "saleChannel": "建设银行",
-      "source": "建行官网新品公告·销售文件要素表"
     }
   ],
   "lanes": [
@@ -449,51 +404,6 @@ window.NEW_PRODUCTS = {
           "mode": "开放式",
           "saleChannel": "建设银行",
           "source": "建行官网新品公告·销售文件要素表"
-        },
-        {
-          "name": "贝莱德建信理财贝淳添元14天持有期固定收益类理财产品3期",
-          "issuer": "贝莱德建信理财有限责任公司",
-          "short": "贝淳添元14天持有期3期",
-          "regCode": "Z7005126000204",
-          "raiseStart": "2026-12-21",
-          "raiseEnd": "2026-12-21",
-          "establish": "2026-12-22",
-          "quotaWan": null,
-          "risk": "R2",
-          "riskRaw": "R2 中低风险",
-          "mode": "开放式",
-          "saleChannel": "建设银行",
-          "source": "建行官网新品公告·销售文件要素表"
-        },
-        {
-          "name": "贝莱德建信理财贝淳固定收益类理财产品28期",
-          "issuer": "贝莱德建信理财有限责任公司",
-          "short": "贝淳28期",
-          "regCode": "Z7005126000203",
-          "raiseStart": "2026-12-21",
-          "raiseEnd": "2026-12-21",
-          "establish": "2026-12-22",
-          "quotaWan": null,
-          "risk": "R2",
-          "riskRaw": "R2 中低风险",
-          "mode": "开放式",
-          "saleChannel": "建设银行",
-          "source": "建行官网新品公告·销售文件要素表"
-        },
-        {
-          "name": "贝莱德建信理财贝淳固定收益类理财产品27期",
-          "issuer": "贝莱德建信理财有限责任公司",
-          "short": "贝淳27期",
-          "regCode": "Z7005126000214",
-          "raiseStart": "2026-12-21",
-          "raiseEnd": "2026-12-21",
-          "establish": "2026-12-22",
-          "quotaWan": null,
-          "risk": "R2",
-          "riskRaw": "R2 中低风险",
-          "mode": "开放式",
-          "saleChannel": "建设银行",
-          "source": "建行官网新品公告·销售文件要素表"
         }
       ]
     }
@@ -501,7 +411,7 @@ window.NEW_PRODUCTS = {
   "stats": {
     "notices": 99,
     "candidates": 32,
-    "kept": 16,
+    "kept": 13,
     "dropped": 15,
     "failed": 0,
     "quotaRejected": 0

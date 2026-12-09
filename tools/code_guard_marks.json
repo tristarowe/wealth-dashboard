@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-09a23",
+  "version": "2026-12-09a24",
   "protected": {
     "index.html": [
       "mv-under",
@@ -1237,7 +1237,9 @@
       "(?:认购期|募集期)",
       "E132 内层渠道循环变量改名 ch_raw",
       "内层循环变量不得复用外层候选列表名 cand",
-      "for ch_raw in ("
+      "for ch_raw in (",
+      "E151：预告窗口统一收口",
+      "items = [it for it in items if (it.get(\"raiseStart\") or it[\"establish\"]) <= window_end]"
     ],
     "assets/auth.js": [
       "wealth3.auth.session",
@@ -1324,7 +1326,12 @@
       "<h3>抢购攻略</h3>",
       "<div class=\"col\"><h4>抢前准备</h4>",
       "<b>悬浮闹钟</b>",
-      "<b>进入产品页</b>"
+      "<b>进入产品页购买</b>",
+      "<b>搜索关键字</b>",
+      "全部购买</b>→连点确定→【<b>资金冻结</b>】即成功",
+      "--accent-deep:#6E818A",
+      "整体改莫兰迪浅色系",
+      "if window_end and anchor > window_end:"
     ],
     "assets/privacy.js": [
       "产品详情下钻页 2026-11-30",
@@ -1504,7 +1511,10 @@
       "E142 产品库名称持有期残留期字修复",
       "2026-12-09 a16 / 戳 20261209f",
       "2026-12-09 a17 / 戳 20261209f",
-      "E143 持有期数值回填扩展覆盖光大/浦银"
+      "E143 持有期数值回填扩展覆盖光大/浦银",
+      "2026-12-09 a24 / 戳 20261209f",
+      "| E150 |",
+      "| E151 |"
     ],
     "daily/heal_data.py": [
       "CI 数据自愈：清除数据文件中的 git 冲突标记",

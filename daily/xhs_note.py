@@ -11,11 +11,13 @@
   产品多时自动分页，每页固定 3:4，生成 01/02… 多张；首图为封面（标题+日期+数量+提示）。
   2026-12-09 E145：内容页改「泳道模式」——按募集起始日分泳道，只列有新品的日子（剔除空日期）。
   2026-12-09 E146：去掉封面页；泳道页标题「建行新品」；产品名用简称（prodDispName 口径）；
-  文案标题「X月X日建行理财新品速览｜N只在售」，正文按募集日期分段、删去来源说明句。
+  文案标题「X月X日建行理财新品速览｜N只在售」，正文按募集起始日分段、删去来源说明句。
   2026-12-09 E147：简称与网页新品卡片 npShortName() 完全一致（保留机构前缀、去「人民币」）；
   泳道改为日期横向成列、列内卡片竖排（对齐网页新品预告）；16 只新品压进一张图、去掉右上角品牌水印。
   2026-12-09 E148：今日募集日泳道高亮并标「今日」；下半段新增 9:00 抢购建议流程图（盘前准备/9:00 抢购两列），
   文案同步精简版流程（含仅当日可搜、9点前无效、余额只留购买金额、资金冻结确认、持仓页撤销）。
+  2026-12-09 E150：攻略文案按截图逐词修正（搜索关键字 / 进入产品页购买 / 全部购买→连点确定→资金冻结），
+  整体改莫兰迪浅色系；E151：与网页预告窗口（add_workdays(today,6)）同源过滤，去掉窗口外产品。
 - 文案：daily/xhs_note.md（标题 + 正文 + 话题标签 + 图片直链），手机复制即用。
 - 图床：复用 img_host.upload_self 上传到 snapshots/xhs/（GitHub CDN/Pages），拿直链写进文案；
   上传失败不阻断，图仍落本地 snapshots/xhs/ 供人工取用。
@@ -86,10 +88,16 @@ def load_products(today):
             except ValueError:
                 payload = None
     items = (payload or {}).get("items") or []
+    # E151：与网页新品预告窗口同源，窗口外产品（如 12-09 混入的 12-21 募集三只）不进图文。
+    # 底稿 window.end 由 fetch_newproducts.add_workdays(today, 6) 生成。
+    window_end = ((payload or {}).get("window") or {}).get("end") or ""
     out = []
     for p in items:
         # E149：只保留募集起始日 >= T 日的产品，剔除 T-1 及更早
         if (p.get("raiseStart") or "") < today:
+            continue
+        anchor = p.get("raiseStart") or p.get("establish") or ""
+        if window_end and anchor > window_end:
             continue
         out.append({
             "name": p.get("name") or "",
@@ -165,7 +173,7 @@ def md_day(s):
 
 
 def lane_day_label(day):
-    """泳道日期标题：12.07 周日。解析失败只回退原文。"""
+    """泳道日期标题（募集起始日，与网页预告一致）：12.07 周日。解析失败只回退原文。"""
     try:
         d = datetime.strptime(day, "%Y-%m-%d")
         return f"{d.month:02d}.{d.day:02d} 周{WD[d.weekday()]}"
@@ -175,7 +183,7 @@ def lane_day_label(day):
 
 def group_lanes(products):
     """E145 泳道模式：按募集起始日分泳道，剔除无新品的日期。
-    返回 [(day, [product,...]), ...]，按日期升序；产品保持入参顺序（已按名称排序）。"""
+    与网页预告时间轴一致；返回 [(day, [product,...]), ...]，按日期升序，产品保持入参顺序。"""
     groups = {}
     for p in products:
         day = p.get("raiseStart") or "日期待定"
@@ -207,63 +215,70 @@ def build_pages(products):
 
 
 CSS = """
+:root{
+  --paper:#FBF9F5;--paper-2:#F3F0EA;--paper-3:#EAE6DE;--paper-4:#DED9CF;
+  --ink:#4A4842;--ink-strong:#3F4746;--ink-soft:#66645D;--muted:#858077;
+  --line:#D9D3C8;--accent:#86979E;--accent-deep:#6E818A;--accent-soft:#DCE4E3;
+  --tag:#C7B397;--tag-ink:#4E4638;--notice:#F4EAD9;--notice-line:#E3D2B7;--notice-ink:#82715D;
+  --warm:#A98C85;--warm-deep:#93766F;
+}
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{width:1080px;height:1440px;overflow:hidden}
 body{font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC","Noto Sans CJK JP",sans-serif;
-  background:linear-gradient(160deg,#f2f7fa 0%,#e7f0f5 55%,#dfeaf1 100%);color:#1f2933;padding:56px 40px;position:relative;
+  background:linear-gradient(160deg,#F4F1EB 0%,#EBE7DF 55%,#DFDAD1 100%);color:var(--ink);padding:56px 40px;position:relative;
   display:flex;flex-direction:column}
-.cover .kicker{font-size:26px;letter-spacing:6px;color:#2878af;font-weight:700;margin-bottom:26px}
-.cover h1{font-size:92px;line-height:1.14;font-weight:800;color:#16394f;letter-spacing:2px}
-.cover h1 em{font-style:normal;color:#2878af}
-.cover .date{font-size:34px;color:#3d5a6b;margin-top:34px;font-weight:600}
+.cover .kicker{font-size:26px;letter-spacing:6px;color:var(--accent-deep);font-weight:700;margin-bottom:26px}
+.cover h1{font-size:92px;line-height:1.14;font-weight:800;color:var(--ink-strong);letter-spacing:2px}
+.cover h1 em{font-style:normal;color:var(--accent-deep)}
+.cover .date{font-size:34px;color:var(--ink-soft);margin-top:34px;font-weight:600}
 .cover .stats{display:flex;gap:20px;margin-top:56px}
-.cover .stat{flex:1;background:#fff;border:2px solid #cfe0ea;border-radius:22px;padding:30px 26px;text-align:center}
-.cover .stat .n{font-size:74px;font-weight:800;color:#2878af;line-height:1}
-.cover .stat .l{font-size:24px;color:#6b8595;margin-top:16px}
-.cover .tip{margin-top:64px;background:#fff8ea;border:2px solid #f0dcae;border-radius:18px;padding:28px 32px;font-size:26px;color:#8a6a20;line-height:1.6}
-.cover .foot{position:absolute;left:56px;bottom:70px;font-size:22px;color:#93a9b6}
-.pagehead{flex:none;display:flex;align-items:baseline;justify-content:space-between;border-bottom:3px solid #2878af;padding-bottom:16px;margin-bottom:22px}
-.pagehead h2{font-size:46px;font-weight:800;color:#16394f}
-.pagehead .date{font-size:24px;color:#6b8595}
+.cover .stat{flex:1;background:var(--paper);border:2px solid var(--line);border-radius:22px;padding:30px 26px;text-align:center}
+.cover .stat .n{font-size:74px;font-weight:800;color:var(--accent-deep);line-height:1}
+.cover .stat .l{font-size:24px;color:var(--muted);margin-top:16px}
+.cover .tip{margin-top:64px;background:var(--notice);border:2px solid var(--notice-line);border-radius:18px;padding:28px 32px;font-size:26px;color:var(--notice-ink);line-height:1.6}
+.cover .foot{position:absolute;left:56px;bottom:70px;font-size:22px;color:var(--muted)}
+.pagehead{flex:none;display:flex;align-items:baseline;justify-content:space-between;border-bottom:3px solid var(--accent-deep);padding-bottom:16px;margin-bottom:22px}
+.pagehead h2{font-size:46px;font-weight:800;color:var(--ink-strong)}
+.pagehead .date{font-size:24px;color:var(--muted)}
 /* E147 横向泳道：日期为列，列内卡片竖排，一图容纳全部新品 */
 .lanes{flex:none;display:flex;gap:10px;align-items:stretch}
 .lane{flex:1;min-width:0;display:flex;flex-direction:column}
-.lane-hd{font-size:19px;font-weight:800;color:#16394f;background:#dcebf3;border-radius:10px 10px 0 0;
-  border-top:7px solid #2878af;padding:10px 4px;text-align:center;letter-spacing:0;margin-bottom:10px}
-.lane-hd .cnt{display:block;font-size:15px;color:#5d7c8c;font-weight:600;margin-top:3px}
+.lane-hd{font-size:19px;font-weight:800;color:var(--ink-strong);background:var(--accent-soft);border-radius:10px 10px 0 0;
+  border-top:7px solid var(--accent);padding:10px 4px;text-align:center;letter-spacing:0;margin-bottom:10px}
+.lane-hd .cnt{display:block;font-size:15px;color:var(--ink-soft);font-weight:600;margin-top:3px}
 /* E148 今日泳道加亮 + 「今日」标记 */
-.lane.today .lane-hd{background:#2878af;color:#fff;border-top-color:#14507a}
-.lane.today .lane-hd .cnt{color:#d6eaf5}
+.lane.today .lane-hd{background:var(--accent-deep);color:var(--paper);border-top-color:#5B6D75}
+.lane.today .lane-hd .cnt{color:#E8E5DE}
 /* E149：今日高亮仅作用于表头，卡片保持统一样式 */
-.lane-hd .today-tag{display:inline-block;background:#ffd34d;color:#5a4100;font-size:13px;font-weight:800;
+.lane-hd .today-tag{display:inline-block;background:var(--tag);color:var(--tag-ink);font-size:13px;font-weight:800;
   border-radius:5px;padding:1px 8px;margin-left:6px;vertical-align:2px;letter-spacing:0}
-.card{background:#fff;border:2px solid #d6e4ec;border-radius:11px;padding:11px 9px;margin-bottom:10px;
-  border-left:6px solid var(--c,#2878af);display:flex;flex-direction:column;gap:6px}
+.card{background:var(--paper);border:2px solid var(--line);border-radius:11px;padding:11px 9px;margin-bottom:10px;
+  border-left:6px solid var(--c,var(--accent));display:flex;flex-direction:column;gap:6px}
 .card .top{display:flex;align-items:flex-start;gap:6px}
-.card .nm{flex:1;min-width:0;font-size:17px;font-weight:700;color:#1f2933;line-height:1.34;overflow-wrap:break-word;word-break:normal}
-.card .rk{flex:none;font-family:ui-monospace,Menlo,monospace;font-size:15px;font-weight:700;color:#41606f;background:#eef4f7;border-radius:5px;padding:1px 7px;white-space:nowrap}
-.card .meta{font-size:15px;color:#627d8d;line-height:1.5}
-.card .meta b{color:#2878af;font-weight:700}
+.card .nm{flex:1;min-width:0;font-size:17px;font-weight:700;color:var(--ink);line-height:1.34;overflow-wrap:break-word;word-break:normal}
+.card .rk{flex:none;font-family:ui-monospace,Menlo,monospace;font-size:15px;font-weight:700;color:var(--accent-deep);background:var(--paper-2);border-radius:5px;padding:1px 7px;white-space:nowrap}
+.card .meta{font-size:15px;color:var(--ink-soft);line-height:1.5}
+.card .meta b{color:var(--accent-deep);font-weight:700}
 /* E148 下半段：抢购建议流程图 */
-.guide{flex:1;min-height:0;background:#fff;border:2px solid #cfe0ea;border-radius:18px;
+.guide{flex:1;min-height:0;background:var(--paper);border:2px solid var(--line);border-radius:18px;
   margin-top:34px;padding:22px 26px 16px;display:flex;flex-direction:column;gap:14px}
-.guide h3{font-size:30px;font-weight:800;color:#16394f;display:flex;align-items:center;gap:12px;flex:none}
-.guide h3 .tag{font-size:15px;font-weight:700;color:#fff;background:#2878af;border-radius:6px;padding:4px 10px;letter-spacing:1px}
-.guide .notice{flex:none;background:#fff8ea;border:2px solid #f0dcae;border-radius:10px;padding:12px 15px;
-  font-size:19px;color:#8a6a20;line-height:1.5}
+.guide h3{font-size:30px;font-weight:800;color:var(--ink-strong);display:flex;align-items:center;gap:12px;flex:none}
+.guide h3 .tag{font-size:15px;font-weight:700;color:var(--paper);background:var(--accent-deep);border-radius:6px;padding:4px 10px;letter-spacing:1px}
+.guide .notice{flex:none;background:var(--notice);border:2px solid var(--notice-line);border-radius:10px;padding:12px 15px;
+  font-size:19px;color:var(--notice-ink);line-height:1.5}
 .guide .cols{flex:1;min-height:0;display:flex;gap:16px}
-.guide .col{flex:1;min-width:0;background:#f2f7fa;border-radius:12px;padding:18px 18px;display:flex;flex-direction:column}
-.guide .col h4{font-size:23px;font-weight:800;color:#2878af;margin-bottom:16px;display:flex;align-items:center;gap:8px}
-.guide .col h4:before{content:"";width:6px;height:22px;background:#2878af;border-radius:3px}
-.guide .step{display:flex;align-items:flex-start;gap:10px;font-size:19px;color:#31434f;line-height:1.5;margin-bottom:17px}
-.guide .step .n{flex:none;width:27px;height:27px;border-radius:50%;background:#2878af;color:#fff;
+.guide .col{flex:1;min-width:0;background:var(--paper-2);border-radius:12px;padding:18px 18px;display:flex;flex-direction:column}
+.guide .col h4{font-size:23px;font-weight:800;color:var(--accent-deep);margin-bottom:16px;display:flex;align-items:center;gap:8px}
+.guide .col h4:before{content:"";width:6px;height:22px;background:var(--accent);border-radius:3px}
+.guide .step{display:flex;align-items:flex-start;gap:10px;font-size:19px;color:var(--ink);line-height:1.5;margin-bottom:17px}
+.guide .step .n{flex:none;width:27px;height:27px;border-radius:50%;background:var(--accent-deep);color:var(--paper);
   font-size:15px;font-weight:800;display:flex;align-items:center;justify-content:center}
-.guide .step b{color:#16394f}
-.guide .col.buy h4{color:#b0453a}
-.guide .col.buy h4:before{background:#b0453a}
-.guide .col.buy .step .n{background:#b0453a}
+.guide .step b{color:var(--ink-strong)}
+.guide .col.buy h4{color:var(--warm-deep)}
+.guide .col.buy h4:before{background:var(--warm)}
+.guide .col.buy .step .n{background:var(--warm-deep)}
 .guide .col.buy .step{margin-bottom:15px}
-.warn{flex:none;text-align:center;font-size:19px;color:#a2701f;margin-top:14px}
+.warn{flex:none;text-align:center;font-size:19px;color:var(--notice-ink);margin-top:14px}
 """
 
 
@@ -288,7 +303,8 @@ def render_html_page(lane_rows, date_cn, total_count, today=""):
     """E148 横向泳道页：lane_rows = [(原始日期, [产品...]), ...]。
     日期横向成列、列内卡片竖排（对齐网页新品预告），简称与网页 npShortName 一致；
     一图容纳全部新品，今日泳道高亮并标「今日」；下半段为抢购建议流程图。"""
-    colors = ["#2878af", "#1f7a4d", "#9a6700", "#6b5bb5", "#b0453a", "#2e7d7d", "#8a5a2b"]
+    # E150 莫兰迪低饱和色：雾蓝/灰绿/灰粉/灰紫/暖褐/青灰/燕麦
+    colors = ["var(--accent)", "#9BAF9B", "#C2A79A", "#A79BB0", "#B49C8E", "#8FA9A6", "#C0B49A"]
     lane_html = []
     ci = 0
     for day, items in lane_rows:
@@ -327,14 +343,14 @@ def render_html_page(lane_rows, date_cn, total_count, today=""):
         '<div class="notice">⚠ 仅当日新品可搜 · 9点前买入无效 · 余额只留购买金额（余款可暂存龙钱宝）</div>'
         '<div class="cols">'
         '<div class="col"><h4>抢前准备</h4>'
-        '<div class="step"><span class="n">1</span><div>建行App → 理财产品，<b>模糊搜索</b></div></div>'
+        '<div class="step"><span class="n">1</span><div>建行APP理财产品→<b>搜索关键字</b></div></div>'
         '<div class="step"><span class="n">2</span><div>收益率按<b>降序</b>排列</div></div>'
         '<div class="step"><span class="n">3</span><div>选中产品 → <b>加入关注</b></div></div>'
         '<div class="step"><span class="n">4</span><div>临近9点，打开<b>悬浮闹钟</b></div></div>'
         '</div>'
         '<div class="col buy"><h4>9:00 抢购</h4>'
-        '<div class="step"><span class="n">5</span><div>打开「我的关注」，闹钟跳 9:00 <b>进入产品页</b></div></div>'
-        '<div class="step"><span class="n">6</span><div>金额选<b>全部购买</b> → 确认 → 连点确定，直到出现「<b>资金冻结</b>」即成功</div></div>'
+        '<div class="step"><span class="n">5</span><div>打开「我的关注」，闹钟跳 9:00 <b>进入产品页购买</b></div></div>'
+        '<div class="step"><span class="n">6</span><div><b>全部购买</b>→连点确定→【<b>资金冻结</b>】即成功</div></div>'
         '<div class="step"><span class="n">7</span><div>想取消交易：回<b>持仓页</b>撤销</div></div>'
         '</div></div></div>'
     )
@@ -401,13 +417,13 @@ def compose_note(products, image_urls, base_date):
         "【抢购攻略】",
         "⚠ 仅当日新品可搜 · 9点前买入无效 · 余额只留购买金额（余款可暂存龙钱宝）",
         "抢前准备：",
-        "1 建行App→理财产品→模糊搜索",
+        "1 建行APP理财产品→搜索关键字",
         "2 收益率降序排列",
         "3 选中产品→加入关注",
         "4 临近9点打开悬浮闹钟",
         "9:00 抢购：",
-        "5 打开「我的关注」，9:00 进入产品页",
-        "6 全部购买→确认→连点确定至「资金冻结」即成功",
+        "5 打开「我的关注」，9:00 进入产品页购买",
+        "6 全部购买→连点确定→【资金冻结】即成功",
         "7 撤销：回持仓页操作",
         "",
         "💡 理财非存款，投资须谨慎；以产品说明书为准，不构成投资建议。",

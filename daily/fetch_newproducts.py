@@ -799,6 +799,13 @@ def build():
         else:
             items.append(item)
 
+    # E151：预告窗口统一收口——网页新品预告只画 add_workdays(today,6) 末日之前的泳道，
+    # 但原脚本把窗口外的产品也写进 items（12-09 混入 12-21 募集/12-22 成立三只，
+    # 网页看不见、小红书图文却全量取用）。这里在落库前按募集起始日裁掉窗口外产品，
+    # 与前端 days 时间轴严格同源；无募集日时退回成立日。
+    window_start = today
+    window_end = add_workdays(today, 6)
+    items = [it for it in items if (it.get("raiseStart") or it["establish"]) <= window_end]
     items.sort(key=lambda x: (x["raiseStart"] or x["establish"], x["issuer"]))
     lanes = []
     for it in items:
@@ -812,11 +819,9 @@ def build():
         lane["products"].append(it)
     lanes.sort(key=lambda l: (-len(l["products"]), l["channel"]))
 
-    window_start = today
     # 2026-11-27：预告窗口 = 含今天共 7 个工作日（T 起第 6 个工作日，即 add_workdays(today, 6)）。
     # 与份额确认日同口径：跳周末与法定节假日（MARKET_HOLIDAYS 与前端同源）。
-    # 因此 11-27（周五）起窗口到 12-07（周一）；前端泳道同样只列这 7 个工作日。
-    window_end = add_workdays(today, 6)
+    # E151：窗口计算已上移到 items 落库前，并用于裁掉窗口外产品，确保网页与图文同源。
     payload = {
         "asOf": today,
         "fetchedAt": datetime.now(CN).strftime("%Y-%m-%d %H:%M"),
