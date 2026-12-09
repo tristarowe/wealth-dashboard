@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-09a22",
+  "version": "2026-12-09a23",
   "protected": {
     "index.html": [
       "mv-under",
@@ -1318,7 +1318,13 @@
       "E148 今日泳道加亮 + 「今日」标记",
       "def render_html_page(lane_rows, date_cn, total_count, today=\"\"):",
       "badge = '<span class=\"today-tag\">今日</span>' if is_today else \"\"",
-      "【9:00 抢购流程】"
+      "【抢购攻略】",
+      "E149：只保留募集起始日 >= T 日的产品",
+      "if (p.get(\"raiseStart\") or \"\") < today:",
+      "<h3>抢购攻略</h3>",
+      "<div class=\"col\"><h4>抢前准备</h4>",
+      "<b>悬浮闹钟</b>",
+      "<b>进入产品页</b>"
     ],
     "assets/privacy.js": [
       "产品详情下钻页 2026-11-30",
