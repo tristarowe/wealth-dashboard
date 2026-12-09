@@ -1,6 +1,6 @@
 window.REPORT_DATA = {
-  "asOf": "2026-12-08",
-  "fetchedAt": "2026-12-08 19:03",
+  "asOf": "2026-12-09",
+  "fetchedAt": "2026-12-09 08:10",
   "products": [
     {
       "id": "p2150",
@@ -10,7 +10,7 @@ window.REPORT_DATA = {
       "regCode": "Z7000926002150",
       "shareCode": "5811226799",
       "inception": "2026-10-29",
-      "latestDate": "2026-12-07",
+      "latestDate": "2026-12-08",
       "officialAnnual": null,
       "officialAsOf": null,
       "dates": [
@@ -41,7 +41,8 @@ window.REPORT_DATA = {
         "2026-12-02",
         "2026-12-03",
         "2026-12-04",
-        "2026-12-07"
+        "2026-12-07",
+        "2026-12-08"
       ],
       "nav": [
         1.0,
@@ -71,6 +72,7 @@ window.REPORT_DATA = {
         1.0014,
         1.002,
         1.0021,
+        1.0022,
         1.0022
       ],
       "per10k": [
@@ -101,7 +103,8 @@ window.REPORT_DATA = {
         1.0,
         6.0,
         1.0,
-        1.0
+        1.0,
+        0.0
       ],
       "sourceName": "交银理财官网"
     },
@@ -113,7 +116,7 @@ window.REPORT_DATA = {
       "regCode": "Z7000726000157",
       "shareCode": "",
       "inception": "2026-03-03",
-      "latestDate": "2026-12-07",
+      "latestDate": "2026-12-08",
       "officialAnnual": null,
       "officialAsOf": null,
       "dates": [
@@ -396,7 +399,8 @@ window.REPORT_DATA = {
         "2026-12-04",
         "2026-12-05",
         "2026-12-06",
-        "2026-12-07"
+        "2026-12-07",
+        "2026-12-08"
       ],
       "nav": [
         1.0,
@@ -678,7 +682,8 @@ window.REPORT_DATA = {
         1.023705,
         1.023746,
         1.023787,
-        1.024172
+        1.024172,
+        1.024249
       ],
       "per10k": [
         null,
@@ -960,10 +965,11 @@ window.REPORT_DATA = {
         0.26,
         0.41,
         0.41,
-        3.85
+        3.85,
+        0.77
       ],
       "sourceName": "建设银行代销净值",
-      "latestNav": 1.024172
+      "latestNav": 1.024249
     },
     {
       "id": "p2218",
@@ -973,7 +979,7 @@ window.REPORT_DATA = {
       "regCode": "Z7002626002218",
       "shareCode": "AF266423B",
       "inception": "2026-08-25",
-      "latestDate": "2026-12-07",
+      "latestDate": "2026-12-08",
       "officialAnnual": null,
       "officialAsOf": null,
       "dates": [
@@ -1046,7 +1052,8 @@ window.REPORT_DATA = {
         "2026-12-02",
         "2026-12-03",
         "2026-12-04",
-        "2026-12-07"
+        "2026-12-07",
+        "2026-12-08"
       ],
       "nav": [
         1.0001,
@@ -1118,6 +1125,7 @@ window.REPORT_DATA = {
         1.0092,
         1.0093,
         1.0093,
+        1.0105,
         1.0105
       ],
       "per10k": [
@@ -1190,7 +1198,8 @@ window.REPORT_DATA = {
         0.0,
         1.0,
         0.0,
-        12.0
+        12.0,
+        0.0
       ],
       "sourceName": "中国理财网",
       "latestNav": 1.0105
