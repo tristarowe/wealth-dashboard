@@ -23,6 +23,7 @@
   E155 用户定案作废空列口径：删除无新品泳道、只画有产品的日期列，表头紧贴标题；文案标签含 #建行理财 #建行新品 #理财新品。
   2026-12-09 E156：用户三选一改选 C 清爽天蓝；卡片改等高（同一行卡片拉伸到统一高度）；「今日」徽章移到表头日期同行右侧（原在日期下一行）。
   2026-12-09 E157：删右上角「N只在售」胶囊徽章；图片标题与文案标题「N只在售」改「N只预售」。
+  2026-12-09 E158：图片正中间（卡片区与攻略区之间空白）加长分割线水印「📕95088452077」；微信新品推送位改为推该图文（标题「建行新品」），不新增推送条数、不额外花额度。
 - 文案：daily/xhs_note.md（标题 + 正文 + 话题标签 + 图片直链），手机复制即用。
 - 图床：复用 img_host.upload_self 上传到 snapshots/xhs/（GitHub CDN/Pages），拿直链写进文案；
   上传失败不阻断，图仍落本地 snapshots/xhs/ 供人工取用。
@@ -263,9 +264,18 @@ CSS = """
 }
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{width:1080px;height:1440px;overflow:hidden}
-body{font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC","Noto Sans CJK JP",sans-serif;
+body{position:relative;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC","Noto Sans CJK JP",sans-serif;
   color:var(--ink);padding:48px 42px 40px;display:flex;flex-direction:column;-webkit-font-smoothing:antialiased;
   background:linear-gradient(160deg,#F7FBFE 0%,#EFF5FC 60%,#E6F1FA 100%)}
+/* E158：图片正中间长分割线水印（📕95088452077）——横线 + 居中文字，绝对定位不吃 flex 布局 */
+.xhs-wm{position:absolute;left:42px;right:42px;top:50%;transform:translateY(-50%);
+  display:flex;align-items:center;gap:20px;pointer-events:none;z-index:2;opacity:.9}
+.xhs-wm::before,.xhs-wm::after{content:"";flex:1;height:2px;border-radius:2px;
+  background:linear-gradient(90deg,rgba(43,122,199,0),rgba(43,122,199,.45))}
+.xhs-wm::after{background:linear-gradient(90deg,rgba(43,122,199,.45),rgba(43,122,199,0))}
+.xhs-wm span{flex:none;font-size:26px;font-weight:800;letter-spacing:2px;color:var(--accent-deep);
+  background:rgba(255,255,255,.82);border:2px solid rgba(43,122,199,.35);border-radius:22px;
+  padding:8px 22px;white-space:nowrap;box-shadow:0 2px 8px rgba(43,122,199,.08)}
 .pagehead{flex:none;display:flex;align-items:flex-end;justify-content:space-between;
   padding-left:18px;border-left:8px solid var(--pagebar);padding-bottom:12px;margin-bottom:22px}
 .pagehead h2{font-size:50px;font-weight:900;color:var(--ink-strong);letter-spacing:1px;line-height:1.1}
@@ -401,6 +411,7 @@ def render_html_page(lane_rows, date_cn, total_count, today=""):
         + "".join(heads) + "".join(cells) + '</div>'
         + guide
         + '<div class="warn">理财非存款 · 投资须谨慎 · 以产品说明书为准</div>'
+        + '<div class="xhs-wm"><span>📕95088452077</span></div>'
     )
     return f"<!doctype html><html><head><meta charset=utf-8><style>{CSS}</style></head><body>{body}</body></html>"
 

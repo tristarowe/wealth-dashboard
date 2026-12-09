@@ -15,6 +15,8 @@ from push_once import (already_pushed_today, force_enabled, has_sent_today,
 ROOT = Path(__file__).resolve().parent.parent
 STATS = Path(__file__).resolve().parent / "stats.json"
 META = Path(__file__).resolve().parent / "shot_meta.json"
+XHS_NOTE = Path(__file__).resolve().parent / "xhs_note.md"
+XHS_META = Path(__file__).resolve().parent / "xhs_note_meta.json"
 
 KEY = os.environ.get("SERVERCHAN_SENDKEY", "").strip()
 KEY_FILE = Path(__file__).resolve().parent / "serverchan.key"
@@ -88,6 +90,50 @@ def compose_new_products(groups, img_url, img_link=None):
         desp += f"![新品预告]({img_url})"
         desp += f"\n\n[点此查看原图（可放大）]({img_link or img_url})"
     return "新品预告", desp
+
+
+def xhs_today():
+    """E158：读取当天小红书图文（xhs_note.py 早间先于 notify 生成）。
+    元数据 asOf 必须是北京时间当天紧凑日期且图片直链齐全，否则返回 None 走原新品预告兜底。"""
+    if not XHS_NOTE.exists() or not XHS_META.exists():
+        return None
+    try:
+        meta = json.loads(XHS_META.read_text(encoding="utf-8"))
+    except ValueError:
+        return None
+    if (meta.get("asOf") or "") != datetime.now(BJ_TZ).strftime("%Y%m%d"):
+        return None
+    urls = [u for u in (meta.get("imageUrls") or []) if u]
+    if not urls:
+        # 直链缺失时现传本地图（早间 xhs_note.py 通常已上传；此处兜底避免退回旧推送）
+        for rel in meta.get("images") or []:
+            p = ROOT / str(rel).replace("\\", "/")
+            if p.exists():
+                got, _ = upload(p)
+                if got:
+                    urls.append(got)
+                    break
+    if not urls:
+        return None
+    try:
+        body = XHS_NOTE.read_text(encoding="utf-8").strip()
+    except OSError:
+        return None
+    if not body:
+        return None
+    return urls[0], body
+
+
+def compose_xhs_push(image_url, note_body):
+    """E158：把小红书图文塞进原「新品预告」推送位——标题「建行新品」，
+    正文 = 竖版图（可点开放大）+ 分隔线 + 文案全文，不新增推送条数、不额外花额度。"""
+    desp = (
+        f"![建行新品]({image_url})\n\n"
+        f"[点此查看原图（可放大）]({image_url})\n\n"
+        f"{DIVIDER}\n\n"
+        f"{note_body}"
+    )
+    return "建行新品", desp
 
 
 def fallback_groups():
@@ -298,21 +344,29 @@ def main():
     else:
         print("缺少新品预告图：", newprod, file=sys.stderr)
 
+    # E158：早间第二条推送位改推小红书图文（标题「建行新品」），仍是原来那一条，
+    # 不新增推送、不额外花 Server酱 额度；当日图文缺失时回退原新品预告，避免空推送。
+    xhs = xhs_today()
     np_items = []
-    if META.exists():
-        np_items = json.loads(META.read_text(encoding="utf-8")).get("newProducts") or []
-    if not np_items:
-        np_items = fallback_groups()
-        if np_items:
-            print("截图元数据缺失，改用页面底稿生成新品预告", file=sys.stderr)
-    if np_items:
-        np_title, np_desp = compose_new_products(np_items, newprod_url, newprod_link)
-        if not newprod_url:
-            np_desp += "\n\n（新品预告图片生成失败，本条仅文字）"
+    if not xhs:
+        if META.exists():
+            np_items = json.loads(META.read_text(encoding="utf-8")).get("newProducts") or []
+        if not np_items:
+            np_items = fallback_groups()
+            if np_items:
+                print("截图元数据缺失，改用页面底稿生成新品预告", file=sys.stderr)
+    if xhs or np_items:
+        if xhs:
+            np_title, np_desp = compose_xhs_push(*xhs)
+            print("早间新品推送改用小红书图文（E158）：", np_title, file=sys.stderr)
+        else:
+            np_title, np_desp = compose_new_products(np_items, newprod_url, newprod_link)
+            if not newprod_url:
+                np_desp += "\n\n（新品预告图片生成失败，本条仅文字）"
         if "--test" in sys.argv:
             np_title = "【测试】" + np_title
         if send(np_title, np_desp):
-            mark_sent("newprod", "新品预告已推送")
+            mark_sent("newprod", "建行新品图文已推送" if xhs else "新品预告已推送")
         else:
             _queue_pending("新品预告", np_title, np_desp)
             print("Server酱额度用尽：新品预告已入队待补推", file=sys.stderr)

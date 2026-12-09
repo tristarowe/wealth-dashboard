@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-09a30",
+  "version": "2026-12-09a31",
   "protected": {
     "index.html": [
       "mv-under",
@@ -1339,7 +1339,10 @@
       "E152：提高配色对比度消除灰蒙蒙",
       ".guide .col.buy{flex:1.25}",
       "整体改莫兰迪浅色系",
-      "if window_end and anchor > window_end:"
+      "if window_end and anchor > window_end:",
+      "E158：图片正中间（卡片区与攻略区之间空白）加长分割线水印",
+      ".xhs-wm{position:absolute;left:42px;right:42px;top:50%;transform:translateY(-50%);",
+      "<div class=\"xhs-wm\"><span>📕95088452077</span></div>"
     ],
     "assets/privacy.js": [
       "产品详情下钻页 2026-11-30",
@@ -1397,7 +1400,13 @@
       "失败告警仅记录日志，不单独推送微信",
       "E129",
       "def _queue_pending(",
-      "已入队待补推（不当作已处理）"
+      "已入队待补推（不当作已处理）",
+      "E158：早间第二条推送位改推小红书图文（标题「建行新品」）",
+      "def xhs_today():",
+      "def compose_xhs_push(image_url, note_body):",
+      "XHS_NOTE = Path(__file__).resolve().parent / \"xhs_note.md\"",
+      "早间新品推送改用小红书图文（E158）",
+      "mark_sent(\"newprod\", \"建行新品图文已推送\" if xhs else \"新品预告已推送\")"
     ],
     "daily/notify_report.py": [
       "from notify import send",
