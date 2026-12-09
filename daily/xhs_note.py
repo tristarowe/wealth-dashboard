@@ -395,7 +395,7 @@ def render_html_page(lane_rows, date_cn, total_count, today=""):
             )
     guide = (
         '<div class="guide"><h3>抢购攻略</h3>'
-        '<div class="notice">⚠ 仅当日新品可搜 · 9点前买入无效 · 余额只留购买金额（其它可暂存龙钱宝）</div>'
+        '<div class="notice">‼️ 仅当日新品可搜 · 9点前买入无效 · 余额只留购买金额（其它可暂存龙钱宝）</div>'
         '<div class="cols">'
         '<div class="col"><h4>抢前准备</h4>'
         '<div class="step"><span class="n">1</span><div>建行APP理财产品→<b>搜索关键字</b></div></div>'
@@ -474,7 +474,7 @@ def compose_note(products, image_urls, base_date):
     lines += [
         "",
         "【抢购攻略】",
-        "⚠ 仅当日新品可搜 · 9点前买入无效 · 余额只留购买金额（其它可暂存龙钱宝）",
+        "‼️ 仅当日新品可搜 · 9点前买入无效 · 余额只留购买金额（其它可暂存龙钱宝）",
         "【抢前准备】",
         "① 建行APP理财产品→搜索关键字",
         "② 收益率降序排列",
