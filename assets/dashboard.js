@@ -1,7 +1,7 @@
 (function () {
   /* 版本标记：index.html 的 boot() 据此识别旧缓存脚本并强制以时间戳重载
-     E138：产品数三处口径统一（顶部/持仓汇总/交易流水），缓存戳 20261209d */
-  window.__NP_LAYOUT_VERSION = '20261209d';
+     E138：产品数三处口径统一（顶部/持仓汇总/交易流水），缓存戳 20261209e */
+  window.__NP_LAYOUT_VERSION = '20261209e';
   var DATA = window.REPORT_DATA;
   if (!DATA || !Array.isArray(DATA.products)) return;
 
@@ -2685,7 +2685,7 @@
         markPoint/markLine + SVG 渲染器（约 500KB，gzip 173KB），并在首屏 init 后
         立即用 fetch 预热 HTTP 缓存、load 完成后空闲注入脚本——用户读首屏这几秒里
         图库已就绪，切到趋势页几乎不再等待。 */
-  var CHART_URL = './_shared/js/echarts.slim.js?v=20261209d';
+  var CHART_URL = './_shared/js/echarts.slim.js?v=20261209e';
   function injectEcharts() {
     if (window.echarts || window.__ECHARTS_INJECTED__) return;
     window.__ECHARTS_INJECTED__ = true;
@@ -3375,7 +3375,10 @@
     var base = String(p.short || p.name || '—')
       .replace(/[（(][^）)]*[）)]/g, '')                 // 去所有括号修饰
       .replace(/[\u4e00-\u9fa5]{2,6}[·•\-－—]/, '')     // 去系列子名前缀（优盛·等）
-      .replace(/最短持有|最低持有|持有期|固定收益类|固收类|增强型|增强类|理财产品|理财计划/g, '')
+      /* E142 产品库名称持有期残留期字修复：把「最短持有期/最低持有期」作为更长整体优先删除，
+         避免正则先命中「最短持有」后残留单个「期」字（周周鑫最短持有期286号→周周鑫期286号）。
+         天数/月数写在主体里的产品（稳富7天持有期9号→稳富7天9号）口径不变。 */
+      .replace(/最短持有期|最低持有期|最短持有|最低持有|持有期|固定收益类|固收类|增强型|增强类|理财产品|理财计划/g, '')
       /* 去风险收益定位词（非产品系列名）：固收稳利/增利稳健/固收增利等，系列名（安盈象/阳光金/稳富等）保留 */
       .replace(/固收稳利|增利稳健|固收增利|固收增强|固收精选|固收添益|固收/g, '')
       .replace(/产品(?=第\d+期|$)/g, '')                 // 去「产品」字样（如 添利产品第2期 → 添利第2期）
