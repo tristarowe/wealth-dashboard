@@ -267,15 +267,20 @@ html,body{width:1080px;height:1440px;overflow:hidden}
 body{position:relative;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC","Noto Sans CJK JP",sans-serif;
   color:var(--ink);padding:48px 42px 40px;display:flex;flex-direction:column;-webkit-font-smoothing:antialiased;
   background:linear-gradient(160deg,#F7FBFE 0%,#EFF5FC 60%,#E6F1FA 100%)}
-/* E158：图片正中间长分割线水印（📕95088452077）——横线 + 居中文字，绝对定位不吃 flex 布局 */
-.xhs-wm{position:absolute;left:42px;right:42px;top:50%;transform:translateY(-50%);
-  display:flex;align-items:center;gap:20px;pointer-events:none;z-index:2;opacity:.9}
+/* E158：水印落在泳道卡片区与抢购攻略之间的空白区正中——flex 空槽吸收剩余空间，
+   产品数不同导致空白高度变化时仍自动居中；字体半透明 */
+.wm-slot{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;pointer-events:none}
+.xhs-wm{width:100%;display:flex;align-items:center;gap:20px;z-index:2}
 .xhs-wm::before,.xhs-wm::after{content:"";flex:1;height:2px;border-radius:2px;
-  background:linear-gradient(90deg,rgba(43,122,199,0),rgba(43,122,199,.45))}
-.xhs-wm::after{background:linear-gradient(90deg,rgba(43,122,199,.45),rgba(43,122,199,0))}
-.xhs-wm span{flex:none;font-size:26px;font-weight:800;letter-spacing:2px;color:var(--accent-deep);
-  background:rgba(255,255,255,.82);border:2px solid rgba(43,122,199,.35);border-radius:22px;
-  padding:8px 22px;white-space:nowrap;box-shadow:0 2px 8px rgba(43,122,199,.08)}
+  background:linear-gradient(90deg,rgba(43,122,199,0),rgba(43,122,199,.28))}
+.xhs-wm::after{background:linear-gradient(90deg,rgba(43,122,199,.28),rgba(43,122,199,0))}
+.xhs-wm span{flex:none;font-size:26px;font-weight:800;letter-spacing:2px;
+  color:rgba(31,95,158,.42);background:rgba(255,255,255,.42);
+  border:2px solid rgba(43,122,199,.18);border-radius:22px;
+  padding:8px 22px;white-space:nowrap}
+/* E158：右上角落款 */
+.xhs-sign{position:absolute;top:48px;right:42px;font-size:20px;font-weight:700;
+  color:rgba(122,147,165,.62);letter-spacing:1px;z-index:2;pointer-events:none}
 .pagehead{flex:none;display:flex;align-items:flex-end;justify-content:space-between;
   padding-left:18px;border-left:8px solid var(--pagebar);padding-bottom:12px;margin-bottom:22px}
 .pagehead h2{font-size:50px;font-weight:900;color:var(--ink-strong);letter-spacing:1px;line-height:1.1}
@@ -309,7 +314,7 @@ body{position:relative;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJ
 .card .meta .k{color:var(--muted)}
 .card .meta .v{color:var(--ink-strong);font-weight:800}
 /* E152 下半段：攻略收拢贴底、内部无空白 */
-.guide{flex:none;margin-top:auto;background:var(--guide-bg);border:2px solid var(--guide-bd);border-radius:18px;
+.guide{flex:none;margin-top:0;background:var(--guide-bg);border:2px solid var(--guide-bd);border-radius:18px;
   padding:20px 24px 18px;display:flex;flex-direction:column;gap:12px;box-shadow:0 4px 14px rgba(20,50,40,.05)}
 .guide h3{font-size:32px;font-weight:900;color:var(--ink-strong);letter-spacing:1px}
 .guide .notice{background:var(--notice-bg);border:2px solid var(--notice-bd);border-radius:11px;
@@ -409,9 +414,10 @@ def render_html_page(lane_rows, date_cn, total_count, today=""):
         f'<div class="sub">{html.escape(date_cn)} · 募集日时间轴</div></div></div>'
         f'<div class="lanes" style="--cols:{len(lane_rows)};--rows:{max_rows}">'
         + "".join(heads) + "".join(cells) + '</div>'
+        + '<div class="wm-slot"><div class="xhs-wm"><span>📕95088452077</span></div></div>'
         + guide
         + '<div class="warn">理财非存款 · 投资须谨慎 · 以产品说明书为准</div>'
-        + '<div class="xhs-wm"><span>📕95088452077</span></div>'
+        + '<div class="xhs-sign">美美吃上了</div>'
     )
     return f"<!doctype html><html><head><meta charset=utf-8><style>{CSS}</style></head><body>{body}</body></html>"
 

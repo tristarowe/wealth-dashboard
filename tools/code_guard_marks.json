@@ -1340,9 +1340,12 @@
       ".guide .col.buy{flex:1.25}",
       "整体改莫兰迪浅色系",
       "if window_end and anchor > window_end:",
-      "E158：图片正中间（卡片区与攻略区之间空白）加长分割线水印",
-      ".xhs-wm{position:absolute;left:42px;right:42px;top:50%;transform:translateY(-50%);",
-      "<div class=\"xhs-wm\"><span>📕95088452077</span></div>"
+      "E158：水印落在泳道卡片区与抢购攻略之间的空白区正中",
+      ".wm-slot{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;pointer-events:none}",
+      ".xhs-sign{position:absolute;top:48px;right:42px;",
+      "color:rgba(31,95,158,.42);background:rgba(255,255,255,.42);",
+      "<div class=\"wm-slot\"><div class=\"xhs-wm\"><span>📕95088452077</span></div></div>",
+      "<div class=\"xhs-sign\">美美吃上了</div>"
     ],
     "assets/privacy.js": [
       "产品详情下钻页 2026-11-30",
