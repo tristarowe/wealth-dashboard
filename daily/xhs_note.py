@@ -343,8 +343,9 @@ body{position:relative;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJ
 .card .meta .v.late{color:#C62828;font-weight:900}
 /* E175：柔和卡片——攻略白底细边、圆角小容器 */
 /* E179：抢购攻略 G1 适度拉高——容器内边距 14/13、gap 8，步骤行距 1.38、行间距 7（G2 折行弃用） */
+/* E180：声明贴底（取消 .warn 底部 52px 留白）+ 攻略再拉高一档 W1（行距 1.44、行间距 9，左右内边距不变防折行） */
 .guide{flex:none;margin-top:0;background:var(--guide-bg);border:1px solid var(--guide-bd);border-radius:16px;
-  padding:14px 14px 13px;display:flex;flex-direction:column;gap:8px;box-shadow:none}
+  padding:16px 14px 15px;display:flex;flex-direction:column;gap:9px;box-shadow:none}
 .guide h3{font-size:38px;font-weight:900;color:var(--ink-strong);letter-spacing:1px}
 .guide .notice{background:var(--notice-bg);border:2px solid var(--notice-bd);border-radius:11px;
   padding:9px 12px;font-size:23px;color:var(--notice-ink);line-height:1.4;font-weight:600}
@@ -352,18 +353,19 @@ body{position:relative;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJ
 /* E178：按用户要求，攻略两列去掉蓝底填充改细边框（标题/序号保留原配色） */
 .guide .col{flex:1;min-width:0;background:transparent;border:1px solid #DCE6EE;border-radius:10px;padding:12px 12px}
 .guide .col.buy{flex:1.2}
-.guide .col h4{font-size:29px;font-weight:900;color:var(--h4);margin-bottom:7px;
+.guide .col h4{font-size:29px;font-weight:900;color:var(--h4);margin-bottom:8px;
   display:flex;align-items:center;gap:9px}
 .guide .col h4:before{content:"";width:8px;height:26px;background:var(--bar);border-radius:3px}
-.guide .step{display:flex;align-items:flex-start;gap:6px;font-size:25px;color:var(--ink);line-height:1.38;margin-bottom:7px}
+.guide .step{display:flex;align-items:flex-start;gap:6px;font-size:25px;color:var(--ink);line-height:1.44;margin-bottom:9px}
 .guide .step .n{flex:none;width:32px;height:32px;border-radius:50%;background:var(--step-n);color:#fff;
   font-size:18px;font-weight:900;display:flex;align-items:center;justify-content:center}
 .guide .step b{color:var(--ink-strong)}
 .guide .col.buy h4{color:var(--buy-h4)}
 .guide .col.buy h4:before{background:var(--buy-bar)}
 .guide .col.buy .step .n{background:var(--buy-n)}
-.guide .col.buy .step{margin-bottom:7px}
-.warn{flex:none;text-align:center;font-size:21px;color:var(--muted);margin:5px 0 52px;font-weight:600}
+.guide .col.buy .step{margin-bottom:9px}
+/* E180：声明文字贴到图片最底边（原底部留白 52px → 0，仅剩 body 自身 20px 内边距） */
+.warn{flex:none;text-align:center;font-size:21px;color:var(--muted);margin:5px 0 0;font-weight:600}
 /* E170：版式「A 清爽卡片」泳道网格——时间轴 .tl/.row 结构已废弃删除；
    卡片/表头字号统一走 --d-* 变量，按列宽等比放大：单列×2.4、双列×2.0、三列×1.42、四列×1.10。 */
 """
