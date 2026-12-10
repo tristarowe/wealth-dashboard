@@ -1,18 +1,18 @@
 {
-  "date": "2026-12-09",
+  "date": "2026-12-10",
   "sent": [
     "income",
     "newprod",
     "bugcheck"
   ],
   "skipped": [],
-  "updatedAt": "2026-12-09T08:40:29+08:00",
+  "updatedAt": "2026-12-10T08:37:36+08:00",
   "completed": true,
-  "runId": "48192763717",
+  "runId": "48436489742",
   "note": "当日推送幂等标记；由 notify.py / cloud_bugcheck.py / notify_report.py 维护。",
   "reasons": {
     "income": "收益长图已推送",
-    "newprod": "新品预告已推送",
+    "newprod": "建行新品图文已推送",
     "bugcheck": "首轮三连推已包含排查报告"
   }
 }
