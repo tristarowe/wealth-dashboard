@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-10a50",
+  "version": "2026-12-10a51",
   "protected": {
     "index.html": [
       "mv-under",
@@ -1362,7 +1362,7 @@
       "E175：B 柔和卡片配色",
       "background:#F4F7FA}",
       "background:transparent;border-radius:0;padding:16px 14px;border:none}",
-      ".lane-hd{min-width:0;background:var(--head-bg);border-top:none;border-radius:24px;",
+      ".lane-hd{min-width:0;background:var(--head-bg);border:1px solid var(--head-bd);border-radius:24px;",
       "box-shadow:0 2px 6px rgba(20,50,80,.04)",
       ".wm-slot{flex:1;min-height:52px;",
       "def late_establish(start, establish)",
@@ -1373,7 +1373,14 @@
       "攻略两列去掉蓝底填充改细边框",
       ".guide .col{flex:1;min-width:0;background:transparent;border:1px solid #DCE6EE",
       "分割线存在感降低（2px/.28 → 1px/.12）",
-      ".xhs-wm span{flex:none;font-size:24px;font-weight:600;letter-spacing:1px;"
+      ".xhs-wm span{flex:none;font-size:24px;font-weight:600;letter-spacing:1px;",
+      "E179：表头 Q 版明亮天蓝——普通 #D2E9F7 细边 #AFD8EE、今日 #8CCBF0 描边 #2B9BD0",
+      "--head-bg:#D2E9F7;--head-bd:#AFD8EE;",
+      "--today-bg:#8CCBF0;--today-ink:#123A5A;--today-bd:#2B9BD0;",
+      ".lane-hd.today{background:var(--today-bg);color:var(--today-ink);border-color:var(--today-bd);box-shadow:none}",
+      "E179：抢购攻略 G1 适度拉高——容器内边距 14/13、gap 8，步骤行距 1.38、行间距 7",
+      "padding:14px 14px 13px;display:flex;flex-direction:column;gap:8px;box-shadow:none}",
+      ".guide .step{display:flex;align-items:flex-start;gap:6px;font-size:25px;color:var(--ink);line-height:1.38;margin-bottom:7px}"
     ],
     "assets/privacy.js": [
       "产品详情下钻页 2026-11-30",

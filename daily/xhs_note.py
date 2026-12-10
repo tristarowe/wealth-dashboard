@@ -262,9 +262,10 @@ CSS = """
   --ink:#2B4051;--ink-strong:#173B57;--ink-soft:#46657C;--muted:#7A93A5;
   --accent:#2B7AC7;--accent-deep:#1F5F9E;
   /* E175：B 柔和卡片配色——浅灰底 / 白容器 / 胶囊浅蓝表头 / 细边框白卡 */
-  --pagebar:#2B7AC7;--head-bg:#EAF3FB;--head-bd:#2B7AC7;
-  --today-bg:#BFE3FA;--today-ink:#164A70;--today-bd:#BFE3FA;
-  --tag-bg:#2B7AC7;--tag-ink:#FFFFFF;
+  /* E179：表头 Q 版明亮天蓝——普通 #D2E9F7 细边 #AFD8EE、今日 #8CCBF0 描边 #2B9BD0（用户四档 P/Q/R/S 选 Q） */
+  --pagebar:#2B7AC7;--head-bg:#D2E9F7;--head-bd:#AFD8EE;
+  --today-bg:#8CCBF0;--today-ink:#123A5A;--today-bd:#2B9BD0;
+  --tag-bg:#1E7FB0;--tag-ink:#FFFFFF;
   --card-bg:#FFFFFF;--card-bd:#E6EDF4;
   --rk-bg:#E6F1FB;--rk-ink:#1F5F9E;
   --guide-bg:#FFFFFF;--guide-bd:#E6EDF4;
@@ -309,13 +310,13 @@ body{position:relative;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJ
 .lanes{flex:none;display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));
   grid-template-rows:auto repeat(var(--rows),minmax(0,1fr));gap:12px 14px;align-content:start;align-items:stretch;
   background:transparent;border-radius:0;padding:16px 14px;border:none}
-.lane-hd{min-width:0;background:var(--head-bg);border-top:none;border-radius:24px;
+.lane-hd{min-width:0;background:var(--head-bg);border:1px solid var(--head-bd);border-radius:24px;
   padding:10px 8px;text-align:center;font-size:var(--d-day);font-weight:900;color:var(--ink-strong);
   display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px}
 /* E156：日期与「今日」徽章同一行，徽章紧跟在「周三」右侧；只数单独第二行 */
 .lane-hd .hd-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 7px;line-height:1.2}
 .lane-hd .cnt{font-size:var(--d-cnt);font-weight:700;color:var(--ink-soft);line-height:1.2}
-.lane-hd.today{background:var(--today-bg);color:var(--today-ink);box-shadow:none}
+.lane-hd.today{background:var(--today-bg);color:var(--today-ink);border-color:var(--today-bd);box-shadow:none}
 .lane-hd.today .cnt{color:var(--today-ink)}
 .today-tag{display:inline-block;background:var(--tag-bg);color:var(--tag-ink);font-size:var(--d-tag);font-weight:900;
   border-radius:5px;padding:1px 8px;letter-spacing:1px;line-height:1.2}
@@ -341,26 +342,27 @@ body{position:relative;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJ
 /* E176：成立日超过募集起始日 T+2（自然日）标红提醒 */
 .card .meta .v.late{color:#C62828;font-weight:900}
 /* E175：柔和卡片——攻略白底细边、圆角小容器 */
+/* E179：抢购攻略 G1 适度拉高——容器内边距 14/13、gap 8，步骤行距 1.38、行间距 7（G2 折行弃用） */
 .guide{flex:none;margin-top:0;background:var(--guide-bg);border:1px solid var(--guide-bd);border-radius:16px;
-  padding:10px 14px 9px;display:flex;flex-direction:column;gap:6px;box-shadow:none}
+  padding:14px 14px 13px;display:flex;flex-direction:column;gap:8px;box-shadow:none}
 .guide h3{font-size:38px;font-weight:900;color:var(--ink-strong);letter-spacing:1px}
 .guide .notice{background:var(--notice-bg);border:2px solid var(--notice-bd);border-radius:11px;
-  padding:7px 11px;font-size:23px;color:var(--notice-ink);line-height:1.4;font-weight:600}
+  padding:9px 12px;font-size:23px;color:var(--notice-ink);line-height:1.4;font-weight:600}
 .guide .cols{display:flex;gap:9px}
 /* E178：按用户要求，攻略两列去掉蓝底填充改细边框（标题/序号保留原配色） */
-.guide .col{flex:1;min-width:0;background:transparent;border:1px solid #DCE6EE;border-radius:10px;padding:9px 11px}
+.guide .col{flex:1;min-width:0;background:transparent;border:1px solid #DCE6EE;border-radius:10px;padding:12px 12px}
 .guide .col.buy{flex:1.2}
-.guide .col h4{font-size:29px;font-weight:900;color:var(--h4);margin-bottom:5px;
+.guide .col h4{font-size:29px;font-weight:900;color:var(--h4);margin-bottom:7px;
   display:flex;align-items:center;gap:9px}
 .guide .col h4:before{content:"";width:8px;height:26px;background:var(--bar);border-radius:3px}
-.guide .step{display:flex;align-items:flex-start;gap:6px;font-size:25px;color:var(--ink);line-height:1.32;margin-bottom:5px}
+.guide .step{display:flex;align-items:flex-start;gap:6px;font-size:25px;color:var(--ink);line-height:1.38;margin-bottom:7px}
 .guide .step .n{flex:none;width:32px;height:32px;border-radius:50%;background:var(--step-n);color:#fff;
   font-size:18px;font-weight:900;display:flex;align-items:center;justify-content:center}
 .guide .step b{color:var(--ink-strong)}
 .guide .col.buy h4{color:var(--buy-h4)}
 .guide .col.buy h4:before{background:var(--buy-bar)}
 .guide .col.buy .step .n{background:var(--buy-n)}
-.guide .col.buy .step{margin-bottom:5px}
+.guide .col.buy .step{margin-bottom:7px}
 .warn{flex:none;text-align:center;font-size:21px;color:var(--muted);margin:5px 0 52px;font-weight:600}
 /* E170：版式「A 清爽卡片」泳道网格——时间轴 .tl/.row 结构已废弃删除；
    卡片/表头字号统一走 --d-* 变量，按列宽等比放大：单列×2.4、双列×2.0、三列×1.42、四列×1.10。 */
