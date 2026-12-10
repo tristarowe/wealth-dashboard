@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-09a44",
+  "version": "2026-12-09a45",
   "protected": {
     "index.html": [
       "mv-under",
@@ -1348,7 +1348,6 @@
       "f'<div class=\"lanes\" style=\"--cols:{n_lanes};--rows:{max_rows}\">'",
       "泳道卡片字号档位 scale=",
       "f'<div class=\"lane-hd{\" today\" if is_today else \"\"}\" style=\"grid-column:{li + 1};grid-row:1\">'",
-      "LANE_SCALE_REF = 2.0",
       ".card .meta .rk{margin-left:auto",
       "'<div class=\"top\"><span class=\"nm\">' + html.escape(short_label(p)) + '</span></div>'",
       "ap.add_argument(\"--keep-today\"",
@@ -1356,7 +1355,11 @@
       "E171：今日泳道只在「当天收工后」",
       ".card .meta .kv{display:inline-flex",
       "f'<span class=\"kv\"><span class=\"k\">募集</span><span class=\"v\">",
-      ".lane-hd .hd-top{display:flex;flex-wrap:wrap"
+      ".lane-hd .hd-top{display:flex;flex-wrap:wrap",
+      "LANE_SCALE_WIDE = 1.25    # E173",
+      "E173：A 清爽卡片——字号档位定案",
+      "if n == 1:\n        return LANE_SCALE_MAX",
+      "return round(max(0.5, LANE_SCALE_WIDE * base), 2)"
     ],
     "assets/privacy.js": [
       "产品详情下钻页 2026-11-30",

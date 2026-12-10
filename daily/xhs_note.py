@@ -366,19 +366,27 @@ def render_html_cover(date_cn, count, org_count, day_range):
     return f"<!doctype html><html><head><meta charset=utf-8><style>{CSS}</style></head><body class='cover'><div class='brand'>WEALTH DASHBOARD</div>{cards}</body></html>"
 
 
-# E170：A 清爽卡片——字号按泳道列宽等比放大：1列×2.4 / 2列×2.0 / 3列×1.42 / 4列×1.10（2 列产品名 36px）
+# E173：A 清爽卡片——字号档位定案（用户逐档确认）：2 列固定 ×2.0（产品名 36px），
+# 3 列起在列宽等比基础上 ×1.25 → 3列1.81(33px) / 4列1.44(26px) / 5列1.20(22px)；1 列 ×2.4(43px)。
 LANE_SCALE_REF_N = 2      # 基准列数
-LANE_SCALE_REF = 2.0      # 基准列数下的档位（产品名 36px，实测 13 字产品名仍单行不换行）
+LANE_SCALE_REF = 2.0      # 2 列基准档位（产品名 36px）
 LANE_SCALE_POW = 0.8      # 按列宽等比衰减（列越少字越大，但不像 1/n 那样线性暴增）
 LANE_SCALE_MAX = 2.4      # 单列上限，超出交给 measure_bottom 实测降档
+LANE_SCALE_WIDE = 1.25    # E173：3 列起放大系数（2→3 列原落差 10px 太陡，用户定 3/4/5 列用 ×1.25）
 FONT_BASE = {"day": 20, "cnt": 14, "nm": 18, "rk": 12, "meta": 13, "tag": 12}
 
 
 def scale_for_lanes(n_lanes):
-    """按泳道列数取字号档位：字号随列宽等比放大（1列×2.4 / 2列×2.0 / 3列×1.42 / 4列×1.10 …），
-    下限 0.5（列数极多时不至于缩到看不清）。"""
+    """按泳道列数取字号档位（E173 定案）：
+    1列×2.4(43px) / 2列×2.0(36px) / 3列×1.81(33px) / 4列×1.44(26px) / 5列×1.20(22px)。
+    2 列固定基准；3 列起在列宽等比基础上 ×LANE_SCALE_WIDE，下限 0.5。"""
     n = max(n_lanes, 1)
-    return round(max(0.5, min(LANE_SCALE_MAX, LANE_SCALE_REF * (LANE_SCALE_REF_N / n) ** LANE_SCALE_POW)), 2)
+    if n == 1:
+        return LANE_SCALE_MAX
+    if n == 2:
+        return LANE_SCALE_REF
+    base = LANE_SCALE_REF * (LANE_SCALE_REF_N / n) ** LANE_SCALE_POW
+    return round(max(0.5, LANE_SCALE_WIDE * base), 2)
 
 
 def render_html_page(lane_rows, date_cn, total_count, today="", scale_override=None):
