@@ -214,6 +214,20 @@ def main():
         if not a.no_nav:
             time.sleep(a.gap)
 
+    # 2026-12-10 E181：成立日净值「入库即打底」，根治时序错位。
+    # 原打底只在 nav_holdings_t1 净值攻坚步骤（早于本步骤）跑一次，当天成立当天入库的
+    # 新品（如交银灵动慧利日开56号 14 天 Z7000926002227）入库时打底早已跑完，只能等
+    # 次日才补 1.0。这里在并入后立即复用同一打底函数（同源幂等、已有序列一律跳过），
+    # 让当天成立的新品入库即有成立日 1.0，源端真实首点仍由两段式覆盖机制接续修正。
+    try:
+        from nav_holdings_t1 import apply_inception_seeds
+        seeded = apply_inception_seeds(items, a.today)
+        if seeded:
+            save(items)
+            print("  成立日打底 %d 只（入库即打底，无需等次日攻坚）" % seeded, flush=True)
+    except Exception as exc:
+        print("  成立日打底跳过：%s" % str(exc)[:120], flush=True)
+
     # 为已入库但净值不足 2 条的占位产品补抓；同时轮换刷新净值日期落后的产品
     asof = max((x.get("latestDate") or "") for x in items) if items else ""
     try:
