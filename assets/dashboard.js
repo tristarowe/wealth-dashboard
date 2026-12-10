@@ -1,7 +1,7 @@
 (function () {
   /* 版本标记：index.html 的 boot() 据此识别旧缓存脚本并强制以时间戳重载
-     E138：产品数三处口径统一（顶部/持仓汇总/交易流水），缓存戳 20261210b */
-  window.__NP_LAYOUT_VERSION = '20261210b';
+     E138：产品数三处口径统一（顶部/持仓汇总/交易流水），缓存戳 20261210c */
+  window.__NP_LAYOUT_VERSION = '20261210c';
   var DATA = window.REPORT_DATA;
   if (!DATA || !Array.isArray(DATA.products)) return;
 
@@ -1655,12 +1655,15 @@
        不再按披露点数量平均，避免周末/节假日不披露导致日均虚高。 */
     var mWanAvg = mStats ? mStats.avg : null;
 
-    var cost = 0, holdProfit = 0, totalProfit = 0, mv = 0, invested = 0;
+    var cost = 0, holdProfit = 0, totalProfit = 0, mv = 0, mvShown = 0, invested = 0;
     hs.forEach(function (h) {
       cost += h.cost;
       holdProfit += (h.unrealized || 0);
       totalProfit += h.profit;
       mv += h.mv;
+      /* E185：顶部持仓金额按「每行显示金额」逐笔相加（先取整到分再求和），
+         与持仓汇总表可见数字手算合计严格一致；原始 mv 仍供收益/年化/XIRR 使用。 */
+      mvShown += roundMoney(h.mv);
       invested += (h.invested > 0 ? h.invested : h.cost);
     });
 
@@ -1764,7 +1767,12 @@
     el = document.getElementById('metric-value');
     /* 恢复千分位（用户 2026-11-20 后续要求）：逗号保留、字号与其他卡同档不缩，
        靠收紧六卡左右内边距与间距腾出空间（见 index.html 的 .metric padding） */
-    if (el) el.innerHTML = hs.length ? fmtMoney(mv) + '<em>元</em>' : '—';
+    if (el) {
+      el.innerHTML = hs.length ? fmtMoney(mvShown) + '<em>元</em>' : '—';
+      el.title = hs.length
+        ? '持仓金额 = 各持仓市值按分四舍五入后逐笔相加，与持仓汇总表可见金额一致；在途/待确认份额不计入。'
+        : '';
+    }
     el = document.getElementById('metric-mom');
     if (el) {
       el.textContent = portAnn === null ? '—'
@@ -2685,7 +2693,7 @@
         markPoint/markLine + SVG 渲染器（约 500KB，gzip 173KB），并在首屏 init 后
         立即用 fetch 预热 HTTP 缓存、load 完成后空闲注入脚本——用户读首屏这几秒里
         图库已就绪，切到趋势页几乎不再等待。 */
-  var CHART_URL = './_shared/js/echarts.slim.js?v=20261210b';
+  var CHART_URL = './_shared/js/echarts.slim.js?v=20261210c';
   function injectEcharts() {
     if (window.echarts || window.__ECHARTS_INJECTED__) return;
     window.__ECHARTS_INJECTED__ = true;
