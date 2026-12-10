@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-09a46",
+  "version": "2026-12-09a47",
   "protected": {
     "index.html": [
       "mv-under",
@@ -1325,7 +1325,6 @@
       "<b>进入产品页购买</b>",
       "<b>搜索关键字</b>",
       "全部买入</b>→连点确定→【<b>资金冻结</b>】即成功",
-      "--today-bg:#BFE3FA;--today-ink:#164A70;--today-bd:#2B7AC7",
       "E152：提高配色对比度消除灰蒙蒙",
       "整体改莫兰迪浅色系",
       "if window_end and anchor > window_end:",
@@ -1335,7 +1334,6 @@
       "【抢前准备】",
       "【9:00 抢购】",
       "def render_html_page(lane_rows, date_cn, total_count, today=\"\", scale_override=None):",
-      ".wm-slot{flex:1;min-height:56px;",
       ".xhs-sign{position:absolute;top:30px;right:26px;",
       "future = [p for p in products if (p.get(\"raiseStart\") or \"\") > base_date]",
       "def measure_bottom(doc):",
@@ -1344,7 +1342,6 @@
       "E170：A 清爽卡片——字号按列宽等比放大",
       "def scale_for_lanes(n_lanes)",
       ".card .nm{flex:1;min-width:0;font-size:var(--d-nm)",
-      ".lane-hd{min-width:0;background:var(--head-bg);border-top:6px solid var(--head-bd);",
       "f'<div class=\"lanes\" style=\"--cols:{n_lanes};--rows:{max_rows}\">'",
       "泳道卡片字号档位 scale=",
       "f'<div class=\"lane-hd{\" today\" if is_today else \"\"}\" style=\"grid-column:{li + 1};grid-row:1\">'",
@@ -1361,7 +1358,13 @@
       "if n == 1:\n        return LANE_SCALE_MAX",
       "return round(max(0.5, LANE_SCALE_WIDE * base), 2)",
       "/* E174：标题 54→46px",
-      ".pagehead h2{font-size:46px"
+      ".pagehead h2{font-size:46px",
+      "E175：B 柔和卡片配色",
+      "background:#F4F7FA}",
+      "background:#FFFFFF;border-radius:18px;padding:16px 14px;border:1px solid #E6EDF4}",
+      ".lane-hd{min-width:0;background:var(--head-bg);border-top:none;border-radius:24px;",
+      "box-shadow:0 2px 6px rgba(20,50,80,.04)",
+      ".wm-slot{flex:1;min-height:52px;"
     ],
     "assets/privacy.js": [
       "产品详情下钻页 2026-11-30",

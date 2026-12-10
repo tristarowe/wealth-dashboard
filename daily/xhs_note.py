@@ -251,14 +251,15 @@ CSS = """
   /* E156 C版清爽天蓝配色（用户三选一定案） */
   --ink:#2B4051;--ink-strong:#173B57;--ink-soft:#46657C;--muted:#7A93A5;
   --accent:#2B7AC7;--accent-deep:#1F5F9E;
-  --pagebar:#2B7AC7;--head-bg:#E6F1FB;--head-bd:#2B7AC7;
-  --today-bg:#BFE3FA;--today-ink:#164A70;--today-bd:#2B7AC7;
+  /* E175：B 柔和卡片配色——浅灰底 / 白容器 / 胶囊浅蓝表头 / 细边框白卡 */
+  --pagebar:#2B7AC7;--head-bg:#EAF3FB;--head-bd:#2B7AC7;
+  --today-bg:#BFE3FA;--today-ink:#164A70;--today-bd:#BFE3FA;
   --tag-bg:#2B7AC7;--tag-ink:#FFFFFF;
-  --card-bg:#FFFFFF;--card-bd:#CDE0F0;
+  --card-bg:#FFFFFF;--card-bd:#E6EDF4;
   --rk-bg:#E6F1FB;--rk-ink:#1F5F9E;
-  --guide-bg:#FFFFFF;--guide-bd:#CDE0F0;
+  --guide-bg:#FFFFFF;--guide-bd:#E6EDF4;
   --notice-bg:#FFF6DC;--notice-bd:#F0D98C;--notice-ink:#7A6320;
-  --col-bg:#F2F8FD;--h4:#1F5F9E;--bar:#2B7AC7;
+  --col-bg:#F2F7FC;--h4:#1F5F9E;--bar:#2B7AC7;
   --step-n:#2B7AC7;--buy-h4:#B5613F;--buy-bar:#C9754F;--buy-n:#B5613F;
   --badge:#2B7AC7;--badge-ink:#FFFFFF;--title-em:#2B7AC7;
 }
@@ -266,10 +267,10 @@ CSS = """
 html,body{width:1080px;height:1440px;overflow:hidden}
 body{position:relative;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC","Noto Sans CJK JP",sans-serif;
   color:var(--ink);padding:26px 22px 20px;display:flex;flex-direction:column;-webkit-font-smoothing:antialiased;
-  background:linear-gradient(160deg,#F7FBFE 0%,#EFF5FC 60%,#E6F1FA 100%)}
+  background:#F4F7FA}
 /* E158：水印落在泳道卡片区与抢购攻略之间的空白区正中——flex 空槽吸收剩余空间，
    产品数不同导致空白高度变化时仍自动居中；字体半透明 */
-.wm-slot{flex:1;min-height:56px;display:flex;align-items:center;justify-content:center;pointer-events:none}
+.wm-slot{flex:1;min-height:52px;display:flex;align-items:center;justify-content:center;pointer-events:none}
 .xhs-wm{width:100%;display:flex;align-items:center;gap:20px;z-index:2}
 .xhs-wm::before,.xhs-wm::after{content:"";flex:1;height:2px;border-radius:2px;
   background:linear-gradient(90deg,rgba(43,122,199,0),rgba(43,122,199,.28))}
@@ -281,34 +282,35 @@ body{position:relative;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJ
 /* E158：右上角落款 */
 .xhs-sign{position:absolute;top:30px;right:26px;font-size:23px;font-weight:700;
   color:rgba(122,147,165,.62);letter-spacing:1px;z-index:2;pointer-events:none}
-.pagehead{flex:none;display:flex;align-items:flex-end;padding-left:16px;border-left:8px solid var(--pagebar);
+/* E175：柔和卡片——标题去竖条、渐变淡入淡出的细分割线 */
+.pagehead{flex:none;display:flex;align-items:flex-end;padding-left:2px;border-left:none;
   padding-bottom:8px;margin-bottom:8px}
-/* E167：标题下方分割线；表头随之下移一点 */
 .title-rule{flex:none;height:2px;margin:0 0 14px;border-radius:2px;
-  background:linear-gradient(90deg,rgba(43,122,199,0),rgba(43,122,199,.28) 12%,rgba(43,122,199,.28) 88%,rgba(43,122,199,0))}
+  background:linear-gradient(90deg,rgba(43,122,199,0),rgba(43,122,199,.22) 12%,rgba(43,122,199,.22) 88%,rgba(43,122,199,0))}
 /* E174：标题 54→46px（用户嫌过于突出；表头日期 40px，46px 层级清楚又不抢卡片） */
 .pagehead h2{font-size:46px;font-weight:900;color:var(--ink-strong);letter-spacing:1px;line-height:1.1}
 .pagehead h2 em{font-style:normal;color:var(--title-em)}
 .pagehead .sub{font-size:19px;color:var(--ink-soft);margin-top:8px;font-weight:600}
 .pagehead .badge{flex:none;background:var(--badge);color:var(--badge-ink);font-size:21px;font-weight:800;
   border-radius:30px;padding:12px 22px;letter-spacing:1px;box-shadow:0 4px 12px rgba(0,0,0,.06)}
-/* E155 表头紧贴标题：align-content:start，不再垂直居中；空泳道已删除 */
+/* E175：柔和卡片——产品区收进一个白色大容器，胶囊形表头 */
 .lanes{flex:none;display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));
-  grid-template-rows:auto repeat(var(--rows),minmax(0,1fr));gap:12px 14px;align-content:start;align-items:stretch}
-.lane-hd{min-width:0;background:var(--head-bg);border-top:6px solid var(--head-bd);border-radius:10px 10px 4px 4px;
-  padding:11px 6px;text-align:center;font-size:var(--d-day);font-weight:900;color:var(--ink-strong);
-  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
+  grid-template-rows:auto repeat(var(--rows),minmax(0,1fr));gap:12px 14px;align-content:start;align-items:stretch;
+  background:#FFFFFF;border-radius:18px;padding:16px 14px;border:1px solid #E6EDF4}
+.lane-hd{min-width:0;background:var(--head-bg);border-top:none;border-radius:24px;
+  padding:10px 8px;text-align:center;font-size:var(--d-day);font-weight:900;color:var(--ink-strong);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px}
 /* E156：日期与「今日」徽章同一行，徽章紧跟在「周三」右侧；只数单独第二行 */
 .lane-hd .hd-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 7px;line-height:1.2}
 .lane-hd .cnt{font-size:var(--d-cnt);font-weight:700;color:var(--ink-soft);line-height:1.2}
-.lane-hd.today{background:var(--today-bg);border-top-color:var(--today-bd);color:var(--today-ink);
-  box-shadow:0 0 0 3px var(--today-bg)}
+.lane-hd.today{background:var(--today-bg);color:var(--today-ink);box-shadow:none}
 .lane-hd.today .cnt{color:var(--today-ink)}
 .today-tag{display:inline-block;background:var(--tag-bg);color:var(--tag-ink);font-size:var(--d-tag);font-weight:900;
   border-radius:5px;padding:1px 8px;letter-spacing:1px;line-height:1.2}
-.card{min-width:0;height:100%;background:var(--card-bg);border:2px solid var(--card-bd);border-radius:12px;
-  padding:13px 12px;border-left:7px solid var(--c);display:flex;flex-direction:column;justify-content:center;gap:8px;
-  box-shadow:0 3px 10px rgba(20,50,40,.05)}
+/* E175：柔和卡片——细边框白卡 + 左侧细色条，阴影极轻 */
+.card{min-width:0;height:100%;background:var(--card-bg);border:1px solid var(--card-bd);border-radius:12px;
+  padding:13px 12px;border-left:5px solid var(--c);display:flex;flex-direction:column;justify-content:center;gap:8px;
+  box-shadow:0 2px 6px rgba(20,50,80,.04)}
 .card .top{display:flex;align-items:flex-start;gap:7px}
 /* E170：A 清爽卡片——字号按列宽等比放大（--d-* 由渲染时按 2列×2.0 等档位注入） */
 .card .nm{flex:1;min-width:0;font-size:var(--d-nm);font-weight:800;color:var(--ink-strong);line-height:1.36;
@@ -324,14 +326,14 @@ body{position:relative;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJ
   color:var(--rk-ink);background:var(--rk-bg);border-radius:5px;padding:1px 7px;white-space:nowrap}
 .card .meta .k{color:var(--muted)}
 .card .meta .v{color:var(--ink-strong);font-weight:800}
-/* E152 下半段：攻略收拢贴底、内部无空白 */
-.guide{flex:none;margin-top:0;background:var(--guide-bg);border:2px solid var(--guide-bd);border-radius:18px;
-  padding:10px 14px 9px;display:flex;flex-direction:column;gap:6px;box-shadow:0 4px 14px rgba(20,50,40,.05)}
+/* E175：柔和卡片——攻略白底细边、圆角小容器 */
+.guide{flex:none;margin-top:0;background:var(--guide-bg);border:1px solid var(--guide-bd);border-radius:16px;
+  padding:10px 14px 9px;display:flex;flex-direction:column;gap:6px;box-shadow:none}
 .guide h3{font-size:38px;font-weight:900;color:var(--ink-strong);letter-spacing:1px}
 .guide .notice{background:var(--notice-bg);border:2px solid var(--notice-bd);border-radius:11px;
   padding:7px 11px;font-size:23px;color:var(--notice-ink);line-height:1.4;font-weight:600}
 .guide .cols{display:flex;gap:9px}
-.guide .col{flex:1;min-width:0;background:var(--col-bg);border-radius:11px;padding:9px 11px}
+.guide .col{flex:1;min-width:0;background:var(--col-bg);border-radius:10px;padding:9px 11px}
 .guide .col.buy{flex:1.2}
 .guide .col h4{font-size:29px;font-weight:900;color:var(--h4);margin-bottom:5px;
   display:flex;align-items:center;gap:9px}
