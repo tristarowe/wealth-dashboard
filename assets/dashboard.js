@@ -1,7 +1,7 @@
 (function () {
   /* 版本标记：index.html 的 boot() 据此识别旧缓存脚本并强制以时间戳重载
-     E138：产品数三处口径统一（顶部/持仓汇总/交易流水），缓存戳 20261210c */
-  window.__NP_LAYOUT_VERSION = '20261210c';
+     E138：产品数三处口径统一（顶部/持仓汇总/交易流水），缓存戳 20261210d */
+  window.__NP_LAYOUT_VERSION = '20261210d';
   var DATA = window.REPORT_DATA;
   if (!DATA || !Array.isArray(DATA.products)) return;
 
@@ -1656,10 +1656,14 @@
     var mWanAvg = mStats ? mStats.avg : null;
 
     var cost = 0, holdProfit = 0, totalProfit = 0, mv = 0, mvShown = 0, invested = 0;
+    var costShown = 0, holdProfitShown = 0, totalProfitShown = 0;
     hs.forEach(function (h) {
       cost += h.cost;
+      costShown += roundMoney(h.cost);
       holdProfit += (h.unrealized || 0);
+      holdProfitShown += roundMoney(h.unrealized || 0);
       totalProfit += h.profit;
+      totalProfitShown += roundMoney(h.profit);
       mv += h.mv;
       /* E185：顶部持仓金额按「每行显示金额」逐笔相加（先取整到分再求和），
          与持仓汇总表可见数字手算合计严格一致；原始 mv 仍供收益/年化/XIRR 使用。 */
@@ -1668,8 +1672,8 @@
     });
 
     /* 持仓收益率 = 持仓收益 ÷ 当前持仓成本，与「持仓收益」同口径（不含已赎回部分）。
-       累计收益只在指标卡提示里补充，不参与主数值。 */
-    var profitRate = cost > 0 ? holdProfit / cost * 100 : null;
+       E186：分子分母都用逐行取整后的展示口径，保证与卡片主值、表格逐笔合计一致。 */
+    var profitRate = costShown > 0 ? holdProfitShown / costShown * 100 : null;
 
     /* 持仓年化 = 各产品年化按持仓市值加权（单产品年化仍按计息天数折算，
        组合层面即「这些钱当前的平均年化」，不被小市值产品等权拉偏） */
@@ -1717,11 +1721,11 @@
 
     el = document.getElementById('metric-profit');
     if (el) {
-      el.innerHTML = hs.length ? fmtSigned(holdProfit) + '<em>元</em>' : '—';
-      el.className = 'v ' + colorBy(hs.length ? holdProfit : null);
+      el.innerHTML = hs.length ? fmtSigned(holdProfitShown) + '<em>元</em>' : '—';
+      el.className = 'v ' + colorBy(hs.length ? holdProfitShown : null);
       el.title = hs.length
-        ? '持仓收益（仅当前持仓份额）= 市值 ' + fmtMoney(mv) + ' − 持仓成本 ' + fmtMoney(cost) +
-          (Math.abs(totalProfit - holdProfit) >= 0.005 ? '；累计收益 ' + fmtSigned(totalProfit) + ' 元（含已赎回部分）' : '')
+        ? '持仓收益 = 各持仓收益按分四舍五入后逐笔相加，与持仓汇总表可见数字一致（仅当前持仓份额）' +
+          (Math.abs(totalProfitShown - holdProfitShown) >= 0.005 ? '；累计收益 ' + fmtSigned(totalProfitShown) + ' 元（含已赎回部分）' : '')
         : '';
     }
     el = document.getElementById('metric-momprofit');
@@ -1730,8 +1734,8 @@
         : (profitRate > 0 ? '+' : '') + profitRate.toFixed(2) + '%';
       el.className = colorBy(profitRate) || 'ink';
       el.title = profitRate === null ? ''
-        : '持仓收益率 = 持仓收益 ' + fmtSigned(holdProfit) + ' 元 ÷ 当前持仓成本 ' + fmtMoney(cost) + ' 元' +
-          (Math.abs(totalProfit - holdProfit) >= 0.005 ? '（累计收益 ' + fmtSigned(totalProfit) + ' 元，含已赎回部分）' : '');
+        : '持仓收益率 = 持仓收益 ' + fmtSigned(holdProfitShown) + ' 元 ÷ 当前持仓成本 ' + fmtMoney(costShown) + ' 元' +
+          (Math.abs(totalProfitShown - holdProfitShown) >= 0.005 ? '（累计收益 ' + fmtSigned(totalProfitShown) + ' 元，含已赎回部分）' : '');
     }
     /* 累计收益卡：主值 = 累计收益（含已赎回部分已实现），副标 = 累计年化（XIRR） */
     var cumEnd = '', cumPids = {};
@@ -1743,14 +1747,14 @@
     CUM_ANN_CACHE = cumAnn;  // 供盈亏日历年度表复用，保证两处年化严格同值
     el = document.getElementById('metric-cum');
     if (el) {
-      el.innerHTML = hs.length ? fmtSigned(totalProfit) + '<em>元</em>' : '—';
-      el.className = 'v ' + colorBy(hs.length ? totalProfit : null);
+      el.innerHTML = hs.length ? fmtSigned(totalProfitShown) + '<em>元</em>' : '—';
+      el.className = 'v ' + colorBy(hs.length ? totalProfitShown : null);
       el.title = hs.length
-        ? '累计收益 = 持仓收益 ' + fmtSigned(holdProfit) +
-          (Math.abs(totalProfit - holdProfit) >= 0.005
-            ? ' + 已赎回部分已实现 ' + fmtSigned(totalProfit - holdProfit) : '') +
+        ? '累计收益 = 持仓收益 ' + fmtSigned(holdProfitShown) +
+          (Math.abs(totalProfitShown - holdProfitShown) >= 0.005
+            ? ' + 已赎回部分已实现 ' + fmtSigned(totalProfitShown - holdProfitShown) : '') +
           '；累计投入 ' + fmtMoney(invested) + ' 元' +
-          (invested > 0 ? '，累计收益率 ' + (totalProfit >= 0 ? '+' : '') + (totalProfit / invested * 100).toFixed(2) + '%' : '')
+          (invested > 0 ? '，累计收益率 ' + (totalProfitShown >= 0 ? '+' : '') + (totalProfitShown / invested * 100).toFixed(2) + '%' : '')
         : '';
     }
     el = document.getElementById('metric-cumann');
@@ -2693,7 +2697,7 @@
         markPoint/markLine + SVG 渲染器（约 500KB，gzip 173KB），并在首屏 init 后
         立即用 fetch 预热 HTTP 缓存、load 完成后空闲注入脚本——用户读首屏这几秒里
         图库已就绪，切到趋势页几乎不再等待。 */
-  var CHART_URL = './_shared/js/echarts.slim.js?v=20261210c';
+  var CHART_URL = './_shared/js/echarts.slim.js?v=20261210d';
   function injectEcharts() {
     if (window.echarts || window.__ECHARTS_INJECTED__) return;
     window.__ECHARTS_INJECTED__ = true;
