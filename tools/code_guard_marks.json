@@ -1368,7 +1368,7 @@
       "def late_establish(start, establish)",
       ".card .meta .v.late{color:#C62828",
       "late_cls = \" late\" if late_establish(st, p.get(\"establish\") or \"\") else \"\"",
-      "E178：按用户选定 F 版——白底只填充产品卡片，外层容器透明无边框（表头胶囊保留）",
+      "E178：白底只填充产品卡片，外层容器透明无边框",
       "background:transparent;border-radius:0;padding:16px 14px;border:none}",
       "攻略两列去掉蓝底填充改细边框",
       ".guide .col{flex:1;min-width:0;background:transparent;border:1px solid #DCE6EE",
