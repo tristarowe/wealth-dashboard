@@ -6,6 +6,9 @@
 完全不依赖本地环境：查 CI 用 GITHUB_TOKEN，守卫直接读 code_guard_marks.json，
 check_ann/check_data 是纯文件校验，Playwright 用云端 Chromium，推送走 notify.send()。
 
+E190：先由 autofix_guards 自动修复可证明的守卫登记异常（迁标记/补注释/更新真实字面），
+修复结果写进报告「自动修复 · 已修复」；无法证明的异常仍报 FAIL，绝不猜改业务代码。
+
 检查项（与本地 automation 第二步一致）：
   0. BUG_REGRESSION.md 条目统计（人工复核用，运行时不下结论）
   1. CI 状态：daily-fetch / nav-ccb / nav-rotate 最近一轮 conclusion
@@ -18,8 +21,9 @@ check_ann/check_data 是纯文件校验，Playwright 用云端 Chromium，推送
   8. 两站可达：GitHub Pages 与 WorkBuddy 预览站
 
 用法：
-  python daily/cloud_bugcheck.py            # 排查 + 推送微信
-  python daily/cloud_bugcheck.py --dry-run  # 只排查打印报告，不推送（本地验证）
+  python daily/cloud_bugcheck.py            # 排查 + 自动修复 + 推送微信
+  python daily/cloud_bugcheck.py --dry-run  # 只规划修复、不落盘不提交、不推送（本地验证）
+  python daily/cloud_bugcheck.py --no-push  # 排查 + 自动修复并提交，但本次不发微信
 """
 import json
 import os
@@ -31,6 +35,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from push_once import has_sent_today, mark_sent, status_text, today_str
+from autofix_guards import run as autofix_run, STATE as AUTOFIX_STATE
 
 ROOT = Path(__file__).resolve().parent.parent
 PY = sys.executable
@@ -379,25 +384,47 @@ def run_checks():
     return results, regressions
 
 
-def build_report(bugs):
+def build_report(bugs, fixes=None, fix_errors=None):
     now = datetime.now(BJ_TZ).strftime("%Y-%m-%d %H:%M")
     date = datetime.now(BJ_TZ).strftime("%Y-%m-%d")
     n_ok = sum(1 for _, s, _ in results if s == "OK")
     n_warn = sum(1 for _, s, _ in results if s == "WARN")
     n_fail = sum(1 for _, s, _ in results if s == "FAIL")
-    verdict = "正常" if not n_fail else "发现 %d 项异常" % n_fail
+    fixes = [str(x) for x in (fixes or [])]
+    fix_errors = [str(x) for x in (fix_errors or [])]
+    # 同日早些时候自动修过、但当时被 E128 幂等闸门静默的，也要在本次推送里写明「已修复」
+    try:
+        st = json.loads(AUTOFIX_STATE.read_text(encoding="utf-8"))
+        if st.get("date") == date:
+            for d in st.get("fixed", []):
+                if d not in fixes:
+                    fixes.append(d)
+    except Exception:
+        pass
+    if fixes and not n_fail:
+        verdict = "发现 %d 项异常，已自动修复" % len(fixes)
+    elif n_fail and fixes:
+        verdict = "发现 %d 项异常（已自动修复 %d 项）" % (n_fail, len(fixes))
+    else:
+        verdict = "正常" if not n_fail else "发现 %d 项异常" % n_fail
     lines = ["## 全站排查（云端）%s：%s" % (date, verdict), "",
              "> 排查时间：%s GMT+8（GitHub Actions 云端定时，不依赖本地客户端）" % now, "",
              "### 各项结果"]
     icon = {"OK": "✅", "WARN": "⚠️", "FAIL": "❌"}
     for name, status, detail in results:
         lines.append("- %s **%s**：%s" % (icon[status], name, detail))
+    if fixes or fix_errors:
+        lines += ["", "### 自动修复"]
+        for d in fixes:
+            lines.append("- ✅ 已修复：%s" % d)
+        for d in fix_errors:
+            lines.append("- ⚠️ 未能自动修复（需人工）：%s" % d)
     lines += ["", "### 汇总",
               "- 检查项：OK %d / WARN %d / FAIL %d" % (n_ok, n_warn, n_fail),
               "- 未覆盖项：%s" % ("；".join(regressions) if regressions else "无"),
-              "- 发现并修复的 Bug：%s" % ("；".join(bugs) if bugs else "无（本轮未确证需修复问题，未改代码/数据）"),
-              "- 是否发布：无代码改动，跳过发布",
-              "- 缓存戳：见「缓存戳一致」项",
+              "- 发现并修复的 Bug：%s" % ("；".join(bugs) if bugs else ("自动修复 %d 项（见上）；无新增站点 Bug" % len(fixes) if fixes else "无（本轮未确证需修复问题，未改代码/数据）")),
+              "- 是否发布：%s" % ("已提交自动修复到远端（守卫清单/标记文件）" if fixes else "无代码改动，跳过发布"),
+              "- 缓存戳：见「缓存戳一致」项（自动修复不涉及前端）",
               "- 两站：%s" % " | ".join(SITES),
               "", "### 说明",
               "- 本脚本运行在 GitHub Actions 云端，不经过本地 WorkBuddy，不受平台 429 限流影响；本轮无模型降级。",
@@ -408,18 +435,36 @@ def build_report(bugs):
 
 def main():
     dry = "--dry-run" in sys.argv
+    no_push = "--no-push" in sys.argv
     print("=== 云端全站排查 %s ===" % datetime.now(BJ_TZ).strftime("%Y-%m-%d %H:%M:%S"))
+    # E190：先自动修复可证明的守卫登记异常，再跑检查；修复会写进当日报告。
+    fixes, fix_errors = [], []
+    try:
+        fx, unfixed, errs = autofix_run(ROOT, token=github_token(),
+                                        no_apply=dry, no_commit=dry)
+        fixes = [x["desc"] for x in fx]
+        fix_errors = list(unfixed) + list(errs)
+        if dry and fixes:
+            fix_errors += ["dry-run 仅规划未落盘：%s" % d for d in fixes]
+            fixes = []
+        for d in fixes:
+            print("[AUTOFIX] 已修复：%s" % d)
+        for d in fix_errors:
+            print("[AUTOFIX] 未能自动修复：%s" % d, file=sys.stderr)
+    except Exception as e:
+        fix_errors.append("自动修复环节异常：%s" % repr(e)[:120])
+        print("[AUTOFIX] 异常：%s" % repr(e), file=sys.stderr)
     # E128：首轮 daily-fetch 已把排查报告作为三连推第三条发出时，09:00 定时轮静默。
     if has_sent_today("bugcheck"):
         print("当日已推送排查报告：%s；本轮静默不重复推送" % status_text(), file=sys.stderr)
         return 0
 
     run_checks()
-    report, verdict = build_report([])
+    report, verdict = build_report([], fixes=fixes, fix_errors=fix_errors)
     print("\n=== 报告 ===\n" + report)
 
-    if dry:
-        print("\n[dry-run] 不推送微信")
+    if dry or no_push:
+        print("\n[%s] 不推送微信" % ("dry-run" if dry else "--no-push 本次不推送"))
         return 0
     title = "全站排查 %s（云端）：%s" % (today_str(), verdict)
     try:
