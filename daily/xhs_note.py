@@ -282,13 +282,14 @@ body{position:relative;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJ
    产品数不同导致空白高度变化时仍自动居中；字体半透明 */
 .wm-slot{flex:1;min-height:52px;display:flex;align-items:center;justify-content:center;pointer-events:none}
 .xhs-wm{width:100%;display:flex;align-items:center;gap:20px;z-index:2}
-.xhs-wm::before,.xhs-wm::after{content:"";flex:1;height:2px;border-radius:2px;
-  background:linear-gradient(90deg,rgba(43,122,199,0),rgba(43,122,199,.28))}
-.xhs-wm::after{background:linear-gradient(90deg,rgba(43,122,199,.28),rgba(43,122,199,0))}
-.xhs-wm span{flex:none;font-size:30px;font-weight:800;letter-spacing:2px;
+/* E178：分割线存在感降低（2px/.28 → 1px/.12）；水印数字字重 800→600、字号 30→24、胶囊收紧 */
+.xhs-wm::before,.xhs-wm::after{content:"";flex:1;height:1px;border-radius:1px;
+  background:linear-gradient(90deg,rgba(43,122,199,0),rgba(43,122,199,.12))}
+.xhs-wm::after{background:linear-gradient(90deg,rgba(43,122,199,.12),rgba(43,122,199,0))}
+.xhs-wm span{flex:none;font-size:24px;font-weight:600;letter-spacing:1px;
   color:rgba(31,95,158,.42);background:rgba(255,255,255,.42);
-  border:2px solid rgba(43,122,199,.18);border-radius:22px;
-  padding:8px 22px;white-space:nowrap}
+  border:2px solid rgba(43,122,199,.18);border-radius:18px;
+  padding:6px 16px;white-space:nowrap}
 /* E158：右上角落款 */
 .xhs-sign{position:absolute;top:30px;right:26px;font-size:23px;font-weight:700;
   color:rgba(122,147,165,.62);letter-spacing:1px;z-index:2;pointer-events:none}
@@ -304,9 +305,10 @@ body{position:relative;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJ
 .pagehead .badge{flex:none;background:var(--badge);color:var(--badge-ink);font-size:21px;font-weight:800;
   border-radius:30px;padding:12px 22px;letter-spacing:1px;box-shadow:0 4px 12px rgba(0,0,0,.06)}
 /* E175：柔和卡片——产品区收进一个白色大容器，胶囊形表头 */
+/* E178：按用户选定 F 版——白底只填充产品卡片，外层容器透明无边框（表头胶囊保留） */
 .lanes{flex:none;display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));
   grid-template-rows:auto repeat(var(--rows),minmax(0,1fr));gap:12px 14px;align-content:start;align-items:stretch;
-  background:#FFFFFF;border-radius:18px;padding:16px 14px;border:1px solid #E6EDF4}
+  background:transparent;border-radius:0;padding:16px 14px;border:none}
 .lane-hd{min-width:0;background:var(--head-bg);border-top:none;border-radius:24px;
   padding:10px 8px;text-align:center;font-size:var(--d-day);font-weight:900;color:var(--ink-strong);
   display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px}
@@ -345,7 +347,8 @@ body{position:relative;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJ
 .guide .notice{background:var(--notice-bg);border:2px solid var(--notice-bd);border-radius:11px;
   padding:7px 11px;font-size:23px;color:var(--notice-ink);line-height:1.4;font-weight:600}
 .guide .cols{display:flex;gap:9px}
-.guide .col{flex:1;min-width:0;background:var(--col-bg);border-radius:10px;padding:9px 11px}
+/* E178：按用户要求，攻略两列去掉蓝底填充改细边框（标题/序号保留原配色） */
+.guide .col{flex:1;min-width:0;background:transparent;border:1px solid #DCE6EE;border-radius:10px;padding:9px 11px}
 .guide .col.buy{flex:1.2}
 .guide .col h4{font-size:29px;font-weight:900;color:var(--h4);margin-bottom:5px;
   display:flex;align-items:center;gap:9px}

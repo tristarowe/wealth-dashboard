@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-09a49",
+  "version": "2026-12-10a50",
   "protected": {
     "index.html": [
       "mv-under",
@@ -1361,13 +1361,19 @@
       ".pagehead h2{font-size:46px",
       "E175：B 柔和卡片配色",
       "background:#F4F7FA}",
-      "background:#FFFFFF;border-radius:18px;padding:16px 14px;border:1px solid #E6EDF4}",
+      "background:transparent;border-radius:0;padding:16px 14px;border:none}",
       ".lane-hd{min-width:0;background:var(--head-bg);border-top:none;border-radius:24px;",
       "box-shadow:0 2px 6px rgba(20,50,80,.04)",
       ".wm-slot{flex:1;min-height:52px;",
       "def late_establish(start, establish)",
       ".card .meta .v.late{color:#C62828",
-      "late_cls = \" late\" if late_establish(st, p.get(\"establish\") or \"\") else \"\""
+      "late_cls = \" late\" if late_establish(st, p.get(\"establish\") or \"\") else \"\"",
+      "E178：按用户选定 F 版——白底只填充产品卡片，外层容器透明无边框（表头胶囊保留）",
+      "background:transparent;border-radius:0;padding:16px 14px;border:none}",
+      "攻略两列去掉蓝底填充改细边框",
+      ".guide .col{flex:1;min-width:0;background:transparent;border:1px solid #DCE6EE",
+      "分割线存在感降低（2px/.28 → 1px/.12）",
+      ".xhs-wm span{flex:none;font-size:24px;font-weight:600;letter-spacing:1px;"
     ],
     "assets/privacy.js": [
       "产品详情下钻页 2026-11-30",
