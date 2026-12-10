@@ -1,10 +1,10 @@
 {
-  "asOf": "2026-12-09",
-  "fetchedAt": "2026-12-09 20:19",
+  "asOf": "2026-12-10",
+  "fetchedAt": "2026-12-10 08:30",
   "source": "六大行及股份制银行新品公告 · 销售文件要素表",
   "window": {
-    "start": "2026-12-09",
-    "end": "2026-12-17"
+    "start": "2026-12-10",
+    "end": "2026-12-18"
   },
   "institutions": [
     "建设银行"
@@ -51,36 +51,6 @@
       "quotaWan": null,
       "risk": "R2",
       "riskRaw": "PR2",
-      "mode": "开放式",
-      "saleChannel": "建设银行",
-      "source": "建行官网新品公告·销售文件要素表"
-    },
-    {
-      "name": "中邮理财灵活·鸿运日开47号理财产品",
-      "issuer": "中邮理财有限责任公司",
-      "short": "灵活·鸿运日开47号",
-      "regCode": "Z7001926001607",
-      "raiseStart": "2026-12-09",
-      "raiseEnd": "2026-12-09",
-      "establish": "2026-12-10",
-      "quotaWan": null,
-      "risk": "R2",
-      "riskRaw": "PR2 中低风险",
-      "mode": "开放式",
-      "saleChannel": "建设银行",
-      "source": "建行官网新品公告·销售文件要素表"
-    },
-    {
-      "name": "交银理财稳享灵动慧利日开56号（14天持有期）理财产品",
-      "issuer": "交银理财有限责任公司",
-      "short": "稳享灵动慧利日开56号",
-      "regCode": "Z7000926002227",
-      "raiseStart": "2026-12-09",
-      "raiseEnd": "2026-12-09",
-      "establish": "2026-12-10",
-      "quotaWan": null,
-      "risk": "R2",
-      "riskRaw": "",
       "mode": "开放式",
       "saleChannel": "建设银行",
       "source": "建行官网新品公告·销售文件要素表"
@@ -256,36 +226,6 @@
           "source": "建行官网新品公告·销售文件要素表"
         },
         {
-          "name": "中邮理财灵活·鸿运日开47号理财产品",
-          "issuer": "中邮理财有限责任公司",
-          "short": "灵活·鸿运日开47号",
-          "regCode": "Z7001926001607",
-          "raiseStart": "2026-12-09",
-          "raiseEnd": "2026-12-09",
-          "establish": "2026-12-10",
-          "quotaWan": null,
-          "risk": "R2",
-          "riskRaw": "PR2 中低风险",
-          "mode": "开放式",
-          "saleChannel": "建设银行",
-          "source": "建行官网新品公告·销售文件要素表"
-        },
-        {
-          "name": "交银理财稳享灵动慧利日开56号（14天持有期）理财产品",
-          "issuer": "交银理财有限责任公司",
-          "short": "稳享灵动慧利日开56号",
-          "regCode": "Z7000926002227",
-          "raiseStart": "2026-12-09",
-          "raiseEnd": "2026-12-09",
-          "establish": "2026-12-10",
-          "quotaWan": null,
-          "risk": "R2",
-          "riskRaw": "",
-          "mode": "开放式",
-          "saleChannel": "建设银行",
-          "source": "建行官网新品公告·销售文件要素表"
-        },
-        {
           "name": "交银理财稳享灵动慧利日开127号（90天持有期）理财产品",
           "issuer": "交银理财有限责任公司",
           "short": "稳享灵动慧利日开127号",
@@ -411,24 +351,39 @@
   "stats": {
     "notices": 99,
     "candidates": 32,
-    "kept": 13,
-    "dropped": 15,
+    "kept": 11,
+    "dropped": 16,
     "failed": 0,
     "quotaRejected": 0
   },
   "failed": [],
   "established": [
     {
-      "name": "贝莱德建信理财贝嘉睿选灵动固定收益类理财产品",
-      "issuer": "贝莱德建信理财有限责任公司",
-      "short": "贝嘉睿选灵动",
-      "regCode": "Z7005126000172",
-      "raiseStart": "2026-12-08",
-      "raiseEnd": "2026-12-08",
-      "establish": "2026-12-09",
+      "name": "交银理财稳享灵动慧利日开56号（14天持有期）理财产品",
+      "issuer": "交银理财有限责任公司",
+      "short": "稳享灵动慧利日开56号",
+      "regCode": "Z7000926002227",
+      "raiseStart": "2026-12-09",
+      "raiseEnd": "2026-12-09",
+      "establish": "2026-12-10",
       "quotaWan": null,
-      "risk": "R3",
-      "riskRaw": "R3 中风险",
+      "risk": "R2",
+      "riskRaw": "",
+      "mode": "开放式",
+      "saleChannel": "建设银行",
+      "source": "建行官网新品公告·销售文件要素表"
+    },
+    {
+      "name": "中邮理财灵活·鸿运日开47号理财产品",
+      "issuer": "中邮理财有限责任公司",
+      "short": "灵活·鸿运日开47号",
+      "regCode": "Z7001926001607",
+      "raiseStart": "2026-12-09",
+      "raiseEnd": "2026-12-09",
+      "establish": "2026-12-10",
+      "quotaWan": null,
+      "risk": "R2",
+      "riskRaw": "PR2 中低风险",
       "mode": "开放式",
       "saleChannel": "建设银行",
       "source": "建行官网新品公告·销售文件要素表"
