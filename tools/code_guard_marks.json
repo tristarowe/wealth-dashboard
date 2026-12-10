@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-09a43",
+  "version": "2026-12-09a44",
   "protected": {
     "index.html": [
       "mv-under",
@@ -1340,7 +1340,6 @@
       "future = [p for p in products if (p.get(\"raiseStart\") or \"\") > base_date]",
       "def measure_bottom(doc):",
       "f'<div class=\"pagehead\"><div><h2>建行新品 · <em>{total_count}</em> 只预售</h2></div></div>'",
-      "<span class=\"k\">募集</span><span class=\"v\">",
       "tag = '<span class=\"today-tag\">今日</span>' if is_today else \"\"",
       "E170：A 清爽卡片——字号按列宽等比放大",
       "def scale_for_lanes(n_lanes)",
@@ -1354,7 +1353,10 @@
       "'<div class=\"top\"><span class=\"nm\">' + html.escape(short_label(p)) + '</span></div>'",
       "ap.add_argument(\"--keep-today\"",
       "keep_today = args.keep_today or (base_date == today_str() and now_bj.hour < 18)",
-      "E171：今日泳道只在「当天收工后」"
+      "E171：今日泳道只在「当天收工后」",
+      ".card .meta .kv{display:inline-flex",
+      "f'<span class=\"kv\"><span class=\"k\">募集</span><span class=\"v\">",
+      ".lane-hd .hd-top{display:flex;flex-wrap:wrap"
     ],
     "assets/privacy.js": [
       "产品详情下钻页 2026-11-30",

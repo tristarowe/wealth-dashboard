@@ -298,7 +298,7 @@ body{position:relative;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJ
   padding:11px 6px;text-align:center;font-size:var(--d-day);font-weight:900;color:var(--ink-strong);
   display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
 /* E156：日期与「今日」徽章同一行，徽章紧跟在「周三」右侧；只数单独第二行 */
-.lane-hd .hd-top{display:flex;align-items:center;justify-content:center;gap:7px;white-space:nowrap;line-height:1.2}
+.lane-hd .hd-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 7px;line-height:1.2}
 .lane-hd .cnt{font-size:var(--d-cnt);font-weight:700;color:var(--ink-soft);line-height:1.2}
 .lane-hd.today{background:var(--today-bg);border-top-color:var(--today-bd);color:var(--today-ink);
   box-shadow:0 0 0 3px var(--today-bg)}
@@ -314,7 +314,10 @@ body{position:relative;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJ
   overflow-wrap:break-word;word-break:normal}
 .card .rk{flex:none;font-family:ui-monospace,Menlo,monospace;font-size:var(--d-rk);font-weight:800;
   color:var(--rk-ink);background:var(--rk-bg);border-radius:5px;padding:1px 7px;white-space:nowrap}
-.card .meta{font-size:var(--d-meta);color:var(--ink-soft);line-height:1.35;display:flex;align-items:center;gap:3px;white-space:nowrap}
+/* E172：列数多（4/5 列）时「募集·成立」放不下一行，允许换行，R 角标自动落到下一行右端，绝不溢出卡片 */
+.card .meta{font-size:var(--d-meta);color:var(--ink-soft);line-height:1.35;display:flex;flex-wrap:wrap;
+  align-items:center;gap:2px 4px}
+.card .meta .kv{display:inline-flex;align-items:center;gap:3px;white-space:nowrap}
 /* E170：R 等级角标移到「募集·成立」行右端，产品名独占整行宽度 → 大字号下名称不再被挤到换行 */
 .card .meta .rk{margin-left:auto;font-family:ui-monospace,Menlo,monospace;font-size:var(--d-rk);font-weight:800;
   color:var(--rk-ink);background:var(--rk-bg);border-radius:5px;padding:1px 7px;white-space:nowrap}
@@ -413,8 +416,9 @@ def render_html_page(lane_rows, date_cn, total_count, today="", scale_override=N
             cards.append(
                 f'<div class="card" style="grid-column:{li + 1};grid-row:{ri + 2};--c:{c}">'
                 '<div class="top"><span class="nm">' + html.escape(short_label(p)) + '</span></div>'
-                + f'<div class="meta"><span class="k">募集</span><span class="v">{html.escape(span)}</span>'
-                + f'<span class="k">·</span><span class="k">成立</span><span class="v">{html.escape(est)}</span>'
+                + '<div class="meta">'
+                + f'<span class="kv"><span class="k">募集</span><span class="v">{html.escape(span)}</span></span>'
+                + f'<span class="kv"><span class="k">成立</span><span class="v">{html.escape(est)}</span></span>'
                 + (f'<span class="rk">{rk}</span>' if rk else "")
                 + '</div>'
                 + '</div>'
