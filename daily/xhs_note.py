@@ -178,6 +178,16 @@ def md_day(s):
     return s or "—"
 
 
+def late_establish(start, establish):
+    """E176：成立日相对募集起始日（T，即泳道日期）超过 2 个自然日 → 卡片里标红提醒。
+    日期缺失或格式异常一律不标红（宁可不提示，不可误报）。"""
+    try:
+        return (datetime.strptime(establish, "%Y-%m-%d")
+                - datetime.strptime(start, "%Y-%m-%d")).days > 2
+    except (TypeError, ValueError):
+        return False
+
+
 def lane_day_label(day):
     """泳道日期标题（E154 对齐线上新品预告模块：募集起始日）：12.07 周日。解析失败只回退原文。"""
     try:
@@ -326,6 +336,8 @@ body{position:relative;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJ
   color:var(--rk-ink);background:var(--rk-bg);border-radius:5px;padding:1px 7px;white-space:nowrap}
 .card .meta .k{color:var(--muted)}
 .card .meta .v{color:var(--ink-strong);font-weight:800}
+/* E176：成立日超过募集起始日 T+2（自然日）标红提醒 */
+.card .meta .v.late{color:#C62828;font-weight:900}
 /* E175：柔和卡片——攻略白底细边、圆角小容器 */
 .guide{flex:none;margin-top:0;background:var(--guide-bg);border:1px solid var(--guide-bd);border-radius:16px;
   padding:10px 14px 9px;display:flex;flex-direction:column;gap:6px;box-shadow:none}
@@ -423,13 +435,14 @@ def render_html_page(lane_rows, date_cn, total_count, today="", scale_override=N
             en = p.get("raiseEnd") or ""
             span = md_day(st) + (f"→{md_day(en)}" if en and en != st else "")
             est = md_day(p["establish"]) if p.get("establish") else "—"
+            late_cls = " late" if late_establish(st, p.get("establish") or "") else ""
             rk = html.escape(p.get("risk") or "")
             cards.append(
                 f'<div class="card" style="grid-column:{li + 1};grid-row:{ri + 2};--c:{c}">'
                 '<div class="top"><span class="nm">' + html.escape(short_label(p)) + '</span></div>'
                 + '<div class="meta">'
                 + f'<span class="kv"><span class="k">募集</span><span class="v">{html.escape(span)}</span></span>'
-                + f'<span class="kv"><span class="k">成立</span><span class="v">{html.escape(est)}</span></span>'
+                + f'<span class="kv"><span class="k">成立</span><span class="v{late_cls}">{html.escape(est)}</span></span>'
                 + (f'<span class="rk">{rk}</span>' if rk else "")
                 + '</div>'
                 + '</div>'
