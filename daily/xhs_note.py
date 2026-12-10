@@ -309,12 +309,15 @@ body{position:relative;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJ
   padding:13px 12px;border-left:7px solid var(--c);display:flex;flex-direction:column;justify-content:center;gap:8px;
   box-shadow:0 3px 10px rgba(20,50,40,.05)}
 .card .top{display:flex;align-items:flex-start;gap:7px}
-/* E169：A 清爽卡片定案——字号按泳道列数分档（--d-* 由渲染时按 1列×1.5 / 2列×1.3 / 3列×1.1 … 注入） */
+/* E170：A 清爽卡片——字号按列宽等比放大（--d-* 由渲染时按 2列×2.0 等档位注入） */
 .card .nm{flex:1;min-width:0;font-size:var(--d-nm);font-weight:800;color:var(--ink-strong);line-height:1.36;
   overflow-wrap:break-word;word-break:normal}
 .card .rk{flex:none;font-family:ui-monospace,Menlo,monospace;font-size:var(--d-rk);font-weight:800;
   color:var(--rk-ink);background:var(--rk-bg);border-radius:5px;padding:1px 7px;white-space:nowrap}
-.card .meta{font-size:var(--d-meta);color:var(--ink-soft);line-height:1.35;display:flex;gap:3px;white-space:nowrap}
+.card .meta{font-size:var(--d-meta);color:var(--ink-soft);line-height:1.35;display:flex;align-items:center;gap:3px;white-space:nowrap}
+/* E170：R 等级角标移到「募集·成立」行右端，产品名独占整行宽度 → 大字号下名称不再被挤到换行 */
+.card .meta .rk{margin-left:auto;font-family:ui-monospace,Menlo,monospace;font-size:var(--d-rk);font-weight:800;
+  color:var(--rk-ink);background:var(--rk-bg);border-radius:5px;padding:1px 7px;white-space:nowrap}
 .card .meta .k{color:var(--muted)}
 .card .meta .v{color:var(--ink-strong);font-weight:800}
 /* E152 下半段：攻略收拢贴底、内部无空白 */
@@ -338,8 +341,8 @@ body{position:relative;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJ
 .guide .col.buy .step .n{background:var(--buy-n)}
 .guide .col.buy .step{margin-bottom:5px}
 .warn{flex:none;text-align:center;font-size:21px;color:var(--muted);margin:5px 0 52px;font-weight:600}
-/* E169：版式回到「A 清爽卡片」泳道网格（用户重新选定案）——时间轴 .tl/.row 结构已废弃删除，
-   卡片/表头字号统一走 --d-* 变量，按泳道列数分档：单列×1.5、双列×1.3、三列×1.1、四列×0.9，每多一列 -0.2。 */
+/* E170：版式「A 清爽卡片」泳道网格——时间轴 .tl/.row 结构已废弃删除；
+   卡片/表头字号统一走 --d-* 变量，按列宽等比放大：单列×2.4、双列×2.0、三列×1.42、四列×1.10。 */
 """
 
 
@@ -360,21 +363,26 @@ def render_html_cover(date_cn, count, org_count, day_range):
     return f"<!doctype html><html><head><meta charset=utf-8><style>{CSS}</style></head><body class='cover'><div class='brand'>WEALTH DASHBOARD</div>{cards}</body></html>"
 
 
-# E169：A 清爽卡片定案——字号按泳道（日期列）数分档：1 列×1.5、2 列×1.3、3 列×1.1、4 列×0.9，每多一列 -0.2
-LANE_SCALE_TOP = 1.5
-LANE_SCALE_STEP = 0.2
-FONT_BASE = {"day": 20, "cnt": 14, "nm": 18, "rk": 14, "meta": 14, "tag": 12}
+# E170：A 清爽卡片——字号按泳道列宽等比放大：1列×2.4 / 2列×2.0 / 3列×1.42 / 4列×1.10（2 列产品名 36px）
+LANE_SCALE_REF_N = 2      # 基准列数
+LANE_SCALE_REF = 2.0      # 基准列数下的档位（产品名 36px，实测 13 字产品名仍单行不换行）
+LANE_SCALE_POW = 0.8      # 按列宽等比衰减（列越少字越大，但不像 1/n 那样线性暴增）
+LANE_SCALE_MAX = 2.4      # 单列上限，超出交给 measure_bottom 实测降档
+FONT_BASE = {"day": 20, "cnt": 14, "nm": 18, "rk": 12, "meta": 13, "tag": 12}
 
 
 def scale_for_lanes(n_lanes):
-    """按泳道列数取字号档位，下限 0.5（列数极多时不至于缩到看不清）。"""
-    return round(max(0.5, LANE_SCALE_TOP - LANE_SCALE_STEP * (max(n_lanes, 1) - 1)), 2)
+    """按泳道列数取字号档位：字号随列宽等比放大（1列×2.4 / 2列×2.0 / 3列×1.42 / 4列×1.10 …），
+    下限 0.5（列数极多时不至于缩到看不清）。"""
+    n = max(n_lanes, 1)
+    return round(max(0.5, min(LANE_SCALE_MAX, LANE_SCALE_REF * (LANE_SCALE_REF_N / n) ** LANE_SCALE_POW)), 2)
 
 
 def render_html_page(lane_rows, date_cn, total_count, today="", scale_override=None):
-    """E169 A 清爽卡片页：lane_rows = [(募集起始日, [产品...]), ...]，只保留有产品的日期列。
+    """E170 A 清爽卡片页：lane_rows = [(募集起始日, [产品...]), ...]，只保留有产品的日期列。
     表头行 + 卡片行按列对齐（grid-column/grid-row 显式定位），同行卡片等高；
-    字号按列数分档（1列×1.5 / 2列×1.3 / 3列×1.1 / 4列×0.9 …），调用方可传 scale_override 实测降档。"""
+    产品名独占整行宽度、R 角标落在「募集·成立」行右端，字号按列数等比放大
+    （1列×2.4 / 2列×2.0 / 3列×1.42 …），调用方可传 scale_override 实测降档。"""
     colors = ["#2B7AC7", "#6AA9DA", "#1F5F9E", "#8FC2E8", "#4A90C9", "#A9D2EE"]
     n_lanes = max(len(lane_rows), 1)
     scale = scale_override if scale_override is not None else scale_for_lanes(n_lanes)
@@ -404,11 +412,11 @@ def render_html_page(lane_rows, date_cn, total_count, today="", scale_override=N
             rk = html.escape(p.get("risk") or "")
             cards.append(
                 f'<div class="card" style="grid-column:{li + 1};grid-row:{ri + 2};--c:{c}">'
-                '<div class="top"><span class="nm">' + html.escape(short_label(p)) + '</span>'
+                '<div class="top"><span class="nm">' + html.escape(short_label(p)) + '</span></div>'
+                + f'<div class="meta"><span class="k">募集</span><span class="v">{html.escape(span)}</span>'
+                + f'<span class="k">·</span><span class="k">成立</span><span class="v">{html.escape(est)}</span>'
                 + (f'<span class="rk">{rk}</span>' if rk else "")
                 + '</div>'
-                + f'<div class="meta"><span class="k">募集</span><span class="v">{html.escape(span)}</span>'
-                + f'<span class="k">·</span><span class="k">成立</span><span class="v">{html.escape(est)}</span></div>'
                 + '</div>'
             )
         max_rows = max(max_rows, len(items))
@@ -445,7 +453,7 @@ def render_html_page(lane_rows, date_cn, total_count, today="", scale_override=N
 
 
 def measure_bottom(doc):
-    """E169：渲染一页并返回内容最低点的 y 坐标（用于判断卡片区是否撑出 1080×1440 画布）。"""
+    """E170：渲染一页并返回内容最低点的 y 坐标（用于判断卡片区是否撑出 1080×1440 画布）。"""
     from playwright.sync_api import sync_playwright
 
     with sync_playwright() as p:
@@ -554,6 +562,7 @@ def main():
     ap.add_argument("--force", action="store_true", help="忽略当日幂等，强制重新生成")
     ap.add_argument("--no-upload", action="store_true", help="只落本地，不上传图床")
     ap.add_argument("--asof", default="", help="基准日期 YYYY-MM-DD（本地验证/补跑用；默认北京时间当天）")
+    ap.add_argument("--keep-today", action="store_true", help="补跑/验证用：强制保留今日泳道（早间 9 点前默认保留）")
     args = ap.parse_args()
 
     if is_night_run():
@@ -566,10 +575,15 @@ def main():
         print("无未成立新品，跳过小红书图文生成", file=sys.stderr)
         return 0
 
-    # E169：沿用「剔除今日泳道」口径（当日 9 点即抢、过期无用），只留未来募集日，
-    # 列数越少字号档位越大，手机更易读。
+    # E171：今日泳道只在「当天收工后」（18:00 起）才剔除——早间 9 点前今日新品正是当天 9:00
+    # 抢购的主角，9 点后当天图文也仍要说明「今天有哪些」；只有傍晚补跑的旧图才把今日列剥掉，
+    # 否则早间推送只剩未来一列（12-10 实测只剩 12.14 单列，用户反馈「怎么只有一列泳道」）。
+    now_bj = datetime.now(BJ_TZ)
+    keep_today = args.keep_today or (base_date == today_str() and now_bj.hour < 18)
     future = [p for p in products if (p.get("raiseStart") or "") > base_date]
-    if future:
+    if keep_today:
+        print("保留今日泳道（当天 18:00 前 / --keep-today）", file=sys.stderr)
+    elif future:
         products = future
     else:
         print("剔除今日后无未来新品，保留全量出图", file=sys.stderr)
@@ -589,7 +603,7 @@ def main():
     _dt = datetime.strptime(base_date, "%Y-%m-%d")
     date_cn = f"{_dt.month:02d}月{_dt.day:02d}日 周{WD[_dt.weekday()]}"
 
-    # E169：A 清爽卡片——按泳道列数定档（1列×1.5 / 2列×1.3 / 3列×1.1 / 4列×0.9 …），再实测防溢出
+    # E170：A 清爽卡片——字号按列宽等比放大（2列×2.0 即产品名 36px），再实测防溢出
     n_lanes = max(len(lane_rows), 1)
     scale = scale_for_lanes(n_lanes)
     doc = None
