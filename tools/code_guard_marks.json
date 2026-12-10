@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-10a58",
+  "version": "2026-12-10a59",
   "protected": {
     "index.html": [
       "mv-under",
@@ -1408,7 +1408,10 @@
       "padding:16px 14px 15px;display:flex;flex-direction:column;gap:9px;box-shadow:none}",
       ".guide .step{display:flex;align-items:flex-start;gap:6px;font-size:25px;color:var(--ink);line-height:1.44;margin-bottom:9px}",
       "E180：声明文字贴到图片最底边",
-      ".warn{flex:none;text-align:center;font-size:21px;color:var(--muted);margin:5px 0 0;font-weight:600}"
+      ".warn{flex:none;text-align:center;font-size:21px;color:var(--muted);margin:5px 0 0;font-weight:600}",
+      "E167：标题下方分割线；表头随之下移一点",
+      ".title-rule{flex:none;height:2px;margin:0 0 14px;border-radius:2px;",
+      "'<div class=\"title-rule\"></div>'"
     ],
     "assets/privacy.js": [
       "产品详情下钻页 2026-11-30",
@@ -1472,9 +1475,6 @@
       "def compose_xhs_push(image_url, note_body):",
       "def md_hard_breaks(text):",
       "E165：Server酱 Turbo 渲染时把单个换行吞成空格",
-      "E167：标题下方分割线；表头随之下移一点",
-      ".title-rule{flex:none;height:2px;margin:0 0 18px;border-radius:2px;",
-      "'<div class=\"title-rule\"></div>'",
       "XHS_NOTE = Path(__file__).resolve().parent / \"xhs_note.md\"",
       "早间新品推送改用小红书图文（E158）",
       "mark_sent(\"newprod\", \"建行新品图文已推送\" if xhs else \"新品预告已推送\")"

@@ -294,6 +294,7 @@ body{position:relative;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJ
 /* E158：右上角落款 */
 .xhs-sign{position:absolute;top:30px;right:26px;font-size:23px;font-weight:700;
   color:rgba(122,147,165,.62);letter-spacing:1px;z-index:2;pointer-events:none}
+/* E167：标题下方分割线；表头随之下移一点（E175 柔和化为渐变细线） */
 /* E175：柔和卡片——标题去竖条、渐变淡入淡出的细分割线 */
 .pagehead{flex:none;display:flex;align-items:flex-end;padding-left:2px;border-left:none;
   padding-bottom:8px;margin-bottom:8px}
