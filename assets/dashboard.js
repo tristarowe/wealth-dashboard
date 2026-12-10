@@ -1,7 +1,7 @@
 (function () {
   /* 版本标记：index.html 的 boot() 据此识别旧缓存脚本并强制以时间戳重载
-     E138：产品数三处口径统一（顶部/持仓汇总/交易流水），缓存戳 20261210a */
-  window.__NP_LAYOUT_VERSION = '20261210a';
+     E138：产品数三处口径统一（顶部/持仓汇总/交易流水），缓存戳 20261210b */
+  window.__NP_LAYOUT_VERSION = '20261210b';
   var DATA = window.REPORT_DATA;
   if (!DATA || !Array.isArray(DATA.products)) return;
 
@@ -2685,7 +2685,7 @@
         markPoint/markLine + SVG 渲染器（约 500KB，gzip 173KB），并在首屏 init 后
         立即用 fetch 预热 HTTP 缓存、load 完成后空闲注入脚本——用户读首屏这几秒里
         图库已就绪，切到趋势页几乎不再等待。 */
-  var CHART_URL = './_shared/js/echarts.slim.js?v=20261210a';
+  var CHART_URL = './_shared/js/echarts.slim.js?v=20261210b';
   function injectEcharts() {
     if (window.echarts || window.__ECHARTS_INJECTED__) return;
     window.__ECHARTS_INJECTED__ = true;
@@ -7823,6 +7823,8 @@
        Y 轴标签被旋转竖排挤成一团（30 日区间截图）；收益/年化图仍保留 0 轴。 */
     var yMin = vMin - pad, yMax = vMax + pad;
     var isNavChart = (unit === '');
+    /* E184：详情图净值悬浮/极值标签显示 6 位小数，和官网 1.000054 对齐；Y 轴仍用 4 位避免拥挤。 */
+    var fmtDetail = isNavChart ? function (v) { return Number(v).toFixed(6); } : fmtVal;
     var navBaseLine = false;
     if (isNavChart && nonNull.length) {
       var navLo = Math.min.apply(null, nonNull);
@@ -7903,7 +7905,7 @@
           label: {
             show: true,
             /* 纯数值，不带角色文字 */
-            formatter: fmtVal(v2[idx]) + suffix,
+            formatter: fmtDetail(v2[idx]) + suffix,
             position: def.pos, distance: 7,
             fontSize: narrow ? 9 : 10, fontWeight: 600, color: def.color,
             backgroundColor: 'rgba(255,255,255,0.88)', padding: [2, 4], borderRadius: 2
@@ -7929,7 +7931,7 @@
           var idx = params[0].dataIndex;
           var v = v2[idx];
           var lines = ['<strong>' + d2[idx] + '</strong>', (unit === '元' ? '累计收益：' : unit === '%' ? '年化：' : '单位净值：') +
-            (v === null || v === undefined || isNaN(v) ? '—' : fmtVal(v) + (unit === '%' ? '%' : ''))];
+            (v === null || v === undefined || isNaN(v) ? '—' : fmtDetail(v) + (unit === '%' ? '%' : ''))];
           var dayPts = points.filter(function (pt) { return pt.date === d2[idx]; });
           dayPts.forEach(function (pt) {
             lines.push((pt.buy ? '申购 +' : '赎回 −') + pt.shares.toFixed(2) + ' 份 @ ' + fmtNav(pt.nav) + (pt.pending ? '（在途）' : ''));
