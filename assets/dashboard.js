@@ -1,7 +1,7 @@
 (function () {
   /* 版本标记：index.html 的 boot() 据此识别旧缓存脚本并强制以时间戳重载
-     E138：产品数三处口径统一（顶部/持仓汇总/交易流水），缓存戳 20261209f */
-  window.__NP_LAYOUT_VERSION = '20261209f';
+     E138：产品数三处口径统一（顶部/持仓汇总/交易流水），缓存戳 20261210a */
+  window.__NP_LAYOUT_VERSION = '20261210a';
   var DATA = window.REPORT_DATA;
   if (!DATA || !Array.isArray(DATA.products)) return;
 
@@ -2685,7 +2685,7 @@
         markPoint/markLine + SVG 渲染器（约 500KB，gzip 173KB），并在首屏 init 后
         立即用 fetch 预热 HTTP 缓存、load 完成后空闲注入脚本——用户读首屏这几秒里
         图库已就绪，切到趋势页几乎不再等待。 */
-  var CHART_URL = './_shared/js/echarts.slim.js?v=20261209f';
+  var CHART_URL = './_shared/js/echarts.slim.js?v=20261210a';
   function injectEcharts() {
     if (window.echarts || window.__ECHARTS_INJECTED__) return;
     window.__ECHARTS_INJECTED__ = true;
@@ -5218,15 +5218,28 @@
     var amtEl = document.getElementById('trade-amount');
     var applyDate = applyEl ? applyEl.value : '';
     var confirmDate = confirmDateFor(p, applyDate, '');
+    var txType = (typeEl && typeEl.value) || '申购';
+    /* E183 认购期净值按银行确认 1.000000
+       募集期认购（申购日早于成立日）银行按确认净值 1.000000 配售份额，
+       不能拿产品官网成立日净值（如稳富7天9号 12-02 的 1.000054）当成交净值。 */
+    var isSub = txType === '申购' && p.inception && applyDate && applyDate < p.inception;
+    var navLabel = document.getElementById('trade-nav-label');
+    if (navLabel) navLabel.textContent = isSub ? '确认净值（认购）' : '成交净值（T日）';
     /* 成交净值按申购日（T 日）净值；T 日净值未披露时显示「待确认」，不用最近净值预估。
        确认日期：募集期认购取产品成立日，存续期申购/赎回默认 T+1、说明书约定 T+2 的产品取 T+2
        （见 confirmDateFor / CONFIRM_WORKDAY_OFFSET）。 */
     var navOn = applyDate ? navOnDate(p, applyDate) : null;
     if (dateEl) dateEl.value = confirmDate;
     if (navEl) {
-      navEl.value = navOn ? Number(navOn).toFixed(6) : '';
-      navEl.placeholder = navOn ? '' : '待确认/手工填写';
-      navEl.classList.toggle('pending', !navOn);
+      if (isSub) {
+        navEl.value = '1.000000';
+        navEl.placeholder = '募集期认购按银行确认净值 1.000000';
+        navEl.classList.remove('pending');
+      } else {
+        navEl.value = navOn ? Number(navOn).toFixed(6) : '';
+        navEl.placeholder = navOn ? '' : '待确认/手工填写';
+        navEl.classList.toggle('pending', !navOn);
+      }
     }
     var navVal = Number(navEl && navEl.value) || 0;
     /* E85：可卖份额统一走 sellableShares（已冻结在途赎回/清仓占用的份额），
@@ -5364,6 +5377,18 @@
     var modal = document.getElementById('modal-trade');
     var editId = modal ? (modal.dataset.editId || '') : '';
     var tType = typeEl.value;
+    /* E183：募集期认购强制按银行确认净值 1.000000 落库，避免误用官网成立日净值折算份额
+       （如稳富7天9号：15000÷1.000054=14999.19，银行实际确认 15000 份）。 */
+    var applyDateVal = applyEl ? applyEl.value : dateEl.value;
+    var isSub = tType === '申购' && p.inception && applyDateVal && applyDateVal < p.inception;
+    var subFixed = false;
+    if (isSub && Math.abs(nav - 1) > 1e-9) {
+      nav = 1;
+      if (amount > 0) shares = amount;
+      subFixed = true;
+      if (navEl) navEl.value = '1.000000';
+      if (shEl && amount > 0) shEl.value = amount.toFixed(2);
+    }
     /* 赎回/清仓必须基于真实持仓：清仓固定卖出全部可卖份额，赎回份额不得超过持仓 */
     if (!editId && (tType === '赎回' || tType === '清仓')) {
       var hold = sellableShares(p.id);
@@ -5412,7 +5437,7 @@
       shares: (navPending && tType === '申购') ? 0 : Math.round(shares * 100) / 100,
       amount: Math.round(amount * 100) / 100,
       confirmNav: nav > 0 ? nav : 0,
-      applyDate: applyEl ? applyEl.value : dateEl.value,
+      applyDate: applyDateVal || (applyEl ? applyEl.value : dateEl.value),
       confirmDate: dateEl.value,
       saleChannel: chEl ? chEl.value : ''
     };
@@ -5427,7 +5452,7 @@
     req.then(function (res) {
       if (btn) { btn.disabled = false; btn.textContent = btnText; }
       if (!res || !res.ok) { toast((res && res.message) || '提交失败'); return; }
-      toast(editId ? '交易已修改' : ('已录入 ' + typeEl.value + (navPending ? '（净值待确认，披露后自动更新）' : '')));
+      toast((editId ? '交易已修改' : ('已录入 ' + typeEl.value + (navPending ? '（净值待确认，披露后自动更新）' : ''))) + (subFixed ? '；认购净值已按 1.000000 校正' : ''));
       refreshAfterWrite();
     }).catch(function (e) {
       if (btn) { btn.disabled = false; btn.textContent = btnText; }
