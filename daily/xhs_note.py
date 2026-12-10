@@ -286,7 +286,8 @@ body{position:relative;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJ
 /* E167：标题下方分割线；表头随之下移一点 */
 .title-rule{flex:none;height:2px;margin:0 0 14px;border-radius:2px;
   background:linear-gradient(90deg,rgba(43,122,199,0),rgba(43,122,199,.28) 12%,rgba(43,122,199,.28) 88%,rgba(43,122,199,0))}
-.pagehead h2{font-size:54px;font-weight:900;color:var(--ink-strong);letter-spacing:1px;line-height:1.1}
+/* E174：标题 54→46px（用户嫌过于突出；表头日期 40px，46px 层级清楚又不抢卡片） */
+.pagehead h2{font-size:46px;font-weight:900;color:var(--ink-strong);letter-spacing:1px;line-height:1.1}
 .pagehead h2 em{font-style:normal;color:var(--title-em)}
 .pagehead .sub{font-size:19px;color:var(--ink-soft);margin-top:8px;font-weight:600}
 .pagehead .badge{flex:none;background:var(--badge);color:var(--badge-ink);font-size:21px;font-weight:800;

@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-09a45",
+  "version": "2026-12-09a46",
   "protected": {
     "index.html": [
       "mv-under",
@@ -1359,7 +1359,9 @@
       "LANE_SCALE_WIDE = 1.25    # E173",
       "E173：A 清爽卡片——字号档位定案",
       "if n == 1:\n        return LANE_SCALE_MAX",
-      "return round(max(0.5, LANE_SCALE_WIDE * base), 2)"
+      "return round(max(0.5, LANE_SCALE_WIDE * base), 2)",
+      "/* E174：标题 54→46px",
+      ".pagehead h2{font-size:46px"
     ],
     "assets/privacy.js": [
       "产品详情下钻页 2026-11-30",
