@@ -79,9 +79,23 @@ def holding_codes():
                        js_items(os.path.join(ROOT, "assets", "data.js"), "REPORT_DATA") if x.get("regCode")})
     reg_by_pid.update({x.get("id"): x.get("regCode") for x in
                        js_items(os.path.join(ROOT, "assets", "library.js"), "PRODUCT_LIBRARY") if x.get("regCode")})
+    # E182：新品预告期以 np:Z7 作临时 id（与前端 canonicalPidById 同源），
+    # 入库后交易记录里的 pid 仍是 np:+登记编码，而库里 id 是 LZ+登记编码，
+    # 直接按 id 查必然落空（曾致浦银177A/稳富9号持仓永远进不了优先补抓名单）。
+    # 按登记编码归一：np: 前缀剥掉后即为 regCode。
+    reg_codes = set(x.get("regCode") for x in
+                    js_items(os.path.join(ROOT, "assets", "library.js"), "PRODUCT_LIBRARY")
+                    if x.get("regCode"))
+    reg_codes.update(x.get("regCode") for x in
+                     js_items(os.path.join(ROOT, "assets", "data.js"), "REPORT_DATA")
+                     if x.get("regCode"))
     for pid in pids:
         if pid in reg_by_pid:
             codes.add(reg_by_pid[pid])
+        elif isinstance(pid, str) and pid.startswith("np:"):
+            reg = pid[3:]
+            if reg in reg_codes:
+                codes.add(reg)
     # 兜底：至少保留 data.js 里的产品（旧行为），即使交易记录解析失败
     data_js = os.path.join(ROOT, "assets", "data.js")
     if os.path.exists(data_js):
