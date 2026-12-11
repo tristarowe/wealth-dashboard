@@ -77,7 +77,12 @@ def verify_guards(overrides=None):
     """守卫标记必须全部命中源码；失败时抛 SystemExit，阻断推送。"""
     overrides = overrides or {}
     path = os.path.join(ROOT, "tools", "code_guard_marks.json")
-    guards = json.load(open(path, encoding="utf-8"))
+    # bump 的内存态里守卫文件已换成新戳；校验必须读同一份，否则会拿磁盘旧戳误判失败
+    rel_guard = "tools/code_guard_marks.json"
+    if rel_guard in overrides:
+        guards = json.loads(overrides[rel_guard])
+    else:
+        guards = json.load(open(path, encoding="utf-8"))
     missing = {}
     for rel, marks in guards.get("protected", {}).items():
         if rel.startswith("_"):  # _doc 等说明字段不是受保护文件
