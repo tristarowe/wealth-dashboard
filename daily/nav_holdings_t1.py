@@ -246,13 +246,17 @@ def pick_identity(identity_idx, name, cur_date="", cur_nav=None):
     if not cands:
         return None
     if cur_nav:
-        # 2026-12-11 E192：最新日多份额候选净值完全一致时，身份核已锁定同一产品、
-        # 串份额风险为零，真实单日跳升（如招睿增鑫30天4号 12-08 1.0007 → 12-09 1.002，
-        # 13 元/万份）不应被 ±5 万份收益阈值误拦。仍保留候选有分歧时的 ±5 保护。
+        # 2026-12-11 E194：身份核"精确等值命中且唯一候选"时，身份已锁定、无份额分歧，
+        # 串份额风险为零，不应再套用单日 ±5 万份阈值。否则源端一次推进多日的正常累积
+        # 收益（如贝淳添元30天2期 12-08 1.0027 → 12-10 1.0036，跨2日 +9 万份/日均 4.5）
+        # 会被误拦，产品长期停在 T-2。全库层另有 ±5% 量级校验兜底，安全性可控。
+        # 2026-12-11 E192：最新日多份额候选净值完全一致时同理跳过阈值。
+        # 仅当"多候选且净值有分歧"时才保留 ±5 防串（真正的错配份额场景）。
         max_day = max(c[0] for c in cands)
         newest = [c for c in cands if c[0] == max_day]
-        unified = (len(newest) > 1 and
-                   (max(c[1] for c in newest) - min(c[1] for c in newest)) < 1e-9)
+        unified = (len(cands) == 1 or
+                   (len(newest) > 1 and
+                    (max(c[1] for c in newest) - min(c[1] for c in newest)) < 1e-9))
         if not unified:
             ok = [c for c in cands if -5 <= (c[1] - cur_nav) * 10000 <= 5]
             if not ok:
