@@ -1,9 +1,9 @@
 {
-  "asOf": "2026-12-11",
-  "fetchedAt": "2026-12-11 23:45",
+  "asOf": "2026-12-12",
+  "fetchedAt": "2026-12-12 00:07",
   "source": "六大行及股份制银行新品公告 · 销售文件要素表",
   "window": {
-    "start": "2026-12-11",
+    "start": "2026-12-12",
     "end": "2026-12-21"
   },
   "institutions": [
@@ -469,44 +469,13 @@
     }
   ],
   "stats": {
-    "notices": 98,
+    "notices": 97,
     "candidates": 33,
     "kept": 15,
-    "dropped": 16,
+    "dropped": 18,
     "failed": 0,
     "quotaRejected": 0
   },
   "failed": [],
-  "established": [
-    {
-      "name": "信银理财安盈象固收稳利日开300号理财产品",
-      "issuer": "信银理财有限责任公司",
-      "short": "安盈象固收稳利日开300号",
-      "regCode": "Z7002626004361",
-      "raiseStart": "2026-12-08",
-      "raiseEnd": "2026-12-10",
-      "establish": "2026-12-11",
-      "quotaWan": null,
-      "risk": "R2",
-      "riskRaw": "PR2",
-      "mode": "开放式",
-      "saleChannel": "建设银行",
-      "source": "建行官网新品公告·销售文件要素表"
-    },
-    {
-      "name": "信银理财安盈象固收稳利七天持有期270号理财产品",
-      "issuer": "信银理财有限责任公司",
-      "short": "安盈象固收稳利七天持有期270号",
-      "regCode": "Z7002626002848",
-      "raiseStart": "2026-12-08",
-      "raiseEnd": "2026-12-10",
-      "establish": "2026-12-11",
-      "quotaWan": null,
-      "risk": "R2",
-      "riskRaw": "PR2",
-      "mode": "开放式",
-      "saleChannel": "建设银行",
-      "source": "建行官网新品公告·销售文件要素表"
-    }
-  ]
+  "established": []
 }
