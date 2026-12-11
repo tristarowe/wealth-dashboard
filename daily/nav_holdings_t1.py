@@ -275,11 +275,15 @@ def pick_identity(identity_idx, name, cur_date="", cur_nav=None):
 
 
 def pick_loose_identity(loose_idx, name, cur_date="", cur_nav=None):
-    """宽松身份核兜底：近似匹配串号风险更高，必须过万份收益 ±5 校验。
+    """宽松身份核兜底：近似匹配串号风险更高，多候选分歧时过万份收益 ±5 校验。
 
-    沿用 E192 口径：同日多候选净值完全一致时视为身份已锁定，可跳过阈值；
-    同日候选净值分歧 >0.5% 仍整只放弃。用于产品库名与代销名持有期写法不同的
-    新品（浦银月月鑫177 等），严格身份核/名称/ECD 均未命中时才走到这里。
+    沿用 E192/E194 口径：宽松 key（剥离持有期写法与"号"，保留系列名+编号）
+    在源端只有【唯一候选】或【同日多候选净值完全一致】时，身份已被编号锁定、
+    不存在份额分歧，单日 ±5 阈值会把跨多日的正常累积收益误判为串份额
+    （贝淳系同类问题），此时跳过；仅在【多候选且净值有分歧】时保留 ±5 防串。
+    全库层另有 ±5% 量级校验兜底，安全性可控。
+    用于产品库名与代销名持有期写法不同的新品（浦银月月鑫177 等），
+    严格身份核/名称/ECD 均未命中时才走到这里。
     """
     lk = loose_identity_key(name)
     if not lk:
@@ -290,8 +294,9 @@ def pick_loose_identity(loose_idx, name, cur_date="", cur_nav=None):
         return None
     max_day = max(c[0] for c in cands)
     newest = [c for c in cands if c[0] == max_day]
-    unified = (len(newest) > 1 and
-               (max(c[1] for c in newest) - min(c[1] for c in newest)) < 1e-9)
+    unified = (len(cands) == 1 or
+               (len(newest) > 1 and
+                (max(c[1] for c in newest) - min(c[1] for c in newest)) < 1e-9))
     if cur_nav and not unified:
         ok = [c for c in cands if -5 <= (c[1] - cur_nav) * 10000 <= 5]
         if not ok:
