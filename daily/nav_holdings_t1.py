@@ -370,6 +370,49 @@ def load_ecd_excluded():
         return set()
 
 
+def load_cash_nav_registry():
+    """E202：加载现金管理类专用路径配置 {regCode: {ecd, mkt, sale, short}}。
+
+    现金类单位净值恒为 1.0（真实值，非占位），不能走通用 ECD 匹配（通用路径会把
+    nav=1.0 当占位跳过）。这类产品由 cash_nav 专用路径处理：NLC164 单位净值推进
+    日期 + NLC165 Each_TenThsnd_Pft_Amt 写真实万份收益。
+    """
+    if not os.path.exists(ECD_REGISTRY):
+        return {}
+    try:
+        obj = json.load(open(ECD_REGISTRY, encoding="utf-8"))
+        out = {}
+        for k, v in (obj.get("cash_nav") or {}).items():
+            if v.get("ecd"):
+                out[str(k)] = {
+                    "ecd": str(v["ecd"]),
+                    "mkt": str(v.get("mkt") or "0Y3"),
+                    "sale": str(v.get("sale") or "005"),
+                    "short": str(v.get("short") or ""),
+                }
+        return out
+    except Exception:
+        return {}
+
+
+# ---------------- E202：现金类 NLC164 单位净值专用路径 ----------------
+def pull_ccb_history_nav(ecd, mkt, sale, start, end):
+    """建行 NLC164 历史单位净值（Exp_YldRto），返回按日期升序的 [(date, nav)]。
+
+    NLC164 必须先做 NHY000 会话初始化，否则返回「交易失败」页；直连 urllib 无会话
+    会失败，故复用 sources/ccb.py 的会话客户端（含失效自动重初始化 + 重试）。
+    现金类单位净值恒 1.0；仅保留 (date, nav)。
+    """
+    try:
+        sys.path.insert(0, HERE)
+        from sources import ccb
+        rows = ccb.fetch({"ecd": ecd, "mkt": mkt, "sale": sale}, start, end)
+        return sorted((r["date"], r["nav"]) for r in rows if r.get("date") and r.get("nav"))
+    except Exception as exc:
+        print("  [现金类NLC164] 抓取失败 %s：%s" % (ecd, str(exc)[:120]), flush=True)
+        return []
+
+
 def holding_regcodes():
     """交易记录里所有出现过的 pid → regCode（去重）"""
     tx, _ = load_js_var(TX_JS, "TRANSACTIONS")
@@ -393,12 +436,20 @@ NLC165 = ("https://wealth3.ccb.com/tran/WCCMainPlatV5?CCB_IBSVersion=V5"
 NLC165_REF = "https://wealth3.ccb.com/cn/finance/products/net_value/list.html"
 
 
+# E202：NLC165 抓取时顺带记录每个 ECD 最新日的每万份收益（现金类专用）。
+# 用模块级索引避免改 pull_nlc165 返回签名（backfill_byname/nav_official 也调用它）。
+NLC_PER10K_BY_ECD = {}
+
+
 def pull_nlc165(gap):
     """返回 (by_name, by_ecd) 两个索引，只保留有效净值点。
 
     by_name: {name_key: (date, nav)}   —— 名称匹配兜底
     by_ecd:  {IvsmPd_ECD: (date, nav)} —— 渠道精确代码，跨渠道改名时最可靠
+    副作用：填充 NLC_PER10K_BY_ECD = {ECD: (date, per10k)}（E202 现金类万收）。
     """
+    global NLC_PER10K_BY_ECD
+    NLC_PER10K_BY_ECD = {}
     by_name = {}
     by_ecd = {}
     today = datetime.now(CN).strftime("%Y-%m-%d")
@@ -430,6 +481,12 @@ def pull_nlc165(gap):
                 prev = by_ecd.get(ecd)
                 if prev is None or nd > prev[0]:
                     by_ecd[ecd] = (nd, nav)
+                # E202：每万份收益（现金类单位净值恒1.0，万收取自此字段）
+                pk = fnum(x.get("Each_TenThsnd_Pft_Amt"))
+                if pk is not None:
+                    pp = NLC_PER10K_BY_ECD.get(ecd)
+                    if pp is None or nd > pp[0]:
+                        NLC_PER10K_BY_ECD[ecd] = (nd, pk)
         total_page = int(j.get("TOTAL_PAGE") or 1)
         if not arr or page >= total_page:
             break
@@ -754,6 +811,55 @@ def apply_point(product, date, nav):
     return True
 
 
+def apply_cash_point(product, date, nav, per10k):
+    """E202 现金类净值点追加：nav 用 NLC164 单位净值（恒 1.0），
+    per10k 直接写 NLC165 官网披露的真实每万份收益（保留 4 位小数），
+    不从净值差折算——单位净值恒 1.0 时差恒为 0，折算会丢失真实万收。
+    中间日源端未披露万收时 per10k=None（前端今日万收会按披露值/净值差兜底）。"""
+    dates = list(product.get("dates") or [])
+    navs = list(product.get("nav") or [])
+    per = list(product.get("per10k") or [])
+    if dates and date <= dates[-1]:
+        return False
+    if dates and navs and len(navs) != len(dates):
+        return False
+    dates.append(date)
+    navs.append(round(nav, 6))
+    while len(per) > len(navs) - 1:
+        per.pop()
+    while len(per) < len(navs) - 1:
+        per.append(None)
+    per.append(None if per10k is None else round(float(per10k), 4))
+    product["dates"] = dates
+    product["nav"] = navs
+    product["per10k"] = per
+    product["latestDate"] = date
+    product["latestNav"] = round(nav, 6)
+    return True
+
+
+def refresh_cash_nav(product, cfg, pk_info):
+    """E202：用 NLC164 单位净值序列推进现金类产品日期；返回待补点 [(date, nav, per10k)]。
+
+    只接受单位净值恒 1.0 的点（现金类特征，防串到非现金份额/打回折算曲线）；
+    真实万份收益仅写在 NLC165 披露日，其余中间日 None（不伪造）。
+    """
+    cur = product.get("latestDate") or ""
+    start = (datetime.now(CN) - timedelta(days=30)).strftime("%Y-%m-%d")
+    end = datetime.now(CN).strftime("%Y-%m-%d")
+    hist = pull_ccb_history_nav(cfg["ecd"], cfg["mkt"], cfg["sale"], start, end)
+    if not hist:
+        return []
+    pk_date, pk_val = pk_info if pk_info else ("", None)
+    out = []
+    for d, nav in hist:
+        if d <= cur or abs(nav - 1.0) > 1e-6:
+            continue
+        perval = pk_val if (d == pk_date and pk_val is not None) else None
+        out.append((d, nav, perval))
+    return out
+
+
 def save(data, lib, data_changed=False, lib_changed=False):
     """只写确实有净值更新的文件；asOf/fetchedAt 只前进一步，不回退快照日。"""
     now = datetime.now(CN).strftime("%Y-%m-%d %H:%M")
@@ -843,6 +949,10 @@ def main():
     ecd_reg = load_ecd_registry()
     if ecd_reg:
         print("唯一源注册表 %d 条（登记编码->ECD，最高优先级）" % len(ecd_reg), flush=True)
+    # E202：现金管理类专用路径配置（单位净值恒1.0，NLC164推进 + NLC165万份收益）
+    cash_nav = load_cash_nav_registry()
+    if cash_nav:
+        print("现金类单位净值路径 %d 只（NLC164单位净值 + NLC165万份收益）" % len(cash_nav), flush=True)
 
     print("抓取建行官网 NLC165 全量...", flush=True)
     nlc_by_name, nlc_by_ecd = pull_nlc165(a.gap)
@@ -1020,6 +1130,29 @@ def main():
             reg = str(x.get("regCode") or "")
             cur = x.get("latestDate") or ""
             curnav = x.get("latestNav")
+            # ---- E202 现金类专用路径：单位净值恒1.0，走 NLC164 + NLC165，不走通用占位跳过 ----
+            # 现金类单位净值是真实值（非占位），通用路径见 nav=1.0 会跳过，故必须单独处理。
+            if reg in cash_nav:
+                cfg = cash_nav[reg]
+                pk = NLC_PER10K_BY_ECD.get(cfg["ecd"])  # (date, 每万份收益)
+                pts = refresh_cash_nav(x, cfg, pk)
+                if pts:
+                    for d, nav, perval in pts:
+                        if not a.dry_run:
+                            apply_cash_point(x, d, nav, perval)
+                    if not a.dry_run:
+                        x["source"] = ("现金管理类·建行单位净值口径（NLC164单位净值恒1.0 + "
+                                       "NLC165每万份收益；E202自动路径）")
+                    all_changed += 1
+                    changed_lib = True
+                    print("  %-18s %-22s %s -> %s  nav=1.0  万收=%s  [现金类NLC164单位净值]" %
+                          (pid, (x.get("short") or "")[:22], cur or "-", pts[-1][0],
+                           pts[-1][2] if pts[-1][2] is not None else "待披露"), flush=True)
+                else:
+                    print("  %-18s %-22s 现金类源端最新 %s，库内 %s，无新单位净值日" %
+                          (pid, (x.get("short") or "")[:22],
+                           pk[0] if pk else "-", cur or "-"), flush=True)
+                continue
             hit = None
             src = ""
             # 精确 ECD 优先：注册表（唯一源）> 别名表 > ccb_map
