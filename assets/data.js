@@ -1,6 +1,6 @@
 window.REPORT_DATA = {
   "asOf": "2026-12-11",
-  "fetchedAt": "2026-12-11 14:59",
+  "fetchedAt": "2026-12-11 20:19",
   "products": [
     {
       "id": "p2150",
@@ -1230,7 +1230,7 @@ window.REPORT_DATA = {
       "regCode": "Z7001926001090",
       "shareCode": "2601NB045A",
       "inception": "2026-08-26",
-      "latestDate": "2026-12-09",
+      "latestDate": "2026-12-10",
       "officialAnnual": null,
       "officialAsOf": null,
       "dates": [
@@ -1305,7 +1305,8 @@ window.REPORT_DATA = {
         "2026-12-04",
         "2026-12-07",
         "2026-12-08",
-        "2026-12-09"
+        "2026-12-09",
+        "2026-12-10"
       ],
       "nav": [
         1.0,
@@ -1377,6 +1378,7 @@ window.REPORT_DATA = {
         1.0016,
         1.0017,
         1.0017,
+        1.0018,
         1.0018,
         1.0018,
         1.0018
@@ -1452,6 +1454,7 @@ window.REPORT_DATA = {
         1.0,
         0.0,
         1.0,
+        0.0,
         0.0,
         0.0
       ],
