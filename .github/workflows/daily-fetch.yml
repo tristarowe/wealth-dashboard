@@ -313,7 +313,7 @@ jobs:
           git add assets/data.js assets/library.js assets/newproducts.js assets/transactions.js \
                   assets/risk_levels.js daily/risk_levels.json \
                   daily/stats.json daily/library.json daily/newproducts.json \
-                  daily/nav_holdings_t1.py daily/nav_rotate.py
+                  daily/nav_holdings_t1.py daily/nav_rotate.py daily/reg_alias.json
           if git diff --cached --quiet; then
             echo "无数据变化"
             echo "changed=false" >> "$GITHUB_OUTPUT"

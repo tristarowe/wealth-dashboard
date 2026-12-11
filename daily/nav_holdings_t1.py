@@ -191,6 +191,41 @@ def build_identity_index(by_name):
     return idx
 
 
+# ---------------------------------------------------------------------------
+# 2026-12-11 E193：宽松身份核（loose identity）——解决"持有期写法差异"。
+# 产品库名来自建行新品公告/销售文件（如"浦银理财月月鑫最短持有期177号理财产品"），
+# 建行代销网 NLC165 写成"浦银理财月月鑫最短持有30天177A"。两者机构名/份额字母
+# 已被 identity_key 归一，但"最短持有期177号" vs "最短持有30天177A"仍在身份核里
+# 留下"持有期"/"持有30天"和"号"的差异，精确身份核匹配失败 —— 浦银177号因此
+# 长期停在 T-2，而建行 App 已披露 T-1。
+# 宽松身份核在 identity_key 基础上再剥掉两类持有期写法与"号"字，**编号始终保留**，
+# 因此不会跨产品串号（月月鑫177 只会匹配月月鑫177，不会命中 175/223）。
+# 由于是近似匹配，用它取到的候选必须过更严的万份收益 ±5 校验（见 pick_loose_identity）。
+# ---------------------------------------------------------------------------
+_HOLD_PERIOD_RE = re.compile(r"(?:最短|最低)?持有期")
+_HOLD_DAYS_RE = re.compile(r"(?:最短|最低)?持有\d+(?:天|个月|周|日)")
+
+
+def loose_identity_key(s):
+    """宽松身份核：剥离持有期写法差异与"号"，保留系列名+编号。"""
+    k = identity_key(s)
+    if not k:
+        return ""
+    k = _HOLD_PERIOD_RE.sub("", k)
+    k = _HOLD_DAYS_RE.sub("", k)
+    return k.replace("号", "")
+
+
+def build_loose_identity_index(by_name):
+    """从 NLC 名称索引派生宽松身份核索引。"""
+    idx = {}
+    for nm, (d, v) in by_name.items():
+        lk = loose_identity_key(nm)
+        if lk:
+            idx.setdefault(lk, []).append((d, v, nm))
+    return idx
+
+
 def pick_identity(identity_idx, name, cur_date="", cur_nav=None):
     """按身份核精确匹配 NLC 产品，多候选时安全择优。
 
@@ -226,6 +261,42 @@ def pick_identity(identity_idx, name, cur_date="", cur_nav=None):
     max_date = max(c[0] for c in cands)
     same_day = [c for c in cands if c[0] == max_date]
     # 同日多候选净值差异过大 → 疑似串到不同份额/产品线，放弃
+    if len(same_day) > 1:
+        vals = [c[1] for c in same_day]
+        if (max(vals) - min(vals)) / max(min(vals), 1e-9) > 0.005:
+            return None
+    if cur_nav:
+        return min(same_day, key=lambda c: abs(c[1] - cur_nav))
+    return min(same_day, key=lambda c: c[1])
+
+
+def pick_loose_identity(loose_idx, name, cur_date="", cur_nav=None):
+    """宽松身份核兜底：近似匹配串号风险更高，必须过万份收益 ±5 校验。
+
+    沿用 E192 口径：同日多候选净值完全一致时视为身份已锁定，可跳过阈值；
+    同日候选净值分歧 >0.5% 仍整只放弃。用于产品库名与代销名持有期写法不同的
+    新品（浦银月月鑫177 等），严格身份核/名称/ECD 均未命中时才走到这里。
+    """
+    lk = loose_identity_key(name)
+    if not lk:
+        return None
+    cands = [c for c in loose_idx.get(lk) or []
+             if c[1] and c[1] > 0 and (not cur_date or c[0] > cur_date)]
+    if not cands:
+        return None
+    max_day = max(c[0] for c in cands)
+    newest = [c for c in cands if c[0] == max_day]
+    unified = (len(newest) > 1 and
+               (max(c[1] for c in newest) - min(c[1] for c in newest)) < 1e-9)
+    if cur_nav and not unified:
+        ok = [c for c in cands if -5 <= (c[1] - cur_nav) * 10000 <= 5]
+        if not ok:
+            print("    [宽松身份核] %s -> %s 万份收益越界，放弃（防串份额）" %
+                  (lk, max_day), flush=True)
+            return None
+        cands = ok
+    max_date = max(c[0] for c in cands)
+    same_day = [c for c in cands if c[0] == max_date]
     if len(same_day) > 1:
         vals = [c[1] for c in same_day]
         if (max(vals) - min(vals)) / max(min(vals), 1e-9) > 0.005:
@@ -714,6 +785,7 @@ def main():
     today_cn = datetime.now(CN).strftime("%Y-%m-%d")
     seeded = 0 if a.dry_run else apply_inception_seeds(lib_items, today_cn)
     changed = seeded
+    changed_data = False
     changed_lib = seeded > 0
     if seeded:
         print("成立日 1.0 打底已补入 %d 只（仅库内已成立无净值者）" % seeded, flush=True)
@@ -733,8 +805,11 @@ def main():
     nlc_by_name, nlc_by_ecd = pull_nlc165(a.gap)
     # 身份核索引：解决机构名前后缀/份额字母/渠道专享写法不一致导致的名称对不上
     nlc_identity = build_identity_index(nlc_by_name)
-    print("  NLC165 有效净值 %d 只（名称 %d / ECD %d / 身份核 %d）" %
-          (len(nlc_by_name), len(nlc_by_name), len(nlc_by_ecd), len(nlc_identity)), flush=True)
+    # E193 宽松身份核索引：再剥持有期写法差异与"号"，兜底新品名与代销名写法不同
+    nlc_loose = build_loose_identity_index(nlc_by_name)
+    print("  NLC165 有效净值 %d 只（名称 %d / ECD %d / 身份核 %d / 宽松身份核 %d）" %
+          (len(nlc_by_name), len(nlc_by_name), len(nlc_by_ecd), len(nlc_identity),
+           len(nlc_loose)), flush=True)
     psbc = {}
     if a.psbc_pages:
         print("抓取中邮理财官网列表（%d 页）..." % a.psbc_pages, flush=True)
@@ -745,9 +820,9 @@ def main():
     nav_bulk = None
     cw_used = 0
 
-    changed = 0
-    changed_data = False
-    changed_lib = False
+    # E193：seeded（成立日打底）的计数与写盘标记必须保留，不能在这里重置为 0/False，
+    # 否则只有打底、没有其他净值更新时 save() 不会被调用，打底首点根本写不进文件，
+    # 次日又重复打底。changed_data 上面已初始化为 False，这里只初始化汇总表。
     t1_report = []  # (pid, short, best_date, reached, src) 供末尾汇总
     for pid, reg, _prod in holds:
         # 关键：必须取自主函数 load 的 byid，apply_point 的修改才会被 save 写回
@@ -769,6 +844,12 @@ def main():
                               prod.get("latestNav"))
         if ident and not (hit and ident[0] <= hit[0]):
             candidates.append((ident[0], ident[1], "建行官网身份核"))
+        # E193 宽松身份核：名称/ECD/严格身份核都没命中时兜底持有期写法差异的新品
+        if not ident and not hit and not (ecd and ecd in nlc_by_ecd):
+            loose = pick_loose_identity(nlc_loose, prod.get("name"), before.get(pid, ""),
+                                        prod.get("latestNav"))
+            if loose:
+                candidates.append((loose[0], loose[1], "建行官网宽松身份核"))
         if reg in psbc:
             candidates.append((psbc[reg][0], psbc[reg][1], "中邮官网"))
         # 建信官网 chart（ccb_map 的 ecd，通常是 JX/JXJXB 前缀）
@@ -889,6 +970,14 @@ def main():
                 if ident:
                     hit = (ident[0], ident[1])
                     src = "建行官网身份核"
+            # E193 宽松身份核：持有期写法差异（"最短持有期177号" vs "最短持有30天177A"）
+            # 是新品漏抓的高频根因。仅在前面所有精确路径都没命中时才走，并且必须过
+            # pick_loose_identity 的万份收益 ±5 校验，防近似名串到别的份额/编号。
+            if hit is None:
+                loose = pick_loose_identity(nlc_loose, x.get("name"), cur, curnav)
+                if loose:
+                    hit = (loose[0], loose[1])
+                    src = "建行官网宽松身份核"
             # 交银官网单点兜底：按登记编码(reg)精确锁定 fundcode，官网已披露更新时采用。
             # BOCOM_FUNDCODES 键统一用 Z7 登记编码（与 cmap/alias 同源），不用 LZ7 的 pid。
             # 必须过隐含万份收益 ±5 校验，防 fundcode 映射错配串份额。
