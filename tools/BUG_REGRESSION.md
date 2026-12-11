@@ -878,4 +878,10 @@
 - **版本**：守卫 `a59` → `a60`（登记新脚本与 `--no-push` 标记）。
 - **回归检查**：① 沙箱复现 16:18 的 8 项异常 → 自动规划 4 条修复（三条 E167 迁到 `daily/xhs_note.py` 且 CSS 字面修正为 14px、工作流补 E164）→ 复扫 0 异常；② 本地全量守卫扫描 0 异常、`py_compile` 通过；③ `cloud_bugcheck.py --no-push` 实测不推微信；④ 自动修只改守卫登记/注释，不改业务数据与前端缓存戳。
 
+## E191 数据更新自动 bump 缓存戳（2026-12-11）
+- **问题**：12-11 早间线上 `data.js`/`library.js` 已推进到 12-10（fetchedAt 08:36/08:52），但页面仍引用昨晚的 `?v=20261210d`；CDN `max-age=600`，一直开着面板的浏览器继续拿旧副本，因此净值显示 T-2。缓存戳只靠人工改 JS/CSS 时才 bump，数据每天更新却不会触发。
+- **修复**：新增 `daily/bump_asset_stamp.py`：按北京时间生成 `YYYYMMDD+序号`（同日多轮自动 a→b→c），一次替换 `index.html` / `assets/dashboard.js` / `tools/code_guard_marks.json` 中的全部旧戳字面（守卫标记必须是源码真实字面），写盘前先在内存态自检守卫、有缺失即退出不落盘；`--dry-run` 只输出不写。接入 `.github/workflows/daily-fetch.yml` 与 `.github/workflows/nav-ccb.yml` 的「数据确有变化 → 提交」分支，只在数据 diff 非空时 bump 并一并 add/commit；nav-ccb 的冲突处理同步纳入三个戳文件。无数据变化时不 bump，避免空转噪声。
+- **即时生效**：本地已 bump `20261210d` → `20261211a`，同步预览站。
+- **回归检查**：① `node --check` 通过；② 全量守卫扫描 0 缺失；③ dry-run 输出目标戳且不改文件，实际执行后 index.html / dashboard.js / 守卫三处戳一致；④ 脚本 stdout 仅新戳、细节走 stderr，CI 可安全捕获；⑤ 本轮不改净值口径、不推微信。
+
 

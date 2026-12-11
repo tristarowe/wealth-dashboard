@@ -69,13 +69,21 @@ jobs:
           if git diff --cached --quiet; then
             echo "无数据变化"
           else
-            git commit -m "data: 建信小时级补抓 $(date -u +'%Y-%m-%d %H:%M')"
+            # 2026-12-11 E191：小时级补抓也会更新 data.js/library.js，必须同步 bump 缓存戳，
+            # 否则页面仍拿缓存里的旧净值（与 daily-fetch 同一套脚本，幂等且自检守卫）。
+            STAMP=$(python daily/bump_asset_stamp.py) || {
+              echo "::error::缓存戳自动更新失败，终止本轮避免页面继续显示旧净值" >&2
+              exit 1
+            }
+            echo "缓存戳已更新为 $STAMP"
+            git add index.html assets/dashboard.js tools/code_guard_marks.json
+            git commit -m "data: 建信小时级补抓 $(date -u +'%Y-%m-%d %H:%M') [stamp $STAMP]"
             # 2026-11-24 修复：并发冲突时不再 `|| true` 静默吞错（曾导致新数据/push 丢失）
             ok=0
             for i in 1 2 3; do
               git fetch origin main
               if git rebase origin/main; then ok=1; break; fi
-              for f in assets/data.js assets/library.js daily/library.json; do
+              for f in assets/data.js assets/library.js daily/library.json index.html assets/dashboard.js tools/code_guard_marks.json; do
                 git checkout --theirs -- "$f" 2>/dev/null || true
                 git add -- "$f" 2>/dev/null || true
               done

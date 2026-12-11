@@ -318,7 +318,16 @@ jobs:
             echo "无数据变化"
             echo "changed=false" >> "$GITHUB_OUTPUT"
           else
-            git commit -m "data: update $(date -u +'%Y-%m-%d')"
+            # 2026-12-11 E191：数据变了必须同步 bump 缓存戳，否则 CDN max-age=600
+            # 会让浏览器继续用昨晚缓存的 data.js/library.js，页面显示 T-2（当天早间事故）。
+            # 脚本会同步改 index.html / dashboard.js / code_guard_marks.json，并自检守卫。
+            STAMP=$(python daily/bump_asset_stamp.py) || {
+              echo "::error::缓存戳自动更新失败，终止本轮避免页面继续显示旧净值" >&2
+              exit 1
+            }
+            echo "缓存戳已更新为 $STAMP"
+            git add index.html assets/dashboard.js tools/code_guard_marks.json
+            git commit -m "data: update $(date -u +'%Y-%m-%d') [stamp $STAMP]"
             # 2026-12-08 E136 方案二：重写冲突解决。
             # 旧逻辑：rebase 撞冲突后手工 checkout --theirs 6 个文件 → rebase --continue；
             # 若 rebase 需 replay 多个本地提交（并发轮各留一个提交），continue 后下一提交
