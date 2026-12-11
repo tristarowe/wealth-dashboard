@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-11 14:26",
+  "generatedAt": "2026-12-11 14:57",
   "today": "2026-12-11",
   "target": "2026-12-10",
   "lagThreshold": "2026-12-09",
@@ -271,6 +271,6 @@
     "autoFixed": 0,
     "sourceLag": 37,
     "needsReview": 0,
-    "dryRun": true
+    "dryRun": false
   }
 }
