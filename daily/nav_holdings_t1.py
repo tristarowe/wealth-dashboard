@@ -50,6 +50,9 @@ LIB_JSON = os.path.join(HERE, "library.json")
 TX_JS = os.path.join(ROOT, "assets", "transactions.js")
 CCB_MAP = os.path.join(HERE, "ccb_map.json")
 REG_ALIAS = os.path.join(HERE, "reg_alias.json")
+# 2026-12-11 E199：唯一源注册表（登记编码 -> 建行代销ECD）。名称写法多变不可靠，
+# ECD 才是产品唯一标识，作为抓取第一优先级；绑定前须用库内历史净值逐点核对防串份额。
+ECD_REGISTRY = os.path.join(HERE, "ecd_registry.json")
 CN = timezone(timedelta(hours=8))
 
 DESKTOP_UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -342,6 +345,29 @@ def load_js_var(path, var):
     if not m:
         raise SystemExit("无法解析 %s 的 window.%s" % (path, var))
     return json.loads(m.group(1)), txt
+
+
+def load_ecd_registry():
+    """加载唯一源注册表：{regCode: ecd}。名称多变，ECD 才是跨改名不变的唯一标识。"""
+    if not os.path.exists(ECD_REGISTRY):
+        return {}
+    try:
+        obj = json.load(open(ECD_REGISTRY, encoding="utf-8"))
+        return {str(k): str(v.get("ecd") or "") for k, v in
+                (obj.get("bindings") or {}).items() if v.get("ecd")}
+    except Exception:
+        return {}
+
+
+def load_ecd_excluded():
+    """加载唯一源注册表的故意排除清单（现金类占位等，源端恒1.0不可绑定）。"""
+    if not os.path.exists(ECD_REGISTRY):
+        return set()
+    try:
+        obj = json.load(open(ECD_REGISTRY, encoding="utf-8"))
+        return {str(k) for k in (obj.get("excluded") or {})}
+    except Exception:
+        return set()
 
 
 def holding_regcodes():
@@ -771,6 +797,9 @@ def main():
                     help="中国理财网兜底调用间隔秒（平台限频默认 15s，避免触发人机验证）")
     ap.add_argument("--cw-max", type=int, default=6,
                     help="中国理财网兜底最多处理几只（避免 CI 超时）")
+    ap.add_argument("--audit-source", action="store_true",
+                    help="唯一源审计（E199）：扫描全库，列出库内滞后但名称/身份核命中源端更新"
+                         "、却未绑定唯一源ECD的产品（名称漏抓风险），输出建议绑定的清单。只读不写。")
     a = ap.parse_args()
     # 目标 T-1：今天往前一个自然日（周末无净值，用最近的目标做阈值即可）
     t1 = (datetime.now(CN) - timedelta(days=1)).strftime("%Y-%m-%d")
@@ -809,6 +838,11 @@ def main():
             alias = json.load(open(REG_ALIAS, encoding="utf-8")).get("aliases", {})
         except Exception:
             alias = {}
+    # E199：唯一源注册表优先于名称/身份核/别名。ECD 是产品唯一标识，
+    # 对名称写法不一致的产品（贝淳23/24、贝嘉睿选灵动等）这是唯一可靠匹配路径。
+    ecd_reg = load_ecd_registry()
+    if ecd_reg:
+        print("唯一源注册表 %d 条（登记编码->ECD，最高优先级）" % len(ecd_reg), flush=True)
 
     print("抓取建行官网 NLC165 全量...", flush=True)
     nlc_by_name, nlc_by_ecd = pull_nlc165(a.gap)
@@ -819,6 +853,49 @@ def main():
     print("  NLC165 有效净值 %d 只（名称 %d / ECD %d / 身份核 %d / 宽松身份核 %d）" %
           (len(nlc_by_name), len(nlc_by_name), len(nlc_by_ecd), len(nlc_identity),
            len(nlc_loose)), flush=True)
+
+    # ---- 唯一源审计（E199）：找出「名称能命中源端更新、但未绑唯一源 ECD」的产品 ----
+    # 这类产品靠名称/身份核侥幸抓到，一旦渠道改名（括号后缀/份额/持有期写法）就会漏抓。
+    # 审计把它们列出来，人工核对净值后在 ecd_registry.json 绑定 ECD，从根上消除名称依赖。
+    if a.audit_source:
+        print("\n=== 唯一源审计（E199）：以下产品靠名称命中但未绑唯一源ECD ===", flush=True)
+        print("（建议：核对库内历史与源端逐点一致后，在 ecd_registry.json 登记 ecd）", flush=True)
+        ecd_excluded = load_ecd_excluded()
+        audit_rows = []
+        for x in lib_items:
+            reg = str(x.get("regCode") or "")
+            if not reg or reg in ecd_reg or reg in ecd_excluded:
+                continue  # 已绑定唯一源 / 刻意排除（现金类占位）
+            cur = x.get("latestDate") or ""
+            curnav = x.get("latestNav")
+            nm = x.get("name")
+            # 只审已成立产品（未成立的源端 1.0 是募集期占位，无需绑定）
+            inc = x.get("inception") or ""
+            if not inc or inc > datetime.now(CN).strftime("%Y-%m-%d"):
+                continue
+            hit = None; via = ""
+            h1 = lookup_nlc(nlc_by_name, nm)
+            if h1 and h1[0] > cur:
+                hit = h1; via = "名称"
+            if not hit:
+                idn = pick_identity(nlc_identity, nm, cur, curnav)
+                if idn and idn[0] > cur:
+                    hit = (idn[0], idn[1]); via = "身份核"
+            if not hit:
+                lz = pick_loose_identity(nlc_loose, nm, cur, curnav)
+                if lz and lz[0] > cur:
+                    hit = (lz[0], lz[1]); via = "宽松核"
+            if hit:
+                audit_rows.append((x.get("short") or nm or "", reg, cur, hit[0], hit[1], via))
+        audit_rows.sort(key=lambda r: (r[3], r[0]), reverse=True)
+        if not audit_rows:
+            print("  全部已绑定唯一源或源端无更新，无遗漏。", flush=True)
+        for short, reg, cur, hd, hv, via in audit_rows:
+            print("  !! %-24s %s 库[%s] 源[%s=%.6f] 命中路径=%s" %
+                  (short[:24], reg, cur or "-", hd, hv, via), flush=True)
+        print("=== 审计结束：%d 只建议补绑唯一源 ===" % len(audit_rows), flush=True)
+        return 0
+
     psbc = {}
     if a.psbc_pages:
         print("抓取中邮理财官网列表（%d 页）..." % a.psbc_pages, flush=True)
@@ -839,8 +916,9 @@ def main():
         if prod is None:
             continue
         candidates = []  # (date, nav, source)
-        # 路径 1a（最可靠）：精确渠道代码 ECD —— 优先用映射表，其次 ccb_map（建信自用）
-        ecd = (alias.get(str(reg)) or {}).get("ecd") or cmap.get(str(reg))
+        # 路径 1a（最可靠）：唯一源 ECD —— 注册表 > 别名表 > ccb_map（建信自用）
+        # E199：注册表是权威唯一源，命中后即便名称对不上也能精确取到净值。
+        ecd = ecd_reg.get(str(reg)) or (alias.get(str(reg)) or {}).get("ecd") or cmap.get(str(reg))
         if ecd and ecd in nlc_by_ecd:
             h = nlc_by_ecd[ecd]
             candidates.append((h[0], h[1], "建行官网ECD"))
@@ -944,8 +1022,8 @@ def main():
             curnav = x.get("latestNav")
             hit = None
             src = ""
-            # 精确 ECD 优先
-            ecd = (alias.get(reg) or {}).get("ecd") or cmap.get(reg)
+            # 精确 ECD 优先：注册表（唯一源）> 别名表 > ccb_map
+            ecd = ecd_reg.get(reg) or (alias.get(reg) or {}).get("ecd") or cmap.get(reg)
             if ecd and ecd in nlc_by_ecd:
                 hit = nlc_by_ecd[ecd]
                 src = "建行官网ECD"
