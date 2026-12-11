@@ -187,6 +187,38 @@ jobs:
           PYTHONIOENCODING: utf-8
         run: python daily/nav_holdings_t1.py --audit-source --gap 0.15
 
+      # E203 T-2 自动查漏补缺：抓完后自动扫描全库停在 T-2 及更早的产品，
+      # 用源端事实三分类（源端真滞后 / 可安全自动补 / 需人工复核），能补的自动补入，
+      # 报告写入 daily/nav_gap_report.json，NEEDS_REVIEW 由排查报告汇总提示。
+      # 不再靠用户人工发现滞后；失败不阻断本轮（continue-on-error）。
+      - name: T-2 自动查漏补缺（E203）
+        continue-on-error: true
+        env:
+          PYTHONIOENCODING: utf-8
+          NAV_NO_COMMIT: "1"
+        run: |
+          ok=0
+          for i in 1 2 3; do
+            if python daily/nav_gap_autofix.py --gap 0.15 --psbc-pages 60; then
+              ok=1; break
+            fi
+            if [ "$i" -lt 3 ]; then sleep $((15 * i)); python daily/heal_data.py || true; fi
+          done
+          if [ "$ok" != "1" ]; then
+            echo "::warning::E203 自动查漏补缺三次均失败，继续后续步骤（数据可能滞后）" >&2
+            echo "NAV_GAP_AUTOFIX_FAILED=1" >> "$GITHUB_ENV"
+          fi
+          # 打印需人工复核清单，便于日志/排查报告汇总
+          python - <<'PY' || true
+          import json, os
+          p='daily/nav_gap_report.json'
+          if os.path.exists(p):
+              r=json.load(open(p,encoding='utf-8'))
+              s=r.get('summary',{})
+              print("E203 查漏：滞后 %s / 自动修复 %s / 源端真滞后 %s / 需人工 %s" %
+                    (s.get('lagCandidates'),s.get('autoFixed'),s.get('sourceLag'),s.get('needsReview')))
+          PY
+
       - name: 抓取净值并更新数据
         env:
           PYTHONIOENCODING: utf-8
@@ -322,7 +354,8 @@ jobs:
                   assets/risk_levels.js daily/risk_levels.json \
                   daily/stats.json daily/library.json daily/newproducts.json \
                   daily/nav_holdings_t1.py daily/nav_rotate.py daily/reg_alias.json \
-                  daily/ecd_registry.json
+                  daily/ecd_registry.json daily/nav_gap_autofix.py daily/NAV_RULES.md \
+                  daily/nav_gap_report.json
           if git diff --cached --quiet; then
             echo "无数据变化"
             echo "changed=false" >> "$GITHUB_OUTPUT"

@@ -218,6 +218,35 @@ def check_freshness():
     return True
 
 
+def check_nav_gap():
+    """E203：读取 T-2 自动查漏补缺报告，把 NEEDS_REVIEW 数量纳入排查汇总。
+
+    报告由 daily-fetch.yml 的 nav_gap_autofix.py 步骤产出。报告缺失/损坏只 WARN，
+    不误报 FAIL（首次运行或本地排查可能没有报告）；needsReview>0 为 WARN，提示人工
+    按官方截图确认份额，不猜补。
+    """
+    path = ROOT / "daily" / "nav_gap_report.json"
+    if not path.exists():
+        add("T-2查漏补缺", "WARN", "nav_gap_report.json 缺失（E203 未运行或首次排查），未覆盖")
+        return
+    try:
+        r = json.loads(path.read_text(encoding="utf-8"))
+        s = r.get("summary") or {}
+    except Exception as e:
+        add("T-2查漏补缺", "WARN", "报告读取失败 %s，未覆盖" % repr(e)[:80])
+        return
+    detail = ("目标T-1=%s / 滞后候选=%s / 自动修复=%s / 源端真滞后(T+2)=%s / 需人工=%s" %
+              (r.get("target"), s.get("lagCandidates"), s.get("autoFixed"),
+               s.get("sourceLag"), s.get("needsReview")))
+    nr = int(s.get("needsReview") or 0)
+    if nr > 0:
+        names = "；".join((x.get("short") or x.get("id") or "")[:20]
+                        for x in (r.get("needsReview") or [])[:6])
+        add("T-2查漏补缺", "WARN", detail + "；需人工复核：" + names)
+    else:
+        add("T-2查漏补缺", "OK", detail)
+
+
 def check_stamps():
     h = (ROOT / "index.html").read_text(encoding="utf-8")
     srcs = re.findall(r'<script[^>]*\ssrc="([^"]+)"', h)
@@ -378,6 +407,7 @@ def run_checks():
     check_ann()
     check_data()
     check_freshness()
+    check_nav_gap()
     check_stamps()
     check_sites()
     check_pw_smoke()

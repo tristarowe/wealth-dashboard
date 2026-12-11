@@ -1,0 +1,332 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""E203 全库 T-2 滞后自动查漏补缺（抓取后自动执行，不再靠人工发现）。
+
+背景（2026-12-11 E191-E202）：此前每次净值停在 T-2 都是用户先发现、人工截图/反馈，
+再人工排查（名称写法变体 / 单日阈值 / 现金类口径 / 市场代码）并绑定 ECD 补抓。
+抓取链路缺少「抓完后自动检测滞后 -> 用源端事实定性 -> 安全自修复 -> 列精确待办」闭环。
+
+本脚本在 nav_holdings_t1.py --all 之后运行，对全库每只 latestDate 停在工作日 T-2
+及更早的产品，用同一套源端索引 + 唯一源 / 身份核逻辑逐个定性，三分类写入报告：
+
+  AUTO_FIXED   源端有更新的真实净值点，且唯一源/ECD/精确名/身份核命中 + 量级校验通过
+               -> 脚本自动补入（apply_point / 现金类 apply_cash_point），无需人工。
+  SOURCE_LAG   所有官方源均无更新（典型为交银/光大/中银/贵竹系 T+2 披露节奏）
+               -> 属正常披露时滞，不补、不报人工，前端显示真实披露日。
+  NEEDS_REVIEW 源端有疑似更新但无唯一源、多份额分歧、异常跳升等无法自证同产品
+               -> 写精确待办（产品/库内末点/源端候选/ECD 建议），供人工按官方截图确认。
+
+安全纪律（与 NAV_RULES.md 一致）：唯一源优先；只追加比库内更新的点、不回退、不覆盖历史；
+量级 ±5% / 万份收益 ±5 / 现金类 1.0 占位 / 募集期占位校验照常；不能证明是同产品的宁可
+归 SOURCE_LAG/NEEDS_REVIEW 也不猜补串份额。--dry-run 只报告不写盘。
+
+用法：
+  python daily/nav_gap_autofix.py --dry-run              # 只诊断不写
+  python daily/nav_gap_autofix.py --gap 0.15 --psbc-pages 60
+"""
+import argparse
+import json
+import os
+import sys
+from datetime import datetime, timedelta
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+
+import nav_holdings_t1 as nh  # noqa: E402  （复用底层函数/常量，模块级无网络副作用）
+
+CN = nh.CN
+REPORT_JSON = os.path.join(HERE, "nav_gap_report.json")
+
+
+# ---------------- 工作日目标日 ----------------
+def _prev_workday(d):
+    d = d - timedelta(days=1)
+    while d.weekday() >= 5:  # 6=周日 5=周六
+        d = d - timedelta(days=1)
+    return d
+
+
+def target_info(now=None):
+    """返回 (today, t1目标工作日, t2滞后线工作日)。滞后候选 = latestDate < t1。"""
+    now = now or datetime.now(CN)
+    d = now.date()
+    t1 = _prev_workday(d)      # 应达成的最近工作日（T-1）
+    t2 = _prev_workday(t1)     # T-2（停止在此即视为滞后候选）
+    return d.isoformat(), t1.isoformat(), t2.isoformat()
+
+
+def load_json_map(path, key="aliases"):
+    if not os.path.exists(path):
+        return {}
+    try:
+        obj = json.load(open(path, encoding="utf-8"))
+        return obj.get(key, {}) if key else obj
+    except Exception:
+        return {}
+
+
+# ---------------- 源端候选校验（与 --all 同口径） ----------------
+def validate_hit(x, cur, curnav, date, nav, src):
+    """通过返回 (True, '')；不通过返回 (False, 原因)。
+
+    E203 比主抓取脚本 --all 更保守：autofix 是「抓取后二次补漏」，宁可把异常跳升
+    送人工复核，也不让大额结转/疑似串份额通过 ECD 路径自动写入（E197 定案）。
+    --all 对 ECD/精确名命中只做 ±5% 量级、不做单日万份±5（E192 为放行跨日累积）；
+    这里额外保留单日万份±5 护栏——跨日累积的真实产品 --all 已补过，autofix 不重复遇
+    到；真正会走到这里的异常跳升（稳富14天7号 +11.78 万份）必须拦进 NEEDS_REVIEW。
+    """
+    if not date or date <= cur:
+        return False, "无更新点"
+    if nav is None or nav <= 0:
+        return False, "无效净值"
+    if nh.is_pre_inception_placeholder(x, date, nav):
+        return False, "募集期1.0占位"
+    if nav == 1.0 and curnav and abs(curnav - 1.0) > 1e-6:
+        return False, "现金类1.0占位"
+    if curnav and (nav < curnav * 0.95 or nav > curnav * 1.05):
+        return False, "净值量级异常%.4f vs %.4f" % (nav, curnav)
+    # 单日隐含万份收益 ±5：autofix 专属保守护栏（含所有 src，不只前缀），
+    # 超限一律送人工，绝不自动补（防异常结转/串份额被 ECD 路径带过去）。
+    if curnav:
+        implied = (nav - curnav) * 10000
+        if implied < -5 or implied > 5:
+            return False, "单日万份收益异常%+.2f（超±5，需人工核验）" % implied
+    return True, ""
+
+
+def find_source(x, cur, curnav, reg, state):
+    """按唯一源优先级在已抓源端索引里找候选；返回 (hit, src, diag)。
+
+    hit=(date,nav)；src=来源标识；diag=诊断信息（供 NEEDS_REVIEW 展示）。
+    """
+    diag = []
+    ecd_reg, alias, cmap = state["ecd_reg"], state["alias"], state["cmap"]
+    by_name, by_ecd = state["by_name"], state["by_ecd"]
+    ident_idx, loose_idx = state["ident_idx"], state["loose_idx"]
+    bocom, psbc = state["bocom"], state["psbc"]
+
+    ecd = ecd_reg.get(reg) or (alias.get(reg) or {}).get("ecd") or cmap.get(reg)
+
+    def consider(hit, src):
+        if not hit or hit[0] <= cur:
+            return None
+        ok, why = validate_hit(x, cur, curnav, hit[0], hit[1], src)
+        if ok:
+            return (hit, src)
+        diag.append({"src": src, "date": hit[0], "nav": hit[1], "reject": why})
+        return None
+
+    # 1) ECD 唯一源（最高可信）
+    if ecd and ecd in by_ecd:
+        r = consider(by_ecd[ecd], "建行官网ECD(%s)" % ecd)
+        if r:
+            return r[0], r[1], diag
+    # 2) 精确名称
+    key = nh.name_key(x.get("name") or x.get("short") or "")
+    if key and key in by_name:
+        r = consider(by_name[key], "建行官网精确名")
+        if r:
+            return r[0], r[1], diag
+    # 3) 安全前缀
+    sk = nh.name_key(x.get("short") or "")
+    nk = nh.name_key(x.get("name") or "")
+    pfx_cands = []
+    for pfx in nh.NLC_SAFE_PREFIXES:
+        pk = nh.name_key(pfx)
+        for base, label in ((sk, "简称"), (nk, "全名")):
+            if base and (pk + base) in by_name:
+                pfx_cands.append((by_name[pk + base], "建行官网前缀(%s/%s)" % (pfx, label)))
+    if pfx_cands:
+        best = max(pfx_cands, key=lambda c: c[0][0])
+        r = consider(best[0], best[1])
+        if r:
+            return r[0], r[1], diag
+    # 4) 严格身份核 / 5) 宽松身份核（内部已含单日±5防串）
+    for label, fn, idx in (("身份核", nh.pick_identity, ident_idx),
+                           ("宽松身份核", nh.pick_loose_identity, loose_idx)):
+        got = fn(idx, x.get("name"), cur, curnav)
+        if got:
+            r = consider((got[0], got[1]), "建行官网%s" % label)
+            if r:
+                return r[0], r[1], diag
+    # 6) 交银官网单点 / 7) 中邮官网（按登记编码精确）
+    if reg in nh.BOCOM_FUNDCODES:
+        bp = bocom.get(nh.BOCOM_FUNDCODES[reg])
+        if bp:
+            r = consider(bp, "交银理财官网")
+            if r:
+                return r[0], r[1], diag
+    if reg in psbc:
+        r = consider(psbc[reg], "中邮理财官网")
+        if r:
+            return r[0], r[1], diag
+
+    # 无可采纳候选：判断是「源端也没更新」还是「有疑似更新但被拦截」
+    if diag:
+        return None, None, diag
+    return None, None, []
+
+
+def main():
+    ap = argparse.ArgumentParser(description="E203 全库 T-2 滞后自动查漏补缺")
+    ap.add_argument("--dry-run", action="store_true", help="只诊断不写盘")
+    ap.add_argument("--gap", type=float, default=0.15, help="NLC165 分页间隔秒")
+    ap.add_argument("--psbc-pages", type=int, default=0, help="中邮官网抓取页数（0=跳过）")
+    ap.add_argument("--bocom", action="store_true", help="启用交银官网单点兜底")
+    a = ap.parse_args()
+
+    today, t1, t2 = target_info()
+    print("E203 T-2 自动查漏补缺：今天 %s，目标 T-1=%s，滞后线 T-2=%s" %
+          (today, t1, t2), flush=True)
+
+    data, _ = nh.load_js_var(nh.DATA_JS, "REPORT_DATA")
+    lib, _ = nh.load_js_var(nh.LIB_JS, "PRODUCT_LIBRARY")
+    lib_items = lib.get("items", [])
+    data_byid = {x["id"]: x for x in data.get("products", [])}
+
+    state = {
+        "ecd_reg": nh.load_ecd_registry(),
+        "alias": load_json_map(nh.REG_ALIAS),
+        "cmap": load_json_map(nh.CCB_MAP, key=None),
+        "cash_nav": nh.load_cash_nav_registry(),
+        "excluded": nh.load_ecd_excluded(),
+        "bocom": {}, "psbc": {},
+    }
+    print("唯一源注册表 %d 条 / 现金类专用 %d 条 / 排除 %d 条" %
+          (len(state["ecd_reg"]), len(state["cash_nav"]), len(state["excluded"])), flush=True)
+
+    print("抓取建行官网 NLC165 全量索引...", flush=True)
+    state["by_name"], state["by_ecd"] = nh.pull_nlc165(a.gap)
+    state["ident_idx"] = nh.build_identity_index(state["by_name"])
+    state["loose_idx"] = nh.build_loose_identity_index(state["by_name"])
+    if a.bocom:
+        try:
+            state["bocom"] = nh.pull_bocom_index(nh.BOCOM_FUNDCODES.values())
+        except Exception as e:
+            print("  交银官网兜底不可用：%s" % e, flush=True)
+    if a.psbc_pages:
+        try:
+            state["psbc"] = nh.pull_psbc(a.gap, a.psbc_pages)
+        except Exception as e:
+            print("  中邮官网兜底不可用：%s" % e, flush=True)
+
+    report = {
+        "generatedAt": datetime.now(CN).strftime("%Y-%m-%d %H:%M"),
+        "today": today, "target": t1, "lagThreshold": t2,
+        "autoFixed": [], "sourceLag": [], "needsReview": [],
+    }
+    changed_lib = False
+    changed_data = False
+    lag_cnt = 0
+
+    for x in lib_items:
+        pid = x.get("id")
+        if not pid:
+            continue
+        reg = str(x.get("regCode") or "")
+        cur = x.get("latestDate") or ""
+        curnav = x.get("latestNav")
+        inc = x.get("inception") or ""
+        short = x.get("short") or x.get("name") or ""
+        # 未成立新品（成立日晚于今天）：无净值是正常，跳过
+        if inc and inc > today:
+            continue
+        # 现金管理类：走 E202 专用路径（唯一源 ECD 单位净值恒 1.0）
+        if reg in state["cash_nav"]:
+            cfg = state["cash_nav"][reg]
+            pk = nh.NLC_PER10K_BY_ECD.get(cfg["ecd"])
+            pts = nh.refresh_cash_nav(x, cfg, pk)
+            if pts and cur < t1:
+                lag_cnt += 1
+                for d, nav, perval in pts:
+                    if not a.dry_run:
+                        nh.apply_cash_point(x, d, nav, perval)
+                if not a.dry_run:
+                    x["source"] = ("现金管理类·建行单位净值口径（E203自动查漏补缺）")
+                    changed_lib = True
+                report["autoFixed"].append({
+                    "id": pid, "short": short, "regCode": reg,
+                    "from": cur, "to": pts[-1][0], "nav": 1.0,
+                    "per10k": pts[-1][2], "src": "现金类NLC164单位净值",
+                })
+            continue
+        # 非滞后：跳过
+        if not cur or cur >= t1:
+            continue
+        lag_cnt += 1
+
+        hit, src, diag = find_source(x, cur, curnav, reg, state)
+        if hit:
+            date, nav = hit
+            # 同时更新 lib 与 data（若该 pid 也在持仓底稿里）
+            targets = [x]
+            if pid in data_byid and data_byid[pid] is not x:
+                targets.append(data_byid[pid])
+            did = False
+            for t in targets:
+                if (t.get("latestDate") or "") < date and not a.dry_run:
+                    if nh.apply_point(t, date, nav):
+                        did = True
+            if not a.dry_run and did:
+                if t is x or x in targets:
+                    changed_lib = True
+                if any(t is data_byid.get(pid) for t in targets):
+                    changed_data = True
+            elif not a.dry_run and targets[0] is x:
+                changed_lib = True
+            report["autoFixed"].append({
+                "id": pid, "short": short, "regCode": reg,
+                "from": cur, "to": date, "nav": nav, "src": src,
+            })
+            print("  [AUTO_FIX] %-18s %-24s %s -> %s  nav=%s  [%s]" %
+                  (pid, short[:24], cur, date, nav, src), flush=True)
+        elif diag:
+            # 源端有疑似更新但被安全校验拦下 / 无唯一源 -> 人工复核
+            ecd_sug = state["ecd_reg"].get(reg) or (state["alias"].get(reg) or {}).get("ecd") or ""
+            report["needsReview"].append({
+                "id": pid, "short": short, "regCode": reg,
+                "latestDate": cur, "reason": "源端疑似更新但无法安全锁定为同产品（防串份额）",
+                "candidates": diag[:5], "suggestBindEcd": ecd_sug,
+                "action": "核对官方历史净值逐点一致后，在 ecd_registry.json 绑定唯一ECD并人工补入",
+            })
+            print("  [REVIEW]  %-18s %-24s 停 %s，源端候选 %s" %
+                  (pid, short[:24], cur,
+                   ",".join("%s=%.6f(%s)" % (c["date"], c["nav"], c["reject"]) for c in diag[:3])),
+                  flush=True)
+        else:
+            report["sourceLag"].append({
+                "id": pid, "short": short, "regCode": reg, "latestDate": cur,
+                "note": "所有官方源最新点未超过库内（T+2披露节奏或渠道真滞后），正常不补",
+            })
+
+    report["summary"] = {
+        "lagCandidates": lag_cnt,
+        "autoFixed": len(report["autoFixed"]),
+        "sourceLag": len(report["sourceLag"]),
+        "needsReview": len(report["needsReview"]),
+        "dryRun": bool(a.dry_run),
+    }
+
+    if not a.dry_run and (changed_lib or changed_data):
+        nh.save(data, lib, data_changed=changed_data, lib_changed=changed_lib)
+
+    with open(REPORT_JSON, "w", encoding="utf-8") as f:
+        json.dump(report, f, ensure_ascii=False, indent=2)
+
+    s = report["summary"]
+    print("\n=== E203 查漏补缺汇总：滞后候选 %d | 自动修复 %d | 源端真滞后(T+2) %d | 需人工复核 %d ===" %
+          (s["lagCandidates"], s["autoFixed"], s["sourceLag"], s["needsReview"]), flush=True)
+    print("报告已写入 %s（dry-run=%s）" % (REPORT_JSON, s["dryRun"]), flush=True)
+    if s["needsReview"]:
+        print("需人工复核清单（源端有更新但无唯一源/多份额分歧，勿猜补）：", flush=True)
+        for r in report["needsReview"]:
+            print("  - %s %s 停%s 建议ECD=%s" %
+                  (r["id"], r["short"], r["latestDate"], r["suggestBindEcd"] or "待查"), flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-11a69",
+  "version": "2026-12-11a70",
   "protected": {
     "index.html": [
       "mv-under",
@@ -1167,7 +1167,11 @@
       "daily/ecd_registry.json",
       "唯一源审计（只读）",
       "continue-on-error: true",
-      "--audit-source --gap 0.15"
+      "--audit-source --gap 0.15",
+      "T-2 自动查漏补缺（E203）",
+      "daily/nav_gap_autofix.py",
+      "daily/nav_gap_report.json",
+      "NAV_GAP_AUTOFIX_FAILED"
     ],
     "tools/sync_pages.py": [
       "def guard_marks"
@@ -1549,7 +1553,10 @@
       "E123/E124/E125/E126",
       "autofix_run",
       "fix_errors",
-      "--no-push"
+      "--no-push",
+      "def check_nav_gap(",
+      "T-2查漏补缺",
+      "nav_gap_report.json"
     ],
     "daily/bugcheck_watchdog.py": [
       "2026-11-25 06:00",
@@ -1822,6 +1829,20 @@
       "ZYCYQWFZQ180D13A1",
       "ZYCYQWFZQ90D5A000",
       "E200"
+    ],
+    "daily/nav_gap_autofix.py": [
+      "E203 全库 T-2 滞后自动查漏补缺",
+      "def validate_hit(",
+      "def find_source(",
+      "AUTO_FIXED",
+      "SOURCE_LAG",
+      "NEEDS_REVIEW",
+      "nav_gap_report.json"
+    ],
+    "daily/NAV_RULES.md": [
+      "# 净值抓取与更新规则（唯一权威源）",
+      "T-2 自动查漏补缺（E203",
+      "唯一源锁定"
     ]
   },
   "min_counts": {
