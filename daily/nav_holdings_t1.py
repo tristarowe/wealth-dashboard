@@ -211,10 +211,18 @@ def pick_identity(identity_idx, name, cur_date="", cur_nav=None):
     if not cands:
         return None
     if cur_nav:
-        ok = [c for c in cands if -5 <= (c[1] - cur_nav) * 10000 <= 5]
-        if not ok:
-            return None
-        cands = ok
+        # 2026-12-11 E192：最新日多份额候选净值完全一致时，身份核已锁定同一产品、
+        # 串份额风险为零，真实单日跳升（如招睿增鑫30天4号 12-08 1.0007 → 12-09 1.002，
+        # 13 元/万份）不应被 ±5 万份收益阈值误拦。仍保留候选有分歧时的 ±5 保护。
+        max_day = max(c[0] for c in cands)
+        newest = [c for c in cands if c[0] == max_day]
+        unified = (len(newest) > 1 and
+                   (max(c[1] for c in newest) - min(c[1] for c in newest)) < 1e-9)
+        if not unified:
+            ok = [c for c in cands if -5 <= (c[1] - cur_nav) * 10000 <= 5]
+            if not ok:
+                return None
+            cands = ok
     max_date = max(c[0] for c in cands)
     same_day = [c for c in cands if c[0] == max_date]
     # 同日多候选净值差异过大 → 疑似串到不同份额/产品线，放弃
