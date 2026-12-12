@@ -1,6 +1,6 @@
 window.REPORT_DATA = {
   "asOf": "2026-12-12",
-  "fetchedAt": "2026-12-12 08:11",
+  "fetchedAt": "2026-12-12 09:07",
   "products": [
     {
       "id": "p2150",
@@ -989,7 +989,7 @@ window.REPORT_DATA = {
         0.42,
         0.42
       ],
-      "sourceName": "建设银行代销净值",
+      "sourceName": "中国理财网",
       "latestNav": 1.024315
     },
     {
