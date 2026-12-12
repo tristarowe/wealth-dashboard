@@ -1,6 +1,6 @@
 window.REPORT_DATA = {
-  "asOf": "2026-12-11",
-  "fetchedAt": "2026-12-11 23:54",
+  "asOf": "2026-12-12",
+  "fetchedAt": "2026-12-12 08:11",
   "products": [
     {
       "id": "p2150",
@@ -77,7 +77,7 @@ window.REPORT_DATA = {
         1.0022,
         1.0022,
         1.003,
-        1.0031
+        1.004
       ],
       "per10k": [
         null,
@@ -110,7 +110,7 @@ window.REPORT_DATA = {
         1.0,
         0.0,
         8.0,
-        1.0
+        10.0
       ],
       "sourceName": "交银理财官网"
     },
@@ -122,7 +122,7 @@ window.REPORT_DATA = {
       "regCode": "Z7000726000157",
       "shareCode": "",
       "inception": "2026-03-03",
-      "latestDate": "2026-12-10",
+      "latestDate": "2026-12-13",
       "officialAnnual": null,
       "officialAsOf": null,
       "dates": [
@@ -408,7 +408,10 @@ window.REPORT_DATA = {
         "2026-12-07",
         "2026-12-08",
         "2026-12-09",
-        "2026-12-10"
+        "2026-12-10",
+        "2026-12-11",
+        "2026-12-12",
+        "2026-12-13"
       ],
       "nav": [
         1.0,
@@ -693,7 +696,10 @@ window.REPORT_DATA = {
         1.024172,
         1.024249,
         1.024274,
-        1.024315
+        1.024315,
+        1.024337,
+        1.024379,
+        1.024421
       ],
       "per10k": [
         null,
@@ -978,7 +984,10 @@ window.REPORT_DATA = {
         3.85,
         0.77,
         0.25,
-        0.41
+        0.41,
+        0.22,
+        0.42,
+        0.42
       ],
       "sourceName": "建设银行代销净值",
       "latestNav": 1.024315
@@ -991,7 +1000,7 @@ window.REPORT_DATA = {
       "regCode": "Z7002626002218",
       "shareCode": "AF266423B",
       "inception": "2026-08-25",
-      "latestDate": "2026-12-10",
+      "latestDate": "2026-12-11",
       "officialAnnual": null,
       "officialAsOf": null,
       "dates": [
@@ -1067,7 +1076,8 @@ window.REPORT_DATA = {
         "2026-12-07",
         "2026-12-08",
         "2026-12-09",
-        "2026-12-10"
+        "2026-12-10",
+        "2026-12-11"
       ],
       "nav": [
         1.0001,
@@ -1142,7 +1152,8 @@ window.REPORT_DATA = {
         1.0105,
         1.0105,
         1.0106,
-        1.0106
+        1.0106,
+        1.0107
       ],
       "per10k": [
         null,
@@ -1217,7 +1228,8 @@ window.REPORT_DATA = {
         12.0,
         0.0,
         1.0,
-        0.0
+        0.0,
+        1.0
       ],
       "sourceName": "中国理财网",
       "latestNav": 1.0106
