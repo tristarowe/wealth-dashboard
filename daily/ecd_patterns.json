@@ -1,0 +1,26 @@
+{
+  "_doc": "E212：NLC165 展示列表缺失时，用 NLC164 按编码反查产品全名发现唯一ECD。仅对注册表未绑定的滞后产品执行，发现后必须过名称/身份+历史重叠验证才写注册表。",
+  "updated": "2026-12-14",
+  "institutions": {
+    "浦银理财": {
+      "mkt": "066",
+      "sale": "005",
+      "prefixes": ["PY250126", "PY250125", "PY230198", "PY230126", "PY230125", "PY230124"],
+      "serial_from": 0,
+      "serial_to": 10000,
+      "template": "{prefix}{serial:04d}00000"
+    },
+    "光大理财": {
+      "mkt": "0EW",
+      "sale": "005",
+      "prefixes": ["GDEW"],
+      "serial_from": 0,
+      "serial_to": 11000,
+      "shares": ["D", "I", "H", "Q", "S", "J"],
+      "templates": [
+        "{prefix}{serial:04d}{share}00000000",
+        "{prefix}{serial:05d}{share}0000000"
+      ]
+    }
+  }
+}

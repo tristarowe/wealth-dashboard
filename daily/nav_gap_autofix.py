@@ -273,6 +273,10 @@ def main():
                     help="E208 常规源未命中时最多补查几只产品理财网（限频，默认30；0=关闭）")
     ap.add_argument("--cw-gap", type=float, default=5.0,
                     help="E208 理财网两次查询间隔秒（默认5，避免触发人机验证）")
+    ap.add_argument("--no-discover-ecd", action="store_true",
+                    help="E212 关闭 NLC164 编码段反查发现唯一ECD（默认开启）")
+    ap.add_argument("--discover-products", type=int, default=3,
+                    help="E212 每轮最多为几只未绑定产品发现ECD（默认3，0=不限；已扫编码段会缓存）")
     a = ap.parse_args()
 
     today, t1, t2 = target_info()
@@ -302,6 +306,23 @@ def main():
     }
     print("唯一源注册表 %d 条 / 现金类专用 %d 条 / 排除 %d 条" %
           (len(state["ecd_reg"]), len(state["cash_nav"]), len(state["excluded"])), flush=True)
+
+    # E212（2026-12-14）：NLC165 是展示子集，未绑定 ECD 的产品不能因「列表没有」
+    # 被判源端滞后。先用 NLC164 编码段反查发现唯一 ECD（已扫前缀缓存，不会天天重扫），
+    # 再重新加载注册表进入后续匹配/兜底。
+    if not a.no_discover_ecd:
+        try:
+            import ecd_discover
+            got = ecd_discover.discover(limit_products=a.discover_products,
+                                        workers=16, dry_run=bool(a.dry_run),
+                                        start="2026-09-01")
+            if got:
+                ecd_reg = nh.load_ecd_registry()
+                state["ecd_reg"] = ecd_reg
+                state["bindings"] = nh.load_ecd_bindings()
+                print("E212 新增唯一源绑定 %d 条，已并入本轮查漏" % len(got), flush=True)
+        except Exception as e:
+            print("  E212 ECD 自动发现不可用：%s（继续用现有注册表，不中断查漏）" % e, flush=True)
 
     print("抓取建行官网 NLC165 全量索引...", flush=True)
     state["by_name"], state["by_ecd"] = nh.pull_nlc165(a.gap)

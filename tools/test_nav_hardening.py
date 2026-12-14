@@ -26,6 +26,7 @@ for p in (str(ROOT / "daily"), str(ROOT / "tools")):
 import nav_holdings_t1 as nh  # noqa: E402
 import nav_gap_autofix as ng  # noqa: E402
 import nav_selfheal as sh  # noqa: E402
+import ecd_discover as ed  # noqa: E402
 import check_data  # noqa: E402
 
 
@@ -427,6 +428,55 @@ class Nlc164FallbackTests(unittest.TestCase):
                                      {self.REG: {"ecd": self.ECD, "mkt": "066", "sale": "005"}})
         self.assertIsNone(hit)
         self.assertIn("NLC164无记录", why)
+
+
+class EcdDiscoveryTests(unittest.TestCase):
+    """E212：NLC165 缺失产品的唯一 ECD 必须可自动发现且防串份额。"""
+
+    PY_CFG = {"prefixes": ["PY250126"], "template": "{prefix}{serial:04d}00000",
+              "serial_from": 0, "serial_to": 3}
+    GD_CFG = {"prefixes": ["GDEW"], "templates": [
+        "{prefix}{serial:04d}{share}00000000",
+        "{prefix}{serial:05d}{share}0000000"],
+        "shares": ["D"], "serial_from": 9599, "serial_to": 9600}
+
+    def test_candidate_ecd_format(self):
+        self.assertEqual(list(ed.ecd_candidates(self.PY_CFG, "PY250126")),
+                         ["PY250126000000000", "PY250126000100000",
+                          "PY250126000200000"])
+        cands = list(ed.ecd_candidates(self.GD_CFG, "GDEW"))
+        self.assertIn("GDEW9599D00000000", cands)
+        self.assertIn("GDEW09599D0000000", cands)
+
+    def test_holding_period_wording_variant_matches(self):
+        x = {"regCode": "Z7006926001764", "short": "月月鑫最短持有期173号",
+             "name": "浦银理财月月鑫最短持有期173号理财产品",
+             "orgShort": "浦银理财"}
+        self.assertTrue(ed.name_matches(x, "浦银理财月月鑫最短持有30天173号A"))
+        self.assertFalse(ed.name_matches(x, "浦银理财月月鑫最短持有30天176号A"))
+
+    def test_overlap_requires_two_exact_points(self):
+        x = {"dates": ["2026-12-09", "2026-12-10"], "nav": [1.0038, 1.0039]}
+        self.assertEqual(ed.overlap_count(x, [("2026-12-09", 1.0038),
+                                             ("2026-12-10", 1.0039)]), 2)
+        self.assertEqual(ed.overlap_count(x, [("2026-12-09", 1.0038)]), 0)
+        self.assertEqual(ed.overlap_count(x, [("2026-12-09", 1.0038),
+                                             ("2026-12-10", 1.9999)]), 0)
+
+    def test_discovered_binding_feeds_nlc164_fallback(self):
+        """绑定必须进注册表并直接供 E211 兜底使用，不能只写日志。"""
+        old = nh.pull_nlc164_latest
+        try:
+            nh.pull_nlc164_latest = lambda ecd, mkt, sale, s, e: ("2026-12-11", 1.0039)
+            bind = {"Z7006926001764": {"ecd": "PY250126014800000",
+                                       "mkt": "066", "sale": "005"}}
+            x = {"latestDate": "2026-12-10", "latestNav": 1.0038,
+                 "inception": "2026-08-12", "orgShort": "浦银理财"}
+            hit, src = nh.nlc164_fallback(x, "Z7006926001764", bind)
+            self.assertEqual(hit, ("2026-12-11", 1.0039))
+            self.assertIn("NLC164", src)
+        finally:
+            nh.pull_nlc164_latest = old
 
 
 if __name__ == "__main__":
