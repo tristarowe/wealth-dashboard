@@ -430,9 +430,14 @@ def holding_regcodes():
 
 
 # ---------------- 路径 1：建行官网 NLC165 全量 ----------------
+# E205（2026-12-14）：建行接口对 NLC165 单次返回条数加了硬限制——REC_IN_PAGE>=40
+# 一律返回「交易失败 参考代码YDCA03216043 未能处理您的请求」，原值 1000 导致主源
+# 抓 0 条、全库净值停更（autofix 复用本函数同样失效）。实测 <=30 稳定成功、
+# >=40 稳定失败。改 30/页，翻页上限相应从 20 提到 400（TOTAL_PAGE 约 266，由服务端
+# total_page 控制退出）。宁可多翻页慢一点，也不能让主源静默失效。
 NLC165 = ("https://wealth3.ccb.com/tran/WCCMainPlatV5?CCB_IBSVersion=V5"
           "&SERVLET_NAME=WCCMainPlatV5&TXCODE=NLC165&Rs_MtdCd=1"
-          "&REC_IN_PAGE=1000&PAGE_JUMP={page}")
+          "&REC_IN_PAGE=30&PAGE_JUMP={page}")
 NLC165_REF = "https://wealth3.ccb.com/cn/finance/products/net_value/list.html"
 
 
@@ -454,9 +459,15 @@ def pull_nlc165(gap):
     by_ecd = {}
     today = datetime.now(CN).strftime("%Y-%m-%d")
     page = 1
-    while page <= 20:
+    # E205：页大小降到30/页后总页数约266（原1000/页仅8页），上限提到400由total_page控制退出。
+    while page <= 400:
         code, text = http_get(NLC165.format(page=page), referer=NLC165_REF,
                               timeout=30, legacy=True)
+        # E205：单页若遇「交易失败」（临时抖动）重试一次再放弃，避免整页漏抓。
+        if code == 200 and text and "交易失败" in text[:500]:
+            time.sleep(0.2)
+            code, text = http_get(NLC165.format(page=page), referer=NLC165_REF,
+                                  timeout=30, legacy=True)
         if code != 200 or not text:
             break
         try:

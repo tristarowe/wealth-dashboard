@@ -528,7 +528,8 @@ def shoot(pages_html, out_dir, date_compact):
 
 
 def compose_note(products, image_urls, base_date):
-    date_cn = datetime.strptime(base_date, "%Y-%m-%d").strftime("%m月%d日")
+    # E206：标题日期由「12月14日」改「12.14」点号格式（与图片泳道 lane_day_label 一致）
+    date_cn = datetime.strptime(base_date, "%Y-%m-%d").strftime("%m.%d")
     # E177：标题改「建行理财一周新品速览」（覆盖一周窗口内的预售新品，不是单日）
     title = f"{date_cn}建行理财一周新品速览｜{len(products)}只预售"
     lines = [
