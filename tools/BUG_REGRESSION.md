@@ -1051,3 +1051,10 @@
 - **修复**：① ECD 已绑却在 NLC165 主源无此条 → 写 diag（产品下架/编码变更信号）；② 理财网失败 → 写无净值 diag（unverified）；③ 主流程对全 unverified 的 diag，reason 改「本轮所有官方源均未取到可核实净值事实，不能断定源端无更新，需核对建行APP」，action「按截图人工补入，勿按 SOURCE_LAG 跳过」；④ 有净值的疑似更新仍走原截图锁份额口径；⑤ cloud_bugcheck 告警单列 unverified 数量。回归测试 15→16 条。
 - **效果**：dry-run 验证 177号 + 周周鑫286号（同型 ECD 在册但主源无此条）从 SOURCE_LAG 转为 NEEDS_REVIEW(unverified)，51 只真 T+2 保持 SOURCE_LAG，无误报。
 - **数据状态**：程序化源均只有 12-10，用户称建行 APP 为 12-11；按 E197 口径不猜净值，待用户提供 12-11 净值数值后人工补入。
+
+## E210 官方截图人工核实净值双锁登记（2026-12-14）
+- **用户诉求**：提供建行APP持仓详情截图——浦银理财月月鑫最短持有30天177A，单位净值 `1.000200@2026-12-11`，份额 10000.0000，参考市值 10002.00，累计收益 +1.00，ECD 截图显示 `PY25012615470000`（补零后与注册表 `PY250126154700000` 一致）。
+- **根因（E209 遗留缺口）**：上一轮只修复了「不许把取不到事实误判 SOURCE_LAG」，但用户给出官方事实后仍只能人工补数，下次再遇到同类「程序化源取不到、APP 有净值」还会重复报人工。
+- **修复**：新增 `daily/manual_nav_overrides.json`，按 `登记编码 + 唯一ECD` 双锁登记 12-11=1.0002（ECD 与 `ecd_registry.json` 不一致整条拒绝；同日冲突、无 nav、非法日期一律丢弃）。`nav_gap_autofix.py` 增加 `manual_override_points()`，滞后候选优先应用已核实点、只追加不回退，`source` 标注截图证据；报告新增 `manualVerified` 并归入 `AUTO_FIXED`。`nav_holdings_t1.py` 新增 `load_manual_nav_overrides()` / `apply_manual_override()` 复用同一套消毒与写入逻辑。
+- **数据补齐**：177号 `dates` 追加 12-11，`nav` 追加 1.0002，按净值差 `per10k=+1.00` 与截图累计收益 +1.00 自洽；library.json/library.js 已同步，缓存戳 d→e。查漏报告 autoFixed 9→10、sourceLag 52→51、manualVerified=1。
+- **防再犯**：回归测试 16→20 条（双锁应用 / ECD 错配拒绝 / 无 nav 与同日冲突丢弃 / autofix 优先于 unverified diag）；源端仍如实报「程序化源取不到」，不把覆盖点伪装成抓取结果。守卫标记 a75→a76。未推微信。

@@ -23,6 +23,11 @@ E208（2026-12-14）：原 find_source 只查建行 NLC165 + 交银/中邮单点
   NEEDS_REVIEW 源端有疑似更新但无唯一源、多份额分歧、异常跳升等无法自证同产品
                -> 写精确待办（产品/库内末点/源端候选/ECD 建议），供人工按官方截图确认。
 
+E210（2026-12-14）：用户提供了官方截图但程序化源取不到（如浦银177号建行APP
+12-11=1.0002，而 NLC165/NLC164/理财网全取不到）时，按「登记编码+唯一ECD」双锁
+登记到 manual_nav_overrides.json。查漏时这类点优先应用并标记 manualVerified，
+不再每天重复报人工，也不再误判 SOURCE_LAG。禁止猜测净值——没有明确数值就不登记。
+
 安全纪律（与 NAV_RULES.md 一致）：唯一源优先；只追加比库内更新的点、不回退、不覆盖历史；
 量级 ±5% / 万份收益 ±5 / 现金类 1.0 占位 / 募集期占位校验照常；不能证明是同产品的宁可
 归 SOURCE_LAG/NEEDS_REVIEW 也不猜补串份额。--dry-run 只报告不写盘。
@@ -103,6 +108,23 @@ def validate_hit(x, cur, curnav, date, nav, src):
         if implied < -5 or implied > 5:
             return False, "单日万份收益异常%+.2f（超±5，需人工核验）" % implied
     return True, ""
+
+
+def manual_override_points(x, reg, state):
+    """E210：官方截图人工核实点优先于所有程序化源，返回 (points, src, evidence)。
+
+    必须 regCode + 唯一ECD 双锁（ECD 与 ecd_registry 绑定一致），且只返回比库内
+    latestDate 更新的点。它解决的是「程序化源全取不到、但建行APP有真实历史净值」
+    场景（浦银177号），避免每次都报人工、更避免误判 SOURCE_LAG。
+    """
+    cfg = (state.get("manual") or {}).get(reg)
+    if not cfg or state.get("ecd_reg", {}).get(reg) != cfg.get("ecd"):
+        return [], None, ""
+    cur = x.get("latestDate") or ""
+    pts = [(d, nav) for d, nav in cfg.get("points", []) if d > cur]
+    if not pts:
+        return [], None, ""
+    return pts, "建行APP截图人工核实(E210)", cfg.get("evidence", "")
 
 
 def find_source(x, cur, curnav, reg, state):
@@ -250,8 +272,11 @@ def main():
     lib_items = lib.get("items", [])
     data_byid = {x["id"]: x for x in data.get("products", [])}
 
+    ecd_reg = nh.load_ecd_registry()
     state = {
-        "ecd_reg": nh.load_ecd_registry(),
+        "ecd_reg": ecd_reg,
+        # E210：人工核实覆盖表按同一份唯一源注册表消毒，双锁不一致的点整条丢弃
+        "manual": nh.load_manual_nav_overrides(ecd_reg),
         "alias": load_json_map(nh.REG_ALIAS),
         "cmap": load_json_map(nh.CCB_MAP, key=None),
         "cash_nav": nh.load_cash_nav_registry(),
@@ -275,9 +300,9 @@ def main():
             "sourceUnhealthy": True,
             "sourceReason": nh.NLC165_HEALTH.get("reason", "未知原因"),
             "attempts": nh.NLC165_HEALTH.get("attempts", []),
-            "autoFixed": [], "sourceLag": [], "needsReview": [],
+            "autoFixed": [], "sourceLag": [], "needsReview": [], "manualVerified": [],
             "summary": {"lagCandidates": 0, "autoFixed": 0, "sourceLag": 0,
-                        "needsReview": 0, "sourceUnhealthy": True,
+                        "needsReview": 0, "manualVerified": 0, "sourceUnhealthy": True,
                         "dryRun": bool(a.dry_run)},
         }
         with open(REPORT_JSON, "w", encoding="utf-8") as f:
@@ -301,7 +326,7 @@ def main():
     report = {
         "generatedAt": datetime.now(CN).strftime("%Y-%m-%d %H:%M"),
         "today": today, "target": t1, "lagThreshold": t2,
-        "autoFixed": [], "sourceLag": [], "needsReview": [],
+        "autoFixed": [], "sourceLag": [], "needsReview": [], "manualVerified": [],
     }
     changed_lib = False
     changed_data = False
@@ -342,6 +367,42 @@ def main():
         if not cur or cur >= t1:
             continue
         lag_cnt += 1
+
+        # E210：已由官方截图人工核实的真实净值点优先应用——它比「程序化源本轮
+        # 没取到事实」更可信，且已按登记编码+唯一ECD双锁防串份额。应用后不再
+        # 进入 NEEDS_REVIEW / SOURCE_LAG，避免同一只产品每天反复报人工。
+        manual_pts, manual_src, manual_ev = manual_override_points(x, reg, state)
+        if manual_pts:
+            targets = [x] + ([data_byid[pid]] if pid in data_byid and data_byid[pid] is not x else [])
+            did = False
+            for t in targets:
+                t_changed = False
+                for d, nav in manual_pts:
+                    if (t.get("latestDate") or "") < d and not a.dry_run:
+                        if nh.apply_point(t, d, nav):
+                            t_changed = True
+                            did = True
+                if t_changed:
+                    t["source"] = "建行APP截图人工核实（E210）：" + (manual_ev or "真实历史净值")
+                    t.pop("seedBase", None)
+            if did:
+                changed_lib = True
+                if any(t is data_byid.get(pid) for t in targets):
+                    changed_data = True
+            last_d, last_nav = manual_pts[-1]
+            report["autoFixed"].append({
+                "id": pid, "short": short, "regCode": reg,
+                "from": cur, "to": last_d, "nav": last_nav, "src": manual_src,
+            })
+            report["manualVerified"].append({
+                "id": pid, "short": short, "regCode": reg,
+                "ecd": (state["ecd_reg"].get(reg) or ""),
+                "points": [{"date": d, "nav": nav} for d, nav in manual_pts],
+                "evidence": manual_ev,
+            })
+            print("  [MANUAL] %-18s %-24s %s -> %s  nav=%s  [E210截图人工核实]" %
+                  (pid, short[:24], cur, last_d, last_nav), flush=True)
+            continue
 
         hit, src, diag = find_source(x, cur, curnav, reg, state)
         if hit:
@@ -412,6 +473,7 @@ def main():
         "autoFixed": len(report["autoFixed"]),
         "sourceLag": len(report["sourceLag"]),
         "needsReview": len(report["needsReview"]),
+        "manualVerified": len(report["manualVerified"]),
         "cwPending": state.get("cw_pending", 0),
         "cwCalls": state.get("cw_calls", 0),
         "dryRun": bool(a.dry_run),
@@ -424,8 +486,8 @@ def main():
         json.dump(report, f, ensure_ascii=False, indent=2)
 
     s = report["summary"]
-    print("\n=== E203 查漏补缺汇总：滞后候选 %d | 自动修复 %d | 源端真滞后(T+2) %d | 需人工复核 %d ===" %
-          (s["lagCandidates"], s["autoFixed"], s["sourceLag"], s["needsReview"]), flush=True)
+    print("\n=== E203 查漏补缺汇总：滞后候选 %d | 自动修复 %d（其中截图人工核实 %d） | 源端真滞后(T+2) %d | 需人工复核 %d ===" %
+          (s["lagCandidates"], s["autoFixed"], s["manualVerified"], s["sourceLag"], s["needsReview"]), flush=True)
     print("报告已写入 %s（dry-run=%s）" % (REPORT_JSON, s["dryRun"]), flush=True)
     if s["needsReview"]:
         print("需人工复核清单（源端有更新但无唯一源/多份额分歧，勿猜补）：", flush=True)

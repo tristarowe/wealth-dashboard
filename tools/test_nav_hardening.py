@@ -255,5 +255,112 @@ class ChinawealthFallbackTests(unittest.TestCase):
         self.assertEqual(n[0], 2)
 
 
+class ManualOverrideTests(unittest.TestCase):
+    """E210：官方截图人工核实净值必须双锁、可复现、不猜数、不再每天报人工。
+
+    浦银177号：建行APP 12-11=1.000200，但 NLC165/NLC164/理财网全取不到。
+    旧链路要么误判 SOURCE_LAG，要么每天 NEEDS_REVIEW 让人重复截图。
+    """
+
+    REG = "Z7006926001769"
+    ECD = "PY250126154700000"
+
+    def _product(self):
+        return {"dates": ["2026-12-08", "2026-12-10"],
+                "nav": [1.0, 1.0001], "per10k": [None, 1.0],
+                "latestDate": "2026-12-10", "latestNav": 1.0001,
+                "seedBase": "2026-12-08"}
+
+    def test_verified_screenshot_point_is_applied_with_identity_lock(self):
+        old_path = nh.MANUAL_NAV_OVERRIDES
+        with tempfile.TemporaryDirectory() as td:
+            path = os.path.join(td, "manual_nav_overrides.json")
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump({"overrides": {self.REG: {
+                    "ecd": self.ECD,
+                    "points": [{"date": "2026-12-11", "nav": 1.0002}],
+                    "evidence": "建行APP截图", "verifiedAt": "2026-12-14 10:56",
+                }}}, f)
+            try:
+                nh.MANUAL_NAV_OVERRIDES = path
+                registry = {self.REG: self.ECD}
+                ov = nh.load_manual_nav_overrides(registry)
+                p = self._product()
+                changed, done = nh.apply_manual_override(p, self.REG, ov, registry)
+                self.assertTrue(changed)
+                self.assertEqual(done, [("2026-12-11", 1.0002)])
+                self.assertEqual(p["latestDate"], "2026-12-11")
+                self.assertEqual(len(p["dates"]), len(p["nav"]), len(p["per10k"]))
+                self.assertEqual(p["per10k"][-1], 1.0, "截图+1.00收益须与万收一致")
+                self.assertIn("人工核实", p["source"])
+                self.assertNotIn("seedBase", p)
+            finally:
+                nh.MANUAL_NAV_OVERRIDES = old_path
+
+    def test_ecd_mismatch_rejects_whole_override(self):
+        """覆盖表 ECD 与唯一源注册表绑定不一致 -> 整条拒绝（防串份额）。"""
+        ov = {self.REG: {"ecd": "WRONG_ECD00000001",
+                         "points": [("2026-12-11", 1.0002)], "evidence": "截图"}}
+        p = self._product()
+        changed, done = nh.apply_manual_override(
+            p, self.REG, ov, {self.REG: self.ECD})
+        self.assertFalse(changed)
+        self.assertEqual(done, [])
+        self.assertEqual(p["latestDate"], "2026-12-10")
+
+    def test_guess_without_nav_is_discarded(self):
+        """没给出明确数值/日期非法的点一律丢弃——E210 绝不猜净值。"""
+        old_path = nh.MANUAL_NAV_OVERRIDES
+        with tempfile.TemporaryDirectory() as td:
+            path = os.path.join(td, "manual_nav_overrides.json")
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump({"overrides": {self.REG: {
+                    "ecd": self.ECD,
+                    "points": [
+                        {"date": "2026-12-12"},                 # 无 nav，禁止倒推
+                        {"date": "12/13", "nav": 1.0003},       # 日期非法
+                        {"date": "2026-12-11", "nav": 1.0002},
+                        {"date": "2026-12-11", "nav": 1.0002},  # 同日重复且一致 -> 去重
+                    ],
+                }}}, f)
+            try:
+                nh.MANUAL_NAV_OVERRIDES = path
+                ov = nh.load_manual_nav_overrides({self.REG: self.ECD})
+                self.assertEqual(ov[self.REG]["points"], [("2026-12-11", 1.0002)])
+                # 同日两个不同净值无法证明哪个对 -> 整日丢弃，绝不二选一猜数
+                path2 = os.path.join(td, "conflict.json")
+                with open(path2, "w", encoding="utf-8") as f:
+                    json.dump({"overrides": {self.REG: {
+                        "ecd": self.ECD,
+                        "points": [{"date": "2026-12-11", "nav": 1.0002},
+                                   {"date": "2026-12-11", "nav": 9.9999}],
+                    }}}, f)
+                nh.MANUAL_NAV_OVERRIDES = path2
+                ov2 = nh.load_manual_nav_overrides({self.REG: self.ECD})
+                self.assertEqual(ov2.get(self.REG, {}).get("points", []), [])
+            finally:
+                nh.MANUAL_NAV_OVERRIDES = old_path
+
+    def test_autofix_prefers_verified_point_over_unverified_diag(self):
+        """程序化源仍取不到时，E210 点优先应用，不再走 NEEDS_REVIEW/SOURCE_LAG。"""
+        x = {"name": "浦银理财月月鑫最短持有期177号理财产品",
+             "short": "月月鑫最短持有期177号"}
+        st = {
+            "ecd_reg": {self.REG: self.ECD},
+            "manual": {self.REG: {"ecd": self.ECD,
+                                  "points": [("2026-12-11", 1.0002)],
+                                  "evidence": "截图"}},
+            "alias": {}, "cmap": {}, "by_name": {},
+            "by_ecd": {"OTHER000000000001": ("2026-12-11", 1.01)},
+            "ident_idx": {}, "loose_idx": {}, "bocom": {}, "psbc": {},
+        }
+        pts, src, _ = ng.manual_override_points(x, self.REG, st)
+        self.assertEqual(pts, [("2026-12-11", 1.0002)])
+        self.assertIn("人工核实", src)
+        hit, _, diag = ng.find_source(x, "2026-12-10", 1.0001, self.REG, st)
+        self.assertIsNone(hit, "程序化源仍应如实报取不到，不能假装抓到了")
+        self.assertTrue(diag, "E209 unverified 诊断仍保留，供报告追溯")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

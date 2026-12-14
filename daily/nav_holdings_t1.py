@@ -33,6 +33,7 @@
 """
 import argparse
 import json
+import math
 import os
 import re
 import ssl
@@ -53,6 +54,10 @@ REG_ALIAS = os.path.join(HERE, "reg_alias.json")
 # 2026-12-11 E199：唯一源注册表（登记编码 -> 建行代销ECD）。名称写法多变不可靠，
 # ECD 才是产品唯一标识，作为抓取第一优先级；绑定前须用库内历史净值逐点核对防串份额。
 ECD_REGISTRY = os.path.join(HERE, "ecd_registry.json")
+# 2026-12-14 E210：官方截图人工核实净值覆盖表。程序化源取不到、但用户能看到
+# 建行APP历史净值时，按「登记编码+唯一ECD」双锁登记真实点；后续每日 autofix
+# 自动应用，不再反复报人工。禁止猜测净值，禁止脱离 ECD 注册表单独绑定。
+MANUAL_NAV_OVERRIDES = os.path.join(HERE, "manual_nav_overrides.json")
 # 2026-12-14 E207：抓取源行为画像（页大小/翻页上限）。E205 说明官方接口会悄悄改
 # 页大小限制，固定常量会「抓 0 条但脚本退出 0」。画像由 nav_selfheal.py 自动维护，
 # 本脚本每次读取；探测失败时按 fallback_sizes 自动降级重试。
@@ -454,6 +459,81 @@ def load_ecd_registry():
                 (obj.get("bindings") or {}).items() if v.get("ecd")}
     except Exception:
         return {}
+
+
+def load_manual_nav_overrides(registry=None):
+    """E210：加载并消毒「官方截图人工核实」净值覆盖表。
+
+    返回 {regCode: {"ecd":..., "points":[(date,nav),...], "evidence":..., "verifiedAt":...}}。
+    消毒纪律（任一不满足整条丢弃，绝不猜补）：
+      ① regCode 必须与唯一源注册表绑定的 ECD 一致（双锁防串份额）；
+      ② 每个点必须有 date(YYYY-MM-DD) 与有限正数 nav，日期去重并升序；
+      ③ 无点的条目直接丢弃——截图核实也必须给出明确数值。
+    """
+    if not os.path.exists(MANUAL_NAV_OVERRIDES):
+        return {}
+    try:
+        obj = json.load(open(MANUAL_NAV_OVERRIDES, encoding="utf-8"))
+    except Exception:
+        return {}
+    reg_ecds = registry if registry is not None else load_ecd_registry()
+    out = {}
+    for reg, cfg in (obj.get("overrides") or {}).items():
+        reg = str(reg)
+        if not isinstance(cfg, dict):
+            continue
+        ecd = str(cfg.get("ecd") or "")
+        if not ecd or ecd != reg_ecds.get(reg):
+            continue
+        pts = {}
+        conflict = set()
+        for p in (cfg.get("points") or []):
+            if not isinstance(p, dict):
+                continue
+            d = str(p.get("date") or "")
+            nav = p.get("nav")
+            valid_nav = (isinstance(nav, (int, float)) and not isinstance(nav, bool)
+                         and math.isfinite(nav) and nav > 0)
+            if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", d) or not valid_nav:
+                continue
+            if d in pts and abs(pts[d] - float(nav)) > 1e-9:
+                conflict.add(d)  # 同日两个不同净值：无法证明哪个对，整日丢弃
+            else:
+                pts[d] = float(nav)
+        for d in conflict:
+            pts.pop(d, None)
+        if not pts:
+            continue
+        out[reg] = {
+            "ecd": ecd,
+            "points": sorted(pts.items()),
+            "evidence": str(cfg.get("evidence") or ""),
+            "verifiedAt": str(cfg.get("verifiedAt") or ""),
+        }
+    return out
+
+
+def apply_manual_override(product, reg, overrides, registry=None):
+    """E210：把人工核实点追加到产品序列；返回 (是否更新, 已追加[(date,nav)])。
+
+    只追加比库内 latestDate 更新的点（复用 apply_point 的等长/口径校验），
+    不回退、不覆盖历史。写入后 source 标注截图证据，便于详情页追溯。
+    """
+    cfg = (overrides or {}).get(reg)
+    if not cfg:
+        return False, []
+    reg_ecds = registry if registry is not None else load_ecd_registry()
+    if reg_ecds.get(reg) != cfg["ecd"]:  # 双锁二次校验，防调用方传入脏 state
+        return False, []
+    done = []
+    for d, nav in cfg["points"]:
+        if apply_point(product, d, nav):
+            done.append((d, nav))
+    if done:
+        ev = cfg.get("evidence") or "官方截图人工核实"
+        product["source"] = "建行APP截图人工核实（E210）：" + ev
+        product.pop("seedBase", None)
+    return bool(done), done
 
 
 def load_ecd_excluded():
