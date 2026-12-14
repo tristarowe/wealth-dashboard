@@ -207,7 +207,7 @@ jobs:
         run: |
           ok=0
           for i in 1 2 3; do
-            if python daily/nav_gap_autofix.py --gap 0.15 --psbc-pages 60; then
+            if python daily/nav_gap_autofix.py --gap 0.15 --psbc-pages 60 --cw-max 30 --cw-gap 5; then
               ok=1; break
             fi
             if [ "$i" -lt 3 ]; then sleep $((15 * i)); python daily/heal_data.py || true; fi

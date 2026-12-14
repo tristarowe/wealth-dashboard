@@ -171,5 +171,65 @@ class RegistryTests(unittest.TestCase):
                 sh.REGISTRY = old
 
 
+class ChinawealthFallbackTests(unittest.TestCase):
+    """E208：查漏脚本对中国理财网兜底的三条纪律。"""
+
+    def _state(self, cw_fetch, budget=3):
+        return {
+            "ecd_reg": {}, "alias": {}, "cmap": {}, "cash_nav": {},
+            "excluded": [], "bocom": {}, "psbc": {},
+            "by_name": {}, "by_ecd": {}, "ident_idx": {}, "loose_idx": {},
+            "cw_budget": budget, "cw_gap": 0, "cw_calls": 0,
+            "cw_blocked": 0, "cw_stop": False, "cw_fetch": cw_fetch,
+        }
+
+    def test_regular_source_miss_uses_chinawealth(self):
+        """常规源全落空时，理财网有 T-1 真实点必须被采纳（招睿添利日开25号场景）。"""
+        calls = []
+
+        def fake_fetch(reg):
+            calls.append(reg)
+            return ([{"date": "2026-12-11", "nav": 1.0114}], {})
+
+        st = self._state(fake_fetch)
+        x = {"name": "招银理财招睿添利日开25号固定收益类理财计划",
+             "short": "招睿添利日开25号"}
+        hit, src, diag = ng.find_source(x, "2026-12-10", 1.0113,
+                                        "Z7001626000675", st)
+        self.assertEqual(hit, ("2026-12-11", 1.0114))
+        self.assertIn("理财网", src)
+        self.assertEqual(calls, ["Z7001626000675"])
+        self.assertEqual(st["cw_budget"], 2)
+
+    def test_chinawealth_query_failure_not_false_source_lag(self):
+        """理财网限频/验证失败 -> 记 cwPending，不得写 diag 把它当'源端无更新'。"""
+        def boom(reg):
+            raise RuntimeError("验证失败")
+
+        st = self._state(boom)
+        x = {"name": "某招银理财稳富产品", "short": "稳富X号"}
+        hit, src, diag = ng.find_source(x, "2026-12-10", 1.0001,
+                                        "Z7001000000001", st)
+        self.assertIsNone(hit)
+        self.assertEqual(diag, [])  # 不能制造'被拦截'假象进 NEEDS_REVIEW
+        self.assertEqual(st.get("cw_pending"), 1)
+        self.assertIn("Z7001000000001", st.get("cw_pending_regs", set()))
+
+    def test_chinawealth_budget_and_captcha_stop(self):
+        """额度用尽 / 连续 2 次验证失败后停止查询，避免 CI 卡死。"""
+        n = [0]
+
+        def boom(reg):
+            n[0] += 1
+            raise RuntimeError("验证失败")
+
+        st = self._state(boom, budget=5)
+        x = {"name": "产品", "short": "产品"}
+        for _ in range(3):
+            ng.find_source(x, "2026-12-10", 1.0, "Z7001000000002", st)
+        self.assertTrue(st["cw_stop"])  # 连续 2 次验证失败 -> 停
+        self.assertEqual(n[0], 2)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

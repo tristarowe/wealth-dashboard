@@ -1,7 +1,7 @@
 (function () {
   /* 版本标记：index.html 的 boot() 据此识别旧缓存脚本并强制以时间戳重载
-     E138：产品数三处口径统一（顶部/持仓汇总/交易流水），缓存戳 20261214c */
-  window.__NP_LAYOUT_VERSION = '20261214c';
+     E138：产品数三处口径统一（顶部/持仓汇总/交易流水），缓存戳 20261214d */
+  window.__NP_LAYOUT_VERSION = '20261214d';
   var DATA = window.REPORT_DATA;
   if (!DATA || !Array.isArray(DATA.products)) return;
 
@@ -442,20 +442,21 @@
   }
 
   /* 产品披露节奏 lag（工作日）：+2 表示净值日 T 的净值在 T+2 工作日才披露。
+     E208（2026-12-14）修复：取消「净值日距 asOf 恰好 2 工作日就自动标 +2」的推断。
+     该推断把「净值漏抓停在 T-2」误标成「正常 T+2 披露节奏」，反过来掩盖漏抓——
+     本次 9 只持仓停 12-10 带 +2，其中 3 只理财网实有 12-11（确属漏抓），却因角标
+     看上去像正常 T+2，导致问题被拖延。角标只能表达「已核实的产品披露节奏」，
+     不能用来猜测/粉饰数据新鲜度；数据是否到 T-1 由抓取链路与查漏报告负责。
      ① 仅对当前持仓产品标识（heldProductOf），不限模块；非持仓/已清仓不标。
-     ② 登记编码在 DISCLOSURE_LAG_OVERRIDE 中 → 用人工核定值（最高优先）。
-     ③ 否则自动推断：统一用持仓产品的净值日相对看板抓取当天 DATA.asOf 的工作日差。
-        恰好 2 个工作日才标 +2：1 个是正常 T+1，≥3 多为周频/停止更新（按 PDF 规则不标注）。
-     ④ 无净值日/新品（净值序列<2）不标注。 */
+     ② 只有登记编码在 DISCLOSURE_LAG_OVERRIDE（人工逐只核实说明书后登记）才标 +N。
+     ③ 未登记一律不标（返回 0），不再用 workdayGap 自动推断。
+     如需恢复自动标注，必须同时解决「漏抓 vs 真 T+2」的可判定性（例如后端查漏报告
+     把 SOURCE_LAG 结论写进产品字段，前端据此标），否则勿回退。 */
   function disclosureLagOf(p) {
     var hp = heldProductOf(p);
     if (!hp) return 0;
     var reg = hp.regCode || '';
-    if (DISCLOSURE_LAG_OVERRIDE[reg]) return DISCLOSURE_LAG_OVERRIDE[reg];
-    var latest = hp.latestDate || (hp.dates && hp.dates.length ? hp.dates[hp.dates.length - 1] : '');
-    if (!latest) return 0;
-    var gap = workdayGap(latest, DATA.asOf || '');
-    return gap === 2 ? 2 : 0;
+    return DISCLOSURE_LAG_OVERRIDE[reg] || 0;
   }
 
   /* 净值日期单元格的红色 +N 角标 HTML（N=2 时显示 +2）。无 lag 返回空串。 */
@@ -2697,7 +2698,7 @@
         markPoint/markLine + SVG 渲染器（约 500KB，gzip 173KB），并在首屏 init 后
         立即用 fetch 预热 HTTP 缓存、load 完成后空闲注入脚本——用户读首屏这几秒里
         图库已就绪，切到趋势页几乎不再等待。 */
-  var CHART_URL = './_shared/js/echarts.slim.js?v=20261214c';
+  var CHART_URL = './_shared/js/echarts.slim.js?v=20261214d';
   function injectEcharts() {
     if (window.echarts || window.__ECHARTS_INJECTED__) return;
     window.__ECHARTS_INJECTED__ = true;

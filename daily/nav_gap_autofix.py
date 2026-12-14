@@ -13,6 +13,13 @@
                -> 脚本自动补入（apply_point / 现金类 apply_cash_point），无需人工。
   SOURCE_LAG   所有官方源均无更新（典型为交银/光大/中银/贵竹系 T+2 披露节奏）
                -> 属正常披露时滞，不补、不报人工，前端显示真实披露日。
+
+E208（2026-12-14）：原 find_source 只查建行 NLC165 + 交银/中邮单点，没有中国理财网
+兜底。招银/浦银等大量非建行代销产品根本不在 NLC165 列表里，即使理财网已披露 T-1，
+也被误判 SOURCE_LAG 跳过（本次 9 只持仓停在 12-10，其中招睿添利日开25/30号、丰和
+41号理财网实有 12-11）。修复：常规源未命中时对有登记编码的产品补查中国理财网，
+受总额度与连续人机验证保护；这条路径与 nav_rotate 互补（后者只轮换空/最旧净值，
+覆盖不到"有净值但停 T-2"的持仓）。
   NEEDS_REVIEW 源端有疑似更新但无唯一源、多份额分歧、异常跳升等无法自证同产品
                -> 写精确待办（产品/库内末点/源端候选/ECD 建议），供人工按官方截图确认。
 
@@ -28,6 +35,7 @@ import argparse
 import json
 import os
 import sys
+import time
 from datetime import datetime, timedelta
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -164,6 +172,39 @@ def find_source(x, cur, curnav, reg, state):
         if r:
             return r[0], r[1], diag
 
+    # 8) E208：中国理财网兜底（按登记编码精确查询）。
+    #    招银/浦银/光大等非建行代销产品不在 NLC165 列表里，常规源全部落空时
+    #    必须查理财网，否则会把「理财网已披露 T-1」误判成 SOURCE_LAG。
+    #    受 state 的额度/连续验证失败计数保护（见 main 的 --cw-max）。
+    if reg and state.get("cw_budget", 0) > 0 and not state.get("cw_stop"):
+        try:
+            cw = state.get("cw_fetch")
+            if cw is None:
+                import nav_bulk as _nb
+                cw = _nb.fetch
+                state["cw_fetch"] = cw
+            if state.get("cw_calls"):
+                time.sleep(state.get("cw_gap", 3.0))
+            state["cw_calls"] = state.get("cw_calls", 0) + 1
+            state["cw_budget"] -= 1
+            rows, _meta = cw(reg)
+            if rows:
+                r = rows[-1]
+                got = consider((r["date"], r["nav"]), "中国理财网")
+                if got:
+                    return got[0], got[1], diag
+        except Exception as exc:
+            msg = str(exc)
+            if "验证" in msg:
+                state["cw_blocked"] = state.get("cw_blocked", 0) + 1
+                if state["cw_blocked"] >= 2:
+                    state["cw_stop"] = True
+            # E208：理财网查询失败（限频/人机验证/网络）不能当「源端没更新」据此断定无更新，
+            # 但也不必报人工——限频是暂时的，下一轮查漏会重试。打 state 标记，
+            # 让该产品在报告 sourceLag 条目里带 cwPending=true，可追溯、不误报 WARN。
+            state["cw_pending"] = state.get("cw_pending", 0) + 1
+            state.setdefault("cw_pending_regs", set()).add(reg)
+
     # 无可采纳候选：判断是「源端也没更新」还是「有疑似更新但被拦截」
     if diag:
         return None, None, diag
@@ -176,6 +217,10 @@ def main():
     ap.add_argument("--gap", type=float, default=0.15, help="NLC165 分页间隔秒")
     ap.add_argument("--psbc-pages", type=int, default=0, help="中邮官网抓取页数（0=跳过）")
     ap.add_argument("--bocom", action="store_true", help="启用交银官网单点兜底")
+    ap.add_argument("--cw-max", type=int, default=30,
+                    help="E208 常规源未命中时最多补查几只产品理财网（限频，默认30；0=关闭）")
+    ap.add_argument("--cw-gap", type=float, default=5.0,
+                    help="E208 理财网两次查询间隔秒（默认5，避免触发人机验证）")
     a = ap.parse_args()
 
     today, t1, t2 = target_info()
@@ -194,6 +239,9 @@ def main():
         "cash_nav": nh.load_cash_nav_registry(),
         "excluded": nh.load_ecd_excluded(),
         "bocom": {}, "psbc": {},
+        # E208：中国理财网兜底（常规源未命中才用，限频+连续验证失败保护）
+        "cw_budget": a.cw_max, "cw_gap": a.cw_gap, "cw_calls": 0,
+        "cw_blocked": 0, "cw_stop": False, "cw_fetch": None,
     }
     print("唯一源注册表 %d 条 / 现金类专用 %d 条 / 排除 %d 条" %
           (len(state["ecd_reg"]), len(state["cash_nav"]), len(state["excluded"])), flush=True)
@@ -316,16 +364,26 @@ def main():
                    ",".join("%s=%.6f(%s)" % (c["date"], c["nav"], c["reject"]) for c in diag[:3])),
                   flush=True)
         else:
-            report["sourceLag"].append({
+            # E208：若本轮理财网查询未完成（限频/验证），标记 cwPending，
+            # 供排查报告提示「待下轮重试」，不当作已确认的源端真滞后、也不报人工。
+            pending = reg in state.get("cw_pending_regs", set())
+            item = {
                 "id": pid, "short": short, "regCode": reg, "latestDate": cur,
-                "note": "所有官方源最新点未超过库内（T+2披露节奏或渠道真滞后），正常不补",
-            })
+                "note": ("中国理财网本轮查询未完成（限频），待下轮重试；常规源无更新"
+                         if pending else
+                         "所有官方源最新点未超过库内（T+2披露节奏或渠道真滞后），正常不补"),
+            }
+            if pending:
+                item["cwPending"] = True
+            report["sourceLag"].append(item)
 
     report["summary"] = {
         "lagCandidates": lag_cnt,
         "autoFixed": len(report["autoFixed"]),
         "sourceLag": len(report["sourceLag"]),
         "needsReview": len(report["needsReview"]),
+        "cwPending": state.get("cw_pending", 0),
+        "cwCalls": state.get("cw_calls", 0),
         "dryRun": bool(a.dry_run),
     }
 

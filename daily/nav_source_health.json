@@ -1,19 +1,19 @@
 {
   "source": "NLC165",
   "healthy": true,
-  "page_size": 30,
-  "pages": 266,
-  "rows": 6639,
+  "page_size": 20,
+  "pages": 398,
+  "rows": 6692,
   "records": 7949,
   "attempts": [
     {
-      "size": 30,
-      "pages": 266,
+      "size": 20,
+      "pages": 398,
       "records": 7949,
-      "rows": 6639,
+      "rows": 6692,
       "reason": ""
     }
   ],
   "reason": "",
-  "checkedAt": "2026-12-14 09:51:13"
+  "checkedAt": "2026-12-14 10:18:00"
 }
