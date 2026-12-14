@@ -1,6 +1,6 @@
 window.REPORT_DATA = {
-  "asOf": "2026-12-13",
-  "fetchedAt": "2026-12-13 21:37",
+  "asOf": "2026-12-14",
+  "fetchedAt": "2026-12-14 08:12",
   "products": [
     {
       "id": "p2150",
@@ -10,7 +10,7 @@ window.REPORT_DATA = {
       "regCode": "Z7000926002150",
       "shareCode": "5811226799",
       "inception": "2026-10-29",
-      "latestDate": "2026-12-10",
+      "latestDate": "2026-12-11",
       "officialAnnual": null,
       "officialAsOf": null,
       "dates": [
@@ -44,7 +44,8 @@ window.REPORT_DATA = {
         "2026-12-07",
         "2026-12-08",
         "2026-12-09",
-        "2026-12-10"
+        "2026-12-10",
+        "2026-12-11"
       ],
       "nav": [
         1.0,
@@ -77,6 +78,7 @@ window.REPORT_DATA = {
         1.0022,
         1.0022,
         1.003,
+        1.0031,
         1.004
       ],
       "per10k": [
@@ -110,7 +112,8 @@ window.REPORT_DATA = {
         1.0,
         0.0,
         8.0,
-        10.0
+        1.0,
+        9.0
       ],
       "sourceName": "交银理财官网"
     },
@@ -989,7 +992,7 @@ window.REPORT_DATA = {
         0.42,
         0.42
       ],
-      "sourceName": "中国理财网",
+      "sourceName": "建设银行代销净值",
       "latestNav": 1.024315
     },
     {
