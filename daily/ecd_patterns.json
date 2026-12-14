@@ -1,5 +1,5 @@
 {
-  "_doc": "E212：NLC165 展示列表缺失时，用 NLC164 按编码反查产品全名发现唯一ECD。仅对注册表未绑定的滞后产品执行，发现后必须过名称/身份+历史重叠验证才写注册表。",
+  "_doc": "E212/E213：NLC165 展示列表缺失时，用 NLC164 按编码反查产品全名发现唯一ECD。仅对注册表未绑定的滞后产品执行，发现后必须过名称/身份+历史重叠验证才写注册表。",
   "updated": "2026-12-14",
   "institutions": {
     "浦银理财": {
@@ -21,6 +21,42 @@
         "{prefix}{serial:04d}{share}00000000",
         "{prefix}{serial:05d}{share}0000000"
       ]
+    },
+    "中银理财": {
+      "mkt": "0Y3",
+      "sale": "005",
+      "_note": "E213：中银稳富编码=ZYCYQWF+期限(7D/14D/30D/90D/180D)+2位序号+份额+补零至16位；7天用A00000(5位补零)，30天用A0000(4位补零)。",
+      "prefixes": ["ZYCYQWF7D", "ZYCYQWF14D", "ZYCYQWF30D", "ZYCYQWFZQ"],
+      "serial_from": 1,
+      "serial_to": 100,
+      "shares": ["A", "B", "C", "D"],
+      "templates": [
+        "{prefix}{serial:02d}{share}00000",
+        "{prefix}{serial:02d}{share}0000",
+        "{prefix}{serial:02d}{share}000000",
+        "{prefix}{serial:d}{share}00000",
+        "{prefix}{serial:d}{share}0000"
+      ]
+    },
+    "招银理财": {
+      "mkt": "0ZY1",
+      "sale": "005",
+      "_note": "E213：招银鑫鼎编码=ZY+6位流水+份额+8位补零（如 ZY113371A00000000）。",
+      "prefixes": ["ZY"],
+      "serial_from": 110000,
+      "serial_to": 116000,
+      "shares": ["A", "B", "C", "E", "F", "G", "H"],
+      "templates": ["{prefix}{serial:06d}{share}00000000"]
+    },
+    "信银理财": {
+      "mkt": "0YZX",
+      "sale": "005",
+      "_note": "E213：信银安盈象编码=AF+6位流水+份额+8位补零（如 AF267040B00000000）。",
+      "prefixes": ["AF"],
+      "serial_from": 266000,
+      "serial_to": 270000,
+      "shares": ["A", "B", "C", "D", "E", "F", "G", "H"],
+      "templates": ["{prefix}{serial:06d}{share}00000000"]
     }
   }
 }

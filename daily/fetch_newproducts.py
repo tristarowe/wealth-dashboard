@@ -594,6 +594,32 @@ _NAME_STOP = ["理财信息登记系统", "产品登记编码", "登记编码", 
 _NAME_LABEL = re.compile(r"(?:理财)?产品名称\s*[:：]?\s*")
 
 
+def sanitize_product_name(name):
+    """E213：清除说明书抽取残留的「为【…】」前后缀与截断残句。
+
+    说明书常见写法「理财产品名称为【XX理财…理财产品】」，旧的 strip("【…】")
+    只去首尾字符，若「为」与「【」之间混入其它字符会留下「为【…」前缀；
+    更严重的是 SEG 截断在「理财产」处收尾，落库后用户看到截断名称。
+    这里统一做：去「为：」前缀 → 去成对/残留书名号 → 修复「理财产」尾 →
+    若整体无产品形态词则判为残句交给调用方丢弃。
+    """
+    s = str(name or "").strip()
+    s = re.sub(r"^(?:产品(?:全称|名称)?|名称)?\s*(?:为|：|:)\s*", "", s)
+    s = s.strip(" 　\t\r\n")
+    # 反复剥离开头的括号/书名号（含「为【」「：【」等组合）
+    for _ in range(3):
+        s2 = re.sub(r"^[\[【（(]+", "", s)
+        s2 = re.sub(r"^[\]】）)]+", "", s2)
+        if s2 == s:
+            break
+        s = s2
+    # 去尾部孤立书名号/括号、半截「理财产」
+    s = re.sub(r"[\]】）)]+$", "", s).strip()
+    if s.endswith("理财产") and not s.endswith("理财产品"):
+        s += "品"
+    return s
+
+
 def extract_product_name(flat, fallback=""):
     """从说明书抽取产品全称：要素表标签优先 + 形态校验，跳过释义句。"""
     c = re.sub(r"\s+", "", flat or "")  # 去空白，愈合「理财产 品名称」「147 号」等
@@ -604,8 +630,7 @@ def extract_product_name(flat, fallback=""):
             i = seg.find(lb)
             if 0 < i < cut:
                 cut = i
-        val = seg[:cut].strip("【[:：]】")
-        val = re.sub(r"^为", "", val).strip()
+        val = sanitize_product_name(seg[:cut])
         if not val or len(val) < 6 or len(val) > 46 or _NAME_BAD.search(val):
             continue
         if not re.search(r"理财|号|日开|天天|持有期|现金管理|鸿运|安盈象|添利宝|悦享|稳富|稳享|"
@@ -726,9 +751,8 @@ def build():
         name = (extract_product_name(flat) if flat else "") or (r.get("产品名称") or "")
         name = re.sub(r"^[（(][^）)]{2,12}[）)]", "", name.strip())
         # 说明书写法「产品名称为【…】」会把前缀和书名号带进名称
-        name = name.lstrip("为").lstrip("【[").rstrip("】]").strip()
-        if name.endswith("理财产"):
-            name += "品"
+        # E213：统一清洗「为【…】」前缀与「理财产」截断尾（见 sanitize_product_name）
+        name = sanitize_product_name(name)
         if not name:
             name = re.sub(r"-\s*[A-Z0-9]{6,}.*$", "", re.sub(r"^[（(][^）)]{2,12}[）)]", "", n["title"]))
         name = tidy_name(name)

@@ -68,7 +68,8 @@ def collect(a):
         if not (LIB_START <= est < today):
             continue
         issuer = extract_manager(flat, R) or (r.get("产品管理人") or "").strip()
-        name = re.sub(r"^[（(][^）)]{2,12}[）)]", "", (r.get("产品名称") or "").strip())
+        name = NP.sanitize_product_name(r.get("产品名称") or "")
+        name = re.sub(r"^[（(][^）)]{2,12}[）)]", "", name)
         reg = (r.get("登记编码") or "").strip()
         if not issuer or not name or not reg:
             continue

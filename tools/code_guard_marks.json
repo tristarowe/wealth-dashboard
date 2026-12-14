@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-11a78",
+  "version": "2026-12-11a79",
   "protected": {
     "index.html": [
       "mv-under",
@@ -21,7 +21,7 @@
       "data-stamp",
       "B2/Q2：横屏全表由 11px 提到 11.5px",
       "Q1：手机年表/月表",
-      "v=20261214g",
+      "v=20261214h",
       ".tag.ttype-buy",
       ".tag.ttype-sell",
       ".tag.ttype-warn",
@@ -302,7 +302,7 @@
       "公开底稿已脱敏",
       "T.items = T.items.filter(function (t) { return !!t.applyDate; })",
       "登录后可保存你的交易与手工产品数据",
-      "auth.js?v=20261214g",
+      "auth.js?v=20261214h",
       "退出后会清除本机交易缓存",
       "label.innerHTML = CHECK",
       "btn.title = '已登录（点击退出登录）'",
@@ -311,7 +311,7 @@
       "window.__GATE_BYPASS__",
       "id=\"gate-submit\"",
       "id=\"privacy-eye\"",
-      "privacy.js?v=20261214g",
+      "privacy.js?v=20261214h",
       "window.PRIVACY.maskClone",
       ".hero-title-row",
       "hideEls.forEach(function (el) { if (el) el.style.visibility = ''; });",
@@ -330,7 +330,7 @@
       "multiple size=\"1\"",
       ".ts-cell span{display:block}",
       ".ts-lane{width:176px",
-      "var NP_BUILD = '20261214g'",
+      "var NP_BUILD = '20261214h'",
       "window.__NP_LAYOUT_VERSION !== NP_BUILD",
       ".ts-cell{width:176px;flex:none;padding:6px 2px",
       "2026-11-24 三行版",
@@ -367,7 +367,7 @@
       "nth-child(n+2):nth-child(-n+6){text-align:right!important}",
       "2026-11-24 角标恢复填充/胶囊白底/金额三段对齐/数据说明并入产品库",
       "更新于 2026-11-26（含份额确认日 T+1/T+2 规则）",
-      "数据说明.pdf?v=20261214g",
+      "数据说明.pdf?v=20261214h",
       "mcell{display:inline-grid;grid-template-columns:minmax(0,1fr) auto auto;width:100%",
       "doc-attach-line{border-top:1px solid var(--rule);margin-bottom:12px}",
       "cloud-chip.on,.auth-chip.on{background:#fff!important;font-weight:500!important}",
@@ -542,7 +542,7 @@
       "产品详情_",
       "id=\"trade-nav-label\"",
       "募集期认购（申购日早于产品成立日）按银行确认口径固定使用净值 1.000000",
-      "./assets/data.js?v=20261214g"
+      "./assets/data.js?v=20261214h"
     ],
     "assets/dashboard.js": [
       "2026-11-26 第五轮（用户：「角标改放首行右侧」）",
@@ -749,7 +749,7 @@
       "2026-11-24 卡片改版：三行呈现",
       "'<div class=\"nhead\">' +",
       "class=\"kl kl-e\">成立",
-      "window.__NP_LAYOUT_VERSION = '20261214g'",
+      "window.__NP_LAYOUT_VERSION = '20261214h'",
       ".ptags 提到名称之前 —— 与产品库一致",
       "var selQ = null;",
       "days.length < 7",
@@ -791,7 +791,7 @@
       "window.__DASH_TREND_SHOW__ = function () { renderTrend(); };",
       "y === String(calState.y)",
       "if (sel.id === 'incep-sel') openIncepPop(sel, wrap);",
-      "var CHART_URL = './_shared/js/echarts.slim.js?v=20261214g'",
+      "var CHART_URL = './_shared/js/echarts.slim.js?v=20261214h'",
       "if (!el.querySelector('.chart-loading'))",
       "var phOld = el.querySelector('.chart-loading');",
       "function injectEcharts()",
@@ -1317,7 +1317,10 @@
       "内层循环变量不得复用外层候选列表名 cand",
       "for ch_raw in (",
       "E151：预告窗口统一收口",
-      "items = [it for it in items if (it.get(\"raiseStart\") or it[\"establish\"]) <= window_end]"
+      "items = [it for it in items if (it.get(\"raiseStart\") or it[\"establish\"]) <= window_end]",
+      "E213",
+      "def sanitize_product_name(",
+      "name = sanitize_product_name(name)"
     ],
     "assets/auth.js": [
       "wealth3.auth.session",
@@ -1678,7 +1681,8 @@
       "E209",
       "## E210 官方截图人工核实净值双锁登记",
       "## E211 NLC165 只是展示子集",
-      "## E212 展示列表双重缺失且无唯一ECD导致11只产品误判滞后"
+      "## E212 展示列表双重缺失且无唯一ECD导致11只产品误判滞后",
+      "## E213 说明书名称脏前缀与中银/招银/信银编码段不在发现表"
     ],
     "daily/heal_data.py": [
       "CI 数据自愈：清除数据文件中的 git 冲突标记",
@@ -1866,7 +1870,10 @@
       "PY250126154700000",
       "PY250126014800000",
       "GDEW9599D00000000",
-      "PY250126117000000"
+      "PY250126117000000",
+      "AF267040B00000000",
+      "ZY113371A00000000",
+      "ZYCYQWF30D45A0000"
     ],
     "daily/nav_gap_autofix.py": [
       "E203 全库 T-2 滞后自动查漏补缺",
@@ -1907,7 +1914,8 @@
       "一次补入、永久生效",
       "展示子集",
       "NLC165 只是官网「净值列表」的展示子集",
-      "## 14. NLC164 编码段反查发现唯一 ECD"
+      "## 14. NLC164 编码段反查发现唯一 ECD",
+      "## 15. 说明书名称清洗与中银/招银/信银编码段"
     ],
     "daily/nav_selfheal.py": [
       "E207",
@@ -1928,7 +1936,9 @@
       "class Nlc164FallbackTests",
       "test_mkt_inferred_from_org_when_not_configured",
       "class EcdDiscoveryTests",
-      "test_overlap_requires_two_exact_points"
+      "test_overlap_requires_two_exact_points",
+      "class E213NameSanitizeTests",
+      "class E213EcdPatternTests"
     ],
     "daily/manual_nav_overrides.json": [
       "E210 官方截图人工核实净值覆盖表",
@@ -1938,13 +1948,25 @@
     "daily/ecd_patterns.json": [
       "E212",
       "浦银理财",
-      "PY250126"
+      "PY250126",
+      "\"中银理财\"",
+      "\"招银理财\"",
+      "\"信银理财\"",
+      "ZYCYQWF7D",
+      "ZY113371A00000000",
+      "AF267040B00000000"
     ],
     "daily/ecd_discover.py": [
       "def discover(",
       "def name_matches(",
       "def overlap_count(",
       "E212"
+    ],
+    "daily/build_library.py": [
+      "NP.sanitize_product_name"
+    ],
+    "daily/library.json": [
+      "信银理财安盈象固收稳利七天持有期269号理财产品"
     ]
   },
   "min_counts": {

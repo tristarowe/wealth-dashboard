@@ -27,6 +27,7 @@ import nav_holdings_t1 as nh  # noqa: E402
 import nav_gap_autofix as ng  # noqa: E402
 import nav_selfheal as sh  # noqa: E402
 import ecd_discover as ed  # noqa: E402
+import fetch_newproducts as fnp  # noqa: E402  (E213 名称清洗)
 import check_data  # noqa: E402
 
 
@@ -477,6 +478,47 @@ class EcdDiscoveryTests(unittest.TestCase):
             self.assertIn("NLC164", src)
         finally:
             nh.pull_nlc164_latest = old
+
+
+class E213NameSanitizeTests(unittest.TestCase):
+    """E213：说明书「为【…理财产」脏前缀/截断尾必须清洗，不能落进产品库。"""
+
+    def test_strips_wei_and_brackets(self):
+        self.assertEqual(
+            fnp.sanitize_product_name("为【信银理财安盈象固收稳利七天持有期269号理财产"),
+            "信银理财安盈象固收稳利七天持有期269号理财产品")
+
+    def test_repairs_truncated_tail(self):
+        self.assertEqual(fnp.sanitize_product_name("招银理财招睿鑫鼎14天10号理财产"),
+                         "招银理财招睿鑫鼎14天10号理财产品")
+        self.assertEqual(fnp.sanitize_product_name("信银理财安盈象七天269号理财产品"),
+                         "信银理财安盈象七天269号理财产品")
+
+    def test_idempotent(self):
+        s = "中银理财-稳富7天持有期28号"
+        self.assertEqual(fnp.sanitize_product_name(s), s)
+
+
+class E213EcdPatternTests(unittest.TestCase):
+    """E213：新增中银/招银/信银编码模式必须能生成已核实的真实ECD。"""
+
+    def test_zycywf_patterns(self):
+        cfg = {"prefixes": ["ZYCYQWF7D", "ZYCYQWF30D"], "serial_from": 1,
+               "serial_to": 46, "shares": ["A", "B"],
+               "templates": ["{prefix}{serial:02d}{share}00000",
+                             "{prefix}{serial:02d}{share}0000"]}
+        cands = set(ed.ecd_candidates(cfg, "ZYCYQWF7D"))
+        self.assertIn("ZYCYQWF7D28A00000", cands)
+        cands30 = set(ed.ecd_candidates(cfg, "ZYCYQWF30D"))
+        self.assertIn("ZYCYQWF30D45A0000", cands30)
+
+    def test_zhaoyin_xinyin_patterns(self):
+        zy = {"prefixes": ["ZY"], "serial_from": 113371, "serial_to": 113372,
+              "shares": ["A", "E"], "templates": ["{prefix}{serial:06d}{share}00000000"]}
+        self.assertIn("ZY113371A00000000", set(ed.ecd_candidates(zy, "ZY")))
+        af = {"prefixes": ["AF"], "serial_from": 267040, "serial_to": 267041,
+              "shares": ["B"], "templates": ["{prefix}{serial:06d}{share}00000000"]}
+        self.assertIn("AF267040B00000000", set(ed.ecd_candidates(af, "AF")))
 
 
 if __name__ == "__main__":
