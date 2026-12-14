@@ -202,7 +202,11 @@ class ChinawealthFallbackTests(unittest.TestCase):
         self.assertEqual(st["cw_budget"], 2)
 
     def test_chinawealth_query_failure_not_false_source_lag(self):
-        """理财网限频/验证失败 -> 记 cwPending，不得写 diag 把它当'源端无更新'。"""
+        """E209：理财网限频失败 -> 写无净值diag进NEEDS_REVIEW，绝不判SOURCE_LAG。
+
+        旧口径(E208)记cwPending走sourceLag；E209发现这仍会把「查询失败」
+        静默归为「源端真滞后」，浦银177号即受害者。新口径：未核实就报人工。
+        """
         def boom(reg):
             raise RuntimeError("验证失败")
 
@@ -211,9 +215,29 @@ class ChinawealthFallbackTests(unittest.TestCase):
         hit, src, diag = ng.find_source(x, "2026-12-10", 1.0001,
                                         "Z7001000000001", st)
         self.assertIsNone(hit)
-        self.assertEqual(diag, [])  # 不能制造'被拦截'假象进 NEEDS_REVIEW
+        self.assertTrue(diag)  # 必须有诊断，进 NEEDS_REVIEW
+        self.assertTrue(all(c.get("nav") is None for c in diag))  # 无净值，不编造
+        self.assertTrue(any("理财网" in c.get("src", "") for c in diag))
         self.assertEqual(st.get("cw_pending"), 1)
         self.assertIn("Z7001000000001", st.get("cw_pending_regs", set()))
+
+    def test_ecd_absent_in_main_is_unverified_not_source_lag(self):
+        """E209：绑了唯一ECD但主源NLC165无此产品 -> diag进NEEDS_REVIEW，非SOURCE_LAG。
+
+        浦银177号场景：ECD=PY250126154700000 在册，但NLC165全量无此条，
+        理财网只到12-10。绝不能因「所有源都没超过库内」判源端真滞后。
+        """
+        st = self._state(lambda reg: ([{"date": "2026-12-10", "nav": 1.0001}], {}))
+        st["ecd_reg"]["Z7006926001769"] = "PY250126154700000"
+        # 模拟真实主源抓到若干条，但无 177 号 ECD（产品从代销列表消失）
+        st["by_ecd"] = {"OTHER000000000001": ("2026-12-11", 1.01),
+                        "OTHER000000000002": ("2026-12-11", 1.02)}
+        x = {"name": "浦银理财月月鑫最短持有期177号理财产品",
+             "short": "月月鑫最短持有期177号"}
+        hit, src, diag = ng.find_source(x, "2026-12-10", 1.0001,
+                                        "Z7006926001769", st)
+        self.assertIsNone(hit)
+        self.assertTrue(any("NLC165主源无此产品" in c.get("reject", "") for c in diag))
 
     def test_chinawealth_budget_and_captcha_stop(self):
         """额度用尽 / 连续 2 次验证失败后停止查询，避免 CI 卡死。"""

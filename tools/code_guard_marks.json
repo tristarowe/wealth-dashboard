@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-11a74",
+  "version": "2026-12-11a75",
   "protected": {
     "index.html": [
       "mv-under",
@@ -1573,7 +1573,9 @@
       "def check_nav_gap(",
       "T-2查漏补缺",
       "nav_gap_report.json",
-      "E207"
+      "E207",
+      "E209",
+      "其中%d只源端事实未取到"
     ],
     "daily/bugcheck_watchdog.py": [
       "2026-11-25 06:00",
@@ -1664,7 +1666,8 @@
       "E191 数据更新自动 bump 缓存戳",
       "E192 招睿增鑫30天4号净值停滞修复",
       "E207",
-      "E208"
+      "E208",
+      "E209"
     ],
     "daily/heal_data.py": [
       "CI 数据自愈：清除数据文件中的 git 冲突标记",
@@ -1861,14 +1864,20 @@
       "E208（2026-12-14）",
       "cwPending",
       "cw_budget",
-      "中国理财网兜底"
+      "中国理财网兜底",
+      "E209",
+      "ecd_absent_in_main",
+      "unverified",
+      "NLC165主源无此产品"
     ],
     "daily/NAV_RULES.md": [
       "# 净值抓取与更新规则（唯一权威源）",
       "T-2 自动查漏补缺（E203",
       "唯一源锁定",
       "E207",
-      "E208"
+      "E208",
+      "E209",
+      "取不到源端事实"
     ],
     "daily/nav_selfheal.py": [
       "E207",
@@ -1881,7 +1890,8 @@
       "E207",
       "test_dangerous_page_size_is_sanitized",
       "ChinawealthFallbackTests",
-      "test_regular_source_miss_uses_chinawealth"
+      "test_regular_source_miss_uses_chinawealth",
+      "test_ecd_absent_in_main_is_unverified_not_source_lag"
     ]
   },
   "min_counts": {

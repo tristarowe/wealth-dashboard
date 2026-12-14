@@ -132,6 +132,11 @@ def find_source(x, cur, curnav, reg, state):
         r = consider(by_ecd[ecd], "建行官网ECD(%s)" % ecd)
         if r:
             return r[0], r[1], diag
+    # E209（2026-12-14）：ECD 已绑唯一源，却在 NLC165 主源里整条找不到——
+    # 这是「产品从代销列表消失/编码变更」的强信号，绝不能静默跳过、更不能据此
+    # 断定「源端无更新」。写入 diag 让它进 NEEDS_REVIEW（提示人工核对建行APP），
+    # 而不是被误判为 SOURCE_LAG 正常不补。浦银177号即此型（ECD在册但NLC165无此条）。
+    ecd_absent_in_main = bool(ecd and by_ecd and ecd not in by_ecd)
     # 2) 精确名称
     key = nh.name_key(x.get("name") or x.get("short") or "")
     if key and key in by_name:
@@ -204,6 +209,19 @@ def find_source(x, cur, curnav, reg, state):
             # 让该产品在报告 sourceLag 条目里带 cwPending=true，可追溯、不误报 WARN。
             state["cw_pending"] = state.get("cw_pending", 0) + 1
             state.setdefault("cw_pending_regs", set()).add(reg)
+
+    # E209：区分「源端确实没更新」与「本轮没拿到任何源端事实」。
+    # 后者包括：① 绑了唯一ECD但主源无此条（产品下架/编码变更）；② 理财网限频未查成。
+    # 这两种都不足以断定「源端最新=库内」，必须进 NEEDS_REVIEW 提示人工核对官方
+    # 历史净值（建行APP），绝不能当 SOURCE_LAG 正常不补——这正是浦银177号被误判的根因。
+    if ecd_absent_in_main:
+        diag.append({"src": "建行官网ECD(%s)" % ecd, "date": "", "nav": None,
+                     "reject": "唯一ECD已绑定但NLC165主源无此产品（疑似下架/编码变更），"
+                               "本轮无法核实源端，勿当源端无更新；请核对建行APP历史净值"})
+    pending = reg in state.get("cw_pending_regs", set())
+    if pending:
+        diag.append({"src": "中国理财网", "date": "", "nav": None,
+                     "reject": "理财网本轮查询未完成（限频/验证），待下轮重试，勿据此断言源端无更新"})
 
     # 无可采纳候选：判断是「源端也没更新」还是「有疑似更新但被拦截」
     if diag:
@@ -351,18 +369,30 @@ def main():
             print("  [AUTO_FIX] %-18s %-24s %s -> %s  nav=%s  [%s]" %
                   (pid, short[:24], cur, date, nav, src), flush=True)
         elif diag:
-            # 源端有疑似更新但被安全校验拦下 / 无唯一源 -> 人工复核
+            # 两类需人工：① 源端有疑似净值但被安全校验拦下；② E209 本轮未拿到任何
+            # 源端事实（ECD主源缺失/理财网限频）。后者无具体净值，不能编造，提示核对建行APP。
             ecd_sug = state["ecd_reg"].get(reg) or (state["alias"].get(reg) or {}).get("ecd") or ""
+            has_nav = any(c.get("nav") is not None for c in diag)
+            if has_nav:
+                reason = "源端疑似更新但无法安全锁定为同产品（防串份额）"
+                action = "核对官方历史净值逐点一致后，在 ecd_registry.json 绑定唯一ECD并人工补入"
+            else:
+                reason = "本轮所有官方源均未取到可核实的净值事实（ECD主源缺失或理财网限频），" \
+                         "不能断定源端无更新，需人工核对建行APP历史净值"
+                action = "以建行APP该产品历史净值为准，核对截图后人工补入；勿按SOURCE_LAG跳过"
             report["needsReview"].append({
                 "id": pid, "short": short, "regCode": reg,
-                "latestDate": cur, "reason": "源端疑似更新但无法安全锁定为同产品（防串份额）",
+                "latestDate": cur, "reason": reason,
                 "candidates": diag[:5], "suggestBindEcd": ecd_sug,
-                "action": "核对官方历史净值逐点一致后，在 ecd_registry.json 绑定唯一ECD并人工补入",
+                "action": action,
+                "unverified": not has_nav,
             })
-            print("  [REVIEW]  %-18s %-24s 停 %s，源端候选 %s" %
-                  (pid, short[:24], cur,
-                   ",".join("%s=%.6f(%s)" % (c["date"], c["nav"], c["reject"]) for c in diag[:3])),
-                  flush=True)
+            cand = ",".join(
+                ("%s=%.6f(%s)" % (c["date"], c["nav"], c["reject"]))
+                if c.get("nav") is not None else ("%s(%s)" % (c["src"], c["reject"][:24]))
+                for c in diag[:3])
+            print("  [REVIEW]  %-18s %-24s 停 %s，%s" %
+                  (pid, short[:24], cur, cand), flush=True)
         else:
             # E208：若本轮理财网查询未完成（限频/验证），标记 cwPending，
             # 供排查报告提示「待下轮重试」，不当作已确认的源端真滞后、也不报人工。

@@ -248,7 +248,11 @@ def check_nav_gap():
     if nr > 0:
         names = "；".join((x.get("short") or x.get("id") or "")[:20]
                         for x in (r.get("needsReview") or [])[:6])
-        add("T-2查漏补缺", "WARN", detail + "；需人工复核：" + names)
+        # E209：区分「源端事实未取到（ECD主源缺失/理财网限频，需核对建行APP）」
+        # 与「源端有疑似净值但无唯一源（需截图锁份额）」，两者处置不同。
+        unverified = sum(1 for x in (r.get("needsReview") or []) if x.get("unverified"))
+        extra = ("；其中%d只源端事实未取到(需核对建行APP，勿判T+2跳过)" % unverified) if unverified else ""
+        add("T-2查漏补缺", "WARN", detail + "；需人工复核：" + names + extra)
     else:
         add("T-2查漏补缺", "OK", detail)
 
