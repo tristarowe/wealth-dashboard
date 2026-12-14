@@ -536,6 +536,40 @@ def apply_manual_override(product, reg, overrides, registry=None):
     return bool(done), done
 
 
+def load_ecd_bindings():
+    """E211：加载唯一源注册表的完整 bindings（含 ecd/mkt/sale），供 NLC164 兜底解析参数。"""
+    if not os.path.exists(ECD_REGISTRY):
+        return {}
+    try:
+        obj = json.load(open(ECD_REGISTRY, encoding="utf-8"))
+        return {str(k): v for k, v in (obj.get("bindings") or {}).items() if isinstance(v, dict)}
+    except Exception:
+        return {}
+
+
+def resolve_mkt_sale(reg, product=None, bindings=None, ecd=None):
+    """E211：解析 NLC164 所需的 Txn_Mkt_ID / FndCo_Agnc_Sale_InsID。
+
+    优先级：bindings[reg].mkt 显式配置 > 同 ECD 在 NLC165 记录的 Txn_Mkt_ID >
+    同机构在 NLC165 的众数市场代码 > 兜底 066。sale 默认 005（NLC165 全量 7951
+    行均为 005）。返回 (mkt, sale)。
+    """
+    b = (bindings or {}).get(reg) or {}
+    sale = str(b.get("sale") or "005").strip() or "005"
+    mkt = str(b.get("mkt") or "").strip()
+    if mkt:
+        return mkt, sale
+    e = str(ecd or b.get("ecd") or "").strip()
+    if e and NLC165_MKT_BY_ECD.get(e):
+        return NLC165_MKT_BY_ECD[e], sale
+    org = str((product or {}).get("orgShort") or (product or {}).get("org") or "")
+    # 长名优先：避免「贝莱德建信理财」先命中「建信理财」而错用 0JH
+    for name in sorted(NLC165_MKT_BY_INST, key=len, reverse=True):
+        if name and name in org:
+            return NLC165_MKT_BY_INST[name], sale
+    return "066", sale
+
+
 def load_ecd_excluded():
     """加载唯一源注册表的故意排除清单（现金类占位等，源端恒1.0不可绑定）。"""
     if not os.path.exists(ECD_REGISTRY):
@@ -590,6 +624,63 @@ def pull_ccb_history_nav(ecd, mkt, sale, start, end):
         return []
 
 
+def pull_nlc164_latest(ecd, mkt, sale, start, end):
+    """E211：按 ECD 查 NLC164 单产品历史净值，返回最新 (date, nav) 或 None。
+
+    与现金类 pull_ccb_history_nav 同源，区别：这里只取最新一点，供
+    「NLC165 列表缺失」的通用兜底使用（非现金类也适用）。接口返回降序，
+    必须按日期取 max，不能取首行。
+    """
+    try:
+        sys.path.insert(0, HERE)
+        from sources import ccb
+        rows = ccb.fetch({"ecd": ecd, "mkt": mkt, "sale": sale}, start, end)
+    except Exception as exc:
+        print("  [NLC164兜底] %s(%s/%s) 失败：%s" %
+              (ecd, mkt, sale, str(exc)[:100]), flush=True)
+        return None
+    rows = [r for r in rows if r.get("date") and r.get("nav")]
+    if not rows:
+        return None
+    r = max(rows, key=lambda z: z["date"])
+    return (r["date"], float(r["nav"]))
+
+
+def nlc164_fallback(product, reg, bindings=None, start=None, end=None):
+    """E211：NLC165 列表缺失 / 常规源落空时，用 NLC164 单产品接口兜底。
+
+    返回 ((date, nav), src) 或 (None, 原因)。校验与主链路一致：只接受比库内
+    更新的点、量级 ±5%、单日万份 ±5、跳过募集期 1.0 占位，防串份额。
+    """
+    all_bindings = bindings if bindings is not None else load_ecd_bindings()
+    b = all_bindings.get(reg) or {}
+    ecd = str(b.get("ecd") or "").strip()
+    if not ecd:
+        return None, "无唯一源ECD"
+    cur = product.get("latestDate") or ""
+    curnav = product.get("latestNav")
+    mkt, sale = resolve_mkt_sale(reg, product, all_bindings, ecd)
+    end = end or datetime.now(CN).strftime("%Y-%m-%d")
+    start = start or cur or product.get("inception") or "2026-01-01"
+    hit = pull_nlc164_latest(ecd, mkt, sale, start, end)
+    if not hit:
+        return None, "NLC164无记录(%s/%s)" % (mkt, sale)
+    d, nav = hit
+    if not d or d <= cur:
+        return None, "NLC164无更新"
+    if nav is None or nav <= 0:
+        return None, "NLC164净值无效"
+    if is_pre_inception_placeholder(product, d, nav):
+        return None, "募集期1.0占位"
+    if curnav and (nav < curnav * 0.95 or nav > curnav * 1.05):
+        return None, "量级异常%.4f vs %.4f" % (nav, curnav)
+    if curnav:
+        implied = (nav - curnav) * 10000
+        if implied < -5 or implied > 5:
+            return None, "单日万份异常%+.2f" % implied
+    return (d, nav), "建行NLC164单价(%s/%s)" % (mkt, sale)
+
+
 def holding_regcodes():
     """交易记录里所有出现过的 pid → regCode（去重）"""
     tx, _ = load_js_var(TX_JS, "TRANSACTIONS")
@@ -618,6 +709,27 @@ NLC165 = ("https://wealth3.ccb.com/tran/WCCMainPlatV5?CCB_IBSVersion=V5"
 NLC165_REF = "https://wealth3.ccb.com/cn/finance/products/net_value/list.html"
 # E207：低于此行数视为「主源失效」，不为 0 条也照样报错。
 MIN_NLC165_ROWS = 500
+# E211（2026-12-14）：NLC165 只是官网「净值列表」的展示子集，不是全量产品库。
+# 实测全量 398 页 / 7951 行 / 6692 个 ECD，浦银月月鑫177号、周周鑫286号等
+# 根本不在列表里，但 NLC164（按 ECD 查单产品历史净值）能取到完整序列
+# （177号 12-11=1.000200，与用户建行APP截图逐位一致）。此前把 NLC164 只用于
+# 现金类，导致「列表缺失」被误判成「源端取不到」。以下是 NLC164 兜底所需的
+# 市场代码解析表：机构 -> Txn_Mkt_ID（由 NLC165 全量记录统计得出）。
+NLC165_MKT_BY_INST = {
+    "浦银理财": "066",
+    "中银理财": "0Y3",
+    "建信理财": "0JH",
+    "民生理财": "0MS",
+    "招银理财": "0ZY1",
+    "交银理财": "0Y88",
+    "中邮理财": "0PWM",
+    "光大理财": "0EW",
+    "信银理财": "0YZX",
+    "贝莱德建信": "0BK",
+}
+# pull_nlc165 顺带填充：ECD -> 市场代码 / 机构名，供 NLC164 兜底精确解析参数。
+NLC165_MKT_BY_ECD = {}
+NLC165_INST_BY_ECD = {}
 
 
 # E202：NLC165 抓取时顺带记录每个 ECD 最新日的每万份收益（现金类专用）。
@@ -649,9 +761,13 @@ def pull_nlc165(gap):
     空首 Page 都判失败并换更小页大小重试，全档失败时 healthy=False，调用方必须非零退出。
     """
     global NLC_PER10K_BY_ECD, NLC165_HEALTH, NLC_ECD_BY_NAMEKEY, NLC_ECD_BY_IDENTITY
+    global NLC165_MKT_BY_ECD, NLC165_INST_BY_ECD
     NLC_PER10K_BY_ECD = {}
     NLC_ECD_BY_NAMEKEY = {}
     NLC_ECD_BY_IDENTITY = {}
+    NLC165_MKT_BY_ECD = {}
+    NLC165_INST_BY_ECD = {}
+    mkt_by_ecd, inst_by_ecd = {}, {}
     prof = load_source_profile()
     sizes = page_size_candidates(prof["page_size"], prof["fallback_sizes"])
     today = datetime.now(CN).strftime("%Y-%m-%d")
@@ -715,6 +831,13 @@ def pull_nlc165(gap):
                     prev = by_ecd.get(ecd)
                     if prev is None or nd > prev[0]:
                         by_ecd[ecd] = (nd, nav)
+                    # E211：记录 ECD 的市场代码/机构名，供 NLC164 兜底精确解析参数
+                    _mkt = str(x.get("Txn_Mkt_ID") or "").strip()
+                    _inst = str(x.get("Inst_Nm") or "").strip()
+                    if _mkt:
+                        mkt_by_ecd[ecd] = _mkt
+                    if _inst:
+                        inst_by_ecd[ecd] = _inst
                     # E202：每万份收益（现金类单位净值恒1.0，万收取自此字段）
                     pk = fnum(x.get("Each_TenThsnd_Pft_Amt"))
                     if pk is not None:
@@ -736,6 +859,7 @@ def pull_nlc165(gap):
             final_by_name, final_by_ecd = by_name, by_ecd
             final_ecd_name, final_ecd_ident = ecd_by_name, ecd_by_ident
             NLC_PER10K_BY_ECD = per10k
+            NLC165_MKT_BY_ECD, NLC165_INST_BY_ECD = mkt_by_ecd, inst_by_ecd
             health.update({"healthy": True, "page_size": size, "pages": pages,
                            "rows": len(by_ecd), "records": records, "reason": ""})
             if size != prof["page_size"] or not prof.get("last_good_at"):
@@ -753,6 +877,7 @@ def pull_nlc165(gap):
         final_by_name, final_by_ecd = by_name, by_ecd
         final_ecd_name, final_ecd_ident = ecd_by_name, ecd_by_ident
         NLC_PER10K_BY_ECD = per10k
+        NLC165_MKT_BY_ECD, NLC165_INST_BY_ECD = mkt_by_ecd, inst_by_ecd
     NLC_ECD_BY_NAMEKEY = final_ecd_name
     NLC_ECD_BY_IDENTITY = final_ecd_ident
     NLC165_HEALTH = health
@@ -1211,6 +1336,7 @@ def main():
     # E199：唯一源注册表优先于名称/身份核/别名。ECD 是产品唯一标识，
     # 对名称写法不一致的产品（贝淳23/24、贝嘉睿选灵动等）这是唯一可靠匹配路径。
     ecd_reg = load_ecd_registry()
+    ecd_bindings = load_ecd_bindings()  # E211：NLC164 兜底解析 mkt/sale
     if ecd_reg:
         print("唯一源注册表 %d 条（登记编码->ECD，最高优先级）" % len(ecd_reg), flush=True)
     # E202：现金管理类专用路径配置（单位净值恒1.0，NLC164推进 + NLC165万份收益）
@@ -1484,6 +1610,14 @@ def main():
             if hit is None and reg in psbc:
                 hit = psbc[reg]
                 src = "中邮理财官网"
+            # E211：NLC165 展示列表缺失（但唯一源 ECD 在册）时，用 NLC164 单产品
+            # 接口兜底。177号/286号等不在 NLC165 列表，但 NLC164 能取到完整序列；
+            # 此前只把它用于现金类，导致这类产品被误判「源端取不到」。
+            if hit is None and ecd:
+                fb, fsrc = nlc164_fallback(x, reg, ecd_bindings)
+                if fb:
+                    hit = fb
+                    src = fsrc
             # 首点打底覆盖（全库）：源端披露成立日真实首点时替换打底 1.0。
             # 必须早于 hit[0]<=cur——打底后 cur 已等于成立日，同日真实点会被误判"不更新"。
             if hit and str(x.get("seedBase") or "") == str(hit[0]):

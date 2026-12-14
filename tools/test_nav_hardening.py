@@ -234,6 +234,10 @@ class ChinawealthFallbackTests(unittest.TestCase):
                         "OTHER000000000002": ("2026-12-11", 1.02)}
         x = {"name": "浦银理财月月鑫最短持有期177号理财产品",
              "short": "月月鑫最短持有期177号"}
+        # 隔离网络：本用例只验证 NLC165 缺失时的诊断语义，NLC164 兜底单独测
+        old = nh.nlc164_fallback
+        nh.nlc164_fallback = lambda *a, **k: (None, "mock NLC164无记录")
+        self.addCleanup(lambda: setattr(nh, "nlc164_fallback", old))
         hit, src, diag = ng.find_source(x, "2026-12-10", 1.0001,
                                         "Z7006926001769", st)
         self.assertIsNone(hit)
@@ -357,9 +361,72 @@ class ManualOverrideTests(unittest.TestCase):
         pts, src, _ = ng.manual_override_points(x, self.REG, st)
         self.assertEqual(pts, [("2026-12-11", 1.0002)])
         self.assertIn("人工核实", src)
+        # 本用例要验证「NLC164 也取不到」时的 unverified 诊断，必须隔离网络
+        old = nh.nlc164_fallback
+        nh.nlc164_fallback = lambda *a, **k: (None, "mock NLC164无记录")
+        self.addCleanup(lambda: setattr(nh, "nlc164_fallback", old))
         hit, _, diag = ng.find_source(x, "2026-12-10", 1.0001, self.REG, st)
         self.assertIsNone(hit, "程序化源仍应如实报取不到，不能假装抓到了")
         self.assertTrue(diag, "E209 unverified 诊断仍保留，供报告追溯")
+
+
+class Nlc164FallbackTests(unittest.TestCase):
+    """E211：NLC165 只是展示子集，列表缺失必须走 NLC164 单产品兜底。
+
+    浦银177号/周周鑫286号都不在 NLC165 7951 行里，但 NLC164 按 ECD 能取到
+    12-11 真实净值。此前只把 NLC164 用于现金类，导致「列表缺失」被误判成
+    「源端取不到」，靠用户截图才发现。
+    """
+
+    REG = "Z7006926001769"
+    ECD = "PY250126154700000"
+
+    def _with_fake(self, fake):
+        old = nh.pull_nlc164_latest
+        nh.pull_nlc164_latest = fake
+        self.addCleanup(lambda: setattr(nh, "pull_nlc164_latest", old))
+
+    def test_registry_mkt_is_used(self):
+        calls = []
+
+        def fake(ecd, mkt, sale, start, end):
+            calls.append((ecd, mkt, sale))
+            return ("2026-12-11", 1.0002)
+
+        self._with_fake(fake)
+        x = {"latestDate": "2026-12-10", "latestNav": 1.0001,
+             "inception": "2026-12-08", "orgShort": "浦银理财"}
+        bind = {self.REG: {"ecd": self.ECD, "mkt": "066", "sale": "005"}}
+        hit, src = nh.nlc164_fallback(x, self.REG, bind)
+        self.assertEqual(hit, ("2026-12-11", 1.0002))
+        self.assertEqual(calls, [(self.ECD, "066", "005")])
+        self.assertIn("NLC164", src)
+
+    def test_mkt_inferred_from_org_when_not_configured(self):
+        """未显式配 mkt 时按机构推断；长名优先，贝莱德建信不能错用建信 0JH。"""
+        self.assertEqual(nh.resolve_mkt_sale(
+            self.REG, {"orgShort": "浦银理财有限责任公司"},
+            {self.REG: {"ecd": self.ECD}}), ("066", "005"))
+        self.assertEqual(nh.resolve_mkt_sale(
+            "Z7005126000172", {"orgShort": "贝莱德建信理财有限责任公司"},
+            {"Z7005126000172": {"ecd": "BKBJ00GS260928008"}}), ("0BK", "005"))
+
+    def test_anomalous_jump_is_rejected(self):
+        """NLC164 也可能串份额/异常结转：量级或单日万份超限一律拒绝。"""
+        self._with_fake(lambda ecd, mkt, sale, s, e: ("2026-12-11", 1.2))
+        x = {"latestDate": "2026-12-10", "latestNav": 1.0001, "inception": "2026-12-08"}
+        hit, why = nh.nlc164_fallback(x, self.REG,
+                                     {self.REG: {"ecd": self.ECD, "mkt": "066"}})
+        self.assertIsNone(hit)
+        self.assertIn("量级异常", why)
+
+    def test_no_record_reports_reason_for_needs_review(self):
+        self._with_fake(lambda ecd, mkt, sale, s, e: None)
+        x = {"latestDate": "2026-12-10", "latestNav": 1.0001, "inception": "2026-12-08"}
+        hit, why = nh.nlc164_fallback(x, self.REG,
+                                     {self.REG: {"ecd": self.ECD, "mkt": "066", "sale": "005"}})
+        self.assertIsNone(hit)
+        self.assertIn("NLC164无记录", why)
 
 
 if __name__ == "__main__":

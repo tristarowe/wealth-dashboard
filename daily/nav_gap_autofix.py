@@ -23,10 +23,14 @@ E208（2026-12-14）：原 find_source 只查建行 NLC165 + 交银/中邮单点
   NEEDS_REVIEW 源端有疑似更新但无唯一源、多份额分歧、异常跳升等无法自证同产品
                -> 写精确待办（产品/库内末点/源端候选/ECD 建议），供人工按官方截图确认。
 
-E210（2026-12-14）：用户提供了官方截图但程序化源取不到（如浦银177号建行APP
-12-11=1.0002，而 NLC165/NLC164/理财网全取不到）时，按「登记编码+唯一ECD」双锁
-登记到 manual_nav_overrides.json。查漏时这类点优先应用并标记 manualVerified，
-不再每天重复报人工，也不再误判 SOURCE_LAG。禁止猜测净值——没有明确数值就不登记。
+E210（2026-12-14）：用户提供官方截图时，按「登记编码+唯一ECD」双锁登记到
+manual_nav_overrides.json。查漏时这类点优先应用并标记 manualVerified，作为
+程序化源全失败时的最后兜底。禁止猜测净值——没有明确数值就不登记。
+
+E211（2026-12-14）：NLC165 只是官网「净值列表」展示子集（7951行/6692 ECD），
+浦银177/286号等不在其中，但 NLC164 按 ECD 能取到完整历史（177号12-11=1.000200，
+与APP截图逐位一致）。find_source 在 ECD 在册但列表缺失时先走 NLC164 单产品兜底，
+取不到才写 unverified diag。这才是「源端取不到」的正确解法，截图覆盖退为最后兜底。
 
 安全纪律（与 NAV_RULES.md 一致）：唯一源优先；只追加比库内更新的点、不回退、不覆盖历史；
 量级 ±5% / 万份收益 ±5 / 现金类 1.0 占位 / 募集期占位校验照常；不能证明是同产品的宁可
@@ -155,10 +159,18 @@ def find_source(x, cur, curnav, reg, state):
         if r:
             return r[0], r[1], diag
     # E209（2026-12-14）：ECD 已绑唯一源，却在 NLC165 主源里整条找不到——
-    # 这是「产品从代销列表消失/编码变更」的强信号，绝不能静默跳过、更不能据此
-    # 断定「源端无更新」。写入 diag 让它进 NEEDS_REVIEW（提示人工核对建行APP），
-    # 而不是被误判为 SOURCE_LAG 正常不补。浦银177号即此型（ECD在册但NLC165无此条）。
+    # 这是「产品不在官网展示列表」的强信号，绝不能静默跳过、更不能据此断定
+    # 「源端无更新」。写入 diag 让它进 NEEDS_REVIEW，而不是误判 SOURCE_LAG。
     ecd_absent_in_main = bool(ecd and by_ecd and ecd not in by_ecd)
+    # E211（2026-12-14）：NLC165 只是展示子集，NLC164 才是按 ECD 取单产品历史
+    # 净值的完整通道。ECD 在册但列表缺失时，先走 NLC164 兜底真正取数；取不到
+    # 才写 unverified diag 报人工。177号 12-11=1.000200 即由此通道取得。
+    if ecd_absent_in_main:
+        fb, fsrc = nh.nlc164_fallback(x, reg, state.get("bindings"))
+        if fb:
+            return fb, fsrc, diag
+        diag.append({"src": "建行NLC164单价", "date": "", "nav": None,
+                     "reject": "NLC164兜底未取到更新点：%s" % fsrc})
     # 2) 精确名称
     key = nh.name_key(x.get("name") or x.get("short") or "")
     if key and key in by_name:
@@ -275,6 +287,8 @@ def main():
     ecd_reg = nh.load_ecd_registry()
     state = {
         "ecd_reg": ecd_reg,
+        # E211：NLC164 兜底需要的 mkt/sale 显式配置（其余按机构推断）
+        "bindings": nh.load_ecd_bindings(),
         # E210：人工核实覆盖表按同一份唯一源注册表消毒，双锁不一致的点整条丢弃
         "manual": nh.load_manual_nav_overrides(ecd_reg),
         "alias": load_json_map(nh.REG_ALIAS),
@@ -416,6 +430,10 @@ def main():
                 if (t.get("latestDate") or "") < date and not a.dry_run:
                     if nh.apply_point(t, date, nav):
                         did = True
+                        # E211：补入点必须留可追溯来源，否则详情页看不出是
+                        # NLC164 兜底还是打底/截图，事后无法判断数据成色。
+                        t["source"] = "E203自动查漏补缺·%s" % src
+                        t.pop("seedBase", None)
             if not a.dry_run and did:
                 if t is x or x in targets:
                     changed_lib = True

@@ -1058,3 +1058,11 @@
 - **修复**：新增 `daily/manual_nav_overrides.json`，按 `登记编码 + 唯一ECD` 双锁登记 12-11=1.0002（ECD 与 `ecd_registry.json` 不一致整条拒绝；同日冲突、无 nav、非法日期一律丢弃）。`nav_gap_autofix.py` 增加 `manual_override_points()`，滞后候选优先应用已核实点、只追加不回退，`source` 标注截图证据；报告新增 `manualVerified` 并归入 `AUTO_FIXED`。`nav_holdings_t1.py` 新增 `load_manual_nav_overrides()` / `apply_manual_override()` 复用同一套消毒与写入逻辑。
 - **数据补齐**：177号 `dates` 追加 12-11，`nav` 追加 1.0002，按净值差 `per10k=+1.00` 与截图累计收益 +1.00 自洽；library.json/library.js 已同步，缓存戳 d→e。查漏报告 autoFixed 9→10、sourceLag 52→51、manualVerified=1。
 - **防再犯**：回归测试 16→20 条（双锁应用 / ECD 错配拒绝 / 无 nav 与同日冲突丢弃 / autofix 优先于 unverified diag）；源端仍如实报「程序化源取不到」，不把覆盖点伪装成抓取结果。守卫标记 a75→a76。未推微信。
+
+## E211 NLC165 只是展示子集，NLC164 单产品兜底才是完整通道（2026-12-14）
+- **用户诉求**：「请重新核实原因，为什么会取不到源端？没接入建行源吗？必须找出原因并优化抓取规则」
+- **决定性证据**：重新全量抓 NLC165（398页/7951行/6692 ECD），浦银177号、周周鑫286号整条不在列表；但 NLC164 用 `PY250126154700000 + mkt=066 + sale=005` 直接返回 10 个点，**最新 2026-12-11=1.000200，与用户截图逐位一致**。上一轮 E209 判「NLC164 穷举无命中」是 mkt/sale 参数组合错误，不是源端没有。
+- **根因**：把 NLC165 当成全量产品库、把 NLC164 只用于现金类。NLC165 实际只是官网「净值列表」展示子集，大量产品（尤其 APP 渠道/新成立）不在其中；「列表缺失」被错误等价为「源端取不到」，再用截图兜底。
+- **修复**：① `nav_holdings_t1.py` 新增 `load_ecd_bindings()` / `resolve_mkt_sale()` / `pull_nlc164_latest()` / `nlc164_fallback()`，按「bindings.mkt > 同 ECD 的 NLC165 mkt > 同机构众数 > 066」解析参数，sale 默认 005；② `nav_gap_autofix.find_source()` 在 ECD 在册但列表缺失时先走 NLC164 兜底，取不到才写 unverified diag；③ `--all` 全库扩展同样接入；④ `ecd_registry.json` 为 9 只列表缺失产品补 `mkt/sale`（177/286=066、嘉鑫=0JH、悦享天添×3=0Y3、贝淳/贝嘉=0BK）；⑤ 机构匹配按名称长度倒序，防「贝莱德建信理财」误命中「建信理财」。
+- **实测收益**：177号已由 NLC164 程序化复核一致；286号 12-10→12-11、悦享天添27号 12-10→12-11、贝嘉睿选120天 12-09→12-10 可直接补；贝淳23/24、嘉鑫数字人民币等复核与库内一致。E210 截图覆盖表从「唯一手段」降为「最后兜底」。
+- **验证**：回归 20→24 条（registry mkt / 机构推断与长名优先 / 异常跳升拒绝 / 无记录报原因），全部 mock 不联网；py_compile 通过。守卫 a76→a77。未推微信。
