@@ -1024,3 +1024,13 @@
 - **用户诉求**：「小红书标题日期格式需更改，如12月14号要改成12.14」。
 - **改动**：`daily/xhs_note.py` 的 `compose_note()` 标题日期 `strftime("%m月%d日")→strftime("%m.%d")`，标题由「12月14日建行理财一周新品速览｜N只预售」变「12.14建行理财一周新品速览｜N只预售」。图片泳道日期 `lane_day_label()` 本就是 `12.14 周一` 点号格式（无需改），图片页标题不含日期（"建行新品·N只预售"）。同步把 `daily/xhs_note.md` 现有标题行改为点号格式。
 - **验证**：`12-14→12.14`、`12-10→12.10`、`2027-01-05→01.05` 均正确；py_compile 通过；守卫登记 E206。未重新生成图文、未推送（无授权）。
+
+## E207 2026-12-14 抓取净值反复出 bug 的加强方案：源健康门禁 + 终检自修复 + 推送前防回归
+- **用户诉求**：「关于抓取净值总是有 bug，必须避免下次不再出错，请给出加强方案和自我排查和修复能力」。
+- **结构性根因**：E191–E206 每次都是「源端或口径悄悄变了 → 脚本静默抓空/跳过 → 退出 0 → 用户先发现 → 人工绑定/改阈值」。已有 E203 能查滞后，但缺三件事：① 主源自身失效没有硬门禁（E205 页大小 1000 被拒，HTTP 200 错误页，索引 0 条仍退出 0）；② 抓取链路没有「全部跑完后的终检」，autofix 还在流程早期，后步骤引入的滞后没人收口；③ 修复经验只写在文档和人脑里，没有可执行回归测试，改代码时可无声退回旧口径。
+- **落地三件**：
+  1. **主源健康门禁**：新增 `daily/source_profile.json`（安全档 5/10/20/30，基线 30，翻页上限≥300）；`nav_holdings_t1.py` 新增 `load_source_profile/save_source_profile/page_size_candidates/looks_like_ccb_error/write_source_health`，`pull_nlc165()` 按画像自适应页大小、错误页/非 JSON/SUCCESS=false/空首 Page 全部换更小档重试，索引 <500 判失效，写 `daily/nav_source_health.json`，`healthy=False` 时 `main()` 返回 2；`nav_gap_autofix.py` 同源门禁，不健康时写 `sourceUnhealthy` 短报告并返回 2；`cloud_bugcheck.check_nav_gap()` 显式提示「未覆盖而非无漏抓」。
+  2. **终检与自修复**：新增 `daily/nav_selfheal.py`（`--repair`），在全部抓取/回填后运行六项检查（画像、源健康、重复 ECD、check_data、缓存戳、T-1 收口），只做可证明修复：重置非法画像、保守页重抓/降到 5、唯一 ECD 自动绑定（名称/身份核唯一 + 净值±5% + 单日万份±5，多份额不绑）、二次查漏；写 `daily/nav_selfheal_report.json`，fatal 未清退出 2，CI 不提交旧数据。
+  3. **推送前防回归**：新增 `tools/test_nav_hardening.py`（12 条断言覆盖 E192/E194/E195/E197/E199/E202/E205/E207），CI 抓取前跑、`.githooks/pre_push_guard.py` 推送前跑；工作流 `daily-fetch.yml` 接入两步自检 + 终检，并把画像/健康/报告/测试加入 git add 清单。
+- **验证**：① 12 条单元测试全过（包含「画像 1000→30 消毒」「错误页识别」「唯一身份跨日 +9 万份放行」「多份额分歧拦截」「ECD 优先于名称」「异常跳升 +11.78 拦进人工」「现金类 1.0 + 万收写官网值」「check_data asOf 模板无 NameError」「自修复重置画像」「重复 ECD 致命」）；② `py_compile` 全过；③ 本地只读终检正确报 `SOURCE_HEALTH_MISSING`（尚未跑过主源抓取），说明门禁不是摆设；④ 工作流 YAML 解析通过；⑤ 本次未推微信。
+- **使用方式**：每天自动跑；人工排障可 `python daily/nav_selfheal.py`（只读）与 `python daily/nav_selfheal.py --repair`（联网自修复）。任何 fatal 都先看 `daily/nav_selfheal_report.json` 与 `daily/nav_source_health.json`，不要直接改代码常量。

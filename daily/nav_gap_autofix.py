@@ -200,6 +200,25 @@ def main():
 
     print("抓取建行官网 NLC165 全量索引...", flush=True)
     state["by_name"], state["by_ecd"] = nh.pull_nlc165(a.gap)
+    # E207：主源不健康时不能拿残缺索引做查漏，否则会把「全库滞后」误判为源端真滞后。
+    # 写一份带 sourceUnhealthy 标记的短报告，让排查门禁能看到真实原因，然后非零退出。
+    if not nh.NLC165_HEALTH.get("healthy"):
+        emergency = {
+            "generatedAt": datetime.now(CN).strftime("%Y-%m-%d %H:%M"),
+            "today": today, "target": t1, "lagThreshold": t2,
+            "sourceUnhealthy": True,
+            "sourceReason": nh.NLC165_HEALTH.get("reason", "未知原因"),
+            "attempts": nh.NLC165_HEALTH.get("attempts", []),
+            "autoFixed": [], "sourceLag": [], "needsReview": [],
+            "summary": {"lagCandidates": 0, "autoFixed": 0, "sourceLag": 0,
+                        "needsReview": 0, "sourceUnhealthy": True,
+                        "dryRun": bool(a.dry_run)},
+        }
+        with open(REPORT_JSON, "w", encoding="utf-8") as f:
+            json.dump(emergency, f, ensure_ascii=False, indent=2)
+        print("::error::E207 NLC165 主源不健康，跳过自动查漏：%s" %
+              emergency["sourceReason"], flush=True)
+        return 2
     state["ident_idx"] = nh.build_identity_index(state["by_name"])
     state["loose_idx"] = nh.build_loose_identity_index(state["by_name"])
     if a.bocom:

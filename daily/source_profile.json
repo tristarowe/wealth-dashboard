@@ -1,0 +1,16 @@
+{
+  "_doc": "E207 抓取源行为画像。由 daily/nav_selfheal.py 自动维护，nav_holdings_t1.py 读取；不要手工把 page_size 改回大值。",
+  "updated": "2026-12-14 09:51",
+  "nlc165": {
+    "page_size": 30,
+    "max_pages": 400,
+    "fallback_sizes": [
+      30,
+      20,
+      10,
+      5
+    ],
+    "last_good_at": "2026-12-14 09:51",
+    "_note": "E205 实测 REC_IN_PAGE>=40 返回交易失败；E207 起主源按画像自适应，失败时自动降级到更小页大小。"
+  }
+}

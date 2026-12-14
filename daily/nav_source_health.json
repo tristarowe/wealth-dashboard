@@ -1,0 +1,19 @@
+{
+  "source": "NLC165",
+  "healthy": true,
+  "page_size": 30,
+  "pages": 266,
+  "rows": 6639,
+  "records": 7949,
+  "attempts": [
+    {
+      "size": 30,
+      "pages": 266,
+      "records": 7949,
+      "rows": 6639,
+      "reason": ""
+    }
+  ],
+  "reason": "",
+  "checkedAt": "2026-12-14 09:51:13"
+}

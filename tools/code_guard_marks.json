@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-11a72",
+  "version": "2026-12-11a73",
   "protected": {
     "index.html": [
       "mv-under",
@@ -1091,7 +1091,8 @@
       "E205",
       "REC_IN_PAGE=30",
       "while page <= 400",
-      "单页若遇「交易失败」（临时抖动）重试一次"
+      "单页若遇「交易失败」（临时抖动）重试一次",
+      "E207"
     ],
     "daily/sync_nav_data.py": [],
     "daily/backfill_byname.py": [],
@@ -1180,7 +1181,8 @@
       "T-2 自动查漏补缺（E203）",
       "daily/nav_gap_autofix.py",
       "daily/nav_gap_report.json",
-      "NAV_GAP_AUTOFIX_FAILED"
+      "NAV_GAP_AUTOFIX_FAILED",
+      "E207"
     ],
     "tools/sync_pages.py": [
       "def guard_marks"
@@ -1189,7 +1191,8 @@
       "def classify"
     ],
     ".githooks/pre_push_guard.py": [
-      "def load_marks"
+      "def load_marks",
+      "E207"
     ],
     ".githooks/pre-push": [
       "core.hooksPath"
@@ -1568,7 +1571,8 @@
       "--no-push",
       "def check_nav_gap(",
       "T-2查漏补缺",
-      "nav_gap_report.json"
+      "nav_gap_report.json",
+      "E207"
     ],
     "daily/bugcheck_watchdog.py": [
       "2026-11-25 06:00",
@@ -1657,7 +1661,8 @@
       "| E150 |",
       "| E151 |",
       "E191 数据更新自动 bump 缓存戳",
-      "E192 招睿增鑫30天4号净值停滞修复"
+      "E192 招睿增鑫30天4号净值停滞修复",
+      "E207"
     ],
     "daily/heal_data.py": [
       "CI 数据自愈：清除数据文件中的 git 冲突标记",
@@ -1849,12 +1854,25 @@
       "AUTO_FIXED",
       "SOURCE_LAG",
       "NEEDS_REVIEW",
-      "nav_gap_report.json"
+      "nav_gap_report.json",
+      "E207"
     ],
     "daily/NAV_RULES.md": [
       "# 净值抓取与更新规则（唯一权威源）",
       "T-2 自动查漏补缺（E203",
-      "唯一源锁定"
+      "唯一源锁定",
+      "E207"
+    ],
+    "daily/nav_selfheal.py": [
+      "E207",
+      "nav_selfheal_report.json"
+    ],
+    "daily/source_profile.json": [
+      "E207"
+    ],
+    "tools/test_nav_hardening.py": [
+      "E207",
+      "test_dangerous_page_size_is_sanitized"
     ]
   },
   "min_counts": {

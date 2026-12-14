@@ -238,6 +238,12 @@ def check_nav_gap():
     detail = ("目标T-1=%s / 滞后候选=%s / 自动修复=%s / 源端真滞后(T+2)=%s / 需人工=%s" %
               (r.get("target"), s.get("lagCandidates"), s.get("autoFixed"),
                s.get("sourceLag"), s.get("needsReview")))
+    # E207：主源不健康时这份报告是「未覆盖」而非「全库正常」，必须显式提示。
+    if r.get("sourceUnhealthy") or s.get("sourceUnhealthy"):
+        add("T-2查漏补缺", "WARN",
+            "E207 主源 NLC165 不健康：%s；本报告未覆盖，不能据此判定无漏抓" %
+            str(r.get("sourceReason") or "未知原因")[:120])
+        return
     nr = int(s.get("needsReview") or 0)
     if nr > 0:
         names = "；".join((x.get("short") or x.get("id") or "")[:20]

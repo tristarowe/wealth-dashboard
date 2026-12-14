@@ -53,6 +53,11 @@ REG_ALIAS = os.path.join(HERE, "reg_alias.json")
 # 2026-12-11 E199：唯一源注册表（登记编码 -> 建行代销ECD）。名称写法多变不可靠，
 # ECD 才是产品唯一标识，作为抓取第一优先级；绑定前须用库内历史净值逐点核对防串份额。
 ECD_REGISTRY = os.path.join(HERE, "ecd_registry.json")
+# 2026-12-14 E207：抓取源行为画像（页大小/翻页上限）。E205 说明官方接口会悄悄改
+# 页大小限制，固定常量会「抓 0 条但脚本退出 0」。画像由 nav_selfheal.py 自动维护，
+# 本脚本每次读取；探测失败时按 fallback_sizes 自动降级重试。
+SOURCE_PROFILE = os.path.join(HERE, "source_profile.json")
+SOURCE_HEALTH_JSON = os.path.join(HERE, "nav_source_health.json")
 CN = timezone(timedelta(hours=8))
 
 DESKTOP_UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -108,6 +113,98 @@ def fnum(v):
         return f if f == f and abs(f) != float("inf") else None
     except (TypeError, ValueError):
         return None
+
+
+# ---------------------------------------------------------------------------
+# E207：源行为画像 + 健康自检。目标是把「主源悄悄失效」从静默事故变成可判定、
+# 可自修复的状态：任何一次抓取都留下结构化健康报告，异常时脚本非零退出。
+# ---------------------------------------------------------------------------
+DEFAULT_SOURCE_PROFILE = {
+    "page_size": 30,
+    "max_pages": 400,
+    "fallback_sizes": [30, 20, 10, 5],
+    "last_good_at": "",
+}
+
+
+def load_source_profile():
+    """读取并消毒源画像；非法值一律回退到 E205 验证过的 30/400。"""
+    out = dict(DEFAULT_SOURCE_PROFILE)
+    out["fallback_sizes"] = list(DEFAULT_SOURCE_PROFILE["fallback_sizes"])
+    try:
+        with open(SOURCE_PROFILE, encoding="utf-8") as f:
+            obj = json.load(f)
+        cfg = obj.get("nlc165") or {}
+        size = int(cfg.get("page_size") or 30)
+        if size in (5, 10, 20, 30):
+            out["page_size"] = size
+        mp = int(cfg.get("max_pages") or 400)
+        if 300 <= mp <= 2000:
+            out["max_pages"] = mp
+        fb = cfg.get("fallback_sizes") or []
+        clean = []
+        for s in fb:
+            try:
+                s = int(s)
+            except (TypeError, ValueError):
+                continue
+            if s in (5, 10, 20, 30) and s not in clean:
+                clean.append(s)
+        if clean:
+            out["fallback_sizes"] = clean
+        out["last_good_at"] = str(cfg.get("last_good_at") or "")
+    except Exception:
+        pass
+    return out
+
+
+def save_source_profile(profile):
+    """由 nav_selfheal.py 调用；只写允许的键，保留 _doc。"""
+    cfg = profile.get("nlc165") or profile
+    obj = {
+        "_doc": "E207 抓取源行为画像。由 daily/nav_selfheal.py 自动维护，"
+                "nav_holdings_t1.py 读取；不要手工把 page_size 改回大值。",
+        "updated": datetime.now(CN).strftime("%Y-%m-%d %H:%M"),
+        "nlc165": {
+            "page_size": int(cfg.get("page_size") or 30),
+            "max_pages": int(cfg.get("max_pages") or 400),
+            "fallback_sizes": list(cfg.get("fallback_sizes") or [30, 20, 10, 5]),
+            "last_good_at": str(cfg.get("last_good_at") or ""),
+            "_note": "E205 实测 REC_IN_PAGE>=40 返回交易失败；E207 起主源按画像自适应，"
+                     "失败时自动降级到更小页大小。",
+        },
+    }
+    with open(SOURCE_PROFILE, "w", encoding="utf-8") as f:
+        json.dump(obj, f, ensure_ascii=False, indent=2)
+        f.write("\n")
+
+
+def page_size_candidates(current, fallbacks=None):
+    """按「当前画像 → 备用档位 → 保守基线」去重；E207 自修复会用到。"""
+    out = []
+    for s in [current] + list(fallbacks or []) + [30, 20, 10, 5]:
+        try:
+            s = int(s)
+        except (TypeError, ValueError):
+            continue
+        if s in (5, 10, 20, 30) and s not in out:
+            out.append(s)
+    return out
+
+
+def looks_like_ccb_error(text):
+    """HTTP 200 但正文是错误页——E205 静默抓 0 条的真正形式。"""
+    head = str(text or "")[:1200]
+    return ("交易失败" in head or "YDCA03216043" in head
+            or "未能处理您的请求" in head)
+
+
+def write_source_health(health):
+    obj = dict(health)
+    obj["checkedAt"] = datetime.now(CN).strftime("%Y-%m-%d %H:%M:%S")
+    with open(SOURCE_HEALTH_JSON, "w", encoding="utf-8") as f:
+        json.dump(obj, f, ensure_ascii=False, indent=2)
+        f.write("\n")
 
 
 _DROP = set(" \t\r\n（）()·•-—、`[]【】")
@@ -433,17 +530,31 @@ def holding_regcodes():
 # E205（2026-12-14）：建行接口对 NLC165 单次返回条数加了硬限制——REC_IN_PAGE>=40
 # 一律返回「交易失败 参考代码YDCA03216043 未能处理您的请求」，原值 1000 导致主源
 # 抓 0 条、全库净值停更（autofix 复用本函数同样失效）。实测 <=30 稳定成功、
-# >=40 稳定失败。改 30/页，翻页上限相应从 20 提到 400（TOTAL_PAGE 约 266，由服务端
-# total_page 控制退出）。宁可多翻页慢一点，也不能让主源静默失效。
+# >=40 稳定失败。E207 基线 REC_IN_PAGE=30；实际值改由 daily/source_profile.json
+# 动态覆盖，失败时按 [30,20,10,5] 自动降级，绝不再让主源静默失效。
 NLC165 = ("https://wealth3.ccb.com/tran/WCCMainPlatV5?CCB_IBSVersion=V5"
           "&SERVLET_NAME=WCCMainPlatV5&TXCODE=NLC165&Rs_MtdCd=1"
-          "&REC_IN_PAGE=30&PAGE_JUMP={page}")
+          "&REC_IN_PAGE={size}&PAGE_JUMP={page}")
 NLC165_REF = "https://wealth3.ccb.com/cn/finance/products/net_value/list.html"
+# E207：低于此行数视为「主源失效」，不为 0 条也照样报错。
+MIN_NLC165_ROWS = 500
 
 
 # E202：NLC165 抓取时顺带记录每个 ECD 最新日的每万份收益（现金类专用）。
 # 用模块级索引避免改 pull_nlc165 返回签名（backfill_byname/nav_official 也调用它）。
 NLC_PER10K_BY_ECD = {}
+# E207：每次抓取的健康画像；任何调用方都可据此判断主源是否真的抓到了数据。
+NLC165_HEALTH = {
+    "source": "NLC165", "healthy": False, "page_size": 30, "pages": 0,
+    "rows": 0, "records": 0, "attempts": [], "reason": "尚未抓取",
+}
+# E207：自绑定唯一源用的索引（name_key/身份核 -> 该名下出现过的 ECD 集合）。
+NLC_ECD_BY_NAMEKEY = {}
+NLC_ECD_BY_IDENTITY = {}
+
+
+def nlc165_url(page, size):
+    return NLC165.format(page=page, size=size)
 
 
 def pull_nlc165(gap):
@@ -451,60 +562,122 @@ def pull_nlc165(gap):
 
     by_name: {name_key: (date, nav)}   —— 名称匹配兜底
     by_ecd:  {IvsmPd_ECD: (date, nav)} —— 渠道精确代码，跨渠道改名时最可靠
-    副作用：填充 NLC_PER10K_BY_ECD = {ECD: (date, per10k)}（E202 现金类万收）。
+    副作用：填充 NLC_PER10K_BY_ECD（E202 现金类万收）、NLC_ECD_BY_NAMEKEY /
+    NLC_ECD_BY_IDENTITY（E207 自动绑定）、NLC165_HEALTH + 健康报告文件（E207）。
+
+    E207：页大小来自 source_profile.json；任何页返回错误页/SUCCESS=false/非 JSON/
+    空首 Page 都判失败并换更小页大小重试，全档失败时 healthy=False，调用方必须非零退出。
     """
-    global NLC_PER10K_BY_ECD
+    global NLC_PER10K_BY_ECD, NLC165_HEALTH, NLC_ECD_BY_NAMEKEY, NLC_ECD_BY_IDENTITY
     NLC_PER10K_BY_ECD = {}
-    by_name = {}
-    by_ecd = {}
+    NLC_ECD_BY_NAMEKEY = {}
+    NLC_ECD_BY_IDENTITY = {}
+    prof = load_source_profile()
+    sizes = page_size_candidates(prof["page_size"], prof["fallback_sizes"])
     today = datetime.now(CN).strftime("%Y-%m-%d")
-    page = 1
-    # E205：页大小降到30/页后总页数约266（原1000/页仅8页），上限提到400由total_page控制退出。
-    while page <= 400:
-        code, text = http_get(NLC165.format(page=page), referer=NLC165_REF,
-                              timeout=30, legacy=True)
-        # E205：单页若遇「交易失败」（临时抖动）重试一次再放弃，避免整页漏抓。
-        if code == 200 and text and "交易失败" in text[:500]:
-            time.sleep(0.2)
-            code, text = http_get(NLC165.format(page=page), referer=NLC165_REF,
+    health = {
+        "source": "NLC165", "healthy": False, "page_size": prof["page_size"],
+        "pages": 0, "rows": 0, "records": 0, "attempts": [], "reason": "",
+    }
+    final_by_name, final_by_ecd = {}, {}
+    final_ecd_name, final_ecd_ident = {}, {}
+    for size in sizes:
+        by_name, by_ecd = {}, {}
+        ecd_by_name, ecd_by_ident, per10k = {}, {}, {}
+        records, pages, reason = 0, 0, ""
+        page = 1
+        max_pages = min(400, prof["max_pages"])
+        # E205：30/页时 TOTAL_PAGE 约 266，上限 400 由服务端 total_page 控制退出。
+        while page <= 400 and page <= max_pages:
+            # 单页若遇「交易失败」（临时抖动）重试一次，避免整页漏抓。
+            code, text = http_get(nlc165_url(page, size), referer=NLC165_REF,
                                   timeout=30, legacy=True)
-        if code != 200 or not text:
+            if code == 200 and text and looks_like_ccb_error(text):
+                time.sleep(0.2)
+                code, text = http_get(nlc165_url(page, size), referer=NLC165_REF,
+                                      timeout=30, legacy=True)
+            if code != 200 or not text:
+                reason = "HTTP %s 空响应（页大小 %s）" % (code, size)
+                break
+            if looks_like_ccb_error(text):
+                reason = "交易失败页 YDCA03216043（页大小 %s）" % size
+                break
+            try:
+                j = json.loads(text)
+            except json.JSONDecodeError:
+                reason = "非 JSON 响应（页大小 %s）" % size
+                break
+            if str(j.get("SUCCESS")).lower() != "true":
+                reason = "SUCCESS=%s（页大小 %s）" % (j.get("SUCCESS"), size)
+                break
+            arr = j.get("PROD_MARKET_LIST") or []
+            if page == 1 and not arr:
+                reason = "首Page无数据（页大小 %s）" % size
+                break
+            for x in arr:
+                nd = norm_date(x.get("Valt_Dt"))
+                nav = fnum(x.get("Unit_Ast_NetVal"))
+                nm = name_key(x.get("Fnd_Nm"))
+                ecd = str(x.get("IvsmPd_ECD") or "").strip()
+                if not nd or nav is None or nav <= 0 or nd > today:
+                    continue
+                records += 1
+                if nm:
+                    prev = by_name.get(nm)
+                    if prev is None or nd > prev[0]:
+                        by_name[nm] = (nd, nav)
+                    if ecd:
+                        ecd_by_name.setdefault(nm, set()).add(ecd)
+                    ik = identity_key(x.get("Fnd_Nm"))
+                    if ik and ecd:
+                        ecd_by_ident.setdefault(ik, set()).add(ecd)
+                if ecd:
+                    prev = by_ecd.get(ecd)
+                    if prev is None or nd > prev[0]:
+                        by_ecd[ecd] = (nd, nav)
+                    # E202：每万份收益（现金类单位净值恒1.0，万收取自此字段）
+                    pk = fnum(x.get("Each_TenThsnd_Pft_Amt"))
+                    if pk is not None:
+                        pp = per10k.get(ecd)
+                        if pp is None or nd > pp[0]:
+                            per10k[ecd] = (nd, pk)
+            pages += 1
+            total_page = int(j.get("TOTAL_PAGE") or 1)
+            if not arr or page >= total_page:
+                break
+            page += 1
+            if gap:
+                time.sleep(gap)
+        health["attempts"].append({
+            "size": size, "pages": pages, "records": records,
+            "rows": len(by_ecd), "reason": reason,
+        })
+        if not reason and len(by_ecd) >= MIN_NLC165_ROWS:
+            final_by_name, final_by_ecd = by_name, by_ecd
+            final_ecd_name, final_ecd_ident = ecd_by_name, ecd_by_ident
+            NLC_PER10K_BY_ECD = per10k
+            health.update({"healthy": True, "page_size": size, "pages": pages,
+                           "rows": len(by_ecd), "records": records, "reason": ""})
+            if size != prof["page_size"] or not prof.get("last_good_at"):
+                prof["page_size"] = size
+                prof["last_good_at"] = datetime.now(CN).strftime("%Y-%m-%d %H:%M")
+                save_source_profile(prof)
             break
-        try:
-            j = json.loads(text)
-        except json.JSONDecodeError:
-            break
-        if str(j.get("SUCCESS")).lower() != "true":
-            break
-        arr = j.get("PROD_MARKET_LIST") or []
-        for x in arr:
-            nd = norm_date(x.get("Valt_Dt"))
-            nav = fnum(x.get("Unit_Ast_NetVal"))
-            nm = name_key(x.get("Fnd_Nm"))
-            ecd = str(x.get("IvsmPd_ECD") or "").strip()
-            if not nd or nav is None or nav <= 0 or nd > today:
-                continue
-            if nm:
-                prev = by_name.get(nm)
-                if prev is None or nd > prev[0]:
-                    by_name[nm] = (nd, nav)
-            if ecd:
-                prev = by_ecd.get(ecd)
-                if prev is None or nd > prev[0]:
-                    by_ecd[ecd] = (nd, nav)
-                # E202：每万份收益（现金类单位净值恒1.0，万收取自此字段）
-                pk = fnum(x.get("Each_TenThsnd_Pft_Amt"))
-                if pk is not None:
-                    pp = NLC_PER10K_BY_ECD.get(ecd)
-                    if pp is None or nd > pp[0]:
-                        NLC_PER10K_BY_ECD[ecd] = (nd, pk)
-        total_page = int(j.get("TOTAL_PAGE") or 1)
-        if not arr or page >= total_page:
-            break
-        page += 1
-        if gap:
-            time.sleep(gap)
-    return by_name, by_ecd
+        if not reason:
+            reason = "有效索引仅 %d 条，低于下限 %d" % (len(by_ecd), MIN_NLC165_ROWS)
+            health["attempts"][-1]["reason"] = reason
+    if not health["healthy"]:
+        health["reason"] = (health["attempts"][-1]["reason"]
+                            if health["attempts"] else "无可用页大小")
+        # 保留最后一次的部分索引供诊断；主流程会因 healthy=False 非零退出。
+        final_by_name, final_by_ecd = by_name, by_ecd
+        final_ecd_name, final_ecd_ident = ecd_by_name, ecd_by_ident
+        NLC_PER10K_BY_ECD = per10k
+    NLC_ECD_BY_NAMEKEY = final_ecd_name
+    NLC_ECD_BY_IDENTITY = final_ecd_ident
+    NLC165_HEALTH = health
+    write_source_health(health)
+    return final_by_name, final_by_ecd
 
 
 # ---------------- 路径 2：中邮理财官网列表 ----------------
@@ -967,6 +1140,15 @@ def main():
 
     print("抓取建行官网 NLC165 全量...", flush=True)
     nlc_by_name, nlc_by_ecd = pull_nlc165(a.gap)
+    # E207 硬门禁：错误页/页大小变更/索引过少都必须非零退出，绝不允许「抓 0 条但退出 0」
+    # 让 CI 误判成功、数据静默停在 T-2（E205 事故模式）。
+    if not NLC165_HEALTH.get("healthy"):
+        print("::error::E207 主源 NLC165 不健康：%s" %
+              NLC165_HEALTH.get("reason", "未知原因"), flush=True)
+        print("  尝试记录：%s" % json.dumps(NLC165_HEALTH.get("attempts", []),
+                                         ensure_ascii=False), flush=True)
+        print("  健康报告已写入 %s；本轮不写任何净值。" % SOURCE_HEALTH_JSON, flush=True)
+        return 2
     # 身份核索引：解决机构名前后缀/份额字母/渠道专享写法不一致导致的名称对不上
     nlc_identity = build_identity_index(nlc_by_name)
     # E193 宽松身份核索引：再剥持有期写法差异与"号"，兜底新品名与代销名写法不同

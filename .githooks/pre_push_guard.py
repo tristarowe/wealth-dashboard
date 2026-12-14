@@ -59,6 +59,16 @@ def main():
         return 0
 
     problems = []
+    # E207：推送前先跑一遍净值链路防回归单元测试。它不联网、只验证 E191–E206
+    # 的口径不变量；任何回退都在本地被拦住，不等 CI/用户发现。
+    test_script = os.path.join(root, "tools", "test_nav_hardening.py")
+    if os.path.exists(test_script):
+        r = subprocess.run((sys.executable, test_script), cwd=root,
+                           capture_output=True, text=True, encoding="utf-8",
+                           errors="replace")
+        if r.returncode != 0:
+            tail = ((r.stdout or "") + (r.stderr or ""))[-800:].strip()
+            problems.append("E207 净值链路防回归自检未通过：%s" % tail[:600])
     for line in sys.stdin.read().splitlines():
         parts = line.split()
         if len(parts) < 4:
