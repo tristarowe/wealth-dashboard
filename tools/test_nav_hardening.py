@@ -426,6 +426,29 @@ class Nlc164FallbackTests(unittest.TestCase):
             "Z7005126000172", {"orgShort": "贝莱德建信理财有限责任公司"},
             {"Z7005126000172": {"ecd": "BKBJ00GS260928008"}}), ("0BK", "005"))
 
+    def test_ecd_from_ccb_map_used_when_bindings_missing(self):
+        """E219（2026-12-15）：唯一源 ECD 来自 ccb_map 而非 bindings 时必须生效。
+
+        52 只产品有合法 ccb_map ECD 却因 nlc164_fallback 只读 bindings 被误报
+        「无唯一源ECD」，长期停在 12-11。find_source 已算出有效 ecd 并显式传入，
+        即使 bindings 里没有该 reg，也必须用传入的 ecd 取到净值。
+        """
+        calls = []
+
+        def fake(ecd, mkt, sale, start, end):
+            calls.append((ecd, mkt, sale))
+            return ("2026-12-14", 1.005264)
+
+        self._with_fake(fake)
+        x = {"latestDate": "2026-12-13", "latestNav": 1.005200,
+             "inception": "2026-07-10", "orgShort": "建信理财"}
+        ecd_from_ccb_map = "JXJXARGS260710167"  # 不在 bindings，只在 ccb_map
+        hit, src = nh.nlc164_fallback(x, "Z7000726001923", {},
+                                      ecd=ecd_from_ccb_map)
+        self.assertEqual(hit, ("2026-12-14", 1.005264))
+        self.assertEqual(calls[0][0], ecd_from_ccb_map)
+        self.assertIn("NLC164", src)
+
     def test_anomalous_jump_is_rejected(self):
         """NLC164 也可能串份额/异常结转：量级或单日万份超限一律拒绝。"""
         self._with_fake(lambda ecd, mkt, sale, s, e: ("2026-12-11", 1.2))

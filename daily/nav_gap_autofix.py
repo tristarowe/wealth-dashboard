@@ -166,7 +166,9 @@ def find_source(x, cur, curnav, reg, state):
     # 净值的完整通道。ECD 在册但列表缺失时，先走 NLC164 兜底真正取数；取不到
     # 才写 unverified diag 报人工。177号 12-11=1.000200 即由此通道取得。
     if ecd_absent_in_main:
-        fb, fsrc = nh.nlc164_fallback(x, reg, state.get("bindings"))
+        # E219（2026-12-15）：必须把已按 ecd_registry>reg_alias>ccb_map 算出的有效
+        # ecd 传入兜底，否则只读 bindings 会把 ccb_map 命中的产品误报「无唯一源ECD」。
+        fb, fsrc = nh.nlc164_fallback(x, reg, state.get("bindings"), ecd=ecd)
         if fb:
             return fb, fsrc, diag
         diag.append({"src": "建行NLC164单价", "date": "", "nav": None,

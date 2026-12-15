@@ -646,15 +646,20 @@ def pull_nlc164_latest(ecd, mkt, sale, start, end):
     return (r["date"], float(r["nav"]))
 
 
-def nlc164_fallback(product, reg, bindings=None, start=None, end=None):
+def nlc164_fallback(product, reg, bindings=None, start=None, end=None, ecd=None):
     """E211：NLC165 列表缺失 / 常规源落空时，用 NLC164 单产品接口兜底。
 
     返回 ((date, nav), src) 或 (None, 原因)。校验与主链路一致：只接受比库内
     更新的点、量级 ±5%、单日万份 ±5、跳过募集期 1.0 占位，防串份额。
+
+    E219（2026-12-15）：唯一源 ECD 可能来自 reg_alias/ccb_map（不止 bindings）。
+    find_source 已按「ecd_registry > reg_alias > ccb_map」算出有效 ecd 并显式传入；
+    这里优先用传入的 ecd，避免只读 bindings 把 52 只 ccb_map 命中的产品误判
+    「无唯一源ECD」（曾导致大量产品停在 12-11）。
     """
     all_bindings = bindings if bindings is not None else load_ecd_bindings()
     b = all_bindings.get(reg) or {}
-    ecd = str(b.get("ecd") or "").strip()
+    ecd = str(ecd or "").strip() or str(b.get("ecd") or "").strip()
     if not ecd:
         return None, "无唯一源ECD"
     cur = product.get("latestDate") or ""
@@ -1654,7 +1659,7 @@ def main():
             # 接口兜底。177号/286号等不在 NLC165 列表，但 NLC164 能取到完整序列；
             # 此前只把它用于现金类，导致这类产品被误判「源端取不到」。
             if hit is None and ecd:
-                fb, fsrc = nlc164_fallback(x, reg, ecd_bindings)
+                fb, fsrc = nlc164_fallback(x, reg, ecd_bindings, ecd=ecd)
                 if fb:
                     hit = fb
                     src = fsrc
