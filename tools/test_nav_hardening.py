@@ -796,5 +796,95 @@ class E221PngIntegrityTests(unittest.TestCase):
         self.assertIn("E221", src)
 
 
+class E222FreshnessCascadeTests(unittest.TestCase):
+    """E222（2026-12-15）：按源新鲜度逐级抓到 T-1 + 理财网份额→建行ECD。
+
+    12-15 用户诉求「哪个源更新最快排第一，抓不到 T-1 就换下一个源，全网都没有
+    落地最新」+「招银添利30/25号建行APP已14号却取不到」。实测：招银产品不在
+    NLC165 展示列表、注册无 ECD、理财网限频标 cwPending 却从未重试；而理财网
+    份额码→建行 ECD（ZY+share）经 NLC164 严格重叠核可取 12-14。
+    """
+
+    def test_ecd_from_cw_share_rule(self):
+        sys.path.insert(0, str(ROOT / "daily"))
+        import cw_ecd
+        # 招银实测样本：30号份额 132173A、25号份额 132152A
+        self.assertIn("ZY132173A00000000", cw_ecd.ecd_candidates("132173A"))
+        self.assertIn("ZY132152A00000000", cw_ecd.ecd_candidates("132152A"))
+        for ecd in cw_ecd.ecd_candidates("132173A"):
+            self.assertEqual(len(ecd), 17, "建行ECD须17位")
+            self.assertTrue(ecd.startswith("ZY132173A"))
+
+    def test_zhaoyin_market_code(self):
+        sys.path.insert(0, str(ROOT / "daily"))
+        import cw_ecd
+        self.assertEqual(cw_ecd.mkt_for({"orgShort": "招银理财"}), "0ZY1")
+        self.assertEqual(cw_ecd.mkt_for({"orgShort": "中银理财"}), "0Y3")
+        self.assertEqual(cw_ecd.mkt_for({"orgShort": "未知机构"}), "")
+
+    def test_strict_overlap_guard(self):
+        """多份额防串：重叠日不一致立即拒绝（25号B份额81点不符即此）。"""
+        sys.path.insert(0, str(ROOT / "daily"))
+        import cw_ecd
+        x = {"dates": ["2026-12-10", "2026-12-11"], "nav": [1.0113, 1.0114]}
+        self.assertEqual(cw_ecd._overlap(x, [("2026-12-10", 1.0113),
+                                              ("2026-12-11", 1.0114)]), 2)
+        self.assertEqual(cw_ecd._overlap(x, [("2026-12-10", 1.0113),
+                                              ("2026-12-11", 1.0118)]), 0,
+                         "B份额净值不一致必须拒绝，锁定A份额")
+        self.assertEqual(cw_ecd._overlap(x, [("2026-12-10", 1.0113)]), 0,
+                         "少于2个重叠点必须拒绝")
+
+    def test_collect_best_keeps_searching_when_not_target(self):
+        """核心：第一个源只到12-13时继续找；第二源到T-1则收口返回第二源。"""
+        st = {
+            "ecd_reg": {}, "alias": {}, "cmap": {},
+            "by_name": {"招银添利30号": ("2026-12-13", 1.0012)},  # 源1：未到 T-1
+            "by_ecd": {}, "ident_idx": {}, "loose_idx": {},
+            "bocom": {}, "psbc": {},
+            "target": "2026-12-14", "collect_best": True,
+            "cw_budget": 1, "cw_gap": 0, "cw_calls": 0,
+            "cw_fetch": lambda reg: ([{"date": "2026-12-14", "nav": 1.0013}], {}),
+        }
+        x = {"name": "招银添利30号", "short": "招银添利30号"}
+        hit, src, diag = ng.find_source(x, "2026-12-11", 1.0011, "Z1", st)
+        self.assertEqual(hit, ("2026-12-14", 1.0013), "必须继续找到 T-1 而非停在12-13")
+        self.assertEqual(src, "中国理财网")
+
+    def test_collect_best_falls_back_to_latest_when_no_target(self):
+        """全网都没有 T-1：落地能抓到的最新候选，不空手而归。"""
+        st = {
+            "ecd_reg": {}, "alias": {}, "cmap": {},
+            "by_name": {"某产品": ("2026-12-13", 1.0012)},
+            "by_ecd": {}, "ident_idx": {}, "loose_idx": {},
+            "bocom": {}, "psbc": {},
+            "target": "2026-12-14", "collect_best": True,
+            "cw_budget": 0, "cw_gap": 0, "cw_calls": 0,  # 理财网额度用尽
+        }
+        x = {"name": "某产品", "short": "某产品"}
+        hit, src, diag = ng.find_source(x, "2026-12-11", 1.0011, "Z2", st)
+        self.assertEqual(hit, ("2026-12-13", 1.0012), "全网无 T-1 落地最新可得点")
+
+    def test_legacy_behavior_unchanged_without_collect_best(self):
+        """回归保护：state 无 collect_best 时首个源命中即返回（旧行为）。"""
+        st = {
+            "ecd_reg": {}, "alias": {}, "cmap": {},
+            "by_name": {"某产品": ("2026-12-13", 1.0012)},
+            "by_ecd": {}, "ident_idx": {}, "loose_idx": {},
+            "bocom": {}, "psbc": {},
+            "cw_budget": 1, "cw_gap": 0, "cw_calls": 0,
+            "cw_fetch": lambda reg: ([{"date": "2026-12-14", "nav": 1.0013}], {}),
+        }
+        x = {"name": "某产品", "short": "某产品"}
+        hit, src, diag = ng.find_source(x, "2026-12-11", 1.0011, "Z3", st)
+        self.assertEqual(hit, ("2026-12-13", 1.0012), "旧行为：首个命中即返回")
+
+    def test_cw_ecd_wired_into_gap_autofix(self):
+        src = (ROOT / "daily" / "nav_gap_autofix.py").read_text(encoding="utf-8")
+        self.assertIn("import cw_ecd", src)
+        self.assertIn("E222 理财网份额→建行ECD", src)
+        self.assertIn('"target": t1, "collect_best": True', src)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -132,11 +132,37 @@ def manual_override_points(x, reg, state):
 
 
 def find_source(x, cur, curnav, reg, state):
-    """按唯一源优先级在已抓源端索引里找候选；返回 (hit, src, diag)。
+    """按数据源新鲜度排序逐级抓取；返回 (hit, src, diag)。
 
     hit=(date,nav)；src=来源标识；diag=诊断信息（供 NEEDS_REVIEW 展示）。
+
+    E222（2026-12-15）「抓不到 T-1 就换下一个源，直到抓到」：
+      state 带 target=T-1 且 collect_best=True 时，不再是「首个源命中即返回」，
+      而是每个源命中后：若日期已 >= target 立即返回（最快源已到 T-1）；否则把
+      候选记入 best，继续尝试下一个源；所有源遍历完取日期最大的候选落地。
+      这修复了「第一个源只到 12-13 就返回、没继续找理财网 12-14」的漏抓。
+      回归测试的 state 无 collect_best 键 → 保持原「首个命中即返回」行为不变。
     """
     diag = []
+    target = state.get("target") or ""
+    collect_best = bool(state.get("collect_best"))
+    best = [None, None, ""]  # [hit, src, src_label]，仅 collect_best 模式使用
+
+    def accept(hit, src):
+        """命中候选后决定是否立即返回。返回 (hit,src) 表示收口，否则 None。
+
+        collect_best 模式：到 T-1 立即返回；否则记住最佳候选、继续找更好的源。
+        非 collect_best（回归/旧行为）：首个命中即返回。
+        """
+        if not collect_best:
+            return (hit, src)
+        if target and hit[0] >= target:
+            return (hit, src)  # 已到 T-1，最快源命中即收口
+        # 未到 T-1：记住更优候选，继续尝试后续数据源
+        if not best[0] or hit[0] > best[0][0]:
+            best[0], best[1] = hit, src
+        return None
+
     ecd_reg, alias, cmap = state["ecd_reg"], state["alias"], state["cmap"]
     by_name, by_ecd = state["by_name"], state["by_ecd"]
     ident_idx, loose_idx = state["ident_idx"], state["loose_idx"]
@@ -157,7 +183,9 @@ def find_source(x, cur, curnav, reg, state):
     if ecd and ecd in by_ecd:
         r = consider(by_ecd[ecd], "建行官网ECD(%s)" % ecd)
         if r:
-            return r[0], r[1], diag
+            got = accept(r[0], r[1])
+            if got:
+                return got[0], got[1], diag
     # E209（2026-12-14）：ECD 已绑唯一源，却在 NLC165 主源里整条找不到——
     # 这是「产品不在官网展示列表」的强信号，绝不能静默跳过、更不能据此断定
     # 「源端无更新」。写入 diag 让它进 NEEDS_REVIEW，而不是误判 SOURCE_LAG。
@@ -170,7 +198,9 @@ def find_source(x, cur, curnav, reg, state):
         # ecd 传入兜底，否则只读 bindings 会把 ccb_map 命中的产品误报「无唯一源ECD」。
         fb, fsrc = nh.nlc164_fallback(x, reg, state.get("bindings"), ecd=ecd)
         if fb:
-            return fb, fsrc, diag
+            got = accept(fb[0], fsrc)
+            if got:
+                return got[0], got[1], diag
         diag.append({"src": "建行NLC164单价", "date": "", "nav": None,
                      "reject": "NLC164兜底未取到更新点：%s" % fsrc})
     # 2) 精确名称
@@ -178,7 +208,9 @@ def find_source(x, cur, curnav, reg, state):
     if key and key in by_name:
         r = consider(by_name[key], "建行官网精确名")
         if r:
-            return r[0], r[1], diag
+            got = accept(r[0], r[1])
+            if got:
+                return got[0], got[1], diag
     # 3) 安全前缀
     sk = nh.name_key(x.get("short") or "")
     nk = nh.name_key(x.get("name") or "")
@@ -189,29 +221,37 @@ def find_source(x, cur, curnav, reg, state):
             if base and (pk + base) in by_name:
                 pfx_cands.append((by_name[pk + base], "建行官网前缀(%s/%s)" % (pfx, label)))
     if pfx_cands:
-        best = max(pfx_cands, key=lambda c: c[0][0])
-        r = consider(best[0], best[1])
+        pfx_best = max(pfx_cands, key=lambda c: c[0][0])
+        r = consider(pfx_best[0], pfx_best[1])
         if r:
-            return r[0], r[1], diag
+            got = accept(r[0], r[1])
+            if got:
+                return got[0], got[1], diag
     # 4) 严格身份核 / 5) 宽松身份核（内部已含单日±5防串）
     for label, fn, idx in (("身份核", nh.pick_identity, ident_idx),
                            ("宽松身份核", nh.pick_loose_identity, loose_idx)):
-        got = fn(idx, x.get("name"), cur, curnav)
-        if got:
-            r = consider((got[0], got[1]), "建行官网%s" % label)
+        ident = fn(idx, x.get("name"), cur, curnav)
+        if ident:
+            r = consider((ident[0], ident[1]), "建行官网%s" % label)
             if r:
-                return r[0], r[1], diag
+                got = accept(r[0], r[1])
+                if got:
+                    return got[0], got[1], diag
     # 6) 交银官网单点 / 7) 中邮官网（按登记编码精确）
     if reg in nh.BOCOM_FUNDCODES:
         bp = bocom.get(nh.BOCOM_FUNDCODES[reg])
         if bp:
             r = consider(bp, "交银理财官网")
             if r:
-                return r[0], r[1], diag
+                got = accept(r[0], r[1])
+                if got:
+                    return got[0], got[1], diag
     if reg in psbc:
         r = consider(psbc[reg], "中邮理财官网")
         if r:
-            return r[0], r[1], diag
+            got = accept(r[0], r[1])
+            if got:
+                return got[0], got[1], diag
 
     # 8) E208：中国理财网兜底（按登记编码精确查询）。
     #    招银/浦银/光大等非建行代销产品不在 NLC165 列表里，常规源全部落空时
@@ -231,9 +271,11 @@ def find_source(x, cur, curnav, reg, state):
             rows, _meta = cw(reg)
             if rows:
                 r = rows[-1]
-                got = consider((r["date"], r["nav"]), "中国理财网")
-                if got:
-                    return got[0], got[1], diag
+                cgot = consider((r["date"], r["nav"]), "中国理财网")
+                if cgot:
+                    got = accept(cgot[0], cgot[1])
+                    if got:
+                        return got[0], got[1], diag
         except Exception as exc:
             msg = str(exc)
             if "验证" in msg:
@@ -263,6 +305,11 @@ def find_source(x, cur, curnav, reg, state):
     if pending:
         diag.append({"src": "中国理财网", "date": "", "nav": None,
                      "reject": "理财网本轮查询未完成（限频/验证），待下轮重试，勿据此断言源端无更新"})
+
+    # E222：collect_best 模式下所有源都未到 T-1，落地能抓到的最新候选
+    # （「全网没抓到 T-1 就按能抓到的最新落地」，不伪造、不空手而归）。
+    if best[0]:
+        return best[0], best[1], diag
 
     # 无可采纳候选：判断是「源端也没更新」还是「有疑似更新但被拦截」
     if diag:
@@ -310,6 +357,9 @@ def main():
         # E208：中国理财网兜底（常规源未命中才用，限频+连续验证失败保护）
         "cw_budget": a.cw_max, "cw_gap": a.cw_gap, "cw_calls": 0,
         "cw_blocked": 0, "cw_stop": False, "cw_fetch": None,
+        # E222：按数据源新鲜度逐级抓取——到 T-1 立即收口，未到则继续找下一个源，
+        # 全源遍历完取能抓到的最新候选落地。回归测试的 state 无这两键，行为不变。
+        "target": t1, "collect_best": True,
     }
     print("唯一源注册表 %d 条 / 现金类专用 %d 条 / 排除 %d 条" %
           (len(state["ecd_reg"]), len(state["cash_nav"]), len(state["excluded"])), flush=True)
@@ -358,6 +408,37 @@ def main():
                 print("E220 中银官网→建行ECD 新增 %d 条，已并入本轮查漏" % got_boc, flush=True)
         except Exception as e:
             print("  E220 中银ECD发现不可用：%s（继续用现有注册表，不中断查漏）" % e, flush=True)
+
+    # E222（2026-12-15）：中国理财网份额码 → 建行 ECD → NLC164 唯一源发现。
+    # 招银/浦银/光大等产品整条不在 NLC165 展示列表、注册表无 ECD、理财网限频时，
+    # 用理财网产品主档的份额代码构造 ECD（ZY+share）+ 严格重叠核发现唯一源，
+    # 走不限频的 NLC164 取 T-1，根治「待下轮重试从未执行」导致的天天漏抓。
+    # 受 --no-discover-ecd 控制；--discover-products 限制本轮发现数量（理财网限频）。
+    if not a.no_discover_ecd and a.discover_products != 0:
+        try:
+            import cw_ecd
+            clib, _ = nh.load_js_var(nh.LIB_JS, "PRODUCT_LIBRARY")
+            got_cw = 0
+            for cx in (clib.get("items") or []):
+                if got_cw >= a.discover_products:
+                    break
+                creg = str(cx.get("regCode") or "")
+                if creg in ecd_reg or creg in state.get("alias", {}) or creg in state.get("cmap", {}):
+                    continue
+                if not cw_ecd.mkt_for(cx):
+                    continue
+                if (cx.get("latestDate") or "") >= (t1 or ""):
+                    continue
+                chit = cw_ecd.discover_for_product(cx)
+                if chit and not a.dry_run and cw_ecd.save_binding(creg, cx, chit):
+                    got_cw += 1
+            if got_cw:
+                ecd_reg = nh.load_ecd_registry()
+                state["ecd_reg"] = ecd_reg
+                state["bindings"] = nh.load_ecd_bindings()
+                print("E222 理财网份额→建行ECD 新增 %d 条，已并入本轮查漏" % got_cw, flush=True)
+        except Exception as e:
+            print("  E222 理财网ECD发现不可用：%s（继续用现有注册表，不中断查漏）" % e, flush=True)
 
     print("抓取建行官网 NLC165 全量索引...", flush=True)
     state["by_name"], state["by_ecd"] = nh.pull_nlc165(a.gap)
