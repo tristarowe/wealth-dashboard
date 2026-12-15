@@ -242,7 +242,9 @@ jobs:
           ok=0
           for i in 1 2 3; do
             echo "::group::基础净值抓取 第 $i/3 次"
-            if python daily/fetch_data.py; then
+            # E215：data.js 时间戳/持仓净值唯一写入点，必须带 timeout——卡死会让
+            # 「数据更新」静默停在昨天（12-15 事故）。单次 600s 硬上限，超时走重试。
+            if timeout 600 python daily/fetch_data.py; then
               ok=1
               echo "::endgroup::"
               break

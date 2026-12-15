@@ -1100,3 +1100,10 @@
 - **修复②**：回归 39→42 条（E215ApiPushSourceTests 3 条：存在 workspace_bytes、推送循环用工作区而非 cat-file HEAD、含 CRLF 规范化）。守卫 a80→a81，api_push.py 的 protected 标记加 `def workspace_bytes`/`data = workspace_bytes(rel)`。
 - **修复③（线上预览）**：`sync_preview.py` 复核 CHANGED=0（发布目录已同步 asOf=12-15），但漏了覆盖线上分享链接——这正是 E194 教训重演。用 `workbuddy_sites_deploy` 复用同一应用覆盖发布成功（verified=true，链接 `...sharecode=7ZRCM3XUN7` 不变）。
 - **教训固化**：推送后必须回拉远端核验标记真实存在，不能只信脚本打印的"成功"；线上预览每次改动后必须 sync_preview + 覆盖发布两步都做。
+
+
+## E215b 数据更新戳停12-14 + 持仓净值未到T-1（2026-12-15）
+- **用户诉求**：截图「数据更新 2026-12-14 09:07」，净值日期没更新到 T-1。
+- **根因链**：① 今早 daily-fetch 卡在 step9 净值攻坚（E214），后续步骤没跑完 → `fetch_data.py`（data.js 时间戳 + 持仓净值唯一写入点）没成功执行 → data.js `fetchedAt` 停在 12-14 09:07；② 页面顶部「数据更新」渲染自 `DATA.fetchedAt`（dashboard.js `hero-report`），DATA 来自 **data.js**，不是 library.js——所以即便 library 已更新到 12-15，页面仍显示 12-14；③ 持仓4只：交银19号/建信35号官网源在、手动重跑 fetch_data 抓到 12-14；信银165号 library 已由 nav_sites 官网直连抓到 12-14，但 `sync_nav_data.py` 回填在旧 library 上跑出 0 只——必须用远端新 library.js 重跑才回填成功；中邮45号官网源端最新就是 12-11（实测「一致 0/0」= 历史匹配可信、源端真滞后），按 E209 不猜数。
+- **修复**：① 手动重跑 fetch_data.py（data.js fetchedAt→12-15 10:55，交银/建信→12-14）；② 同步远端新 library.js 到本地后重跑 sync_nav_data.py（信银165回填 12-14）；③ bump 缓存戳 20261214h→20261215a；④ 只推 data.js/stats.json/戳文件，**绝不推本地旧 library**（远端 library 143只已到12-14，本地旧库会把数据倒退）；⑤ 线上预览 sync+覆盖+抓包核验。
+- **勿回退**：`fetch_data.py` 是「数据更新」时间戳唯一写入点，workflow 调用必须带 `timeout 600`（E215b），否则卡死会让时间戳静默停在前一天。data.js 与 library.js 是两条独立链路，library 更新≠data.js 更新，前端去重按 data.js 优先——持仓净值必须靠 sync_nav_data 按 regCode 回填，且回填要用**最新** library。回归 42→43 条，守卫 daily-fetch.yml 加 fetch_data timeout 标记。

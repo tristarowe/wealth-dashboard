@@ -199,4 +199,18 @@ ecd_registry.json 唯一源注册表  >  reg_alias.json 别名  >  ccb_map.json 
 - **兜底脚本要能读工作区**：紧急情况手写的直推脚本（如 `/tmp/push_workspace.py`）必须以 `Path(rel).read_bytes()` 读工作区，不能用 `git show HEAD:`。
 - **防再犯**：回归测试 39→42 条（E215ApiPushSourceTests 3 条：有 `workspace_bytes`、推送循环用它而非 cat-file HEAD、含 CRLF 规范化）。守卫 a80→a81，`tools/api_push.py` 纳入 protected 清单。
 
-**维护记录**：2026-12-11 建立（E191–E202 汇总）；E203 新增第 7 节 T-2 自动查漏补缺机制；2026-12-14 E207 新增第 9 节源健康门禁、终检自修复与推送前防回归；E208 新增第 10 节查漏覆盖中国理财网与角标纪律；E209 新增第 11 节「取不到源端事实≠源端真滞后」判定纪律；E210 新增第 12 节官方截图人工核实覆盖表（登记编码+唯一ECD双锁）；E211 新增第 13 节 NLC165 展示子集与 NLC164 单产品兜底；E212 新增第 14 节 NLC164 编码段反查自动发现唯一ECD；E213 新增第 15 节说明书名称清洗与中银/招银/信银编码段；E214 新增第 16 节 rebase unstaged 残留收编与长步骤超时保护；E215 新增第 17 节 API 推送内容必须读工作区而非 git HEAD。
+
+---
+
+## 18. data.js 与 library.js 双链路 + 数据更新时间戳（E215b，2026-12-15）
+
+> 事故：页面顶部「数据更新 2026-12-14 09:07」、持仓净值没到 T-1。根因：今早 workflow 卡在 step9（E214），`fetch_data.py` 没跑成 → data.js 时间戳停在昨天。library.js 虽已由其它步骤更新到 12-15，但页面「数据更新」来自 data.js 的 `fetchedAt`（dashboard.js `hero-report` ← `DATA.fetchedAt`），两条链路独立。
+
+- **双链路纪律（勿回退）**：`assets/data.js`（持仓底稿 + 页面「数据更新」时间戳）与 `assets/library.js`（产品库）是两条独立链路。library 更新到 T-1 ≠ data.js 更新；前端身份归一化后按 data.js 优先去重，所以**持仓产品净值必须靠 `sync_nav_data.py` 按 regCode 从 library 回填到 data.js**。排查"净值没到 T-1"必须同时查这两个文件，不能只看 library。
+- **回填必须用最新 library（勿回退）**：`sync_nav_data.py` dry-run 得 0 只时，先确认读的是不是**最新** library.js——旧 library 会导致漏回填（12-15 信银165号：远端 library 已到12-14，本地旧库只到12-11，用旧库跑出0只，用新库回填+1点）。回填后核对 data.js 目标产品最新日。
+- **数据更新时间戳唯一写入点（勿回退）**：`fetch_data.py` 写 data.js 的 `asOf`/`fetchedAt`；workflow 调用必须带 `timeout 600`。卡死会让「数据更新」静默停在前一天且无任何告警。E215b 补上超时保护。
+- **源端事实不猜数（E209 延续）**：中邮45号官网直连实测最新 12-11（历史重叠点匹配可信），属源端披露节奏，按 E209 保留 12-11，不猜 12-14；只有交银/建信/信银165号源端确有 12-14 才补。
+- **手动补抓推送纪律（勿回退）**：本地旧 library 绝不能推（会把远端已抓好的 143只12-14 倒退）。只推实际变更的 data.js/stats.json/戳文件，逐文件 diff 确认无脏数据；数据变动必 bump 缓存戳（20261214h→20261215a），线上预览 sync+覆盖+抓包核验三步都要做。
+- **防再犯**：回归 42→43 条（fetch_data timeout 守卫），守卫 daily-fetch.yml 加 `timeout 600 python daily/fetch_data.py` 标记。
+
+**维护记录**：2026-12-11 建立（E191–E202 汇总）；E203 新增第 7 节 T-2 自动查漏补缺机制；2026-12-14 E207 新增第 9 节源健康门禁、终检自修复与推送前防回归；E208 新增第 10 节查漏覆盖中国理财网与角标纪律；E209 新增第 11 节「取不到源端事实≠源端真滞后」判定纪律；E210 新增第 12 节官方截图人工核实覆盖表（登记编码+唯一ECD双锁）；E211 新增第 13 节 NLC165 展示子集与 NLC164 单产品兜底；E212 新增第 14 节 NLC164 编码段反查自动发现唯一ECD；E213 新增第 15 节说明书名称清洗与中银/招银/信银编码段；E214 新增第 16 节 rebase unstaged 残留收编与长步骤超时保护；E215 新增第 17 节 API 推送内容必须读工作区而非 git HEAD；E215b 新增第 18 节 data.js/library.js 双链路与数据更新时间戳。
