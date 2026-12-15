@@ -886,6 +886,55 @@ class E222FreshnessCascadeTests(unittest.TestCase):
         self.assertIn('"target": t1, "collect_best": True', src)
 
 
+class E225SiteAdapterInGapAutofixTests(unittest.TestCase):
+    """E225（2026-12-15）：查漏补缺必须纳入理财子官网 adapter。
+
+    事故：农银 3 只在官网/建行 APP 均已披露 12-14，库里仍停 12-11。
+    nav_sites.py 单独跑能抓到，但 find_source 的逐级取源只查建行/交银/中邮/理财网，
+    后台重检因「无 ECD」跳过，T-1 规则在农银等机构形成空档。
+    """
+
+    def test_site_adapter_hit_stops_at_target(self):
+        st = {
+            "ecd_reg": {}, "alias": {}, "cmap": {},
+            "by_name": {"农银匠心·灵动30天第22期": ("2026-12-13", 1.0018)},
+            "by_ecd": {}, "ident_idx": {}, "loose_idx": {},
+            "bocom": {}, "psbc": {},
+            "target": "2026-12-14", "collect_best": True,
+            "cw_budget": 0, "cw_gap": 0, "cw_calls": 0,
+            "site_fetch": lambda x, cur, curnav: (
+                ("2026-12-14", 1.001837), "农银官网:NYJXLD30022Q｜一致 14/14"),
+        }
+        x = {"name": "农银理财农银匠心·灵动30天理财产品第22期（低波优享）",
+             "short": "农银匠心·灵动30天第22期（低波优享）",
+             "orgShort": "农银理财"}
+        hit, src, _diag = ng.find_source(x, "2026-12-11", 1.001755, "Z7001126000970", st)
+        self.assertEqual(hit, ("2026-12-14", 1.001837))
+        self.assertIn("农银官网", src, "官网已到 T-1 必须立即收口")
+
+    def test_site_adapter_before_lagging_source_still_keeps_best(self):
+        st = {
+            "ecd_reg": {}, "alias": {}, "cmap": {},
+            "by_name": {"某产品": ("2026-12-13", 1.0012)},
+            "by_ecd": {}, "ident_idx": {}, "loose_idx": {},
+            "bocom": {}, "psbc": {},
+            "target": "2026-12-14", "collect_best": True,
+            "cw_budget": 0, "cw_gap": 0, "cw_calls": 0,
+            "site_fetch": lambda x, cur, curnav: (None, "官网未采纳：一致率不足"),
+        }
+        x = {"name": "某产品", "short": "某产品", "orgShort": "农银理财"}
+        hit, src, diag = ng.find_source(x, "2026-12-11", 1.0011, "Z1", st)
+        self.assertEqual(hit, ("2026-12-13", 1.0012), "官网没到 T-1 不能挡住其他源")
+        self.assertTrue(any("理财子官网" in d.get("src", "") for d in diag))
+
+    def test_site_adapter_wired_into_gap_autofix(self):
+        src = (ROOT / "daily" / "nav_gap_autofix.py").read_text(encoding="utf-8")
+        self.assertIn("E225", src)
+        self.assertIn("site_source_hit", src)
+        self.assertIn("import nav_sites", src)
+        self.assertIn("site_hit, site_note = site_source_hit", src)
+
+
 class E223ScoreConsistencyTests(unittest.TestCase):
     """E223：评分逻辑自检固化（2026-12-15）。
 

@@ -32,6 +32,15 @@ E211（2026-12-14）：NLC165 只是官网「净值列表」展示子集（7951�
 与APP截图逐位一致）。find_source 在 ECD 在册但列表缺失时先走 NLC164 单产品兜底，
 取不到才写 unverified diag。这才是「源端取不到」的正确解法，截图覆盖退为最后兜底。
 
+E225（2026-12-15）：T-1 规则写进 nav_sites 官网直连脚本，但查漏补缺的 find_source
+只认建行 NLC165/NLC164、交银/中邮单点和理财网，没有调用农银/信银/兴银/民生/中邮
+理财子官网 adapter。12-15 后台重检三只农银停在 12-11，日志写「未发现ECD待重试」，
+而农银官网当日实际已挂 12-14；早间 nav_sites 跑在官网发布前，晚间重检又不走官网，
+于是 T-1 规则在这些机构上形成空档。修复：find_source 对有官网 adapter 的机构按同一
+「历史重叠点精确一致」口径调用 adapter，纳入 E222 新鲜度级联；官网到 T-1 即收口，
+未到则继续找下一个源，全源无 T-1 落地可得最新点。禁止只凭名称取数，禁止回退到
+「取不到 ECD 就判滞后」。
+
 安全纪律（与 NAV_RULES.md 一致）：唯一源优先；只追加比库内更新的点、不回退、不覆盖历史；
 量级 ±5% / 万份收益 ±5 / 现金类 1.0 占位 / 募集期占位校验照常；不能证明是同产品的宁可
 归 SOURCE_LAG/NEEDS_REVIEW 也不猜补串份额。--dry-run 只报告不写盘。
@@ -131,6 +140,47 @@ def manual_override_points(x, reg, state):
     return pts, "建行APP截图人工核实(E210)", cfg.get("evidence", "")
 
 
+# E225：有官网 adapter 的理财子公司机构前缀，与 nav_sites.SITES 保持一致。
+SITE_ORG_PREFIXES = ("农银", "信银", "兴银", "民生", "中邮")
+
+
+def site_source_hit(x, cur, curnav, state=None):
+    """E225：从理财子官网 adapter 取最新点，返回 ((date,nav), 来源标签)。
+
+    - state['site_fetch'] 可注入假实现供回归测试，签名 (x,cur,curnav)->((d,nav),label)；
+    - 生产路径 lazy import nav_sites，按 orgShort 选 adapter，只用 pick_share 的
+      「历史重叠点精确一致」结果，绝不按名称 contains 猜份额；
+    - 只返回比库内更新的点；取不到返回 (None, 原因)，绝不抛异常中断整轮查漏。
+    """
+    state = state or {}
+    if state.get("site_fetch"):
+        try:
+            return state["site_fetch"](x, cur, curnav)
+        except Exception as exc:
+            return None, "官网源异常：%s" % str(exc)[:60]
+    org = str(x.get("orgShort") or "")
+    if not any(org.startswith(w) for w in SITE_ORG_PREFIXES):
+        return None, ""
+    try:
+        import nav_sites
+        site = next((s for s in nav_sites.SITES
+                     if org.startswith(s[0].rstrip("理财"))), None)
+        if not site:
+            return None, ""
+        cands, nraw = site[1](x)
+        rows, src, note = nav_sites.pick_share(x, cands)
+        if not rows:
+            return None, "%s官网未采纳（搜索命中%d，%s）" % (site[0], nraw, note)
+        r = rows[-1]
+        d = str(r.get("date") or "")
+        nav = r.get("nav")
+        if not d or d <= cur or nav is None:
+            return None, "%s官网最新 %s 未超过库内 %s" % (site[0], d or "-", cur or "-")
+        return (d, float(nav)), "%s官网(%s｜%s)" % (site[0], src or "直连", note)
+    except Exception as exc:
+        return None, "官网源异常：%s" % str(exc)[:60]
+
+
 def find_source(x, cur, curnav, reg, state):
     """按数据源新鲜度排序逐级抓取；返回 (hit, src, diag)。
 
@@ -203,6 +253,20 @@ def find_source(x, cur, curnav, reg, state):
                 return got[0], got[1], diag
         diag.append({"src": "建行NLC164单价", "date": "", "nav": None,
                      "reject": "NLC164兜底未取到更新点：%s" % fsrc})
+    # 1.5) E225 理财子官网 adapter：农银/信银/兴银/民生/中邮有直连通道时必须查。
+    # 12-15 事故：农银 3 只停在 12-11，官网已挂 12-14，但 find_source 只走
+    # ECD 发现失败 -> 判待重试，官网通道留空。纳入同一新鲜度级联后，到 T-1 即收口，
+    # 未到 T-1 记 best 继续找；不因「没 ECD」漏掉官网已披露的净值。
+    site_hit, site_note = site_source_hit(x, cur, curnav, state)
+    if site_hit:
+        r = consider(site_hit, site_note)
+        if r:
+            got = accept(r[0], r[1])
+            if got:
+                return got[0], got[1], diag
+    elif site_note:
+        diag.append({"src": "理财子官网", "date": "", "nav": None,
+                     "reject": site_note})
     # 2) 精确名称
     key = nh.name_key(x.get("name") or x.get("short") or "")
     if key and key in by_name:
