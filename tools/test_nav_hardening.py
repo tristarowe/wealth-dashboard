@@ -559,6 +559,11 @@ class E214WorkflowGuardTests(unittest.TestCase):
         self.assertIn("timeout 900 python daily/nav_holdings_t1.py --all", df,
                       "净值攻坚步骤(扫全库NLC165)必须带 timeout，否则卡死拖死推送")
 
+    def test_gap_autofix_step_has_timeout(self):
+        df = self._wf("daily-fetch.yml")
+        self.assertIn("timeout 600 python daily/nav_gap_autofix.py", df,
+                      "T-2查漏步骤(理财网限频+ECD反查)必须带 timeout，防挤占推送时间")
+
     def test_both_use_rebase_x_theirs(self):
         for name in ("nav-ccb.yml", "daily-fetch.yml"):
             txt = self._wf(name)

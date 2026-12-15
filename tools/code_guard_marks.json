@@ -1194,7 +1194,8 @@
       "E207",
       "git add -u",
       "timeout 600 python daily/nav_official.py",
-      "timeout 900 python daily/nav_holdings_t1.py --all"
+      "timeout 900 python daily/nav_holdings_t1.py --all",
+      "timeout 600 python daily/nav_gap_autofix.py"
     ],
     "tools/sync_pages.py": [
       "def guard_marks"

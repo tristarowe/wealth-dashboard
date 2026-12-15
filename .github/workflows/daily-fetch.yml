@@ -210,7 +210,9 @@ jobs:
         run: |
           ok=0
           for i in 1 2 3; do
-            if python daily/nav_gap_autofix.py --gap 0.15 --psbc-pages 60 --cw-max 30 --cw-gap 5; then
+            # 2026-12-15 E214：查漏含理财网限频查询(--cw-gap 5)+唯一ECD并发反查，
+            # 源端卡住时曾挂 19min+（12-15 现场），挤占后续提交/推送时间。加 600s 上限。
+            if timeout 600 python daily/nav_gap_autofix.py --gap 0.15 --psbc-pages 60 --cw-max 30 --cw-gap 5; then
               ok=1; break
             fi
             if [ "$i" -lt 3 ]; then sleep $((15 * i)); python daily/heal_data.py || true; fi
