@@ -1,29 +1,29 @@
 {
-  "generatedAt": "2026-12-15 11:55",
+  "generatedAt": "2026-12-15 12:45",
   "today": "2026-12-15",
   "target": "2026-12-14",
   "lagThreshold": "2026-12-11",
-  "autoFixed": [],
-  "sourceLag": [],
-  "needsReview": [
+  "autoFixed": [
+    {
+      "id": "LZ7001626000965",
+      "short": "招睿丰和日开41号理财计划",
+      "regCode": "Z7001626000965",
+      "from": "2026-12-11",
+      "to": "2026-12-14",
+      "nav": 1.0003,
+      "src": "中国理财网"
+    }
+  ],
+  "sourceLag": [
     {
       "id": "LZ7000926002227",
       "short": "稳享灵动慧利日开56号",
       "regCode": "Z7000926002227",
       "latestDate": "2026-12-11",
-      "reason": "本轮所有官方源均未取到可核实的净值事实（ECD主源缺失或理财网限频），不能断定源端无更新，需人工核对建行APP历史净值",
-      "candidates": [
-        {
-          "src": "中国理财网",
-          "date": "",
-          "nav": null,
-          "reject": "理财网本轮查询未完成（限频/验证），待下轮重试，勿据此断言源端无更新"
-        }
-      ],
-      "suggestBindEcd": "",
-      "action": "以建行APP该产品历史净值为准，核对截图后人工补入；勿按SOURCE_LAG跳过",
-      "unverified": true
-    },
+      "note": "所有官方源最新点未超过库内（T+2披露节奏或渠道真滞后），正常不补"
+    }
+  ],
+  "needsReview": [
     {
       "id": "LZ7005126000172",
       "short": "贝嘉睿选灵动",
@@ -42,33 +42,9 @@
           "date": "",
           "nav": null,
           "reject": "唯一ECD已绑定但NLC165主源无此产品（疑似下架/编码变更），本轮无法核实源端，勿当源端无更新；请核对建行APP历史净值"
-        },
-        {
-          "src": "中国理财网",
-          "date": "",
-          "nav": null,
-          "reject": "理财网本轮查询未完成（限频/验证），待下轮重试，勿据此断言源端无更新"
         }
       ],
       "suggestBindEcd": "BKBJ00GS260928008",
-      "action": "以建行APP该产品历史净值为准，核对截图后人工补入；勿按SOURCE_LAG跳过",
-      "unverified": true
-    },
-    {
-      "id": "LZ7001626000965",
-      "short": "招睿丰和日开41号理财计划",
-      "regCode": "Z7001626000965",
-      "latestDate": "2026-12-11",
-      "reason": "本轮所有官方源均未取到可核实的净值事实（ECD主源缺失或理财网限频），不能断定源端无更新，需人工核对建行APP历史净值",
-      "candidates": [
-        {
-          "src": "中国理财网",
-          "date": "",
-          "nav": null,
-          "reject": "理财网本轮查询未完成（限频/验证），待下轮重试，勿据此断言源端无更新"
-        }
-      ],
-      "suggestBindEcd": "",
       "action": "以建行APP该产品历史净值为准，核对截图后人工补入；勿按SOURCE_LAG跳过",
       "unverified": true
     },
@@ -2866,12 +2842,12 @@
   "manualVerified": [],
   "summary": {
     "lagCandidates": 121,
-    "autoFixed": 0,
-    "sourceLag": 0,
-    "needsReview": 121,
+    "autoFixed": 1,
+    "sourceLag": 1,
+    "needsReview": 119,
     "manualVerified": 0,
     "cwPending": 2,
-    "cwCalls": 2,
+    "cwCalls": 5,
     "dryRun": false
   }
 }

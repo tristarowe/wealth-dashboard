@@ -10,6 +10,7 @@ E164：人工验证入口；E165：正文分段改由 notify.compose_xhs_push �
 import json
 import os
 import sys
+import time
 from pathlib import Path
 
 import requests
@@ -31,32 +32,60 @@ for rel in (meta.get("images") or []):
     local_rel = ROOT / str(rel).replace("\\", "/")
     break
 
-# E217：微信 Server酱对 GitHub Pages/jsDelivr 图片有防盗链，内嵌图常显示破图
-# （12-15 现场：![图] 裂图，只剩「点此查看原图」链接）。内嵌图改用 qu.ax 直链——
-# 微信内置浏览器可正常加载（upload_quax 已带 Referer 校验）。优先复用 meta.imageUrls
-# 里的 qu.ax 链接，没有就现传一次；最后才回退 Pages 直链。
-def is_wechat_friendly(u):
-    return "qu.ax" in u or ("sct" not in u and "github.io" not in u and "jsdelivr" not in u)
+# E218（2026-12-15）：微信服务号模板消息的图片由「微信服务端」抓取 desp 里的 URL，
+# 用的是服务端 UA。实测决定性事实：
+#   - qu.ax 对服务端 UA 返回 text/html 落地页（非图片）→ 微信必然裂图（12-15 第二版现场）；
+#   - jsDelivr / GitHub Pages 对所有 UA 都稳定返回 image/png，境内可达。
+# 第一版裂图根因：图片 commit(03:16:22) 到推送(03:17:44) 仅 82 秒，Pages CDN 未同步。
+# 结论：内嵌图回到 jsDelivr/Pages，且推送前必须用「服务端 UA」实测 URL 真返回图片且
+# 字节数达标，否则拒绝推送（杜绝再次把落地页/404 交给微信）。不再使用 qu.ax。
+CDN = "https://cdn.jsdelivr.net/gh/tristarowe/wealth-dashboard@main/"
+PAGES = "https://tristarowe.github.io/wealth-dashboard/"
+
+def _rel_url():
+    if local_rel and local_rel.exists():
+        return str(local_rel.relative_to(ROOT)).replace("\\", "/")
+    return None
+
+# 候选直链：优先 jsDelivr（CDN 对服务端 UA 最稳），再 Pages；meta.imageUrls 仅作补充。
+candidates = []
+rel = _rel_url()
+if rel:
+    candidates.append(CDN + rel)
+    candidates.append(PAGES + rel)
+for u in urls:
+    if u not in candidates:
+        candidates.append(u)
+
+# 微信服务端抓取常用 UA（curl / 通用客户端），不能用浏览器 UA 自欺欺人。
+SERVER_UA = "curl/7.68.0"
+
+def verify_image_url(u, min_bytes=100000):
+    """服务端 UA 实测：必须 200 + image/* + 字节数达标。返回 (ok, detail)。"""
+    try:
+        # 加时间戳绕过微信/CDN 缓存；时间戳放 query，不影响静态资源路径。
+        sep = "&" if "?" in u else "?"
+        r = requests.get(u + sep + "t=" + str(int(time.time())),
+                         headers={"User-Agent": SERVER_UA}, timeout=30)
+        ct = r.headers.get("Content-Type", "").split(";")[0]
+        ok = (r.status_code == 200 and ct.startswith("image/") and len(r.content) >= min_bytes)
+        return ok, "HTTP %s %s len=%d" % (r.status_code, ct, len(r.content))
+    except Exception as exc:  # noqa: BLE001
+        return False, repr(exc)[:120]
 
 image_url = ""
-for u in urls:
-    if is_wechat_friendly(u):
+for u in candidates:
+    ok, detail = verify_image_url(u)
+    print("image check:", u[:70], "->", detail, "OK" if ok else "SKIP")
+    if ok:
         image_url = u
         break
-if not image_url and local_rel and local_rel.exists():
-    try:
-        sys.path.insert(0, str(ROOT / "daily"))
-        from img_host import upload_quax
-        image_url = upload_quax(local_rel) or ""
-    except Exception as exc:  # noqa: BLE001
-        print("qu.ax 上传失败，回退现有直链：", exc, file=sys.stderr)
-if not image_url and urls:
-    image_url = urls[0]
-if not image_url and local_rel and local_rel.exists():
-    image_url = "https://tristarowe.github.io/wealth-dashboard/" + str(
-        local_rel.relative_to(ROOT)).replace("\\", "/")
 if not image_url:
-    raise SystemExit("无可用的小红书图片直链，无法推送")
+    raise SystemExit("所有候选图链经服务端UA校验均未返回有效图片，拒绝推送")
+
+# 加时间戳强制微信服务端重新抓取（避免命中上次裂图的缓存）
+sep = "&" if "?" in image_url else "?"
+image_url = image_url + sep + "t=" + str(int(time.time()))
 
 print("wechat image:", image_url)
 title, desp = compose_xhs_push(image_url, note)
