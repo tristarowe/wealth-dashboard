@@ -1499,6 +1499,14 @@ def main():
             rows = pull_ccb_chart(chart_ecd)
             if rows:
                 candidates.append((rows[-1][0], rows[-1][1], "建信官网"))
+        # E220（2026-12-15）：NLC164 单产品接口兜底（持仓循环此前缺失此路径）。
+        # 中银稳富/悦享天添等整条不在 NLC165 展示子集、唯一源 ECD 在册时，
+        # 建行 APP（NLC164）已披露 T-1；E219 只在 --all 全库循环接了 fallback，
+        # 持仓循环漏接导致这批产品仍停 12-11。此处补齐，官网优先于理财网。
+        if ecd and not any(c[0] >= (t1 or "9999") for c in candidates):
+            fb, fsrc = nlc164_fallback(prod, str(reg), ecd_bindings, ecd=ecd)
+            if fb:
+                candidates.append((fb[0], fb[1], fsrc))
         # 路径 4：上面没取到 T-1 就补中国理财网主源（官网优先，理财网仅兜底）
         best_so_far = max([c[0] for c in candidates], default="")
         if a.cw and best_so_far < t1 and cw_used < a.cw_max:

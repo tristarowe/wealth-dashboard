@@ -330,6 +330,34 @@ def main():
                 print("E212 新增唯一源绑定 %d 条，已并入本轮查漏" % len(got), flush=True)
         except Exception as e:
             print("  E212 ECD 自动发现不可用：%s（继续用现有注册表，不中断查漏）" % e, flush=True)
+    # E220（2026-12-15）：中银官网份额代码 → 建行 ECD → NLC164 快路径发现。
+    # 中银产品整条不在 NLC165 展示列表、官网又只到 T-2 时，建行 APP（NLC164）
+    # 常已披露 T-1；用官网份额构造 ECD + 严格重叠核发现唯一源，补 E212 暴力枚举盲区。
+    if not a.no_discover_ecd:
+        try:
+            import boc_ecd
+            bidx = boc_ecd.get_index()
+            blib, _ = nh.load_js_var(nh.LIB_JS, "PRODUCT_LIBRARY")
+            got_boc = 0
+            for bx in (blib.get("items") or []):
+                if "中银" not in str(bx.get("orgShort") or bx.get("org") or ""):
+                    continue
+                breg = str(bx.get("regCode") or "")
+                if breg in ecd_reg or breg in state.get("alias", {}) or breg in state.get("cmap", {}):
+                    continue
+                # 只发现落后于库内最新基准的产品（T-1 已到位的无需重复请求）
+                if (bx.get("latestDate") or "") >= (t1 or ""):
+                    continue
+                bhit = boc_ecd.discover_for_product(bx, idx=bidx)
+                if bhit and not a.dry_run and boc_ecd.save_binding(breg, bx, bhit):
+                    got_boc += 1
+            if got_boc:
+                ecd_reg = nh.load_ecd_registry()
+                state["ecd_reg"] = ecd_reg
+                state["bindings"] = nh.load_ecd_bindings()
+                print("E220 中银官网→建行ECD 新增 %d 条，已并入本轮查漏" % got_boc, flush=True)
+        except Exception as e:
+            print("  E220 中银ECD发现不可用：%s（继续用现有注册表，不中断查漏）" % e, flush=True)
 
     print("抓取建行官网 NLC165 全量索引...", flush=True)
     state["by_name"], state["by_ecd"] = nh.pull_nlc165(a.gap)

@@ -715,5 +715,52 @@ class E216SinglePageToleranceTests(unittest.TestCase):
         self.assertIn("E216", df)
 
 
+class E220BocEcdTests(unittest.TestCase):
+    """E220（2026-12-15）：中银官网份额→建行ECD→NLC164 唯一源发现。
+
+    12-15 用户反馈「建行APP已到14号，抓取仍停11号」：中银稳富/悦享天添等
+    整条不在 NLC165 展示子集、注册表无 ECD、中银官网只到 T-2、理财网限频，
+    被误判源端滞后。实测建行 NLC164（按 ECD）已披露 T-1，且 ECD=ZY+官网份额+补零。
+    """
+
+    def test_ecd_from_share_rule(self):
+        sys.path.insert(0, str(ROOT / "daily"))
+        import boc_ecd
+        # 已知样本：悦享天添24号份额 YXTT24A，稳富30天46号份额 CYQWF30D46A
+        self.assertIn("ZYYXTT24A00000000", boc_ecd.ecd_candidates("YXTT24A"))
+        self.assertIn("ZYCYQWF30D46A0000", boc_ecd.ecd_candidates("CYQWF30D46A"))
+        for ecd in boc_ecd.ecd_candidates("CYQWF7D27A"):
+            self.assertEqual(len(ecd), 17, "建行ECD须17位")
+            self.assertTrue(ecd.startswith("ZYCYQWF7D27A"))
+
+    def test_holding_loop_has_nlc164_fallback(self):
+        """持仓循环必须有 NLC164 兜底（E219 只在 --all 接了，曾漏持仓循环）。"""
+        src = (ROOT / "daily" / "nav_holdings_t1.py").read_text(encoding="utf-8")
+        self.assertIn("E220", src)
+        # 持仓循环段（holds）里要出现 nlc164_fallback 调用
+        holds_seg = src[src.find("for pid, reg, _prod in holds"):
+                        src.find("全库扩展扫描")]
+        self.assertIn("nlc164_fallback(", holds_seg,
+                      "持仓循环必须接 NLC164 单产品兜底，否则不在 NLC165 列表的产品漏抓")
+
+    def test_boc_ecd_wired_into_gap_autofix(self):
+        src = (ROOT / "daily" / "nav_gap_autofix.py").read_text(encoding="utf-8")
+        self.assertIn("import boc_ecd", src)
+        self.assertIn("E220 中银官网→建行ECD", src)
+
+    def test_strict_overlap_guard(self):
+        """身份核：重叠日不一致立即拒绝，>=2 点才认同一产品（防串份额）。"""
+        sys.path.insert(0, str(ROOT / "daily"))
+        import boc_ecd
+        x = {"dates": ["2026-12-10", "2026-12-11"], "nav": [1.001, 1.002]}
+        self.assertEqual(boc_ecd._overlap(x, [("2026-12-10", 1.001),
+                                              ("2026-12-11", 1.002)]), 2)
+        self.assertEqual(boc_ecd._overlap(x, [("2026-12-10", 1.001),
+                                              ("2026-12-11", 1.999)]), 0,
+                         "重叠点净值不一致必须拒绝")
+        self.assertEqual(boc_ecd._overlap(x, [("2026-12-10", 1.001)]), 0,
+                         "少于2个重叠点必须拒绝")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
