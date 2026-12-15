@@ -357,6 +357,16 @@ jobs:
             echo "SYNC_NAV_FAILED=1" >> "$GITHUB_ENV"
           fi
 
+      # E228 全库 ECD 必绑：对未绑且已成立的产品用「成立日+历史净值指纹」反向锁 ECD，
+      # 默认只跑 targets（未绑定且 inception<=今天），写回 ecd_registry.json。
+      # 2026-12-15：失败/超时不阻断主链路（绑定是加固，不是数据生产），告警由 E207 体检兜底。
+      - name: 成立日指纹自动补绑 ECD（E228）
+        env:
+          PYTHONIOENCODING: utf-8
+        run: |
+          timeout 900 python daily/inception_fingerprint_bind.py --write \
+            || echo "::warning::E228 指纹补绑未完成，待明日重试（不影响主链路）" >&2
+
       # E207 收口：所有抓取/回填步骤完成后再自证一次。主源不健康、画像非法、
       # 重复 ECD、数据口径异常都是 fatal → 本步失败 → 不提交、不推旧数据；
       # 可证明的问题（画像重置、唯一 ECD 绑定、二次查漏）当场自修复。
