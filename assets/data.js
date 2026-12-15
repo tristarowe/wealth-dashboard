@@ -1009,7 +1009,7 @@ window.REPORT_DATA = {
       "regCode": "Z7002626002218",
       "shareCode": "AF266423B",
       "inception": "2026-08-25",
-      "latestDate": "2026-12-11",
+      "latestDate": "2026-12-14",
       "officialAnnual": null,
       "officialAsOf": null,
       "dates": [
@@ -1086,7 +1086,8 @@ window.REPORT_DATA = {
         "2026-12-08",
         "2026-12-09",
         "2026-12-10",
-        "2026-12-11"
+        "2026-12-11",
+        "2026-12-14"
       ],
       "nav": [
         1.0001,
@@ -1162,7 +1163,8 @@ window.REPORT_DATA = {
         1.0105,
         1.0106,
         1.0106,
-        1.0107
+        1.0107,
+        1.0108
       ],
       "per10k": [
         null,
@@ -1238,6 +1240,7 @@ window.REPORT_DATA = {
         0.0,
         1.0,
         0.0,
+        1.0,
         1.0
       ],
       "sourceName": "中国理财网",
