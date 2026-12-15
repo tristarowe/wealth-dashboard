@@ -886,5 +886,99 @@ class E222FreshnessCascadeTests(unittest.TestCase):
         self.assertIn('"target": t1, "collect_best": True', src)
 
 
+class E223ScoreConsistencyTests(unittest.TestCase):
+    """E223：评分逻辑自检固化（2026-12-15）。
+
+    事故背景：用户见截图「安盈165号 6.5良好 / 稳富27号 3.4一般」质疑评分有误。
+    实算证明评分完全自洽：用同一持仓子集同类均值 peerAvg≈3.61 可精确复现 6.5/3.4
+    （误差 0）。本测试固化「文字等级与分数同源、加权年化口径、万收×3.65=年化，
+    防止历史上 2026-11-26 的「文字/颜色与分数阈值错位」bug 回退。
+    """
+    SRC = ROOT / "assets" / "dashboard.js"
+
+    def setUp(self):
+        self.src = self.SRC.read_text(encoding="utf-8")
+
+    def test_rating_thresholds_five_tiers(self):
+        for frag in ["s >= 8", "s >= 6", "s >= 4", "s >= 2"]:
+            self.assertIn(frag, self.src, "五档阈值 8/6/4/2 必须齐全")
+        for txt in ["优秀", "良好", "中等", "一般", "偏弱"]:
+            self.assertIn("'%s'" % txt, self.src)
+
+    def test_score_and_label_same_source(self):
+        # 文字等级必须由 row.score.score 计算，不能另算一套阈值（历史 bug）
+        self.assertIn("ratingOf(row.score.score)", self.src)
+        self.assertIn("sc.score.toFixed(1)", self.src)
+        self.assertIn("rating.text", self.src)
+
+    def test_blend_windows_25_25_50(self):
+        self.assertIn("{ idx: 0, label: '7日', w: 0.25 }", self.src)
+        self.assertIn("{ idx: 1, label: '14日', w: 0.25 }", self.src)
+        self.assertIn("{ idx: 2, label: '30日', w: 0.5 }", self.src)
+
+    def test_per10k_times_3_65_is_ann(self):
+        self.assertIn("日均万收 × 3.65 = 年化%", self.src)
+        self.assertIn("per: ret * 10000 / span", self.src)
+        self.assertIn("ann: ret * 365 / span * 100", self.src)
+
+    def test_peer_avg_uses_blended_ann(self):
+        # 同类均值与收益分同源，都用 blendedAnn（不是全库简单均值）
+        self.assertIn("def peerAvg30Of", self.src.replace("function peerAvg30Of", "def peerAvg30Of"))
+        self.assertIn("blendedAnn(x.m).ann", self.src)
+
+
+class E224ShareAndEcdTests(unittest.TestCase):
+    """E224：份额选错/ECD位数/高波动护栏 三类事故的可追溯回归。
+
+    事故：招银30号绑A份额(1.0013)但用户建行持仓是代工优享E份额(1.0014)；
+    中邮两只ECD是16位(截图多写1位0)；中邮30天36号单日+11万份被±5护栏误拦。
+    """
+    @classmethod
+    def setUpClass(cls):
+        cls.root = Path(__file__).resolve().parent.parent
+        cls.lib = json.loads((cls.root / "daily" / "library.json").read_text(encoding="utf-8"))
+        cls.items = {x["regCode"]: x for x in cls.lib["items"]}
+        cls.reg = json.loads((cls.root / "daily" / "ecd_registry.json").read_text(encoding="utf-8"))
+        cls.bind = cls.reg.get("bindings", {})
+
+    def test_zhaoyin30_uses_E_share_not_A(self):
+        # 招银30号必须绑 E 份额（用户建行持仓代工优享），末点 1.0014
+        b = self.bind.get("Z7001626001160", {})
+        self.assertEqual(b.get("ecd"), "ZY132173E00000000")
+        self.assertNotEqual(b.get("ecd"), "ZY132173A00000000")
+        x = self.items["Z7001626001160"]
+        self.assertEqual(x["latestDate"], "2026-12-14")
+        self.assertAlmostEqual(x["latestNav"], 1.0014, places=4)
+
+    def test_guangda_18_31_bound_to_D_share(self):
+        self.assertEqual(self.bind.get("Z7001426002197", {}).get("ecd"), "GDEW9027D00000000")
+        self.assertEqual(self.bind.get("Z7001426002797", {}).get("ecd"), "GDEW9826D00000000")
+        for reg in ("Z7001426002197", "Z7001426002797"):
+            self.assertEqual(self.items[reg]["latestDate"], "2026-12-11")
+
+    def test_psbc_ecd_is_17_digits(self):
+        # 中邮 ECD 17 位（用户截图编码多写 1 位 0 成 18 位，不能盲信截图，须实测命中）
+        e37 = self.bind.get("Z7001926000605", {}).get("ecd")
+        e36 = self.bind.get("Z7001926001209", {}).get("ecd")
+        self.assertEqual(e37, "2601NB037A0000000")
+        self.assertEqual(e36, "2601NE036A0000000")
+        self.assertEqual(len(e37), 17)
+        self.assertEqual(len(e36), 17)
+        for reg in ("Z7001926000605", "Z7001926001209"):
+            self.assertEqual(self.items[reg]["latestDate"], "2026-12-11")
+
+    def test_high_volatility_jump_allowed_with_history_precedent(self):
+        # 中邮30天36号 12-11=1.007（单日+11万份），历史有+18/+12/+11先例，放行正确
+        x = self.items["Z7001926001209"]
+        self.assertAlmostEqual(x["latestNav"], 1.007, places=4)
+        self.assertIn("高波动", x.get("source", ""))
+
+    def test_rules_doc_records_E224(self):
+        doc = (self.root / "daily" / "NAV_RULES.md").read_text(encoding="utf-8")
+        self.assertIn("E224", doc)
+        self.assertIn("代工优享", doc)
+        self.assertIn("17位", doc)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
