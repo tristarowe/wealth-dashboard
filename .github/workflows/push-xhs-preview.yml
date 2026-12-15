@@ -17,7 +17,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - run: pip install requests
+      - run: pip install requests Pillow  # E222：E221 图片完整性校验 assert_local_image_valid 依赖 PIL，漏装会 ModuleNotFoundError 导致重推失败
       - name: 推送建行新品图文到微信
         env:
           PYTHONIOENCODING: utf-8
