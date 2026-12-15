@@ -1,13 +1,18 @@
 window.NEW_PRODUCTS = {
   "asOf": "2026-12-14",
   "fetchedAt": "2026-12-14 09:24",
-  "source": "六大行及股份制银行新品公告 · 销售文件要素表",
+  "source": "云端登记 + 官网公告",
   "window": {
-    "start": "2026-12-14",
-    "end": "2026-12-22"
+    "start": "2026-12-15",
+    "end": "2026-12-23"
   },
   "institutions": [
-    "建设银行"
+    "中邮理财有限责任公司",
+    "交银理财有限责任公司",
+    "招银理财有限责任公司",
+    "浦银理财有限责任公司",
+    "光大理财有限责任公司",
+    "贝莱德建信理财有限责任公司"
   ],
   "items": [
     {
@@ -78,66 +83,6 @@ window.NEW_PRODUCTS = {
       "raiseStart": "2026-12-10",
       "raiseEnd": "2026-12-16",
       "establish": "2026-12-17",
-      "quotaWan": null,
-      "risk": "R2",
-      "riskRaw": "R2 中低风险",
-      "mode": "开放式",
-      "saleChannel": "建设银行",
-      "source": "建行官网新品公告·销售文件要素表"
-    },
-    {
-      "name": "贝莱德建信理财贝淳金元60天持有期固定收益类理财产品3期",
-      "issuer": "贝莱德建信理财有限责任公司",
-      "short": "贝淳金元60天持有期3期",
-      "regCode": "Z7005126000210",
-      "raiseStart": "2026-12-14",
-      "raiseEnd": "2026-12-14",
-      "establish": "2026-12-15",
-      "quotaWan": null,
-      "risk": "R2",
-      "riskRaw": "R2 中低风险",
-      "mode": "开放式",
-      "saleChannel": "建设银行",
-      "source": "建行官网新品公告·销售文件要素表"
-    },
-    {
-      "name": "贝莱德建信理财贝淳添元7天持有期固定收益类理财产品4期",
-      "issuer": "贝莱德建信理财有限责任公司",
-      "short": "贝淳添元7天持有期4期",
-      "regCode": "Z7005126000213",
-      "raiseStart": "2026-12-14",
-      "raiseEnd": "2026-12-14",
-      "establish": "2026-12-15",
-      "quotaWan": null,
-      "risk": "R2",
-      "riskRaw": "R2 中低风险",
-      "mode": "开放式",
-      "saleChannel": "建设银行",
-      "source": "建行官网新品公告·销售文件要素表"
-    },
-    {
-      "name": "贝莱德建信理财贝淳固定收益类理财产品26期",
-      "issuer": "贝莱德建信理财有限责任公司",
-      "short": "贝淳26期",
-      "regCode": "Z7005126000208",
-      "raiseStart": "2026-12-14",
-      "raiseEnd": "2026-12-14",
-      "establish": "2026-12-15",
-      "quotaWan": null,
-      "risk": "R2",
-      "riskRaw": "R2 中低风险",
-      "mode": "开放式",
-      "saleChannel": "建设银行",
-      "source": "建行官网新品公告·销售文件要素表"
-    },
-    {
-      "name": "贝莱德建信理财贝淳固定收益类理财产品25期",
-      "issuer": "贝莱德建信理财有限责任公司",
-      "short": "贝淳25期",
-      "regCode": "Z7005126000206",
-      "raiseStart": "2026-12-14",
-      "raiseEnd": "2026-12-14",
-      "establish": "2026-12-15",
       "quotaWan": null,
       "risk": "R2",
       "riskRaw": "R2 中低风险",
@@ -238,7 +183,7 @@ window.NEW_PRODUCTS = {
   ],
   "lanes": [
     {
-      "channel": "建设银行",
+      "channel": "中邮理财有限责任公司",
       "products": [
         {
           "name": "中邮理财惠农·鸿运最短持有14天9号理财产品",
@@ -254,7 +199,12 @@ window.NEW_PRODUCTS = {
           "mode": "开放式",
           "saleChannel": "建设银行",
           "source": "建行官网新品公告·销售文件要素表"
-        },
+        }
+      ]
+    },
+    {
+      "channel": "交银理财有限责任公司",
+      "products": [
         {
           "name": "交银理财稳享灵动慧利日开127号（90天持有期）理财产品",
           "issuer": "交银理财有限责任公司",
@@ -263,141 +213,6 @@ window.NEW_PRODUCTS = {
           "raiseStart": "2026-12-09",
           "raiseEnd": "2026-12-15",
           "establish": "2026-12-16",
-          "quotaWan": null,
-          "risk": "R2",
-          "riskRaw": "",
-          "mode": "开放式",
-          "saleChannel": "建设银行",
-          "source": "建行官网新品公告·销售文件要素表"
-        },
-        {
-          "name": "招银理财招睿增瑞180天持有期11号增强型固收类理财计划",
-          "issuer": "招银理财有限责任公司",
-          "short": "招睿增瑞180天持有期11号增强型固收类理财计划",
-          "regCode": "Z7001626001376",
-          "raiseStart": "2026-12-09",
-          "raiseEnd": "2026-12-15",
-          "establish": "2026-12-16",
-          "quotaWan": null,
-          "risk": "R2",
-          "riskRaw": "PR2 中低风险",
-          "mode": "",
-          "saleChannel": "建设银行",
-          "source": "建行官网新品公告·销售文件要素表"
-        },
-        {
-          "name": "浦银理财月月鑫最短持有期223号理财产品",
-          "issuer": "浦银理财有限责任公司",
-          "short": "月月鑫最短持有期223号",
-          "regCode": "Z7006926002518",
-          "raiseStart": "2026-12-10",
-          "raiseEnd": "2026-12-16",
-          "establish": "2026-12-17",
-          "quotaWan": null,
-          "risk": "R2",
-          "riskRaw": "R2 中低风险",
-          "mode": "开放式",
-          "saleChannel": "建设银行",
-          "source": "建行官网新品公告·销售文件要素表"
-        },
-        {
-          "name": "浦银理财周周鑫最短持有期265号理财产品",
-          "issuer": "浦银理财有限责任公司",
-          "short": "周周鑫最短持有期265号",
-          "regCode": "Z7006926002480",
-          "raiseStart": "2026-12-10",
-          "raiseEnd": "2026-12-16",
-          "establish": "2026-12-17",
-          "quotaWan": null,
-          "risk": "R2",
-          "riskRaw": "R2 中低风险",
-          "mode": "开放式",
-          "saleChannel": "建设银行",
-          "source": "建行官网新品公告·销售文件要素表"
-        },
-        {
-          "name": "贝莱德建信理财贝淳金元60天持有期固定收益类理财产品3期",
-          "issuer": "贝莱德建信理财有限责任公司",
-          "short": "贝淳金元60天持有期3期",
-          "regCode": "Z7005126000210",
-          "raiseStart": "2026-12-14",
-          "raiseEnd": "2026-12-14",
-          "establish": "2026-12-15",
-          "quotaWan": null,
-          "risk": "R2",
-          "riskRaw": "R2 中低风险",
-          "mode": "开放式",
-          "saleChannel": "建设银行",
-          "source": "建行官网新品公告·销售文件要素表"
-        },
-        {
-          "name": "贝莱德建信理财贝淳添元7天持有期固定收益类理财产品4期",
-          "issuer": "贝莱德建信理财有限责任公司",
-          "short": "贝淳添元7天持有期4期",
-          "regCode": "Z7005126000213",
-          "raiseStart": "2026-12-14",
-          "raiseEnd": "2026-12-14",
-          "establish": "2026-12-15",
-          "quotaWan": null,
-          "risk": "R2",
-          "riskRaw": "R2 中低风险",
-          "mode": "开放式",
-          "saleChannel": "建设银行",
-          "source": "建行官网新品公告·销售文件要素表"
-        },
-        {
-          "name": "贝莱德建信理财贝淳固定收益类理财产品26期",
-          "issuer": "贝莱德建信理财有限责任公司",
-          "short": "贝淳26期",
-          "regCode": "Z7005126000208",
-          "raiseStart": "2026-12-14",
-          "raiseEnd": "2026-12-14",
-          "establish": "2026-12-15",
-          "quotaWan": null,
-          "risk": "R2",
-          "riskRaw": "R2 中低风险",
-          "mode": "开放式",
-          "saleChannel": "建设银行",
-          "source": "建行官网新品公告·销售文件要素表"
-        },
-        {
-          "name": "贝莱德建信理财贝淳固定收益类理财产品25期",
-          "issuer": "贝莱德建信理财有限责任公司",
-          "short": "贝淳25期",
-          "regCode": "Z7005126000206",
-          "raiseStart": "2026-12-14",
-          "raiseEnd": "2026-12-14",
-          "establish": "2026-12-15",
-          "quotaWan": null,
-          "risk": "R2",
-          "riskRaw": "R2 中低风险",
-          "mode": "开放式",
-          "saleChannel": "建设银行",
-          "source": "建行官网新品公告·销售文件要素表"
-        },
-        {
-          "name": "阳光金增利稳健乐享天天购61号",
-          "issuer": "光大理财有限责任公司",
-          "short": "阳光金增利稳健乐享天天购61号",
-          "regCode": "Z7001426003221",
-          "raiseStart": "2026-12-16",
-          "raiseEnd": "2026-12-22",
-          "establish": "2026-12-23",
-          "quotaWan": null,
-          "risk": "R2",
-          "riskRaw": "",
-          "mode": "开放式",
-          "saleChannel": "建设银行",
-          "source": "建行官网新品公告·销售文件要素表"
-        },
-        {
-          "name": "阳光金增利稳健乐享天天购26号",
-          "issuer": "光大理财有限责任公司",
-          "short": "阳光金增利稳健乐享天天购26号",
-          "regCode": "Z7001426003227",
-          "raiseStart": "2026-12-16",
-          "raiseEnd": "2026-12-22",
-          "establish": "2026-12-23",
           "quotaWan": null,
           "risk": "R2",
           "riskRaw": "",
@@ -419,12 +234,107 @@ window.NEW_PRODUCTS = {
           "mode": "开放式",
           "saleChannel": "建设银行",
           "source": "建行官网新品公告·销售文件要素表"
+        }
+      ]
+    },
+    {
+      "channel": "招银理财有限责任公司",
+      "products": [
+        {
+          "name": "招银理财招睿增瑞180天持有期11号增强型固收类理财计划",
+          "issuer": "招银理财有限责任公司",
+          "short": "招睿增瑞180天持有期11号增强型固收类理财计划",
+          "regCode": "Z7001626001376",
+          "raiseStart": "2026-12-09",
+          "raiseEnd": "2026-12-15",
+          "establish": "2026-12-16",
+          "quotaWan": null,
+          "risk": "R2",
+          "riskRaw": "PR2 中低风险",
+          "mode": "",
+          "saleChannel": "建设银行",
+          "source": "建行官网新品公告·销售文件要素表"
+        }
+      ]
+    },
+    {
+      "channel": "浦银理财有限责任公司",
+      "products": [
+        {
+          "name": "浦银理财周周鑫最短持有期265号理财产品",
+          "issuer": "浦银理财有限责任公司",
+          "short": "周周鑫最短持有期265号",
+          "regCode": "Z7006926002480",
+          "raiseStart": "2026-12-10",
+          "raiseEnd": "2026-12-16",
+          "establish": "2026-12-17",
+          "quotaWan": null,
+          "risk": "R2",
+          "riskRaw": "R2 中低风险",
+          "mode": "开放式",
+          "saleChannel": "建设银行",
+          "source": "建行官网新品公告·销售文件要素表"
         },
         {
-          "name": "贝莱德建信理财贝淳添元14天持有期固定收益类理财产品3期",
+          "name": "浦银理财月月鑫最短持有期223号理财产品",
+          "issuer": "浦银理财有限责任公司",
+          "short": "月月鑫最短持有期223号",
+          "regCode": "Z7006926002518",
+          "raiseStart": "2026-12-10",
+          "raiseEnd": "2026-12-16",
+          "establish": "2026-12-17",
+          "quotaWan": null,
+          "risk": "R2",
+          "riskRaw": "R2 中低风险",
+          "mode": "开放式",
+          "saleChannel": "建设银行",
+          "source": "建行官网新品公告·销售文件要素表"
+        }
+      ]
+    },
+    {
+      "channel": "光大理财有限责任公司",
+      "products": [
+        {
+          "name": "阳光金增利稳健乐享天天购26号",
+          "issuer": "光大理财有限责任公司",
+          "short": "阳光金增利稳健乐享天天购26号",
+          "regCode": "Z7001426003227",
+          "raiseStart": "2026-12-16",
+          "raiseEnd": "2026-12-22",
+          "establish": "2026-12-23",
+          "quotaWan": null,
+          "risk": "R2",
+          "riskRaw": "",
+          "mode": "开放式",
+          "saleChannel": "建设银行",
+          "source": "建行官网新品公告·销售文件要素表"
+        },
+        {
+          "name": "阳光金增利稳健乐享天天购61号",
+          "issuer": "光大理财有限责任公司",
+          "short": "阳光金增利稳健乐享天天购61号",
+          "regCode": "Z7001426003221",
+          "raiseStart": "2026-12-16",
+          "raiseEnd": "2026-12-22",
+          "establish": "2026-12-23",
+          "quotaWan": null,
+          "risk": "R2",
+          "riskRaw": "",
+          "mode": "开放式",
+          "saleChannel": "建设银行",
+          "source": "建行官网新品公告·销售文件要素表"
+        }
+      ]
+    },
+    {
+      "channel": "贝莱德建信理财有限责任公司",
+      "products": [
+        {
+          "name": "贝莱德建信理财贝淳固定收益类理财产品27期",
           "issuer": "贝莱德建信理财有限责任公司",
-          "short": "贝淳添元14天持有期3期",
-          "regCode": "Z7005126000204",
+          "short": "贝淳27期",
+          "regCode": "Z7005126000214",
           "raiseStart": "2026-12-21",
           "raiseEnd": "2026-12-21",
           "establish": "2026-12-22",
@@ -451,10 +361,10 @@ window.NEW_PRODUCTS = {
           "source": "建行官网新品公告·销售文件要素表"
         },
         {
-          "name": "贝莱德建信理财贝淳固定收益类理财产品27期",
+          "name": "贝莱德建信理财贝淳添元14天持有期固定收益类理财产品3期",
           "issuer": "贝莱德建信理财有限责任公司",
-          "short": "贝淳27期",
-          "regCode": "Z7005126000214",
+          "short": "贝淳添元14天持有期3期",
+          "regCode": "Z7005126000204",
           "raiseStart": "2026-12-21",
           "raiseEnd": "2026-12-21",
           "establish": "2026-12-22",
