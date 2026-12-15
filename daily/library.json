@@ -1,6 +1,6 @@
 {
-  "asOf": "2026-12-15",
-  "fetchedAt": "2026-12-15 20:46",
+  "asOf": "2026-12-16",
+  "fetchedAt": "2026-12-16 01:05",
   "source": "建行新品公告·销售文件要素表 + 中国理财网净值",
   "window": {
     "start": "2026-08-01",
@@ -95,13 +95,20 @@
       "inception": "2026-12-16",
       "raiseStart": "2026-12-09",
       "raiseEnd": "2026-12-15",
-      "dates": [],
-      "nav": [],
+      "dates": [
+        "2026-12-16"
+      ],
+      "nav": [
+        1.0
+      ],
       "per10k": [
         null
       ],
-      "latestDate": "",
-      "latestNav": null
+      "latestDate": "2026-12-16",
+      "latestNav": 1.0,
+      "source": "成立日份额按1.000000确认（自动打底，待源端真实首点覆盖）",
+      "navTried": "2026-12-16",
+      "seedBase": "2026-12-16"
     },
     {
       "id": "LZ7001626001376",
@@ -115,13 +122,20 @@
       "inception": "2026-12-16",
       "raiseStart": "2026-12-09",
       "raiseEnd": "2026-12-15",
-      "dates": [],
-      "nav": [],
+      "dates": [
+        "2026-12-16"
+      ],
+      "nav": [
+        1.0
+      ],
       "per10k": [
         null
       ],
-      "latestDate": "",
-      "latestNav": null
+      "latestDate": "2026-12-16",
+      "latestNav": 1.0,
+      "source": "成立日份额按1.000000确认（自动打底，待源端真实首点覆盖）",
+      "navTried": "2026-12-16",
+      "seedBase": "2026-12-16"
     },
     {
       "id": "LZ7005126000210",
