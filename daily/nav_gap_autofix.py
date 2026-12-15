@@ -248,7 +248,9 @@ def find_source(x, cur, curnav, reg, state):
         # ecd 传入兜底，否则只读 bindings 会把 ccb_map 命中的产品误报「无唯一源ECD」。
         fb, fsrc = nh.nlc164_fallback(x, reg, state.get("bindings"), ecd=ecd)
         if fb:
-            got = accept(fb[0], fsrc)
+            # E229：nlc164_fallback 返回 ((date,nav), src)，解包后 fb=(date,nav)。
+            # 必须整体传 fb，不能传 fb[0]（那只是日期字符串，导致 main 解包崩溃）。
+            got = accept(fb, fsrc)
             if got:
                 return got[0], got[1], diag
         diag.append({"src": "建行NLC164单价", "date": "", "nav": None,

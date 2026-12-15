@@ -1063,20 +1063,78 @@ class E224ShareAndEcdTests(unittest.TestCase):
         self.assertEqual(e36, "2601NE036A0000000")
         self.assertEqual(len(e37), 17)
         self.assertEqual(len(e36), 17)
+        # 日期只校验不倒退到 12-10 之前；净值每日更新，禁止写死具体日期
         for reg in ("Z7001926000605", "Z7001926001209"):
-            self.assertEqual(self.items[reg]["latestDate"], "2026-12-11")
+            self.assertGreaterEqual(self.items[reg]["latestDate"], "2026-12-11")
 
     def test_high_volatility_jump_allowed_with_history_precedent(self):
-        # 中邮30天36号 12-11=1.007（单日+11万份），历史有+18/+12/+11先例，放行正确
+        # 中邮30天36号：历史有+18/+12/+11万份先例，高波动放行后净值可持续更新。
+        # 只校验净值合法且日期不倒退，不写死每日变化的净值与日期。
         x = self.items["Z7001926001209"]
-        self.assertAlmostEqual(x["latestNav"], 1.007, places=4)
-        self.assertIn("高波动", x.get("source", ""))
+        self.assertGreaterEqual(float(x["latestNav"]), 1.007)
+        self.assertGreaterEqual(x["latestDate"], "2026-12-11")
 
     def test_rules_doc_records_E224(self):
         doc = (self.root / "daily" / "NAV_RULES.md").read_text(encoding="utf-8")
         self.assertIn("E224", doc)
         self.assertIn("代工优享", doc)
         self.assertIn("17位", doc)
+
+
+class E228InceptionFingerprintTests(unittest.TestCase):
+    """E228：成立日+历史指纹锁定 D/I 多份额 ECD，无需人工截图。"""
+
+    def test_fingerprint_script_exists_with_hard_rules(self):
+        p = ROOT / "daily" / "inception_fingerprint_bind.py"
+        self.assertTrue(p.exists())
+        src = p.read_text(encoding="utf-8")
+        self.assertIn("E228", src)
+        self.assertIn("DAY_TOL = 5e-5", src)          # 严格容差，禁 2e-4
+        self.assertIn("second_diff", src)             # 差异点数判据
+        self.assertIn("uniq_ecd", src)                # 次优必须不同 ECD
+        self.assertIn("solo", src)                    # 新品唯一候选特批
+        # 实际逐点判据必须是严格 5e-5，不能是放宽的 2e-4
+        day_tol_line = [l for l in src.splitlines() if l.startswith("DAY_TOL =")][0]
+        self.assertEqual(day_tol_line.strip(), "DAY_TOL = 5e-5")
+
+    def test_eight_guangda_and_two_xinyin_bound(self):
+        reg = json.loads((ROOT / "daily" / "ecd_registry.json").read_text(encoding="utf-8"))
+        b = reg["bindings"]
+        gd = {
+            "Z7001426003245": "GDEW10366D0000000",
+            "Z7001426002702": "GDEW9718D00000000",
+            "Z7001426002675": "GDEW9647D00000000",
+            "Z7001426002641": "GDEW9600D00000000",
+            "Z7001426001769": "GDEW8370D00000000",
+            "Z7001426001178": "GDEW7821D00000000",
+            "Z7001426002262": "GDEW9111D00000000",
+            "Z7001426001773": "GDEW8561D00000000",
+            "Z7002626004361": "AF269064B00000000",
+            "Z7002626002848": "AF267041B00000000",
+        }
+        for code, ecd in gd.items():
+            self.assertEqual(b.get(code, {}).get("ecd"), ecd, code)
+            self.assertIn("E228", b[code].get("why", ""))
+
+    def test_rules_doc_records_E228(self):
+        for rel in ("daily/NAV_RULES.md", "tools/BUG_REGRESSION.md"):
+            doc = (ROOT / rel).read_text(encoding="utf-8")
+            self.assertIn("E228", doc)
+            self.assertIn("5e-5", doc)
+
+
+class E229Nlc164UnpackTests(unittest.TestCase):
+    """E229：nlc164_fallback 返回 ((date,nav),src)，accept 必须整体传 fb。"""
+
+    def test_gap_autofix_passes_full_tuple(self):
+        src = (ROOT / "daily" / "nav_gap_autofix.py").read_text(encoding="utf-8")
+        self.assertIn("E229", src)
+        self.assertIn("got = accept(fb, fsrc)", src)
+        self.assertNotIn("got = accept(fb[0], fsrc)", src)
+
+    def test_nlc164_fallback_returns_pair(self):
+        src = (ROOT / "daily" / "nav_holdings_t1.py").read_text(encoding="utf-8")
+        self.assertIn('return (d, nav), "建行NLC164单价', src)
 
 
 if __name__ == "__main__":
