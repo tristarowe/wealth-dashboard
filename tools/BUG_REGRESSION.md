@@ -1082,3 +1082,12 @@
 - **数据**：5只经 NLC164 唯一ECD反查、历史8点逐点一致后补入12-11：信银269号=1.0102（ECD `AF267040B00000000`，源端名「房贷专享」）、招银鑫鼎14天10号=1.0013（`ZY113371A00000000`）、中银稳富7天28号=1.012145（`ZYCYQWF7D28A00000`）、7天29号=1.011045（`ZYCYQWF7D29A00000`）、30天45号=1.011312（`ZYCYQWF30D45A0000`）。
 - **例外保留**：中银稳富90天05（`ZYCYQWFZQ90D5A000`）、180天13（`ZYCYQWFZQ180D13A1`）打新专享版，NLC164最新12-10、中国理财网最新12-09，所有程序化源无12-11，按E209不猜数，保留现值待建行APP截图核实。
 - **验证**：回归 28→33 条（名称清洗3条+三机构编码模式2条），py_compile/node --check/check_data 全过。守卫 a78→a79。未推微信。
+
+
+## E214 rebase unstaged 残留 + 卡死步骤拖死推送（2026-12-15）
+- **用户诉求**：今天（12-15）净值和推送都有问题，分析原因并完全修复，不要再犯。
+- **现场**：本地库 asOf=12-13、latestDate 最新只到 12-13；push_state 停在 12-14 08:33（今日未推）。GitHub Actions：07:13 nav-ccb failure、08:05 daily-fetch 卡在 step13 近 1 小时后被 cancel、09:00 daily-fetch 排队补跑。
+- **根因1（丢数）**：nav-ccb 补提交步骤 `git commit` 成功（326ed92）但工作区仍有 unstaged 改动——`nav_official.py`/`sync_nav_data.py` 写脏了 `git add` 6 文件列表之外的 tracked 文件（daily/*.json 报告等）。`git rebase origin/main` 只要检测到 tracked unstaged 改动即报「cannot rebase: You have unstaged changes」，三次全败，补抓数据未提交。326ed92 从未出现在远端提交列表，证实数据丢失。
+- **根因2（没推送）**：daily-fetch step13「刷新建信系净值」跑 `python daily/nav_official.py`（全量扫 NLC165 398 页 + 建信 chart），源端卡顿时无超时挂死近 1 小时，直到被 cancel；微信推送在尾部 step24，前置卡死导致永远到不了。三 workflow 共用 `nav-data` 队列（queue:max），卡住一个把后续全堵。
+- **修复**：① 两个 workflow 在 commit 之后、rebase 之前加 `git add -u` + 条件 commit，收编所有 tracked 残留，保证 rebase 工作区干净；② nav-ccb 手写 `checkout --theirs` 改统一 `rebase -X theirs`；③ 所有 `nav_official.py` 调用用 `timeout 600` 包裹，单步硬上限 10 分钟，超时走重试/降级不挂死。
+- **验证**：回归 33→37 条（E214WorkflowGuardTests 4 条校验两 workflow 的 git add -u 顺序、timeout 保护、-X theirs 且无手写 checkout）。两个 workflow YAML 解析通过。守卫 a79→a80。本轮不主动推微信（遵守推送显式授权纪律），仅修复机制。

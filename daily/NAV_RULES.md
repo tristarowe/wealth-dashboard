@@ -173,4 +173,17 @@ ecd_registry.json 唯一源注册表  >  reg_alias.json 别名  >  ccb_map.json 
 
 ---
 
-**维护记录**：2026-12-11 建立（E191–E202 汇总）；E203 新增第 7 节 T-2 自动查漏补缺机制；2026-12-14 E207 新增第 9 节源健康门禁、终检自修复与推送前防回归；E208 新增第 10 节查漏覆盖中国理财网与角标纪律；E209 新增第 11 节「取不到源端事实≠源端真滞后」判定纪律；E210 新增第 12 节官方截图人工核实覆盖表（登记编码+唯一ECD双锁）；E211 新增第 13 节 NLC165 展示子集与 NLC164 单产品兜底；E212 新增第 14 节 NLC164 编码段反查自动发现唯一ECD；E213 新增第 15 节说明书名称清洗与中银/招银/信银编码段。
+
+---
+
+## 16. rebase unstaged 残留与卡死步骤拖死推送（E214，2026-12-15）
+
+> 事故：12-15 早间净值停在 12-13、微信推送未发。双根因：① 07:13 nav-ccb 补抓后 `git commit` 成功，但 `nav_official.py`/`sync_nav_data.py` 写脏了 `git add` 列表之外的 tracked 文件（daily/*.json 报告等），`git rebase origin/main` 三次报「cannot rebase: You have unstaged changes」全败，补抓数据整批丢失；② 08:05 daily-fetch 卡在 step13 `nav_official.py`（全量扫 NLC165 398 页）近 1 小时直到被 cancel，后面的微信推送 step24 永远到不了。
+
+- **rebase 前必须收编残留（勿回退）**：凡「抓取脚本运行 → git commit → git rebase」的 workflow（nav-ccb、daily-fetch），commit 之后、rebase 之前必须 `git add -u` 把所有 tracked 残留改动一并 commit，保证工作区干净（untracked 推送图不挡 rebase）。理由：rebase 只要检测到任何 tracked unstaged 改动就直接拒绝，与内容冲突无关，`-X theirs` 也救不了。
+- **rebase 统一 `-X theirs`（勿回退）**：nav-ccb 旧的手写 `git checkout --theirs` 6 文件 + `--continue` 在多提交并发场景会漏；改为 `git -c core.editor=true rebase -X theirs origin/main`，对每个提交的每个冲突自动保留本轮版本，一次跑完。
+- **长步骤必须有超时硬上限（勿回退）**：所有调用 `nav_official.py` 的地方（nav-ccb 补抓、daily-fetch 建信刷新）一律用 `timeout 600 python ...` 包裹。单次最多 10 分钟，超时按失败走重试/降级，绝不允许挂死占住 `nav-data` 队列把 daily-fetch 全量抓取和微信推送整个堵死。
+- **推送链路不可被前置步骤拖死**：微信推送在 daily-fetch 尾部，任何前置步骤（尤其抓源）必须有超时；`timeout-minutes: 60` 是 job 级兜底，但单步无限挂会吃掉整个 job，故必须单步也设 timeout。
+- **防再犯**：回归测试 33→37 条（E214WorkflowGuardTests 4 条：两 workflow 的 `git add -u` 位于 commit 与 rebase 之间、nav_official 调用带 timeout、统一 `-X theirs` 且不再手写 checkout --theirs）。守卫 a79→a80。
+
+**维护记录**：2026-12-11 建立（E191–E202 汇总）；E203 新增第 7 节 T-2 自动查漏补缺机制；2026-12-14 E207 新增第 9 节源健康门禁、终检自修复与推送前防回归；E208 新增第 10 节查漏覆盖中国理财网与角标纪律；E209 新增第 11 节「取不到源端事实≠源端真滞后」判定纪律；E210 新增第 12 节官方截图人工核实覆盖表（登记编码+唯一ECD双锁）；E211 新增第 13 节 NLC165 展示子集与 NLC164 单产品兜底；E212 新增第 14 节 NLC164 编码段反查自动发现唯一ECD；E213 新增第 15 节说明书名称清洗与中银/招银/信银编码段；E214 新增第 16 节 rebase unstaged 残留收编与长步骤超时保护。

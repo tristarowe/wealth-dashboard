@@ -521,5 +521,52 @@ class E213EcdPatternTests(unittest.TestCase):
         self.assertIn("AF267040B00000000", set(ed.ecd_candidates(af, "AF")))
 
 
+class E214WorkflowGuardTests(unittest.TestCase):
+    """E214：抓取 workflow 必须收编 rebase 前的 unstaged 残留 + 给卡死步骤加超时。
+
+    12-15 事故：nav_official.py 写脏 git add 列表外的 tracked 文件 → git rebase 报
+    「cannot rebase: You have unstaged changes」三次失败 → 数据未提交、推送被跳过；
+    同日 daily-fetch step13 nav_official.py 无超时挂死近 1 小时，把微信推送整个拖死。
+    """
+
+    def _wf(self, name):
+        return (ROOT / ".github" / "workflows" / name).read_text(encoding="utf-8")
+
+    def test_nav_ccb_add_u_before_rebase(self):
+        txt = self._wf("nav-ccb.yml")
+        self.assertIn("git add -u", txt, "nav-ccb rebase 前必须 git add -u 收编残留")
+        # git add -u 必须出现在 commit 之后、rebase 循环之前的提交块里
+        self.assertLess(txt.index("git commit -m \"data:"), txt.index("git add -u"))
+        self.assertLess(txt.index("git add -u"), txt.index("rebase -X theirs origin/main"))
+
+    def test_daily_fetch_add_u_before_rebase(self):
+        txt = self._wf("daily-fetch.yml")
+        self.assertIn("git add -u", txt, "daily-fetch rebase 前必须 git add -u 收编残留")
+        self.assertLess(txt.index("git commit -m \"data: update"),
+                        txt.index("git add -u"))
+        self.assertLess(txt.index("git add -u"), txt.index("rebase -X theirs origin/main"))
+
+    def test_nav_official_calls_have_timeout(self):
+        ccb = self._wf("nav-ccb.yml")
+        self.assertIn("timeout 600 python daily/nav_official.py", ccb,
+                      "nav-ccb 的 nav_official 调用必须带 timeout 硬上限")
+        df = self._wf("daily-fetch.yml")
+        self.assertIn("timeout 600 python daily/nav_official.py", df,
+                      "daily-fetch 建信刷新步骤的 nav_official 必须带 timeout")
+
+    def test_nav_attack_step_has_timeout(self):
+        df = self._wf("daily-fetch.yml")
+        self.assertIn("timeout 900 python daily/nav_holdings_t1.py --all", df,
+                      "净值攻坚步骤(扫全库NLC165)必须带 timeout，否则卡死拖死推送")
+
+    def test_both_use_rebase_x_theirs(self):
+        for name in ("nav-ccb.yml", "daily-fetch.yml"):
+            txt = self._wf(name)
+            self.assertIn("rebase -X theirs", txt,
+                          "%s rebase 必须用 -X theirs 自动解决内容冲突" % name)
+            self.assertNotIn("git checkout --theirs", txt,
+                             "%s 不应再用手写 checkout --theirs（多提交场景会漏）" % name)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

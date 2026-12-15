@@ -52,7 +52,9 @@ jobs:
       - name: 建信双源补抓（最落后优先）
         env:
           PYTHONIOENCODING: utf-8
-        run: python daily/nav_official.py --lag --limit ${{ inputs.limit || '26' }}
+        # 2026-12-15 E214：源端卡顿时 nav_official.py 可挂死，本任务与 daily-fetch 共用
+        # nav-data 队列，一旦卡住会把早间全量抓取和微信推送整个堵在后面。加 600s 硬上限。
+        run: timeout 600 python daily/nav_official.py --lag --limit ${{ inputs.limit || '26' }}
 
       - name: 产品库较新净值回填持仓底稿
         env:
@@ -78,16 +80,22 @@ jobs:
             echo "缓存戳已更新为 $STAMP"
             git add index.html assets/dashboard.js tools/code_guard_marks.json
             git commit -m "data: 建信小时级补抓 $(date -u +'%Y-%m-%d %H:%M') [stamp $STAMP]"
+            # 2026-12-15 E214：nav_official.py / sync_nav_data.py 运行时会写脏上面 git add
+            # 列表之外的 tracked 文件（如 daily/*.json 报告、ecd_registry 等）。这些 unstaged
+            # 改动会让 git rebase 直接报「cannot rebase: You have unstaged changes」三次全败，
+            # 补抓数据整批丢失（12-15 07:13 run 49417126958 现场：commit 成功但 rebase 全败、
+            # 数据未提交）。rebase 前用 git add -u 把所有 tracked 残留改动一并提交，保证工作区
+            # 干净（untracked 推送图不挡 rebase），从根上消除这类静默丢数。
+            git add -u
+            if ! git diff --cached --quiet; then
+              git commit -m "chore: 补抓运行时残留 $(date -u +'%Y-%m-%d %H:%M')"
+            fi
             # 2026-11-24 修复：并发冲突时不再 `|| true` 静默吞错（曾导致新数据/push 丢失）
             ok=0
             for i in 1 2 3; do
               git fetch origin main
-              if git rebase origin/main; then ok=1; break; fi
-              for f in assets/data.js assets/library.js daily/library.json index.html assets/dashboard.js tools/code_guard_marks.json; do
-                git checkout --theirs -- "$f" 2>/dev/null || true
-                git add -- "$f" 2>/dev/null || true
-              done
-              if git -c core.editor=true rebase --continue; then ok=1; break; fi
+              if git -c core.editor=true rebase -X theirs origin/main; then ok=1; break; fi
+              echo "::warning::rebase -X theirs 第 $i/3 次失败，abort 后重试" >&2
               git rebase --abort 2>/dev/null || true
               sleep 3
             done

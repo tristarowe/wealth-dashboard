@@ -165,7 +165,10 @@ jobs:
           ok=0
           for i in 1 2 3; do
             echo "::group::净值攻坚 第 $i/3 次"
-            if python daily/nav_holdings_t1.py --all --gap 0.15 --psbc-pages 60; then
+            # 2026-12-15 E214：本步骤扫全库 NLC165（398 页）+ 建行/理财网多源，
+            # 源端卡顿时曾挂死 15min+ 无进展（12-15 09:00 run 现场，直接拖死当日推送）。
+            # 单次加 900s 硬上限，超时按失败走重试，绝不无限挂吃满 job 级 60min。
+            if timeout 900 python daily/nav_holdings_t1.py --all --gap 0.15 --psbc-pages 60; then
               ok=1
               echo "::endgroup::"
               break
@@ -267,7 +270,10 @@ jobs:
           ok=0
           for i in 1 2 3; do
             echo "::group::建信系净值刷新 第 $i/3 次"
-            if python daily/nav_official.py; then
+            # 2026-12-15 E214：nav_official.py 会全量扫 NLC165 398 页 + 建信 chart，
+            # 源端卡顿时单次可挂死近 1 小时（12-15 08:05 run 现场），把后续微信推送
+            # 整个拖死。每次调用加 timeout 600s 硬上限，超时按失败重试，绝不无限挂。
+            if timeout 600 python daily/nav_official.py; then
               ok=1
               echo "::endgroup::"
               break
@@ -392,6 +398,15 @@ jobs:
             echo "缓存戳已更新为 $STAMP"
             git add index.html assets/dashboard.js tools/code_guard_marks.json
             git commit -m "data: update $(date -u +'%Y-%m-%d') [stamp $STAMP]"
+            # 2026-12-15 E214：抓取链路各脚本会写脏上面 git add 列表之外的 tracked 文件
+            # （daily/*.json 报告、ecd_registry、nav_source_health 等）。这些 unstaged 改动
+            # 会让 git rebase 报「cannot rebase: You have unstaged changes」而失败，
+            # 整轮数据无法提交、changed=false→微信推送被跳过（12-15 净值停更+没推送的元凶之一）。
+            # rebase 前 git add -u 收编所有 tracked 残留改动，保证工作区干净。
+            git add -u
+            if ! git diff --cached --quiet; then
+              git commit -m "chore: 抓取运行时残留 $(date -u +'%Y-%m-%d %H:%M')"
+            fi
             # 2026-12-08 E136 方案二：重写冲突解决。
             # 旧逻辑：rebase 撞冲突后手工 checkout --theirs 6 个文件 → rebase --continue；
             # 若 rebase 需 replay 多个本地提交（并发轮各留一个提交），continue 后下一提交
