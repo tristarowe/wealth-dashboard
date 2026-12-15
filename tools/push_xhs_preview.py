@@ -47,12 +47,14 @@ def _rel_url():
         return str(local_rel.relative_to(ROOT)).replace("\\", "/")
     return None
 
-# 候选直链：优先 jsDelivr（CDN 对服务端 UA 最稳），再 Pages；meta.imageUrls 仅作补充。
+# E218 实测补充：jsDelivr 对 @main 有强缓存，?t= 无法强制回源，改图后 3 分钟仍返回旧图；
+# 必须 purge.jsdelivr.net 才刷新。GitHub Pages 直读源、无此问题 → 优先 Pages。
+# 候选顺序：GitHub Pages（无强缓存）> jsDelivr（需 purge）> meta.imageUrls。
 candidates = []
 rel = _rel_url()
 if rel:
-    candidates.append(CDN + rel)
     candidates.append(PAGES + rel)
+    candidates.append(CDN + rel)
 for u in urls:
     if u not in candidates:
         candidates.append(u)
@@ -60,16 +62,32 @@ for u in urls:
 # 微信服务端抓取常用 UA（curl / 通用客户端），不能用浏览器 UA 自欺欺人。
 SERVER_UA = "curl/7.68.0"
 
-def verify_image_url(u, min_bytes=100000):
-    """服务端 UA 实测：必须 200 + image/* + 字节数达标。返回 (ok, detail)。"""
+# 本地图的精确字节数——用于识别 CDN 是否返回了旧图（新/旧布局字节数不同）。
+local_bytes = len(local_rel.read_bytes()) if (local_rel and local_rel.exists()) else 0
+
+def verify_image_url(u):
+    """服务端 UA 实测：200 + image/* + 字节数与本地图一致（防 CDN 返回旧图）。
+    返回 (ok, detail)。"""
     try:
-        # 加时间戳绕过微信/CDN 缓存；时间戳放 query，不影响静态资源路径。
+        # jsDelivr 强缓存：推送前先 purge，确保回源取到最新图。
+        if "jsdelivr.net" in u:
+            try:
+                requests.get("https://purge.jsdelivr.net/" + u.split("cdn.jsdelivr.net/", 1)[1].split("?")[0],
+                             timeout=20)
+            except Exception:  # noqa: BLE001
+                pass
+            time.sleep(3)
         sep = "&" if "?" in u else "?"
         r = requests.get(u + sep + "t=" + str(int(time.time())),
                          headers={"User-Agent": SERVER_UA}, timeout=30)
         ct = r.headers.get("Content-Type", "").split(";")[0]
-        ok = (r.status_code == 200 and ct.startswith("image/") and len(r.content) >= min_bytes)
-        return ok, "HTTP %s %s len=%d" % (r.status_code, ct, len(r.content))
+        # 内容一致性：字节数须与本地图完全相同（±2 容忍 HTTP 传输差异）；
+        # 若本地图不可用（local_bytes=0）则退化为「image/* 且 >100KB」。
+        if local_bytes:
+            ok = (r.status_code == 200 and ct.startswith("image/") and abs(len(r.content) - local_bytes) <= 2)
+        else:
+            ok = (r.status_code == 200 and ct.startswith("image/") and len(r.content) >= 100000)
+        return ok, "HTTP %s %s len=%d local=%d" % (r.status_code, ct, len(r.content), local_bytes)
     except Exception as exc:  # noqa: BLE001
         return False, repr(exc)[:120]
 
@@ -81,7 +99,7 @@ for u in candidates:
         image_url = u
         break
 if not image_url:
-    raise SystemExit("所有候选图链经服务端UA校验均未返回有效图片，拒绝推送")
+    raise SystemExit("所有候选图链经服务端UA校验均未返回最新图，拒绝推送")
 
 # 加时间戳强制微信服务端重新抓取（避免命中上次裂图的缓存）
 sep = "&" if "?" in image_url else "?"
