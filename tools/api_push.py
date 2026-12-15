@@ -16,6 +16,10 @@
      这类推送会把远端较新的内容盖掉，所以必须在推之前拦。
   C. 体量守卫：受保护文件行数比远端骤减（<60%）→ 判为旧版覆盖，整批拒推。
 
+推送内容来源（E215 勿回退）：读工作区当前字节（workspace_bytes），不是 `git cat-file HEAD:path`。
+2026-12-15 教训：旧实现读本地 git HEAD，改动只在工作区未 commit 时推的是旧内容，曾产生
+两个 0 文件空提交、修复根本没上远端。现改为读工作区并规范化 CRLF→LF，所见即所推。
+
 推送方式：blob -> tree(base_tree=远端 HEAD 的树) -> commit(parent=远端 HEAD) -> PATCH ref(force=false)。
 任一步失败即中止，不做部分写入。
 """
@@ -78,6 +82,22 @@ def head_blob(path):
     r = subprocess.run(("git", "rev-parse", "HEAD:%s" % path), cwd=ROOT,
                        capture_output=True, text=True)
     return r.stdout.strip() if r.returncode == 0 else None
+
+
+def workspace_bytes(rel):
+    """读工作区当前字节，规范化为 LF 后返回；文件不存在返回 None。
+
+    2026-12-15 E215（勿回退）：推送内容必须来自工作区，绝不能来自本地 git HEAD。
+    旧实现用 `git cat-file -p HEAD:<rel>` 读取推送字节——那读的是本地 HEAD 里的旧提交，
+    改动只在工作区、尚未 commit 时会把旧内容推上去（E214 曾因此产生两个 0 文件空提交，
+    修复根本没上远端）。这里直接读工作区文件，保证"所见即所推"。
+    core.autocrlf=true 下工作区是 CRLF，git 存入索引/远端的是 LF，故先规范化 CRLF→LF，
+    使上传的 blob sha 与 git add 后一致，避免整文件假差异。
+    """
+    wp = ROOT / rel
+    if not wp.is_file():
+        return None
+    return wp.read_bytes().replace(b"\r\n", b"\n")
 
 
 def line_count(text):
@@ -175,15 +195,12 @@ def main():
 
     problems, payload = [], []
     for rel in paths:
-        # 用 git 索引的规范字节（LF）而非工作区原始字节（Windows 为 CRLF），
-        # 确保上传后的远端 blob sha 与本地 git hash-object 完全一致，避免整文件假差异。
-        canon = subprocess.run(("git", "cat-file", "-p", "HEAD:%s" % rel), cwd=ROOT,
-                               capture_output=True)
-        if canon.returncode != 0:
-            print("无法从 git 索引读取 %s：%s" % (rel, canon.stderr.decode("utf-8", "ignore")[:160]),
-                  file=sys.stderr)
+        # E215：读工作区当前字节（而非 git HEAD 旧提交），保证"所见即所推"。
+        # 改动只在工作区、尚未 commit 时，git HEAD 里仍是旧内容——旧实现从这里读会推旧版。
+        data = workspace_bytes(rel)
+        if data is None:
+            print("工作区文件不存在：%s" % rel, file=sys.stderr)
             return 1
-        data = canon.stdout
         lsha, rsha = blob_sha(data), remote.get(rel)
         payload.append((rel, data, lsha))
         if rel not in protected:

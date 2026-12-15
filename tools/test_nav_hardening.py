@@ -573,5 +573,35 @@ class E214WorkflowGuardTests(unittest.TestCase):
                              "%s 不应再用手写 checkout --theirs（多提交场景会漏）" % name)
 
 
+class E215ApiPushSourceTests(unittest.TestCase):
+    """E215：api_push 推送内容必须读工作区当前字节，不能读 git HEAD 旧提交。
+
+    12-15 教训：旧实现 `git cat-file -p HEAD:<path>` 读本地 HEAD，改动只在工作区未 commit
+    时推的是旧内容 → 两次推送变成 0 文件空提交、E214 修复根本没上远端。
+    """
+
+    def _src(self):
+        return (ROOT / "tools" / "api_push.py").read_text(encoding="utf-8")
+
+    def test_has_workspace_bytes_reader(self):
+        src = self._src()
+        self.assertIn("def workspace_bytes", src,
+                      "api_push 必须有工作区读取函数 workspace_bytes")
+
+    def test_push_loop_uses_workspace_not_head(self):
+        src = self._src()
+        # 推送循环必须调用 workspace_bytes，且不再用 cat-file 读 HEAD:path 作为推送内容
+        self.assertIn("data = workspace_bytes(rel)", src,
+                      "推送循环必须用 workspace_bytes 读工作区内容")
+        self.assertNotIn('"cat-file", "-p", "HEAD:%s"', src,
+                         "推送内容不得再读 git HEAD 旧提交（改了没 commit 会推旧版）")
+
+    def test_workspace_reader_normalizes_crlf(self):
+        src = self._src()
+        # 工作区是 CRLF（core.autocrlf=true），上传前必须规范化为 LF 保证 blob sha 一致
+        self.assertIn('replace(b"\\r\\n", b"\\n")', src,
+                      "workspace_bytes 必须把 CRLF 规范化为 LF")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

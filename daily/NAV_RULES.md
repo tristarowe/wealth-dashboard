@@ -186,4 +186,17 @@ ecd_registry.json 唯一源注册表  >  reg_alias.json 别名  >  ccb_map.json 
 - **推送链路不可被前置步骤拖死**：微信推送在 daily-fetch 尾部，任何前置步骤（尤其抓源）必须有超时；`timeout-minutes: 60` 是 job 级兜底，但单步无限挂会吃掉整个 job，故必须单步也设 timeout。
 - **防再犯**：回归测试 33→37 条（E214WorkflowGuardTests 4 条：两 workflow 的 `git add -u` 位于 commit 与 rebase 之间、nav_official 调用带 timeout、统一 `-X theirs` 且不再手写 checkout --theirs）。守卫 a79→a80。
 
-**维护记录**：2026-12-11 建立（E191–E202 汇总）；E203 新增第 7 节 T-2 自动查漏补缺机制；2026-12-14 E207 新增第 9 节源健康门禁、终检自修复与推送前防回归；E208 新增第 10 节查漏覆盖中国理财网与角标纪律；E209 新增第 11 节「取不到源端事实≠源端真滞后」判定纪律；E210 新增第 12 节官方截图人工核实覆盖表（登记编码+唯一ECD双锁）；E211 新增第 13 节 NLC165 展示子集与 NLC164 单产品兜底；E212 新增第 14 节 NLC164 编码段反查自动发现唯一ECD；E213 新增第 15 节说明书名称清洗与中银/招银/信银编码段；E214 新增第 16 节 rebase unstaged 残留收编与长步骤超时保护。
+
+---
+
+## 17. API 推送内容必须读工作区而非 git HEAD（E215，2026-12-15）
+
+> 事故：E214 修复推送时，`api_push.py` 两次推送的 blob sha 与旧版完全相同、远端无修复标记——回想起来推送"看似成功"其实是 0 文件空提交。根因：推送循环用 `git cat-file -p HEAD:<path>` 读取上传字节，而当时改动只在工作区、尚未 commit 到本地 git，HEAD 里仍是旧内容，于是把旧版推了上去。第三次改用手写脚本直接读工作区文件才真正推上。
+
+- **推送内容唯一来源 = 工作区当前字节（勿回退）**：`api_push.py` 必须用 `workspace_bytes(rel)` 读工作区文件作为上传内容，禁止改回 `git cat-file -p HEAD:<path>`。理由：与 CI（checkout 后即 commit）不同，本机常处于"改了工作区但没 commit"状态，从 HEAD 读会推旧版且守卫无从察觉（sha 与父提交相同→空提交，静默失败）。
+- **CRLF 规范化必须保留（勿回退）**：`core.autocrlf=true` 下工作区是 CRLF，远端存 LF。`workspace_bytes()` 必须先 `replace(b"\r\n", b"\n")` 再算 blob sha，保证与 `git add` 后逐字节一致、不产生整文件假差异。
+- **推送后核验远端标记（勿回退）**：任何守卫类文件推送后，必须重新从远端拉回该文件、断言新标记确实存在（如 E215 核验 `git add -u`/`workspace_bytes`），不能只信推送脚本打印的"成功"——本次就是"成功"但内容没变。
+- **兜底脚本要能读工作区**：紧急情况手写的直推脚本（如 `/tmp/push_workspace.py`）必须以 `Path(rel).read_bytes()` 读工作区，不能用 `git show HEAD:`。
+- **防再犯**：回归测试 39→42 条（E215ApiPushSourceTests 3 条：有 `workspace_bytes`、推送循环用它而非 cat-file HEAD、含 CRLF 规范化）。守卫 a80→a81，`tools/api_push.py` 纳入 protected 清单。
+
+**维护记录**：2026-12-11 建立（E191–E202 汇总）；E203 新增第 7 节 T-2 自动查漏补缺机制；2026-12-14 E207 新增第 9 节源健康门禁、终检自修复与推送前防回归；E208 新增第 10 节查漏覆盖中国理财网与角标纪律；E209 新增第 11 节「取不到源端事实≠源端真滞后」判定纪律；E210 新增第 12 节官方截图人工核实覆盖表（登记编码+唯一ECD双锁）；E211 新增第 13 节 NLC165 展示子集与 NLC164 单产品兜底；E212 新增第 14 节 NLC164 编码段反查自动发现唯一ECD；E213 新增第 15 节说明书名称清洗与中银/招银/信银编码段；E214 新增第 16 节 rebase unstaged 残留收编与长步骤超时保护；E215 新增第 17 节 API 推送内容必须读工作区而非 git HEAD。

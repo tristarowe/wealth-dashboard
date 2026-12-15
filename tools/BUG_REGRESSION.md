@@ -1091,3 +1091,12 @@
 - **根因2（没推送）**：daily-fetch step13「刷新建信系净值」跑 `python daily/nav_official.py`（全量扫 NLC165 398 页 + 建信 chart），源端卡顿时无超时挂死近 1 小时，直到被 cancel；微信推送在尾部 step24，前置卡死导致永远到不了。三 workflow 共用 `nav-data` 队列（queue:max），卡住一个把后续全堵。
 - **修复**：① 两个 workflow 在 commit 之后、rebase 之前加 `git add -u` + 条件 commit，收编所有 tracked 残留，保证 rebase 工作区干净；② nav-ccb 手写 `checkout --theirs` 改统一 `rebase -X theirs`；③ 所有 `nav_official.py` 调用用 `timeout 600` 包裹，单步硬上限 10 分钟，超时走重试/降级不挂死。
 - **验证**：回归 33→37 条（E214WorkflowGuardTests 4 条校验两 workflow 的 git add -u 顺序、timeout 保护、-X theirs 且无手写 checkout）。两个 workflow YAML 解析通过。守卫 a79→a80。本轮不主动推微信（遵守推送显式授权纪律），仅修复机制。
+
+
+## E215 api_push 读 git HEAD 旧提交 + 线上预览未覆盖（2026-12-15）
+- **用户诉求**：推送脚本读本地提交这个坑，以后别再犯；线上预览没更新。
+- **根因**：`tools/api_push.py` 推送循环用 `git cat-file -p HEAD:<path>` 读取上传字节。本机常处于"改了工作区但未 commit"状态，HEAD 里仍是旧内容 → E214 两次推送的 blob sha 与父提交相同、远端无新标记、实为 0 文件空提交，修复根本没上远端；第三次改用直接读工作区的脚本才推上。
+- **修复①（勿回退）**：新增 `workspace_bytes(rel)` 读工作区当前字节，推送循环改用它；保留 CRLF→LF 规范化（core.autocrlf=true）；头部文档写明坑与教训。禁止改回读 HEAD。
+- **修复②**：回归 39→42 条（E215ApiPushSourceTests 3 条：存在 workspace_bytes、推送循环用工作区而非 cat-file HEAD、含 CRLF 规范化）。守卫 a80→a81，api_push.py 的 protected 标记加 `def workspace_bytes`/`data = workspace_bytes(rel)`。
+- **修复③（线上预览）**：`sync_preview.py` 复核 CHANGED=0（发布目录已同步 asOf=12-15），但漏了覆盖线上分享链接——这正是 E194 教训重演。用 `workbuddy_sites_deploy` 复用同一应用覆盖发布成功（verified=true，链接 `...sharecode=7ZRCM3XUN7` 不变）。
+- **教训固化**：推送后必须回拉远端核验标记真实存在，不能只信脚本打印的"成功"；线上预览每次改动后必须 sync_preview + 覆盖发布两步都做。
