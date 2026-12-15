@@ -1,0 +1,48 @@
+name: fetch-watchdog
+
+# E230（2026-12-15 自检发现）：GitHub cron 连续两天没有成功跑过一轮
+# daily-fetch（schedule best-effort 掉档），实际依赖的外部 dispatch 调度器
+# 又因 nav-data 并发组「pending 只保留一个」规则 5 发互顶、全天零成功，
+# 导致当天既不抓取也不推微信。
+#
+# 本看门狗与外部调度器错峰（08:40/09:30/10:30），放在独立并发组：
+#   - push_state.json 的 date >= 北京今天 → 今天已有成功推送轮，秒退；
+#   - 有排队/进行中的 daily-fetch → 不补发，防止顶掉别人；
+#   - 否则用 API 补触发一次 daily-fetch（幂等，最多每天补 3 发）。
+
+on:
+  schedule:
+    - cron: "40 0 * * *"   # UTC 00:40 = 北京 08:40
+    - cron: "30 1 * * *"   # UTC 01:30 = 北京 09:30
+    - cron: "30 2 * * *"   # UTC 02:30 = 北京 10:30
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: read
+
+concurrency:
+  group: fetch-watchdog
+  cancel-in-progress: false
+
+jobs:
+  check-and-dispatch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: 缺当轮则错峰补触发 daily-fetch（E230）
+        env:
+          PYTHONIOENCODING: utf-8
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if python daily/fetch_watchdog.py; then
+            echo "WATCHDOG_OK=1" >> "$GITHUB_ENV"
+          else
+            echo "::warning::fetch-watchdog 补触发失败，下一时点重试" >&2
+          fi
