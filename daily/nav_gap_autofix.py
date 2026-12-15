@@ -434,9 +434,11 @@ def main():
     if not a.no_discover_ecd:
         try:
             import ecd_discover
+            # E227：每轮只做有界发现。GDEW 段曾单只扫 855s 拖死整轮，必须限时候选数。
             got = ecd_discover.discover(limit_products=a.discover_products,
                                         workers=16, dry_run=bool(a.dry_run),
-                                        start="2026-09-01")
+                                        start="2026-09-01", budget_seconds=45,
+                                        max_candidates=120)
             if got:
                 ecd_reg = nh.load_ecd_registry()
                 state["ecd_reg"] = ecd_reg

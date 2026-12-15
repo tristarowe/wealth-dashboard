@@ -1,7 +1,7 @@
 (function () {
   /* 版本标记：index.html 的 boot() 据此识别旧缓存脚本并强制以时间戳重载
-     E138：产品数三处口径统一（顶部/持仓汇总/交易流水），缓存戳 20261215k */
-  window.__NP_LAYOUT_VERSION = '20261215k';
+     E138：产品数三处口径统一（顶部/持仓汇总/交易流水），缓存戳 20261215l */
+  window.__NP_LAYOUT_VERSION = '20261215l';
   var DATA = window.REPORT_DATA;
   if (!DATA || !Array.isArray(DATA.products)) return;
 
@@ -2698,7 +2698,7 @@
         markPoint/markLine + SVG 渲染器（约 500KB，gzip 173KB），并在首屏 init 后
         立即用 fetch 预热 HTTP 缓存、load 完成后空闲注入脚本——用户读首屏这几秒里
         图库已就绪，切到趋势页几乎不再等待。 */
-  var CHART_URL = './_shared/js/echarts.slim.js?v=20261215k';
+  var CHART_URL = './_shared/js/echarts.slim.js?v=20261215l';
   function injectEcharts() {
     if (window.echarts || window.__ECHARTS_INJECTED__) return;
     window.__ECHARTS_INJECTED__ = true;
@@ -3449,7 +3449,15 @@
        中邮「日开」型、浦银「最短持有期286号」无具体天数则不虚构。中文数字不补（口径：天数/月数即可）。 */
     var m = String((p && p.name) || '').match(/(\d+)\s*天\s*(?:持有期|最低持有|持有)|(?:最短持有|最低持有)\s*(\d+)\s*天/);
     var termDays = m && (m[1] || m[2]);
-    if (termDays && !/\d+\s*天/.test(base)) base += termDays + '天';
+    if (termDays && !/\d+\s*天/.test(base)) {
+      /* E226（2026-12-15）：持有期必须插在期号之前，不能追加到末尾。
+         旧写法「月月鑫最短持有30天178号A」→ short 去掉持有期后成「月月鑫178号」，
+         再把 30天 追加到末尾显示成「浦银月月鑫178号30天」（期数与持有期写反）。
+         统一插到尾部「N号/N期/第N期」之前：浦银月月鑫30天178号。 */
+      var issue = base.match(/^(.*?)(第?\d+\s*(?:号|期))([A-Za-z]?)$/);
+      if (issue) base = issue[1] + termDays + '天' + issue[2] + issue[3];
+      else base += termDays + '天';
+    }
     return base || '—';
   }
 

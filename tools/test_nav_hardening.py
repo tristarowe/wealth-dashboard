@@ -935,6 +935,56 @@ class E225SiteAdapterInGapAutofixTests(unittest.TestCase):
         self.assertIn("site_hit, site_note = site_source_hit", src)
 
 
+class E226DisplayNameOrderTests(unittest.TestCase):
+    """E226（2026-12-15）：展示名「持有期 + 期号」顺序，期号不能跑到持有期前。
+
+    截图「浦银月月鑫178号30天 / 176号30天」实为持有期回填逻辑把 30天 追加到
+    short（已删持有期）末尾。正确应为「浦银月月鑫30天178号」。
+    """
+
+    def test_term_days_inserted_before_issue_number(self):
+        src = (ROOT / "assets" / "dashboard.js").read_text(encoding="utf-8")
+        self.assertIn("E226", src)
+        self.assertIn("issue = base.match", src)
+        self.assertIn("termDays + '天' + issue[2]", src)
+
+    def test_affected_sample_documented(self):
+        src = (ROOT / "assets" / "dashboard.js").read_text(encoding="utf-8")
+        self.assertIn("浦银月月鑫30天178号", src)
+        self.assertIn("浦银月月鑫30天178号", (ROOT / "tools" / "BUG_REGRESSION.md").read_text(encoding="utf-8"))
+
+
+class E227AllProductsEcdAuditTests(unittest.TestCase):
+    """E227：全库ECD必绑审计，未绑定产品必须可见，编码段扫描必须有界。"""
+
+    def test_selfheal_reports_missing_bindings(self):
+        src = (ROOT / "daily" / "nav_selfheal.py").read_text(encoding="utf-8")
+        self.assertIn("E227", src)
+        self.assertIn("_effective_bound", src)
+        self.assertIn("_strict_overlap", src)
+        self.assertIn('"BIND_MISSING"', src)
+
+    def test_discover_all_products_and_budget(self):
+        src = (ROOT / "daily" / "ecd_discover.py").read_text(encoding="utf-8")
+        self.assertIn("--all-products", src)
+        self.assertIn("max_candidates", src)
+        self.assertIn("prefix_progress", src)
+        self.assertIn("islice", src)
+
+    def test_gap_autofix_uses_bounded_discovery(self):
+        src = (ROOT / "daily" / "nav_gap_autofix.py").read_text(encoding="utf-8")
+        self.assertIn("max_candidates=120", src)
+        self.assertIn("budget_seconds=45", src)
+
+    def test_manual_products_auto_update_wired(self):
+        fetch = (ROOT / "daily" / "fetch_data.py").read_text(encoding="utf-8")
+        manual = (ROOT / "daily" / "fetch_manual.py").read_text(encoding="utf-8")
+        wf = (ROOT / ".github" / "workflows" / "daily-fetch.yml").read_text(encoding="utf-8")
+        self.assertIn("update_manual_products", fetch)
+        self.assertIn("resolve_reg_by_name", manual)
+        self.assertIn("python daily/fetch_data.py", wf)
+
+
 class E223ScoreConsistencyTests(unittest.TestCase):
     """E223：评分逻辑自检固化（2026-12-15）。
 

@@ -13,8 +13,13 @@
   4. 唯一命中才写 daily/ecd_registry.json；多命中一律拒绝，避免串份额。
 已扫过的 (登记编码, 编码前缀) 写入 daily/ecd_discovery_state.json，后续不再重复扫。
 
+E227（2026-12-15）：产品库内所有已成立产品都应绑定有效 ECD。原脚本只扫
+「未绑定且滞后」的产品，已到 T-1 的产品永远不被审计；新增 --all-products，
+把所有未绑定产品都纳入编码段发现（同样严格要求唯一命中+历史重叠核）。
+
 用法：
     python daily/ecd_discover.py                 # 扫描未绑定且滞后的产品
+    python daily/ecd_discover.py --all-products  # E227：扫描全部未绑定产品
     python daily/ecd_discover.py --dry-run       # 只报告，不写注册表
     python daily/ecd_discover.py --limit-products 3 --workers 16
 """
@@ -27,6 +32,7 @@ import re
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
+from itertools import islice
 from datetime import datetime, timezone, timedelta
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -164,7 +170,8 @@ def overlap_count(x, rows):
 
 
 def discover(limit_products=0, workers=16, dry_run=False, start="2026-09-01",
-             end=None, verbose=True, budget_seconds=90):
+             end=None, verbose=True, budget_seconds=90, all_products=False,
+             orgs=None, max_candidates=300):
     end = end or datetime.now(CN).strftime("%Y-%m-%d")
     pat = load_json(PATTERNS, {}).get("institutions") or {}
     state = load_json(STATE, {"products": {}})
@@ -191,7 +198,9 @@ def discover(limit_products=0, workers=16, dry_run=False, start="2026-09-01",
         reg = str(x.get("regCode") or "")
         if not reg or reg in reg_map or reg in alias or reg in cmap or ecd_reg.get(reg):
             continue
-        if (x.get("latestDate") or "") >= (_t1 or today):
+        # E227：--all-products 时不再按新鲜度过滤。已到 T-1 的产品同样需要绑定唯一源，
+        # 否则前端正常但注册表缺 ECD，下一次名称写法变化就会漏抓。
+        if not all_products and (x.get("latestDate") or "") >= (_t1 or today):
             continue
         # 没有至少2个历史点的产品（新发/未成立）无法做重叠验证，禁止扫描，
         # 避免每天为占位产品空跑数十万次请求。
@@ -199,6 +208,8 @@ def discover(limit_products=0, workers=16, dry_run=False, start="2026-09-01",
             continue
         org = str(x.get("orgShort") or x.get("org") or "")
         if not any(k in org for k in pat):
+            continue
+        if orgs and not any(org.startswith(w) for w in orgs):
             continue
         todo.append(x)
     if limit_products:
@@ -217,8 +228,10 @@ def discover(limit_products=0, workers=16, dry_run=False, start="2026-09-01",
         inst = next(k for k in pat if k in org)
         cfg = pat[inst]
         mkt, sale = cfg["mkt"], cfg.get("sale", "005")
-        pstate = state["products"].setdefault(reg, {"done_prefixes": [], "bindings": []})
+        pstate = state["products"].setdefault(
+            reg, {"done_prefixes": [], "bindings": [], "prefix_progress": {}})
         done = set(pstate.get("done_prefixes") or [])
+        progress = pstate.setdefault("prefix_progress", {})
         product_start = time.time()
         for prefix in cfg.get("prefixes") or []:
             if prefix in done:
@@ -227,9 +240,17 @@ def discover(limit_products=0, workers=16, dry_run=False, start="2026-09-01",
                 if verbose:
                     print("    本轮时间预算 %.0fs 用尽，剩余编码段下轮继续" % float(budget_seconds), flush=True)
                 break
+            # E227：单个编码段最多 max_candidates 个候选。GDEW 这类 serial_to=10000
+            # 的段曾单只跑 855s，把整条抓取链路拖死；改为分批推进、记录进度。
+            offset = int(progress.get(prefix) or 0)
+            ecds = list(islice(ecd_candidates(cfg, prefix), offset,
+                               offset + int(max_candidates)))
+            if not ecds:
+                done.add(prefix)
+                continue
             if verbose:
-                print("  [ECD发现] %s %-18s 编码段 %s ..." % (reg, x.get("short", "")[:18], prefix), flush=True)
-            ecds = list(ecd_candidates(cfg, prefix))
+                print("  [ECD发现] %s %-18s 编码段 %s[%d+%d] ..." % (
+                    reg, x.get("short", "")[:18], prefix, offset, len(ecds)), flush=True)
             t0 = time.time()
             hits = {}
             with ThreadPoolExecutor(max_workers=len(clients)) as ex:
@@ -239,7 +260,9 @@ def discover(limit_products=0, workers=16, dry_run=False, start="2026-09-01",
                         ov = overlap_count(x, rows)
                         if ov:
                             hits[ecd] = {"name": name, "overlap": ov, "rows": rows}
-            done.add(prefix)
+            progress[prefix] = offset + len(ecds)
+            if len(ecds) < int(max_candidates):
+                done.add(prefix)  # 本批已到编码段末尾
             if len(hits) > 1:
                 if verbose:
                     print("    ! 多命中 %d 个 ECD，拒绝绑定：%s" % (len(hits), list(hits)[:5]), flush=True)
@@ -253,7 +276,7 @@ def discover(limit_products=0, workers=16, dry_run=False, start="2026-09-01",
                 if verbose:
                     print("    ! ECD %s 已绑其他产品，拒绝" % ecd, flush=True)
                 continue
-            why = ("E212：NLC165展示列表缺失，NLC164编码段反查发现；源端名「%s」；"
+            why = ("E227：NLC165展示列表缺失，NLC164编码段反查发现；源端名「%s」；"
                    "历史重叠 %d 点逐点一致" % (info["name"], info["overlap"]))
             if not dry_run:
                 bindings[reg] = {
@@ -266,6 +289,7 @@ def discover(limit_products=0, workers=16, dry_run=False, start="2026-09-01",
                     "ecd": ecd, "name": info["name"], "at": datetime.now(CN).strftime("%Y-%m-%d %H:%M")})
             found.append({"reg": reg, "short": x.get("short"), "ecd": ecd,
                           "name": info["name"], "overlap": info["overlap"]})
+            done.add(prefix)
             if verbose:
                 print("    [发现] %s -> %s  %s（重叠%d点）" % (reg, ecd, info["name"][:40], info["overlap"]), flush=True)
             break
@@ -288,6 +312,14 @@ if __name__ == "__main__":
     ap.add_argument("--end", default=None)
     ap.add_argument("--budget-seconds", type=float, default=90,
                     help="每只产品最多扫描秒数，默认90；剩余编码段下轮继续")
+    ap.add_argument("--all-products", action="store_true",
+                    help="E227：扫描全部未绑定产品，不再要求 latestDate < T-1")
+    ap.add_argument("--org", default="", help="只跑指定机构前缀，逗号分隔（如 浦银,光大）")
+    ap.add_argument("--max-candidates", type=int, default=300,
+                    help="E227：每编码段每轮最多试探多少候选，默认300，防单只拖死全链路")
     a = ap.parse_args()
+    orgs = [s.strip() for s in a.org.split(",") if s.strip()]
     discover(limit_products=a.limit_products, workers=a.workers, dry_run=a.dry_run,
-             start=a.start, end=a.end, budget_seconds=a.budget_seconds)
+             start=a.start, end=a.end, budget_seconds=a.budget_seconds,
+             all_products=a.all_products, orgs=orgs,
+             max_candidates=a.max_candidates)

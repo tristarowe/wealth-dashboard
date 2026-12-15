@@ -9,8 +9,9 @@
   check（默认，只读）：
     1. 源画像合法性：page_size 必须 <=30，max_pages>=300；
     2. 源健康报告：必须 healthy=True 且索引行数达下限；
-    3. 唯一源注册表：ECD 不得重复绑定；对「名称/身份核唯一 ECD 且历史量级连续」
-       的产品给出可安全自动绑定的候选；多份额/分歧一律只告警不自动绑；
+    3. 唯一源注册表：ECD 不得重复绑定；E227 全库审计要求产品库已成立产品都应有
+       有效 ECD（注册表>别名>ccb_map 任一命中即视为已绑）。对「名称/身份核唯一 ECD
+       + NLC164 严格重叠核」的产品给出可安全自动绑定候选；多份额/分歧一律只告警不自动绑；
     4. 数据口径：复用 tools/check_data.py（结构/万收恒等式/年化/冲突标记）；
     5. 缓存戳：index.html 的 v=YYYYMMDD? 不得早于 data.js 的 asOf；
     6. T-1 收口：排除 nav_gap_report.json 已定性 SOURCE_LAG / NEEDS_REVIEW 的产品后，
@@ -160,13 +161,60 @@ def repair_health(problems):
 
 
 # ---------------- 3. 唯一源注册表 / 自动绑定 ----------------
-def check_bindings(by_name=None, by_ecd=None, ecd_by_name=None, ecd_by_ident=None):
-    """检查重复绑定；有源索引时给出可安全自动绑定的候选。
+def _effective_bound(bindings):
+    """E227：注册表>reg_alias>ccb_map 任一命中都算已绑，不重复生成候选。"""
+    out = {}
+    for reg, meta in bindings.items():
+        ecd = str((meta or {}).get("ecd") or "")
+        if ecd:
+            out[str(reg)] = ecd
+    alias = load_json(os.path.join(HERE, "reg_alias.json"), {}).get("aliases") or {}
+    for reg, meta in alias.items():
+        ecd = str((meta or {}).get("ecd") or "")
+        if ecd and str(reg) not in out:
+            out[str(reg)] = ecd
+    for reg, ecd in (load_json(os.path.join(HERE, "ccb_map.json"), {}) or {}).items():
+        ecd = str(ecd or "")
+        if ecd and str(reg) not in out:
+            out[str(reg)] = ecd
+    return out
 
-    自动绑定三条硬条件（缺一不可）：
+
+def _strict_overlap(x, ecd, mkt, sale, start, end):
+    """E227：NLC164 历史与库内逐点严格重叠（>=2 点、一致率>=80%）。"""
+    try:
+        from sources import ccb
+        rows = ccb.fetch({"ecd": ecd, "mkt": mkt, "sale": sale}, start, end)
+    except Exception:
+        return 0, 0
+    src = {str(r.get("date")): r.get("nav") for r in rows if r.get("date") and r.get("nav")}
+    dates = [str(d) for d in (x.get("dates") or [])]
+    navs = x.get("nav") or []
+    checked = same = 0
+    for d, v in zip(dates, navs):
+        if d not in src or v is None:
+            continue
+        checked += 1
+        try:
+            if abs(float(v) - float(src[d])) < 5e-5:
+                same += 1
+        except (TypeError, ValueError):
+            pass
+    if same >= 2 and same >= checked * 0.8:
+        return same, checked
+    return 0, checked
+
+
+def check_bindings(by_name=None, by_ecd=None, ecd_by_name=None, ecd_by_ident=None):
+    """检查重复绑定；E227 全库审计未绑定产品，并给出可安全自动绑定候选。
+
+    自动绑定四条硬条件（缺一不可）：
       ① 名称或身份核在该名下只有 1 个 ECD（多份额绝不自动绑）；
       ② 该 ECD 尚未绑定给别的 regCode；
-      ③ 源端更新的净值与库内末点同量级（±5%）且单日万份收益在 ±5 内。
+      ③ NLC164 历史与库内重叠 >=2 点逐点一致（差<5e-5），一致率>=80%；
+      ④ 非募集期占位、非现金类单位净值占位。
+    E227：源端日期已经 <= 库内末点也照样审绑定（只绑定，不改净值），
+    避免「已到 T-1 的产品永远没人检查 ECD」。
     """
     by_name = by_name or {}
     by_ecd = by_ecd or {}
@@ -192,13 +240,24 @@ def check_bindings(by_name=None, by_ecd=None, ecd_by_name=None, ecd_by_ident=Non
 
     excluded = nh.load_ecd_excluded()
     cash = nh.load_cash_nav_registry()
+    effective = _effective_bound(bindings)
+    for reg, ecd in cash.items():
+        ecd = str((ecd or {}).get("ecd") or "") if isinstance(ecd, dict) else str(ecd or "")
+        if ecd:
+            effective[str(reg)] = ecd
+            seen[ecd] = str(reg)
+    for reg, ecd in effective.items():
+        seen.setdefault(ecd, str(reg))
     lib, _ = nh.load_js_var(nh.LIB_JS, "PRODUCT_LIBRARY")
     today, _, _ = target_info()
+    start = (datetime.now(CN) - timedelta(days=200)).strftime("%Y-%m-%d")
+    end = datetime.now(CN).strftime("%Y-%m-%d")
     candidates = []
+    missing = []
     for x in lib.get("items", []):
         reg = str(x.get("regCode") or "")
         pid = str(x.get("id") or "")
-        if not reg or reg in bindings or reg in excluded or reg in cash:
+        if not reg or reg in effective or reg in excluded:
             continue
         inc = str(x.get("inception") or "")
         if not inc or inc > today:
@@ -215,34 +274,49 @@ def check_bindings(by_name=None, by_ecd=None, ecd_by_name=None, ecd_by_ident=Non
             ecds = set(ecd_by_ident.get(ik) or ())
             via = "身份核"
         if len(ecds) != 1:
-            continue  # 0 个或同名的多份额：不猜、不绑
+            missing.append({"id": pid, "regCode": reg, "short": short,
+                            "reason": "NLC165名称/身份核无唯一ECD"})
+            continue
         ecd = next(iter(ecds))
         if ecd in seen:
+            missing.append({"id": pid, "regCode": reg, "short": short,
+                            "reason": "ECD %s 已占用" % ecd})
             continue
         hit = by_ecd.get(ecd)
-        if not hit or hit[0] <= cur:
+        if not hit:
+            missing.append({"id": pid, "regCode": reg, "short": short,
+                            "reason": "NLC165索引无此ECD"})
             continue
         date, nav = hit
         if nh.is_pre_inception_placeholder(x, date, nav):
+            missing.append({"id": pid, "regCode": reg, "short": short,
+                            "reason": "募集期占位"})
             continue
         if nav == 1.0 and curnav and abs(float(curnav) - 1.0) > 1e-6:
+            missing.append({"id": pid, "regCode": reg, "short": short,
+                            "reason": "现金类单位净值占位，须走cash_nav"})
             continue
-        if curnav:
-            try:
-                curnav = float(curnav)
-            except (TypeError, ValueError):
-                continue
-            if nav < curnav * 0.95 or nav > curnav * 1.05:
-                continue
-            if abs(nav - curnav) * 10000 > 5:
-                continue
+        mkt, sale = nh.resolve_mkt_sale(reg, x, bindings, ecd=ecd)
+        same, checked = _strict_overlap(x, ecd, mkt, sale, start, end)
+        if same < 2:
+            missing.append({"id": pid, "regCode": reg, "short": short,
+                            "reason": "NLC164严格重叠核 %d/%d 不过" % (same, checked),
+                            "ecd": ecd})
+            continue
         item = {"id": pid, "regCode": reg, "short": short, "ecd": ecd,
-                "via": via, "from": cur, "to": date, "nav": nav}
+                "via": via, "from": cur, "to": date, "nav": nav,
+                "mkt": mkt, "sale": sale, "overlap": same, "checked": checked}
         candidates.append(item)
         problems.append(problem(
             "BIND_CANDIDATE", "warn",
-            "%s %s 可安全绑定唯一 ECD %s（%s命中，%s→%s=%.6f）"
-            % (pid, short, ecd, via, cur or "-", date, nav), **item))
+            "%s %s 可安全绑定唯一 ECD %s（%s命中，NLC164重叠%d/%d，源末点%s→%s）"
+            % (pid, short, ecd, via, same, checked, cur or "-", date), **item))
+        seen[ecd] = reg
+    if missing:
+        problems.append(problem(
+            "BIND_MISSING", "warn",
+            "E227 全库ECD审计：%d只已成立产品仍无有效ECD（详见items；不可用名称猜测补绑）"
+            % len(missing), items=missing, count=len(missing)))
     return problems, candidates
 
 
@@ -259,12 +333,23 @@ def repair_bindings(candidates):
         ecd = str(c["ecd"])
         if any(str((m or {}).get("ecd") or "") == ecd for m in bindings.values()):
             continue
-        bindings[reg] = {
+        overlap = c.get("overlap") or 0
+        checked = c.get("checked") or 0
+        why = ("E227全库ECD审计：唯一ECD+%s命中+NLC164严格重叠核%d/%d一致（源末点%s，%.6f）"
+               % (c["via"], overlap, checked, c.get("to") or "-", c.get("nav") or 0))
+        entry = {
             "ecd": ecd,
             "short": c["short"],
-            "why": ("E207自动绑定：唯一ECD+%s命中+净值量级连续（%s→%s，%.6f）"
-                    % (c["via"], c["from"] or "-", c["to"], c["nav"])),
+            "why": why,
+            "overlap": overlap,
+            "checked": checked,
+            "discoveredAt": now_str(),
         }
+        if c.get("mkt"):
+            entry["mkt"] = c["mkt"]
+        if c.get("sale"):
+            entry["sale"] = c["sale"]
+        bindings[reg] = entry
         done.append("%s(%s)" % (c["short"], reg[-8:]))
     if not done:
         return []
@@ -392,6 +477,8 @@ def run(repair=False, skip_network=False):
         problems = []
         problems += check_profile()[0]
         problems += check_health()
+        p, _ = check_bindings(*index)  # E227：修复后仍要暴露未绑ECD产品，不能被“OK”掩盖
+        problems += p
         problems += check_data_sanity()
         problems += check_stamp()
         problems += check_coverage()
