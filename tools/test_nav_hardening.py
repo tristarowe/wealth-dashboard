@@ -260,6 +260,19 @@ class ChinawealthFallbackTests(unittest.TestCase):
         self.assertTrue(st["cw_stop"])  # 连续 2 次验证失败 -> 停
         self.assertEqual(n[0], 2)
 
+    def test_cw_stop_skipped_reg_marked_pending_not_source_lag(self):
+        """E216：理财网全局停查后，跳过的产品必须标 cwPending，
+        绝不判 SOURCE_LAG「源端无更新」（12-15 添利30号源端有12-14却被误判）。"""
+        st = self._state(lambda reg: ([], {}), budget=5)
+        st["cw_stop"] = True  # 已被前面产品的人机验证触发全局停查
+        x = {"name": "招银理财招睿添利日开30号", "short": "添利30号"}
+        hit, src, diag = ng.find_source(x, "2026-12-11", 1.0011,
+                                        "Z7001626001160", st)
+        self.assertIsNone(hit)
+        # 关键：因 cw_stop 跳过的产品要进 pending_regs，主流程据此标 cwPending，
+        # 不再当「常规源无更新」写进 sourceLag。
+        self.assertIn("Z7001626001160", st.get("cw_pending_regs", set()))
+
 
 class ManualOverrideTests(unittest.TestCase):
     """E210：官方截图人工核实净值必须双锁、可复现、不猜数、不再每天报人工。
@@ -607,6 +620,76 @@ class E215ApiPushSourceTests(unittest.TestCase):
         # 工作区是 CRLF（core.autocrlf=true），上传前必须规范化为 LF 保证 blob sha 一致
         self.assertIn('replace(b"\\r\\n", b"\\n")', src,
                       "workspace_bytes 必须把 CRLF 规范化为 LF")
+
+
+class E216SinglePageToleranceTests(unittest.TestCase):
+    """E216：NLC165 单页偶发抖动不得丢弃整批数据。
+
+    12-15 事故：399 页抓取中任意一页 HTTP 0 空响应即 break 整档、全库当天不写净值；
+    三次重试吃满 job 60min，查漏/推送全被 cancel，源端有 T-1 却停在 T-2。
+    修复：单页重试到成功，仍失败则跳过该页继续，跳过占比<=15% 判健康。
+    """
+
+    def test_fetch_page_has_retry(self):
+        sys.path.insert(0, str(ROOT / "daily"))
+        import nav_holdings_t1 as n
+        src = (ROOT / "daily" / "nav_holdings_t1.py").read_text(encoding="utf-8")
+        self.assertIn("def fetch_nlc165_page(", src,
+                      "必须有模块级单页容错函数，便于回归测试")
+        self.assertIn("E216 单页级容错", src)
+
+    def test_single_page_retry_then_success(self):
+        sys.path.insert(0, str(ROOT / "daily"))
+        import nav_holdings_t1 as n
+        calls = {"n": 0}
+        orig = n.http_get
+        good = ('{"SUCCESS":"true","TOTAL_PAGE":1,"PROD_MARKET_LIST":['
+                '{"Valt_Dt":"20261214","Unit_Ast_NetVal":"1.0011",'
+                '"Fnd_Nm":"测试","IvsmPd_ECD":"TEST001"}]}')
+
+        def fake(url, referer="", timeout=25, legacy=False):
+            calls["n"] += 1
+            if calls["n"] <= 2:
+                return 0, ""  # 前两次抖动
+            return 200, good
+
+        n.http_get = fake
+        try:
+            # 容错函数内部有短暂 sleep，这里只验证重试到成功的语义
+            j, reason = n.fetch_nlc165_page(1, 20, tries=3)
+            self.assertEqual(reason, "", "抖动后应重试成功")
+            self.assertTrue(j, "重试成功后应返回 JSON")
+            self.assertEqual(calls["n"], 3, "应重试到第 3 次才成功")
+        finally:
+            n.http_get = orig
+
+    def test_all_pages_fail_returns_reason(self):
+        sys.path.insert(0, str(ROOT / "daily"))
+        import nav_holdings_t1 as n
+        calls = {"n": 0}
+        orig = n.http_get
+
+        def fake(url, referer="", timeout=25, legacy=False):
+            calls["n"] += 1
+            return 0, ""
+
+        n.http_get = fake
+        try:
+            j, reason = n.fetch_nlc165_page(5, 20, tries=3)
+            self.assertIsNone(j)
+            self.assertTrue(reason, "全失败必须返回 reason 供调用方跳过该页")
+            self.assertEqual(calls["n"], 3)
+        finally:
+            n.http_get = orig
+
+    def test_workflow_retry_reduced_and_budget_raised(self):
+        df = (ROOT / ".github" / "workflows" / "daily-fetch.yml").read_text(encoding="utf-8")
+        self.assertIn("timeout-minutes: 90", df,
+                      "job 预算须提到 90min 留余量，避免重试挤掉推送")
+        self.assertIn("净值攻坚 第 $i/2 次", df,
+                      "净值攻坚重试须降到 2 次防吃满预算")
+        # 单页容错已治本，外层重试不作 3 次放大
+        self.assertIn("E216", df)
 
 
 if __name__ == "__main__":

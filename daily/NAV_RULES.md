@@ -96,6 +96,13 @@ ecd_registry.json 唯一源注册表  >  reg_alias.json 别名  >  ccb_map.json 
 - **推送前防回归**：`tools/test_nav_hardening.py` 把 E191–E206 固化成 12 条断言（页大小消毒、错误页识别、唯一身份跨日累积放行、多份额分歧拦截、ECD 优先于名称、异常跳升拦进人工、现金类 1.0、check_data asOf 模板、自修复画像/重复 ECD）。CI 抓取前跑一次，`.githooks/pre_push_guard.py` 推送前再跑一次；失败即拒绝。
 - **纪律不变**：自动修复只追加比库内更新的点、不回退、不覆盖历史、不猜份额；无法自证的一律进 `NEEDS_REVIEW` 或终检 WARN，等官方截图确认。
 
+### E216 单页级容错（2026-12-15，**勿回退**）
+- **事故**：399 页抓取中任意一页偶发 `HTTP 0 空响应` 即 `break` 整档、把前面已抓的数百页全丢弃，降级档位也恰逢抖动 → `healthy=False` 返回 2 → 当日全库不写净值；外层三次重试（900s×3）吃满 job 60min，查漏/抓数据/同步/微信推送全被 cancel。现场：源端其实健康（本地实测 size20=399页/30=266页均正常），但招睿添利30号等 118 只停在 12-11，而理财网源端已有 12-14（1.0013）。
+- **修复（抓取侧·治本）**：`fetch_nlc165_page(page,size,tries=3)` 单页重试到成功；仍失败则**跳过该页继续抓后面的**，绝不因一页抖动丢弃整批。整档判健康条件改为「无致命错 + 有效 ECD≥500 + 跳过页占比≤15%」，跳过页数/明细写 `nav_source_health.json` 的 `attempts[].skipped_pages/skip_ratio/skipped_detail`，日志打印跳过清单供监控。首 Page 取不到才交给降级档位。
+- **修复（CI 侧·纵深）**：`daily-fetch.yml` job `timeout-minutes` 60→90 留余量；净值攻坚、T-2 查漏的外层重试 3→2（单次 timeout 900/600 不变），避免重试次数放大吃光预算。回归 43→47 条（E216SinglePageToleranceTests 4 条），守卫 a82。
+- **勿回退**：① 单页失败只能跳过该页继续，禁止改回「任意页失败即 break 整档」；② 跳过占比上限 15% 是防「源端整体不稳还硬写」，不得为凑数放宽；③ workflow 重试不得回到 3 次、job 预算不得降回 60；④ 顶层健康门禁仍保留（全档失败 healthy=False 返回 2），E216 只容忍少量抖动页，不是取消门禁。
+- **E216 补充（勿回退）**：理财网因连续人机验证 `cw_stop=True` 全局停查后，`find_source` 对**因 cw_stop 跳过理财网**的产品必须把 reg 记入 `cw_pending_regs`，主流程据此标 `cwPending` 待下轮重试，**绝不判 SOURCE_LAG「源端无更新」**（12-15 招睿添利30号源端理财网已有 12-14=1.0013，却因 cw_stop 跳过被误判 sourceLag 停 12-11——这是 E209「取不到事实≠源端滞后」的残余漏洞）。理财网限频只能跨轮次分批补，不得靠取消限频保护硬查。回归 47→48 条（test_cw_stop_skipped_reg_marked_pending_not_source_lag）。
+
 ---
 
 ## 10. 查漏必须覆盖中国理财网 + 角标不得粉饰漏抓（E208，2026-12-14）

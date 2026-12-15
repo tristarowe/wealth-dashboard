@@ -2,18 +2,23 @@
   "source": "NLC165",
   "healthy": true,
   "page_size": 20,
-  "pages": 398,
-  "rows": 6692,
-  "records": 7949,
+  "pages": 399,
+  "rows": 6726,
+  "records": 7970,
   "attempts": [
     {
       "size": 20,
-      "pages": 398,
-      "records": 7949,
-      "rows": 6692,
-      "reason": ""
+      "pages": 399,
+      "records": 7970,
+      "rows": 6726,
+      "reason": "",
+      "skipped_pages": 0,
+      "skip_ratio": 0.0,
+      "skipped_detail": []
     }
   ],
   "reason": "",
-  "checkedAt": "2026-12-14 11:23:13"
+  "skipped_pages": 0,
+  "note": "",
+  "checkedAt": "2026-12-15 11:55:31"
 }

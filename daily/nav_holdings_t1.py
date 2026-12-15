@@ -749,6 +749,34 @@ def nlc165_url(page, size):
     return NLC165.format(page=page, size=size)
 
 
+def fetch_nlc165_page(page, size, tries=3):
+    """E216 单页级容错：单页偶发抖动重试到成功，返回 (j, reason)。
+
+    reason 非空表示这一页确实取不到（已重试耗尽）；由调用方跳过该页继续，
+    绝不再因一页抖动丢弃整批已抓数据。提升为模块级函数以便回归测试。
+    """
+    last = ""
+    for attempt in range(tries):
+        code, text = http_get(nlc165_url(page, size), referer=NLC165_REF,
+                              timeout=30, legacy=True)
+        if code == 200 and text and not looks_like_ccb_error(text):
+            try:
+                j = json.loads(text)
+            except json.JSONDecodeError:
+                j = None
+            if j is not None and str(j.get("SUCCESS")).lower() == "true":
+                return j, ""
+            last = "SUCCESS/非JSON（页 %s 次 %s）" % (page, attempt + 1)
+        else:
+            if code == 200 and text and looks_like_ccb_error(text):
+                last = "交易失败页（页 %s 次 %s）" % (page, attempt + 1)
+            else:
+                last = "HTTP %s 空响应（页 %s 次 %s）" % (code, page, attempt + 1)
+        if attempt + 1 < tries:
+            time.sleep(0.3 * (attempt + 1))
+    return None, last
+
+
 def pull_nlc165(gap):
     """返回 (by_name, by_ecd) 两个索引，只保留有效净值点。
 
@@ -777,35 +805,31 @@ def pull_nlc165(gap):
     }
     final_by_name, final_by_ecd = {}, {}
     final_ecd_name, final_ecd_ident = {}, {}
+
     for size in sizes:
         by_name, by_ecd = {}, {}
         ecd_by_name, ecd_by_ident, per10k = {}, {}, {}
         records, pages, reason = 0, 0, ""
+        skipped_pages, skipped_detail = 0, []
         page = 1
+        first_ok = False
         max_pages = min(400, prof["max_pages"])
         # E205：30/页时 TOTAL_PAGE 约 266，上限 400 由服务端 total_page 控制退出。
         while page <= 400 and page <= max_pages:
-            # 单页若遇「交易失败」（临时抖动）重试一次，避免整页漏抓。
-            code, text = http_get(nlc165_url(page, size), referer=NLC165_REF,
-                                  timeout=30, legacy=True)
-            if code == 200 and text and looks_like_ccb_error(text):
-                time.sleep(0.2)
-                code, text = http_get(nlc165_url(page, size), referer=NLC165_REF,
-                                      timeout=30, legacy=True)
-            if code != 200 or not text:
-                reason = "HTTP %s 空响应（页大小 %s）" % (code, size)
-                break
-            if looks_like_ccb_error(text):
-                reason = "交易失败页 YDCA03216043（页大小 %s）" % size
-                break
-            try:
-                j = json.loads(text)
-            except json.JSONDecodeError:
-                reason = "非 JSON 响应（页大小 %s）" % size
-                break
-            if str(j.get("SUCCESS")).lower() != "true":
-                reason = "SUCCESS=%s（页大小 %s）" % (j.get("SUCCESS"), size)
-                break
+            j, perr = fetch_nlc165_page(page, size, tries=3)
+            if perr:
+                # E216：单页最终失败——跳过该页继续抓后面的，不丢弃整批。
+                # 首Page失败属整档不可用（拿不到 total_page），交给降级档位处理。
+                if not first_ok:
+                    reason = "首Page取不到（%s）" % perr
+                    break
+                skipped_pages += 1
+                if len(skipped_detail) < 12:
+                    skipped_detail.append("p%s:%s" % (page, perr.split("（")[0]))
+                pages += 1
+                page += 1
+                continue
+            first_ok = True
             arr = j.get("PROD_MARKET_LIST") or []
             if page == 1 and not arr:
                 reason = "首Page无数据（页大小 %s）" % size
@@ -851,24 +875,40 @@ def pull_nlc165(gap):
             page += 1
             if gap:
                 time.sleep(gap)
+        # E216：跳过页占比 <=15% 视为可接受抖动；>15% 说明源端整体不稳，换档重试。
+        skip_ratio = (skipped_pages / pages) if pages else 1.0
+        enough = (not reason) and len(by_ecd) >= MIN_NLC165_ROWS and skip_ratio <= 0.15
         health["attempts"].append({
             "size": size, "pages": pages, "records": records,
             "rows": len(by_ecd), "reason": reason,
+            "skipped_pages": skipped_pages, "skip_ratio": round(skip_ratio, 3),
+            "skipped_detail": skipped_detail,
         })
-        if not reason and len(by_ecd) >= MIN_NLC165_ROWS:
+        if enough:
             final_by_name, final_by_ecd = by_name, by_ecd
             final_ecd_name, final_ecd_ident = ecd_by_name, ecd_by_ident
             NLC_PER10K_BY_ECD = per10k
             NLC165_MKT_BY_ECD, NLC165_INST_BY_ECD = mkt_by_ecd, inst_by_ecd
+            note = ("（跳过 %d/%d 页，占比 %.1f%%）" % (skipped_pages, pages, skip_ratio * 100)
+                    if skipped_pages else "")
             health.update({"healthy": True, "page_size": size, "pages": pages,
-                           "rows": len(by_ecd), "records": records, "reason": ""})
+                           "rows": len(by_ecd), "records": records, "reason": "",
+                           "skipped_pages": skipped_pages, "note": note})
+            if skipped_pages:
+                print("E216 单页容错：%s 档跳过 %d/%d 页（%.1f%%）仍判健康%s" %
+                      (size, skipped_pages, pages, skip_ratio * 100,
+                       "：" + ",".join(skipped_detail) if skipped_detail else ""), flush=True)
             if size != prof["page_size"] or not prof.get("last_good_at"):
                 prof["page_size"] = size
                 prof["last_good_at"] = datetime.now(CN).strftime("%Y-%m-%d %H:%M")
                 save_source_profile(prof)
             break
         if not reason:
-            reason = "有效索引仅 %d 条，低于下限 %d" % (len(by_ecd), MIN_NLC165_ROWS)
+            if len(by_ecd) < MIN_NLC165_ROWS:
+                reason = "有效索引仅 %d 条，低于下限 %d" % (len(by_ecd), MIN_NLC165_ROWS)
+            else:
+                reason = "跳过页过多 %d/%d（%.1f%%>15%%）" % (
+                    skipped_pages, pages, skip_ratio * 100)
             health["attempts"][-1]["reason"] = reason
     if not health["healthy"]:
         health["reason"] = (health["attempts"][-1]["reason"]

@@ -26,13 +26,39 @@ meta = json.loads((ROOT / "daily" / "xhs_note_meta.json").read_text(encoding="ut
 note = (ROOT / "daily" / "xhs_note.md").read_text(encoding="utf-8").strip()
 
 urls = [u for u in (meta.get("imageUrls") or []) if u]
-if not urls:
-    for rel in (meta.get("images") or [])[:1]:
-        urls.append("https://tristarowe.github.io/wealth-dashboard/" + str(rel).replace("\\", "/"))
-if not urls:
+local_rel = None
+for rel in (meta.get("images") or []):
+    local_rel = ROOT / str(rel).replace("\\", "/")
+    break
+
+# E217：微信 Server酱对 GitHub Pages/jsDelivr 图片有防盗链，内嵌图常显示破图
+# （12-15 现场：![图] 裂图，只剩「点此查看原图」链接）。内嵌图改用 qu.ax 直链——
+# 微信内置浏览器可正常加载（upload_quax 已带 Referer 校验）。优先复用 meta.imageUrls
+# 里的 qu.ax 链接，没有就现传一次；最后才回退 Pages 直链。
+def is_wechat_friendly(u):
+    return "qu.ax" in u or ("sct" not in u and "github.io" not in u and "jsdelivr" not in u)
+
+image_url = ""
+for u in urls:
+    if is_wechat_friendly(u):
+        image_url = u
+        break
+if not image_url and local_rel and local_rel.exists():
+    try:
+        sys.path.insert(0, str(ROOT / "daily"))
+        from img_host import upload_quax
+        image_url = upload_quax(local_rel) or ""
+    except Exception as exc:  # noqa: BLE001
+        print("qu.ax 上传失败，回退现有直链：", exc, file=sys.stderr)
+if not image_url and urls:
+    image_url = urls[0]
+if not image_url and local_rel and local_rel.exists():
+    image_url = "https://tristarowe.github.io/wealth-dashboard/" + str(
+        local_rel.relative_to(ROOT)).replace("\\", "/")
+if not image_url:
     raise SystemExit("无可用的小红书图片直链，无法推送")
 
-image_url = urls[0]
+print("wechat image:", image_url)
 title, desp = compose_xhs_push(image_url, note)
 
 print("title:", title)

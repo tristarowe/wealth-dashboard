@@ -325,21 +325,21 @@ body{position:relative;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJ
 .card{min-width:0;height:100%;background:var(--card-bg);border:1px solid var(--card-bd);border-radius:12px;
   padding:13px 12px;border-left:5px solid var(--c);display:flex;flex-direction:column;justify-content:center;gap:8px;
   box-shadow:0 2px 6px rgba(20,50,80,.04)}
-.card .top{display:flex;align-items:flex-start;gap:7px}
+/* E217 布局对齐：名称区固定两行高 → 各卡名称底部齐平；R 角标固定在名称行右上角
+   （不再塞进 meta，杜绝 4 列以上被挤到单独一行）；meta 用固定两列网格，行行对齐。 */
+.card .top{display:flex;align-items:flex-start;gap:6px;min-height:calc(var(--d-nm) * 2.72)}
 /* E170：A 清爽卡片——字号按列宽等比放大（--d-* 由渲染时按 2列×2.0 等档位注入） */
-.card .nm{flex:1;min-width:0;font-size:var(--d-nm);font-weight:800;color:var(--ink-strong);line-height:1.36;
-  overflow-wrap:break-word;word-break:normal}
-.card .rk{flex:none;font-family:ui-monospace,Menlo,monospace;font-size:var(--d-rk);font-weight:800;
-  color:var(--rk-ink);background:var(--rk-bg);border-radius:5px;padding:1px 7px;white-space:nowrap}
-/* E172：列数多（4/5 列）时「募集·成立」放不下一行，允许换行，R 角标自动落到下一行右端，绝不溢出卡片 */
-.card .meta{font-size:var(--d-meta);color:var(--ink-soft);line-height:1.35;display:flex;flex-wrap:wrap;
-  align-items:center;gap:2px 4px}
-.card .meta .kv{display:inline-flex;align-items:center;gap:3px;white-space:nowrap}
-/* E170：R 等级角标移到「募集·成立」行右端，产品名独占整行宽度 → 大字号下名称不再被挤到换行 */
-.card .meta .rk{margin-left:auto;font-family:ui-monospace,Menlo,monospace;font-size:var(--d-rk);font-weight:800;
-  color:var(--rk-ink);background:var(--rk-bg);border-radius:5px;padding:1px 7px;white-space:nowrap}
-.card .meta .k{color:var(--muted)}
-.card .meta .v{color:var(--ink-strong);font-weight:800}
+.card .nm{flex:1;min-width:0;min-height:calc(var(--d-nm) * 2.72);font-size:var(--d-nm);font-weight:800;
+  color:var(--ink-strong);line-height:1.36;overflow-wrap:break-word;word-break:normal}
+/* E217：R 角标永远在名称行右上角，与名称同排、不换行、不被 meta 挤压 */
+.card .rk{flex:none;align-self:flex-start;font-family:ui-monospace,Menlo,monospace;font-size:var(--d-rk);
+  font-weight:800;color:var(--rk-ink);background:var(--rk-bg);border-radius:5px;padding:1px 7px;white-space:nowrap}
+/* E217：募集/成立各占一行，label 定宽 → 所有卡片日期横向、纵向都对齐 */
+.card .meta{font-size:var(--d-meta);color:var(--ink-soft);line-height:1.35;
+  display:grid;grid-template-columns:max-content 1fr;column-gap:4px;row-gap:1px}
+.card .meta .kv{display:contents}
+.card .meta .k{color:var(--muted);white-space:nowrap}
+.card .meta .v{color:var(--ink-strong);font-weight:800;white-space:nowrap}
 /* E176：成立日超过募集起始日 T+2（自然日）标红提醒 */
 .card .meta .v.late{color:#C62828;font-weight:900}
 /* E175：柔和卡片——攻略白底细边、圆角小容器 */
@@ -445,13 +445,15 @@ def render_html_page(lane_rows, date_cn, total_count, today="", scale_override=N
             est = md_day(p["establish"]) if p.get("establish") else "—"
             late_cls = " late" if late_establish(st, p.get("establish") or "") else ""
             rk = html.escape(p.get("risk") or "")
+            # E217：R 角标固定在名称行右上角；募集/成立各占一行，label 定宽对齐。
             cards.append(
                 f'<div class="card" style="grid-column:{li + 1};grid-row:{ri + 2};--c:{c}">'
-                '<div class="top"><span class="nm">' + html.escape(short_label(p)) + '</span></div>'
+                '<div class="top"><span class="nm">' + html.escape(short_label(p)) + '</span>'
+                + (f'<span class="rk">{rk}</span>' if rk else "")
+                + '</div>'
                 + '<div class="meta">'
                 + f'<span class="kv"><span class="k">募集</span><span class="v">{html.escape(span)}</span></span>'
                 + f'<span class="kv"><span class="k">成立</span><span class="v{late_cls}">{html.escape(est)}</span></span>'
-                + (f'<span class="rk">{rk}</span>' if rk else "")
                 + '</div>'
                 + '</div>'
             )

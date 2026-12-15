@@ -1107,3 +1107,17 @@
 - **根因链**：① 今早 daily-fetch 卡在 step9 净值攻坚（E214），后续步骤没跑完 → `fetch_data.py`（data.js 时间戳 + 持仓净值唯一写入点）没成功执行 → data.js `fetchedAt` 停在 12-14 09:07；② 页面顶部「数据更新」渲染自 `DATA.fetchedAt`（dashboard.js `hero-report`），DATA 来自 **data.js**，不是 library.js——所以即便 library 已更新到 12-15，页面仍显示 12-14；③ 持仓4只：交银19号/建信35号官网源在、手动重跑 fetch_data 抓到 12-14；信银165号 library 已由 nav_sites 官网直连抓到 12-14，但 `sync_nav_data.py` 回填在旧 library 上跑出 0 只——必须用远端新 library.js 重跑才回填成功；中邮45号官网源端最新就是 12-11（实测「一致 0/0」= 历史匹配可信、源端真滞后），按 E209 不猜数。
 - **修复**：① 手动重跑 fetch_data.py（data.js fetchedAt→12-15 10:55，交银/建信→12-14）；② 同步远端新 library.js 到本地后重跑 sync_nav_data.py（信银165回填 12-14）；③ bump 缓存戳 20261214h→20261215a；④ 只推 data.js/stats.json/戳文件，**绝不推本地旧 library**（远端 library 143只已到12-14，本地旧库会把数据倒退）；⑤ 线上预览 sync+覆盖+抓包核验。
 - **勿回退**：`fetch_data.py` 是「数据更新」时间戳唯一写入点，workflow 调用必须带 `timeout 600`（E215b），否则卡死会让时间戳静默停在前一天。data.js 与 library.js 是两条独立链路，library 更新≠data.js 更新，前端去重按 data.js 优先——持仓净值必须靠 sync_nav_data 按 regCode 回填，且回填要用**最新** library。回归 42→43 条，守卫 daily-fetch.yml 加 fetch_data timeout 标记。
+
+## E216 净值大面积停12-11：单页抖动丢弃整批 + 重试吃满预算（2026-12-15）
+- **用户诉求**：截图盈亏汇总一大半产品净值停 12-11（今天 12-15），「每天修每天坏非常不合理」，要求给出完全避免抓错/漏抓/慢抓的方案并自检跑通。
+- **现场**：本地实测主源健康（NLC165 size20=399页、size30=266页均正常返回）；理财网实测招睿添利30号 reg=Z7001626001160 源端已有 12-14=1.0013（库里停 12-11=1.0011，单日万份+2.0 在±5内不会拦）——**源端有数据，是漏抓不是滞后**。
+- **根因（两层）**：① 抓取侧：`pull_nlc165` 抓 266~399 页，任意一页偶发 `HTTP 0 空响应` 即 `break` 整档、丢弃前面已抓的全部页，降级档位也恰逢抖动 → `healthy=False` 返回 2 → 当日全库不写净值。云端 08:07 run 日志实证：size20 抓到第388页/7758条后一页 HTTP 0 → 整档作废，size30/10/5 全空 → 判不健康。② CI 侧：外层三次重试（900s×3）吃满 job 60min，step11 查漏被 cancel、step12-25（抓数据/同步/推送）全 skipped——这就是「源端有 T-1 却停 T-2」且推送没发的直接原因。
+- **修复（治本+纵深）**：① 抓取侧新增 `fetch_nlc165_page()` 单页级容错（重试3次到成功，仍失败跳过该页继续，绝不整批作废），判健康改为「有效ECD≥500 + 跳过页≤15%」，跳过明细写健康报告；② CI 侧 job timeout 60→90、净值攻坚与查漏外层重试 3→2；③ 回归 43→47 条（E216SinglePageToleranceTests），守卫 a82；④ 同步 NAV_RULES 第9节。
+- **自检**：单页容错单元测试（抖动后重试成功/全失败返reason）通过；真实全量抓取 399页/6726 ECD/7970记录/healthy=true/0跳过通过；4列泳道 R 角标同行 5/5 通过；check_data 0 告警；47条防回归全过。
+- **勿回退**：单页失败只能跳过该页继续，禁止改回「任意页失败即 break 整档」；跳过占比≤15% 是防源端整体不稳硬写，不得放宽；workflow 重试不得回3次、job预算不得降回60；顶层健康门禁保留，E216 只容忍少量抖动页不是取消门禁。
+
+### E216 补充：cw_stop 跳过理财网被误判 SOURCE_LAG（2026-12-15）
+- **现场**：正式查漏补了 157 只到 12-14（12-14 从4→132只），但招睿添利30号（reg=Z7001626001160）仍停 12-11 被判 sourceLag「所有官方源最新点未超过库内」。实测理财网源端有 12-14=1.0013（默认份额132173A），库里 12-11=1.0011，单日万份+2.0 在±5内本该自动补。
+- **根因**：理财网连续 2 次人机验证失败触发 `cw_stop=True` 全局停查（本轮 cwCalls=6 即停）。查漏跑到添利30号时 `cw_stop` 已 True → `find_source` 第218行条件不满足，**根本没查理财网、没进 except 记 cw_pending_regs** → diag=[] 且 pending=False → 主流程判 SOURCE_LAG。这是 E209「取不到源端事实≠源端真滞后」纪律的残余漏洞：全局停查导致的跳过没被标记为"未核实"。
+- **修复**：`find_source` 加 `elif reg and cw_stop: state.cw_pending_regs.add(reg)`，主流程据此标 cwPending 待下轮重试，不再误判 sourceLag。回归 47→48 条（test_cw_stop_skipped_reg_marked_pending_not_source_lag），守卫 a83。
+- **勿回退**：理财网限频是第三方保护，不得取消；限频期产品只能跨轮次分批补，不得硬查；cw_stop 后跳过产品必须标 pending 而非 sourceLag。

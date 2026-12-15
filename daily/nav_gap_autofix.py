@@ -243,6 +243,11 @@ def find_source(x, cur, curnav, reg, state):
             # 让该产品在报告 sourceLag 条目里带 cwPending=true，可追溯、不误报 WARN。
             state["cw_pending"] = state.get("cw_pending", 0) + 1
             state.setdefault("cw_pending_regs", set()).add(reg)
+    elif reg and state.get("cw_stop"):
+        # E216（勿回退）：理财网已因连续人机验证全局停查。后续产品根本没查理财网，
+        # 绝不能判 SOURCE_LAG「源端无更新」——这是「取不到事实≠源端滞后」的残余漏洞
+        # （12-15 添利30号源端有 12-14 却被判 sourceLag 即此）。标记 pending 待下轮重试。
+        state.setdefault("cw_pending_regs", set()).add(reg)
 
     # E209：区分「源端确实没更新」与「本轮没拿到任何源端事实」。
     # 后者包括：① 绑了唯一ECD但主源无此条（产品下架/编码变更）；② 理财网限频未查成。
