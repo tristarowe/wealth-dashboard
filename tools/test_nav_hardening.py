@@ -762,5 +762,39 @@ class E220BocEcdTests(unittest.TestCase):
                          "少于2个重叠点必须拒绝")
 
 
+class E221PngIntegrityTests(unittest.TestCase):
+    """E221（2026-12-15）：微信裂图真凶是 PNG 被 git CRLF 转换破坏文件头。
+
+    12-15 图片 PNG 签名 89 50 4E 47 0D 0A 1A 0A 中的 0D 0A 被 core.autocrlf
+    转成 0A，文件头损坏 → 微信/浏览器都打不开，但字节数与 Content-Type 正常，
+    E218 的「字节一致性」校验放行了坏图。修复：.gitattributes 禁二进制换行转换
+    + 推送前 PIL verify + PNG 签名校验。
+    """
+
+    def test_gitattributes_protects_binary(self):
+        f = ROOT / ".gitattributes"
+        self.assertTrue(f.exists(), "必须有 .gitattributes 保护二进制文件")
+        s = f.read_text(encoding="utf-8")
+        self.assertIn("*.png", s)
+        self.assertRegex(s, r"\*\.png\s+-text", "*.png 必须 -text 禁止换行转换")
+
+    def test_current_png_valid(self):
+        from PIL import Image
+        p = ROOT / "snapshots" / "xhs" / "xhs-20261215-01.png"
+        raw = p.read_bytes()
+        self.assertTrue(raw.startswith(b"\x89PNG\r\n\x1a\n"),
+                        "推送图 PNG 签名必须完整，损坏会被微信判裂图")
+        im = Image.open(p)
+        im.verify()
+        im2 = Image.open(p)
+        self.assertEqual(im2.size, (1080, 1440))
+
+    def test_push_script_checks_png_signature(self):
+        src = (ROOT / "tools" / "push_xhs_preview.py").read_text(encoding="utf-8")
+        self.assertIn("assert_local_image_valid", src)
+        self.assertIn("pngsig", src, "远端图也要验 PNG 签名，防 CDN 缓存坏图")
+        self.assertIn("E221", src)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -65,6 +65,28 @@ SERVER_UA = "curl/7.68.0"
 # 本地图的精确字节数——用于识别 CDN 是否返回了旧图（新/旧布局字节数不同）。
 local_bytes = len(local_rel.read_bytes()) if (local_rel and local_rel.exists()) else 0
 
+# E221（2026-12-15）：字节数一致 ≠ 图片有效。12-15 裂图真凶是 core.autocrlf=true
+# 把 PNG 签名 89 50 4E 47 0D 0A 1A 0A 中的 0D 0A 转成 0A，文件头损坏，
+# 微信必然打不开，但字节数只差 0、Content-Type 仍是 image/png，旧校验放行了坏图。
+# 推送前必须用 PIL verify() 验证本地图是真的可解码图片 + PNG 签名正确。
+def assert_local_image_valid():
+    from PIL import Image as _Image
+    if not local_rel or not local_rel.exists():
+        raise SystemExit("本地图不存在，拒绝推送")
+    raw = local_rel.read_bytes()
+    if not raw.startswith(b"\x89PNG\r\n\x1a\n"):
+        raise SystemExit(
+            "E221 本地图 PNG 签名损坏（%s）：疑似被 git 换行转换破坏，拒绝推送" %
+            raw[:8].hex())
+    try:
+        im = _Image.open(local_rel)
+        im.verify()
+    except Exception as exc:
+        raise SystemExit("E221 本地图无法解码（%s），拒绝推送" % str(exc)[:80])
+    print("local image verified: PNG %s %dB" % (raw[:8].hex(), len(raw)))
+
+assert_local_image_valid()
+
 def verify_image_url(u):
     """服务端 UA 实测：200 + image/* + 字节数与本地图一致（防 CDN 返回旧图）。
     返回 (ok, detail)。"""
@@ -81,13 +103,19 @@ def verify_image_url(u):
         r = requests.get(u + sep + "t=" + str(int(time.time())),
                          headers={"User-Agent": SERVER_UA}, timeout=30)
         ct = r.headers.get("Content-Type", "").split(";")[0]
+        # E221：远端返回的字节本身必须是有效 PNG（签名正确），防 CDN 缓存了
+        # 被换行转换破坏的坏图——只验字节数/Content-Type 会让坏图蒙混过关。
+        png_ok = r.content.startswith(b"\x89PNG\r\n\x1a\n")
         # 内容一致性：字节数须与本地图完全相同（±2 容忍 HTTP 传输差异）；
         # 若本地图不可用（local_bytes=0）则退化为「image/* 且 >100KB」。
         if local_bytes:
-            ok = (r.status_code == 200 and ct.startswith("image/") and abs(len(r.content) - local_bytes) <= 2)
+            ok = (r.status_code == 200 and ct.startswith("image/") and png_ok
+                  and abs(len(r.content) - local_bytes) <= 2)
         else:
-            ok = (r.status_code == 200 and ct.startswith("image/") and len(r.content) >= 100000)
-        return ok, "HTTP %s %s len=%d local=%d" % (r.status_code, ct, len(r.content), local_bytes)
+            ok = (r.status_code == 200 and ct.startswith("image/") and png_ok
+                  and len(r.content) >= 100000)
+        return ok, "HTTP %s %s pngsig=%s len=%d local=%d" % (
+            r.status_code, ct, png_ok, len(r.content), local_bytes)
     except Exception as exc:  # noqa: BLE001
         return False, repr(exc)[:120]
 

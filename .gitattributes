@@ -1,0 +1,13 @@
+# E221（2026-12-15）：禁止 Git 对二进制文件做换行符转换。
+# 根因：core.autocrlf=true 且仓库原先无 .gitattributes，Git 把 .png 当文本，
+# 将 PNG 签名中的 0D 0A 转成 0A 并插入 00，破坏文件头（微信裂图真凶）。
+# 所有图片/压缩/PDF 一律 -text，绝不做换行转换。
+*.png  -text
+*.jpg  -text
+*.jpeg -text
+*.gif  -text
+*.webp -text
+*.ico  -text
+*.pdf  -text
+*.zip  -text
+*.pyc  -text
