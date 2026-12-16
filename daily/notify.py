@@ -8,6 +8,8 @@ from pathlib import Path
 
 import requests
 
+# E233：排查报告改走邮件（收益长图/新品预告仍走微信 Server酱）
+import mailer
 from img_host import upload
 from push_once import (already_pushed_today, force_enabled, has_sent_today,
                        mark_sent, mark_skipped, status_text, today_str)
@@ -386,7 +388,7 @@ def main():
         mark_skipped("newprod", "无新品预告数据")
 
     # E128：同一天只推一次，收益 + 新品之后把排查报告作为第三条一起发出。
-    # 若 09:00 云端排查已经推过报告，这里直接跳过，避免同日重复。
+    # E233：排查报告改走邮件；收益/新品仍走微信。若 09:00 云端已推过报告则跳过，避免重复。
     if has_sent_today("bugcheck"):
         print("当日排查报告已推送，本轮跳过该条：", status_text(), file=sys.stderr)
     else:
@@ -394,11 +396,11 @@ def main():
         rp_desp = cloud_bugcheck_report()
         if "--test" in sys.argv:
             rp_title = "【测试】" + rp_title
-        if send(rp_title, rp_desp):
-            mark_sent("bugcheck", "首轮三连推已包含排查报告")
+        if mailer.send(rp_title, rp_desp):
+            mark_sent("bugcheck", "首轮三连推已包含排查报告（邮件）")
         else:
             _queue_pending("排查报告", rp_title, rp_desp)
-            print("Server酱额度用尽：排查报告已入队待补推（不当作已处理）", file=sys.stderr)
+            print("排查报告邮件未送达，已入队待补推（不当作已处理）", file=sys.stderr)
 
     # 2026-11-24：推送本身成功（send 未抛异常即成功）就返回 0；
     # 长图/新品图缺失已回退文字推送，不能让整条 CI 误报 failure

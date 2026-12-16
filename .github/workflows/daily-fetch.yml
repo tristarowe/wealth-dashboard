@@ -51,6 +51,16 @@ on:
         options:
           - "false"
           - "true"
+      force_fast:
+        # E231：手动强制极速推送（跳过全库加固，只跑收益链快速推送）。
+        # 用于老轮被加固步骤卡住时，立即补一轮极速推送，不必等其跑完。
+        description: "强制极速推送（跳过加固，立即推收益长图）：true=极速 / false=按时间自动"
+        required: false
+        default: "false"
+        type: choice
+        options:
+          - "false"
+          - "true"
 
 permissions:
   contents: write
@@ -165,6 +175,7 @@ jobs:
       - name: 运行模式判定（E231 早间极速 vs 全天加固）
         env:
           PYTHONIOENCODING: utf-8
+          FORCE_FAST: ${{ inputs.force_fast }}
         run: |
           python - <<'PY'
           from datetime import datetime, timezone, timedelta
@@ -172,8 +183,14 @@ jobs:
           bj = datetime.now(timezone(timedelta(hours=8)))
           # 只有 08:00–08:59 主轮走极速；09:00 外部 dispatch 及晚轮 21:50
           # 都走全天加固（前者保证加固当日就有轮次兜底，不依赖易掉档的晚轮）。
-          fast = 'true' if bj.hour == 8 else 'false'
-          print("运行模式: %s（北京 %s）" % ("早间极速推送" if fast=='true' else "全天加固", bj.strftime("%H:%M")), flush=True)
+          # force_fast=true 手动强制极速（老轮被加固卡住时立即补推）。
+          if os.environ.get('FORCE_FAST') == 'true':
+              fast = 'true'
+              why = '手动强制极速'
+          else:
+              fast = 'true' if bj.hour == 8 else 'false'
+              why = '按时段'
+          print("运行模式: %s（北京 %s，%s）" % ("极速推送" if fast=='true' else "全天加固", bj.strftime("%H:%M"), why), flush=True)
           with open(os.environ['GITHUB_ENV'], 'a') as f:
               f.write('FAST_PUSH=%s\n' % fast)
           PY
@@ -411,8 +428,15 @@ jobs:
         id: nav_selfheal
         env:
           PYTHONIOENCODING: utf-8
+          FAST_PUSH: ${{ env.FAST_PUSH }}
         run: |
-          python daily/nav_selfheal.py --repair
+          # E231 极速模式：跳过 TAIL_LAG 的 900s 二次查漏（明面查漏步骤已跳过，
+          # 若终检再拉起会白等 15 分钟阻塞推送）。加固留待 09:00 轮/晚轮执行。
+          if [ "$FAST_PUSH" = "true" ]; then
+            python daily/nav_selfheal.py --repair --skip-coverage-repair
+          else
+            python daily/nav_selfheal.py --repair
+          fi
           echo "NAV_SELFHEAL_OK=1" >> "$GITHUB_ENV"
 
       - name: 提交数据
@@ -533,6 +557,13 @@ jobs:
         env:
           PYTHONIOENCODING: utf-8
           SERVERCHAN_SENDKEY: ${{ secrets.SERVERCHAN_SENDKEY }}
+          # E233：排查报告改走邮件；收益长图/新品预告仍走微信。SMTP 凭据只在 Actions Secret。
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_PORT: ${{ secrets.SMTP_PORT }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASS: ${{ secrets.SMTP_PASS }}
+          MAIL_TO: ${{ secrets.MAIL_TO }}
+          MAIL_FROM: ${{ secrets.MAIL_FROM }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python daily/notify.py
 

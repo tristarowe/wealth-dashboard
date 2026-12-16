@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-15a97",
+  "version": "2026-12-16a01",
   "protected": {
     "index.html": [
       "mv-under",
@@ -1212,7 +1212,9 @@
       "timeout 600 python daily/nav_gap_autofix.py",
       "timeout 600 python daily/fetch_data.py",
       "单页容错已在脚本内治本",
-      "for i in 1 2; do"
+      "for i in 1 2; do",
+      "SMTP_HOST: ${{ secrets.SMTP_HOST }}",
+      "E233：排查报告改走邮件"
     ],
     "tools/sync_pages.py": [
       "def guard_marks"
@@ -1566,18 +1568,33 @@
       "E165：Server酱 Turbo 渲染时把单个换行吞成空格",
       "XHS_NOTE = Path(__file__).resolve().parent / \"xhs_note.md\"",
       "早间新品推送改用小红书图文（E158）",
-      "mark_sent(\"newprod\", \"建行新品图文已推送\" if xhs else \"新品预告已推送\")"
+      "mark_sent(\"newprod\", \"建行新品图文已推送\" if xhs else \"新品预告已推送\")",
+      "import mailer",
+      "if mailer.send(rp_title, rp_desp):"
     ],
     "daily/notify_report.py": [
-      "from notify import send",
+      "from mailer import send",
       "PUSH_REPORT",
       "has_sent_today(\"bugcheck\")",
-      "mark_sent(\"bugcheck\""
+      "mark_sent(\"bugcheck\"",
+      "通过邮件推送（E233）"
+    ],
+    "daily/mailer.py": [
+      "def configured(",
+      "def send(title, desp):",
+      "SMTP_HOST",
+      "SMTP_SSL",
+      "starttls",
+      "MIMEMultipart(\"alternative\")",
+      "E233"
     ],
     ".github/workflows/bugcheck-report.yml": [
       "workflow_dispatch",
       "notify_report.py",
       "secrets.SERVERCHAN_SENDKEY",
+      "secrets.SMTP_HOST",
+      "secrets.MAIL_TO",
+      "邮件推送排查报告（E233）",
       "提交排查推送标记（E128/E131）",
       "python tools/commit_push_state.py || echo \"::warning::排查推送标记提交失败，请排查\""
     ],
@@ -1587,6 +1604,8 @@
       "python daily/cloud_bugcheck.py",
       "GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}",
       "SERVERCHAN_SENDKEY: ${{ secrets.SERVERCHAN_SENDKEY }}",
+      "SMTP_HOST: ${{ secrets.SMTP_HOST }}",
+      "MAIL_TO: ${{ secrets.MAIL_TO }}",
       "contents: write",
       "提交排查推送标记（E128/E131，首轮已推时本步无变化）",
       "python tools/commit_push_state.py || echo \"::warning::排查推送标记提交失败，请排查\""
@@ -1613,7 +1632,9 @@
       "nav_gap_report.json",
       "E207",
       "E209",
-      "其中%d只源端事实未取到"
+      "其中%d只源端事实未取到",
+      "import mailer",
+      "ok = mailer.send(title, report)"
     ],
     "daily/bugcheck_watchdog.py": [
       "2026-11-25 06:00",
@@ -1715,7 +1736,8 @@
       "## E226 持有期与期数写反",
       "## E227 产品库全量ECD必绑审计",
       "## E228 成立日+历史指纹锁定 D/I 份额",
-      "## E229 nlc164_fallback 返回值解包崩溃"
+      "## E229 nlc164_fallback 返回值解包崩溃",
+      "## E233 排查报告改走邮件推送、取消微信那条"
     ],
     "daily/heal_data.py": [
       "CI 数据自愈：清除数据文件中的 git 冲突标记",
@@ -1751,7 +1773,9 @@
       "E129",
       "def _items(",
       "def main(",
-      "from notify import send",
+      "from notify import send as wx_send",
+      "import mailer",
+      "sender = mailer.send if kind == \"排查报告\" else wx_send",
       "（补推）"
     ],
     "tools/commit_push_pending.py": [
@@ -1763,7 +1787,8 @@
     ".github/workflows/bugcheck-retry.yml": [
       "E129",
       "bugcheck-retry",
-      "cron: \"5 16 * * *\"",
+      "cron: \"50 0 * * *\"",
+      "SMTP_HOST: ${{ secrets.SMTP_HOST }}",
       "python daily/push_pending.py",
       "python tools/commit_push_pending.py"
     ],
