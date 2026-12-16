@@ -1,7 +1,7 @@
 (function () {
   /* 版本标记：index.html 的 boot() 据此识别旧缓存脚本并强制以时间戳重载
-     E138：产品数三处口径统一（顶部/持仓汇总/交易流水），缓存戳 20261216e */
-  window.__NP_LAYOUT_VERSION = '20261216e';
+     E138：产品数三处口径统一（顶部/持仓汇总/交易流水），缓存戳 20261216f */
+  window.__NP_LAYOUT_VERSION = '20261216f';
   var DATA = window.REPORT_DATA;
   if (!DATA || !Array.isArray(DATA.products)) return;
 
@@ -694,6 +694,14 @@
       dates = dates.concat([date]);
       navs = navs.concat([nav]);
     }
+    /* E244：手工产品每日抓取已回填完整 history，但 per10k 一直全是 null，
+       导致「今日收益/今日万收」因 incomePending(lastPer=null) 恒显示「—」。
+       按后端同款口径由净值差补算每万份收益：per10k[k]=(nav[k]-nav[k-1])*10000。
+       只有 1 个点（成立日占位）时仍保留 null，避免凭空造收益。 */
+    var pers = dates.map(function () { return null; });
+    for (var pi = 1; pi < navs.length; pi++) {
+      pers[pi] = Math.round((navs[pi] - navs[pi - 1]) * 10000 * 100) / 100;
+    }
     return {
       id: m.id,
       name: m.name,
@@ -708,7 +716,7 @@
       raiseStart: '', raiseEnd: '',
       dates: dates,
       nav: navs,
-      per10k: dates.map(function () { return null; }),
+      per10k: pers,
       latestDate: dates[dates.length - 1] || date,
       latestNav: navs[navs.length - 1] || null,
       manual: true
@@ -2698,7 +2706,7 @@
         markPoint/markLine + SVG 渲染器（约 500KB，gzip 173KB），并在首屏 init 后
         立即用 fetch 预热 HTTP 缓存、load 完成后空闲注入脚本——用户读首屏这几秒里
         图库已就绪，切到趋势页几乎不再等待。 */
-  var CHART_URL = './_shared/js/echarts.slim.js?v=20261216e';
+  var CHART_URL = './_shared/js/echarts.slim.js?v=20261216f';
   function injectEcharts() {
     if (window.echarts || window.__ECHARTS_INJECTED__) return;
     window.__ECHARTS_INJECTED__ = true;

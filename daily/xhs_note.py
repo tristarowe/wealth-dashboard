@@ -366,6 +366,20 @@ body{position:relative;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJ
 .guide .col.buy .step{margin-bottom:9px}
 /* E180：声明文字贴到图片最底边（原底部留白 52px → 0，仅剩 body 自身 20px 内边距） */
 .warn{flex:none;text-align:center;font-size:21px;color:var(--muted);margin:5px 0 0;font-weight:600}
+/* E243：单列卡片≥5 时启用紧凑版式（.lanes.compact）——压缩卡片内边距/攻略行距，
+   让 6 行卡片 + 抢购攻略在 1080×1440 内完整显示，不再裁掉攻略底部。字号仍走 --d-* 保持可读。 */
+.lanes.compact{padding:10px 12px;gap:8px 12px}
+.lanes.compact .card{padding:8px 10px;gap:5px}
+.lanes.compact .card .top,.lanes.compact .card .nm{min-height:calc(var(--d-nm) * 2.3)}
+.compact~.wm-slot{min-height:34px}
+.guide.compact{padding:10px 12px;gap:6px}
+.guide.compact h3{font-size:31px}
+.guide.compact .notice{font-size:19px;padding:6px 10px;line-height:1.3}
+.guide.compact .col{padding:8px 10px}
+.guide.compact .col h4{font-size:23px;margin-bottom:5px}
+.guide.compact .step{font-size:20px;line-height:1.3;margin-bottom:5px}
+.guide.compact .step .n{width:26px;height:26px;font-size:15px}
+.warn.compact{font-size:19px;margin-top:3px}
 /* E170：版式「A 清爽卡片」泳道网格——时间轴 .tl/.row 结构已废弃删除；
    卡片/表头字号统一走 --d-* 变量，按列宽等比放大：单列×2.4、双列×2.0、三列×1.42、四列×1.10。 */
 """
@@ -457,12 +471,17 @@ def render_html_page(lane_rows, date_cn, total_count, today="", scale_override=N
                 + '</div>'
             )
         max_rows = max(max_rows, len(items))
+    # E243：单列卡片多（≥5 行）时整页走紧凑版式，防 1440px 画布把抢购攻略裁掉
+    tight = max_rows >= 5
+    lane_cls = 'lanes compact' if tight else 'lanes'
+    guide_cls = 'guide compact' if tight else 'guide'
+    warn_cls = 'warn compact' if tight else 'warn'
     lanes = (
-        f'<div class="lanes" style="--cols:{n_lanes};--rows:{max_rows}">'
+        f'<div class="{lane_cls}" style="--cols:{n_lanes};--rows:{max_rows}">'
         + "".join(heads) + "".join(cards) + '</div>'
     )
     guide = (
-        '<div class="guide"><h3>抢购攻略</h3>'
+        f'<div class="{guide_cls}"><h3>抢购攻略</h3>'
         '<div class="notice">⚠️ 仅当日新品可搜 · 9点前买入无效 · 余额只留购买金额（其它可暂存龙钱宝）</div>'
         '<div class="cols">'
         '<div class="col"><h4>抢前准备</h4>'
@@ -483,7 +502,7 @@ def render_html_page(lane_rows, date_cn, total_count, today="", scale_override=N
         + lanes
         + '<div class="wm-slot"><div class="xhs-wm"><span>📕95088452077</span></div></div>'
         + guide
-        + '<div class="warn">理财非存款 · 投资须谨慎 · 以产品说明书为准</div>'
+        + f'<div class="{warn_cls}">理财非存款 · 投资须谨慎 · 以产品说明书为准</div>'
         + '<div class="xhs-sign">From 美美吃上了</div>'
     )
     return f"<!doctype html><html><head><meta charset=utf-8><style>{CSS}{vars_css}</style></head><body>{body}</body></html>"
@@ -641,19 +660,33 @@ def main():
     _dt = datetime.strptime(base_date, "%Y-%m-%d")
     date_cn = f"{_dt.month:02d}月{_dt.day:02d}日 周{WD[_dt.weekday()]}"
 
-    # E170：A 清爽卡片——字号按列宽等比放大（2列×2.0 即产品名 36px），再实测防溢出
+    # E170/E243：字号按列宽等比放大（2列×2.0 即产品名 36px），再实测防溢出。
+    # E243：单列≥5 卡片走紧凑版式后，二分搜索最大的「能装进 1440px」字号档位，
+    #       避免旧逻辑每轮只降 0.04、14 轮到 1.25 仍溢出把抢购攻略裁掉。
     n_lanes = max(len(lane_rows), 1)
-    scale = scale_for_lanes(n_lanes)
-    doc = None
-    for _ in range(14):
+    max_rows = max([len(items) for _, items in lane_rows] or [1])
+    hi = scale_for_lanes(n_lanes)   # 起始档位（只读，不修改全局缩放函数）
+    if max_rows >= 5:
+        hi = min(hi, 1.3)           # 紧凑版式的可读上限，再大浪费搜索轮次
+    lo = 0.5
+    best_doc, best_scale = None, lo
+    for _ in range(16):  # 二分足够收敛到 0.02 精度
+        mid = round((hi + lo) / 2, 2)
         doc = render_html_page(lane_rows, date_cn, len(products), today=base_date,
-                               scale_override=scale)
+                               scale_override=mid)
         if measure_bottom(doc) <= 1440:
+            best_doc, best_scale = doc, mid
+            lo = mid
+        else:
+            hi = mid
+        if hi - lo <= 0.02:
             break
-        scale = round(scale - 0.04, 2)
-        if scale <= 0.5:
-            break
-    print(f"泳道卡片字号档位 scale={scale}（{n_lanes} 列 {len(products)} 只）", flush=True)
+    if best_doc is None:  # 兜底：最小档位也装不下时直接用（理论上 0.5+紧凑必然放得下）
+        best_scale = lo
+        best_doc = render_html_page(lane_rows, date_cn, len(products), today=base_date,
+                                    scale_override=lo)
+    doc, scale = best_doc, best_scale
+    print(f"泳道卡片字号档位 scale={scale}（{n_lanes} 列 {len(products)} 只 / 单列最多 {max_rows} 行）", flush=True)
     docs = [doc]
     made = shoot(docs, OUT_DIR, date_compact)
 

@@ -1282,6 +1282,29 @@ class E236NoticeEcdTests(unittest.TestCase):
         self.assertNotIn("pip install requests\n", wf)
         self.assertIn("tools/inspect_manual.py --fetch", wf)
 
+    def test_E243_xhs_compact_layout(self):
+        """单列≥5 卡片时启用紧凑版式 + 二分选档，防抢购攻略被 1440px 画布裁掉。"""
+        src = (ROOT / "daily" / "xhs_note.py").read_text(encoding="utf-8")
+        self.assertIn("E243", src)
+        self.assertIn(".lanes.compact", src)
+        self.assertIn(".guide.compact", src)
+        self.assertIn("tight = max_rows >= 5", src)
+        # 二分搜索替代旧的线性 14 轮（旧逻辑到 1.25 仍溢出）
+        main_src = src[src.index("def main("):]
+        self.assertIn("best_scale", main_src)
+        self.assertIn("hi - lo <= 0.02", main_src)
+
+    def test_E244_manual_per10k_from_history(self):
+        """手工产品须由净值 history 补算 per10k，否则今日收益/今日万收恒为「—」。"""
+        js = (ROOT / "assets" / "dashboard.js").read_text(encoding="utf-8")
+        self.assertIn("E244", js)
+        # E244 修复点在 manualToProduct：per10k 不再全 null，而是由 nav 差计算
+        seg = js[js.index("function manualToProduct"):js.index("function mergeManualProducts")]
+        self.assertIn("var pers = dates.map", seg)
+        self.assertIn("navs[pi] - navs[pi - 1]", seg)
+        self.assertIn("per10k: pers", seg)
+        self.assertNotIn("per10k: dates.map(function () { return null; })", seg)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
