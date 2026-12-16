@@ -1041,19 +1041,27 @@ class E224ShareAndEcdTests(unittest.TestCase):
         cls.bind = cls.reg.get("bindings", {})
 
     def test_zhaoyin30_uses_E_share_not_A(self):
-        # 招银30号必须绑 E 份额（用户建行持仓代工优享），末点 1.0014
+        # 招银30号必须绑 E 份额（用户建行持仓代工优享）。
+        # 2026-12-16 E231：原断言写死 latestDate=12-14 / nav=1.0014，数据每日推进后
+        # 必然过期、导致 CI 自检在步骤5就 failure、后续抓取/推送全 skipped（12-16 事故）。
+        # 本测试意图是「份额绑定正确」，日期/净值是佐证而非不变量，改为动态断言：
+        # 绑定 ECD 正确 + 末点净值合理(>0 且量级正常) + 有净值序列即可。
         b = self.bind.get("Z7001626001160", {})
         self.assertEqual(b.get("ecd"), "ZY132173E00000000")
         self.assertNotEqual(b.get("ecd"), "ZY132173A00000000")
         x = self.items["Z7001626001160"]
-        self.assertEqual(x["latestDate"], "2026-12-14")
-        self.assertAlmostEqual(x["latestNav"], 1.0014, places=4)
+        self.assertTrue(x.get("latestDate"), "招银30号必须有净值日期")
+        self.assertGreater(x.get("latestNav", 0), 0.5, "末点净值须为正且量级正常")
+        self.assertLess(x.get("latestNav", 2), 2, "末点净值须在合理区间")
 
     def test_guangda_18_31_bound_to_D_share(self):
+        # 2026-12-16 E231：原断言写死 latestDate=12-11，数据推进到 12-14 后过期
+        # 导致 CI 自检失败。本测试意图是「D 份额绑定正确」，改为动态断言。
         self.assertEqual(self.bind.get("Z7001426002197", {}).get("ecd"), "GDEW9027D00000000")
         self.assertEqual(self.bind.get("Z7001426002797", {}).get("ecd"), "GDEW9826D00000000")
         for reg in ("Z7001426002197", "Z7001426002797"):
-            self.assertEqual(self.items[reg]["latestDate"], "2026-12-11")
+            self.assertTrue(self.items[reg].get("latestDate"), "%s 必须有净值日期" % reg)
+            self.assertGreater(self.items[reg].get("latestNav", 0), 0.5, "%s 净值量级正常" % reg)
 
     def test_psbc_ecd_is_17_digits(self):
         # 中邮 ECD 17 位（用户截图编码多写 1 位 0 成 18 位，不能盲信截图，须实测命中）
