@@ -1209,3 +1209,10 @@
 - **根因**：E225 把 `nlc164_fallback` 改成返回 `((date,nav),src)`，`find_source` 却仍 `accept(fb[0], fsrc)` 传了日期字符串。
 - **修复**：改 `accept(fb, fsrc)` 整体传二元组。
 - **勿回退**：`accept` 收的是 `(date,nav)` 整体；`nlc164_fallback` 解包出的 fb 已是二元组，禁止再取 `fb[0]`。回归须覆盖「NLC164 兜底命中→main 正常写回」。
+
+
+## E233 排查报告改走邮件推送、取消微信那条（2026-12-16）
+- **用户要求**：「取消微信推送，改邮件推送」；进一步确认仅「全站排查报告」改为邮件，收益长图 / 新品预告仍走微信。
+- **改造**：新增 `daily/mailer.py`（与 notify.send 同接口的 `send(title, desp)` + `configured()`），SMTP 凭据全走 GitHub Actions Secret（SMTP_HOST/SMTP_PORT/SMTP_USER/SMTP_PASS/MAIL_TO/MAIL_FROM），465 走 SMTP_SSL、其余走 STARTTLS，正文 Markdown→HTML+纯文本双格式。排查报告 4 条入口全部改邮件：`notify.py` 三连推第三条、`cloud_bugcheck.py` 定时轮、`notify_report.py` 手动轮、`push_pending.py` 补推按 kind 路由（排查报告→邮件，收益/新品→微信）。四个工作流（daily-fetch / bugcheck-cloud / bugcheck-report / bugcheck-retry）注入 SMTP secrets，保留 SERVERCHAN_SENDKEY 供收益/新品使用。
+- **优雅降级**：SMTP 未配置或发送失败只记日志、返回 False，沿用 `_queue_pending` 入队补推，绝不回退微信、不阻断排查主流程。
+- **勿回退**：① 排查报告只走 mailer，不得改回 notify.send（微信）；② 收益长图/新品预告必须继续走微信，不得一并改邮件；③ SMTP 密钥只在 Actions Secret，禁止落盘进版本库；④ 编号 E212（ECD 发现）/E230（fetch-watchdog）/E231（早间极速）已占用，本次为 E233。

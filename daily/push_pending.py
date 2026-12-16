@@ -1,12 +1,11 @@
-"""Server酱额度重置后补推排队报告（12-04 E129）。
+"""补推排队报告（12-04 E129；12-16 E233 排查报告改走邮件）。
 
-Server酱免费版每天 5 条。09:00 排查报告常因前面 daily-fetch 已发多条而撞
-code 40001；notify.py / cloud_bugcheck.py 遇到 40001 会把未送达内容写入
-daily/push_pending.json 的 items 队列（按「日期+类型」去重）。
+队列写入 daily/push_pending.json 的 items（按「日期+类型」去重）。补推按类型路由：
+  - 排查报告：走邮件（mailer.send，E233）
+  - 收益长图 / 新品预告：仍走微信（notify.send）
 
-本脚本在额度重置后补推队列内容：
   - 成功：从队列移除该条
-  - 仍受限（40001）：保留队列，等下一轮
+  - 失败：保留队列，等下一轮
   - 队列清空：删除文件，避免残留
 
 同时兼容 cloud_bugcheck.py 写入的旧单条格式（title/report 顶层字段）。
@@ -55,15 +54,20 @@ def main():
         return 0
 
     sys.path.insert(0, str(ROOT / "daily"))
-    from notify import send
+    from notify import send as wx_send  # 收益长图 / 新品预告仍走微信
+    import mailer  # E233：排查报告走邮件
 
     remain = []
     for it in items:
         title = "（补推）" + (it.get("title") or "全站排查报告").replace("（补推）", "").strip()
         report = it.get("report") or ""
-        print("补推：%s（%s）" % (it.get("kind", "报告"), it.get("date", "")))
+        kind = it.get("kind", "")
+        # E233：排查报告走邮件，其余（收益长图/新品预告）仍走微信
+        sender = mailer.send if kind == "排查报告" else wx_send
+        print("补推：%s（%s）via %s" % (kind or "报告", it.get("date", ""),
+                                        "邮件" if sender is mailer.send else "微信"))
         try:
-            ok = send(title, report)
+            ok = sender(title, report)
         except Exception as e:
             print("补推异常：%s" % repr(e), file=sys.stderr)
             ok = False
@@ -83,7 +87,7 @@ def main():
                 kind = it.get("kind", "")
                 part = {"收益长图": "income", "新品预告": "newprod", "排查报告": "bugcheck"}.get(kind)
                 if part:
-                    mark_sent(part, "额度恢复后补推成功")
+                    mark_sent(part, "补推成功（排查报告走邮件）" if part == "bugcheck" else "额度恢复后补推成功")
             print("补推全部成功，队列已清除")
         except Exception as e:
             print("补记推送标记失败：%s" % repr(e), file=sys.stderr)

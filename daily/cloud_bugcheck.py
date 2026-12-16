@@ -504,14 +504,15 @@ def main():
     print("\n=== 报告 ===\n" + report)
 
     if dry or no_push:
-        print("\n[%s] 不推送微信" % ("dry-run" if dry else "--no-push 本次不推送"))
+        print("\n[%s] 不推送" % ("dry-run" if dry else "--no-push 本次不推送"))
         return 0
     title = "全站排查 %s（云端）：%s" % (today_str(), verdict)
     try:
         sys.path.insert(0, str(ROOT / "daily"))
-        from notify import send
-        ok = send(title, report)
-        print("推送结果：", ok)
+        # E233：排查报告改走邮件（收益/新品仍走微信通知）
+        import mailer
+        ok = mailer.send(title, report)
+        print("邮件推送结果：", ok)
         if ok:
             mark_sent("bugcheck", "云端定时排查已推送")
             print("当日推送状态：", status_text())

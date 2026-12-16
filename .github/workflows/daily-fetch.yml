@@ -557,6 +557,13 @@ jobs:
         env:
           PYTHONIOENCODING: utf-8
           SERVERCHAN_SENDKEY: ${{ secrets.SERVERCHAN_SENDKEY }}
+          # E233：排查报告改走邮件；收益长图/新品预告仍走微信。SMTP 凭据只在 Actions Secret。
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_PORT: ${{ secrets.SMTP_PORT }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASS: ${{ secrets.SMTP_PASS }}
+          MAIL_TO: ${{ secrets.MAIL_TO }}
+          MAIL_FROM: ${{ secrets.MAIL_FROM }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python daily/notify.py
 

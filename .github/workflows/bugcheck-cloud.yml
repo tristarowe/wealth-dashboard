@@ -7,7 +7,7 @@ name: bugcheck-cloud
 #   - 查 CI 用 GITHUB_TOKEN（本地 automation 用 .git/git-credentials）
 #   - 守卫直接读 code_guard_marks.json（本地 api_push.py check 依赖本地凭据/基线）
 #   - check_ann/check_data 纯文件校验，Playwright 用云端 Chromium
-#   - 推送走 notify.send()（Server酱 sendkey 在 Actions secret，不经本地 dispatch 中转）
+#   - 推送走 mailer.send()（E233 起排查报告改邮件；SMTP 凭据在 Actions secret）
 #
 # 定时：北京 09:00（UTC 01:00）——早间 daily-fetch 挂号 07:30、落点约 08:05，
 # 首轮已把「收益 + 新品 + 排查报告」作为三连推发出并写当日标记；本轮读到标记后静默退出。
@@ -48,6 +48,13 @@ jobs:
           PYTHONIOENCODING: utf-8
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           SERVERCHAN_SENDKEY: ${{ secrets.SERVERCHAN_SENDKEY }}
+          # E233：排查报告改走邮件；SMTP 凭据只在 Actions Secret，缺配置时优雅跳过
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_PORT: ${{ secrets.SMTP_PORT }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASS: ${{ secrets.SMTP_PASS }}
+          MAIL_TO: ${{ secrets.MAIL_TO }}
+          MAIL_FROM: ${{ secrets.MAIL_FROM }}
         run: python daily/cloud_bugcheck.py
 
       - name: 提交排查推送标记（E128/E131，首轮已推时本步无变化）
