@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-16a16",
+  "version": "2026-12-16a20",
   "protected": {
     "index.html": [
       "mv-under",
@@ -21,7 +21,7 @@
       "data-stamp",
       "B2/Q2：横屏全表由 11px 提到 11.5px",
       "Q1：手机年表/月表",
-      "v=20261216g",
+      "v=20261216n",
       ".tag.ttype-buy",
       ".tag.ttype-sell",
       ".tag.ttype-warn",
@@ -302,7 +302,7 @@
       "公开底稿已脱敏",
       "T.items = T.items.filter(function (t) { return !!t.applyDate; })",
       "登录后可保存你的交易与手工产品数据",
-      "auth.js?v=20261216g",
+      "auth.js?v=20261216n",
       "退出后会清除本机交易缓存",
       "label.innerHTML = CHECK",
       "btn.title = '已登录（点击退出登录）'",
@@ -311,7 +311,7 @@
       "window.__GATE_BYPASS__",
       "id=\"gate-submit\"",
       "id=\"privacy-eye\"",
-      "privacy.js?v=20261216g",
+      "privacy.js?v=20261216n",
       "window.PRIVACY.maskClone",
       ".hero-title-row",
       "hideEls.forEach(function (el) { if (el) el.style.visibility = ''; });",
@@ -330,7 +330,7 @@
       "multiple size=\"1\"",
       ".ts-cell span{display:block}",
       ".ts-lane{width:176px",
-      "var NP_BUILD = '20261216g'",
+      "var NP_BUILD = '20261216n'",
       "window.__NP_LAYOUT_VERSION !== NP_BUILD",
       ".ts-cell{width:176px;flex:none;padding:6px 2px",
       "2026-11-24 三行版",
@@ -367,7 +367,7 @@
       "nth-child(n+2):nth-child(-n+6){text-align:right!important}",
       "2026-11-24 角标恢复填充/胶囊白底/金额三段对齐/数据说明并入产品库",
       "更新于 2026-11-26（含份额确认日 T+1/T+2 规则）",
-      "数据说明.pdf?v=20261216g",
+      "数据说明.pdf?v=20261216n",
       "mcell{display:inline-grid;grid-template-columns:minmax(0,1fr) auto auto;width:100%",
       "doc-attach-line{border-top:1px solid var(--rule);margin-bottom:12px}",
       "cloud-chip.on,.auth-chip.on{background:#fff!important;font-weight:500!important}",
@@ -542,7 +542,7 @@
       "产品详情_",
       "id=\"trade-nav-label\"",
       "募集期认购（申购日早于产品成立日）按银行确认口径固定使用净值 1.000000",
-      "./assets/data.js?v=20261216g",
+      "./assets/data.js?v=20261216n",
       "id=\"np-fetched\""
     ],
     "assets/dashboard.js": [
@@ -995,7 +995,9 @@
       "per10k: pers",
       "E246",
       "fullName || m.name",
-      "short: m.name"
+      "short: m.name",
+      "E259：isNaN(Infinity)===false",
+      "E259：单张图渲染失败不能拖垮其余三张"
     ],
     "assets/store.js": [
       "sbTombstones",
@@ -1489,7 +1491,7 @@
       "<div class=\"xhs-sign\">From 美美吃上了</div>",
       "【抢前准备】",
       "【9:00 抢购】",
-      "def render_html_page(lane_rows, date_cn, total_count, today=\"\", scale_override=None):",
+      "def render_html_page(lane_rows, date_cn, total_count, today=\"\", scale_override=None, force_compact=None, compact_guide=None):",
       ".xhs-sign{position:absolute;top:30px;right:26px;",
       "future = [p for p in products if (p.get(\"raiseStart\") or \"\") > base_date]",
       "def measure_bottom(doc):",
@@ -1554,7 +1556,10 @@
       "E218：R 角标移到「成立」行最右侧",
       "E247",
       "min-height:calc(var(--d-nm) * 1.35)",
-      "E253"
+      "E253",
+      "E257：force_compact 允许调用方强制紧凑版式",
+      "E258：compact_guide 独立控制攻略区是否紧凑",
+      "E257：定案字号是用户逐档确认的长期口径"
     ],
     "assets/privacy.js": [
       "产品详情下钻页 2026-11-30",
@@ -2267,13 +2272,13 @@
     ],
     ".github/workflows/newprod-watch.yml": [
       "E237",
-      "cron: \"30 3 * * *\"",
-      "cron: \"0 7 * * *\"",
-      "cron: \"0 10 * * *\"",
+      "cron: \"0 3 * * *\"",
+      "cron: \"30 6 * * *\"",
+      "cron: \"30 9 * * *\"",
       "python daily/newprod_watch.py",
       "pushed=1",
       "init_baseline",
-      "group: nav-data",
+      "group: newprod-watch",
       "# E245：Ubuntu 26.04 的 MS 仓库签名失效(403)，--with-deps 触发 apt 更新会让 job 失败；"
     ],
     "daily/newprod_watch.py": [
@@ -2287,13 +2292,14 @@
       "--init",
       "RESULT new=%d pushed=1",
       "不碰 push_state.json",
-      "首次运行只建基线",
+      "首次运行只用当前库初始化基线",
       "E239",
       "def md_hard_breaks",
       "本轮新增 %d 只",
       "send_wx(\"建行新品\"",
       "E253",
-      "E255"
+      "E255",
+      "E256（2026-12-16）"
     ],
     "daily/fetch_step_status.py": [
       "E251",

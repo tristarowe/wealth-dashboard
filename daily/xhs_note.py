@@ -427,11 +427,14 @@ def scale_for_lanes(n_lanes):
     return round(max(0.5, LANE_SCALE_WIDE * base), 2)
 
 
-def render_html_page(lane_rows, date_cn, total_count, today="", scale_override=None):
+def render_html_page(lane_rows, date_cn, total_count, today="", scale_override=None, force_compact=None, compact_guide=None):
     """E170 A 清爽卡片页：lane_rows = [(募集起始日, [产品...]), ...]，只保留有产品的日期列。
     表头行 + 卡片行按列对齐（grid-column/grid-row 显式定位），同行卡片等高；
     产品名独占整行宽度、R 角标落在「募集·成立」行右端，字号按列数等比放大
-    （1列×2.4 / 2列×2.0 / 3列×1.42 …），调用方可传 scale_override 实测降档。"""
+    （1列×2.4 / 2列×2.0 / 3列×1.42 …），调用方可传 scale_override 实测降档。
+    E257：force_compact 允许调用方强制紧凑版式——溢出时优先压缩间距而非降字号，保住 E173 字号定案。
+    E258：compact_guide 独立控制攻略区是否紧凑（None=跟随 force_compact）。压卡片不等于压攻略，
+          攻略默认保持 E180 W1 舒展档（步骤25px/行距1.44/间距9），只在极端多卡片场景才压缩。"""
     colors = ["#2B7AC7", "#6AA9DA", "#1F5F9E", "#8FC2E8", "#4A90C9", "#A9D2EE"]
     n_lanes = max(len(lane_rows), 1)
     scale = scale_override if scale_override is not None else scale_for_lanes(n_lanes)
@@ -473,11 +476,15 @@ def render_html_page(lane_rows, date_cn, total_count, today="", scale_override=N
                 + '</div>'
             )
         max_rows = max(max_rows, len(items))
-    # E243：单列卡片多（≥5 行）时整页走紧凑版式，防 1440px 画布把抢购攻略裁掉
-    tight = max_rows >= 5
+    # E243：单列卡片多（≥5 行）时卡片区走紧凑版式，防 1440px 画布把抢购攻略裁掉
+    # E257：调用方也可强制紧凑——定案字号装不下时先压缩间距，不再降字号破坏 E173 定案
+    # E258：卡片紧凑与攻略紧凑解耦——压卡片不等于压攻略。攻略默认保持 E180 W1 舒展档，
+    #       只有 compact_guide=True 显式要求（极端多卡片空间不够）时才压缩攻略。
+    tight = max_rows >= 5 if force_compact is None else force_compact
+    guide_tight = tight if compact_guide is None else compact_guide
     lane_cls = 'lanes compact' if tight else 'lanes'
-    guide_cls = 'guide compact' if tight else 'guide'
-    warn_cls = 'warn compact' if tight else 'warn'
+    guide_cls = 'guide compact' if guide_tight else 'guide'
+    warn_cls = 'warn compact' if guide_tight else 'warn'
     lanes = (
         f'<div class="{lane_cls}" style="--cols:{n_lanes};--rows:{max_rows}">'
         + "".join(heads) + "".join(cards) + '</div>'
@@ -672,33 +679,53 @@ def main():
     _dt = datetime.strptime(base_date, "%Y-%m-%d")
     date_cn = f"{_dt.month:02d}月{_dt.day:02d}日 周{WD[_dt.weekday()]}"
 
-    # E170/E243：字号按列宽等比放大（2列×2.0 即产品名 36px），再实测防溢出。
-    # E243：单列≥5 卡片走紧凑版式后，二分搜索最大的「能装进 1440px」字号档位，
-    #       避免旧逻辑每轮只降 0.04、14 轮到 1.25 仍溢出把抢购攻略裁掉。
+    # E173/E257：字号严格按列数定案（2列×2.0=36px / 3列33 / 4列26 / 5列22）。
+    # E257：定案字号是用户逐档确认的长期口径，绝不为防溢出而降档（那会让 2列36px 掉到 28px，
+    #       用户看到「字体和之前不一致」）。防溢出改为两步：
+    #       ① 定案字号先试普通版式；装不下就强制紧凑版式压缩间距（字号不变）；
+    #       ② 只有紧凑版式下定案字号仍溢出，才二分降档兜底（E243 保留，极端多卡片场景）。
     n_lanes = max(len(lane_rows), 1)
     max_rows = max([len(items) for _, items in lane_rows] or [1])
-    hi = scale_for_lanes(n_lanes)   # 起始档位（只读，不修改全局缩放函数）
-    if max_rows >= 5:
-        hi = min(hi, 1.3)           # 紧凑版式的可读上限，再大浪费搜索轮次
-    lo = 0.5
-    best_doc, best_scale = None, lo
-    for _ in range(16):  # 二分足够收敛到 0.02 精度
-        mid = round((hi + lo) / 2, 2)
-        doc = render_html_page(lane_rows, date_cn, len(products), today=base_date,
-                               scale_override=mid)
-        if measure_bottom(doc) <= 1440:
-            best_doc, best_scale = doc, mid
-            lo = mid
+    declared = scale_for_lanes(n_lanes)   # E173 定案字号，锁死不降
+
+    doc = render_html_page(lane_rows, date_cn, len(products), today=base_date,
+                           scale_override=declared)
+    scale = declared
+    if measure_bottom(doc) > 1440:
+        # ① E258：保住定案字号 + 攻略保持 E180 W1 舒展，只压缩卡片区间距腾空间
+        #    （水印区 wm-slot 是 flex:1，会自动吸收卡片压缩省下的空间，攻略不该被压扁）
+        doc_cards = render_html_page(lane_rows, date_cn, len(products), today=base_date,
+                                     scale_override=declared, force_compact=True, compact_guide=False)
+        if measure_bottom(doc_cards) <= 1440:
+            doc = doc_cards   # 定案字号 + 卡片紧凑 + 攻略舒展，字号和攻略都不降档
         else:
-            hi = mid
-        if hi - lo <= 0.02:
-            break
-    if best_doc is None:  # 兜底：最小档位也装不下时直接用（理论上 0.5+紧凑必然放得下）
-        best_scale = lo
-        best_doc = render_html_page(lane_rows, date_cn, len(products), today=base_date,
-                                    scale_override=lo)
-    doc, scale = best_doc, best_scale
-    print(f"泳道卡片字号档位 scale={scale}（{n_lanes} 列 {len(products)} 只 / 单列最多 {max_rows} 行）", flush=True)
+            # ② 极端场景：连「卡片紧凑 + 攻略舒展」都溢出，才把攻略也压缩（E243 保留）
+            doc_tight = render_html_page(lane_rows, date_cn, len(products), today=base_date,
+                                         scale_override=declared, force_compact=True, compact_guide=True)
+            if measure_bottom(doc_tight) <= 1440:
+                doc = doc_tight
+            else:
+                # ③ 极端场景（全紧凑+定案字号仍溢出）才二分降档兜底，下限 0.5
+                hi = declared
+                lo = 0.5
+                best_doc, best_scale = None, lo
+                for _ in range(16):  # 二分收敛到 0.02 精度
+                    mid = round((hi + lo) / 2, 2)
+                    d = render_html_page(lane_rows, date_cn, len(products), today=base_date,
+                                         scale_override=mid, force_compact=True, compact_guide=True)
+                    if measure_bottom(d) <= 1440:
+                        best_doc, best_scale = d, mid
+                        lo = mid
+                    else:
+                        hi = mid
+                    if hi - lo <= 0.02:
+                        break
+                if best_doc is None:  # 0.5+全紧凑仍装不下的理论兜底
+                    best_scale = lo
+                    best_doc = render_html_page(lane_rows, date_cn, len(products), today=base_date,
+                                                scale_override=lo, force_compact=True, compact_guide=True)
+                doc, scale = best_doc, best_scale
+    print(f"泳道卡片字号档位 scale={scale}（E173定案 {declared}；{n_lanes} 列 {len(products)} 只 / 单列最多 {max_rows} 行）", flush=True)
     docs = [doc]
     made = shoot(docs, OUT_DIR, date_compact)
 

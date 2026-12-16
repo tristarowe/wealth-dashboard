@@ -2718,6 +2718,8 @@
     var s = document.createElement('script');
     s.src = CHART_URL;
     s.onerror = function () {
+      /* E259：加载失败要重置注入标记，允许下次 withEcharts 重试，否则队列回调永久滞留、四图空白 */
+      window.__ECHARTS_INJECTED__ = false;
       window.__ECHARTS_LOADING__ = false;
       var tip = document.getElementById('boot-tip');
       if (tip) { tip.textContent = '图表加载失败，请刷新重试'; tip.hidden = false; }
@@ -2727,7 +2729,8 @@
     s.onload = function () {
       var q = window.__ECHARTS_QUEUE__ || [];
       window.__ECHARTS_QUEUE__ = [];
-      q.forEach(function (fn) { fn(); });
+      /* E259：逐个 try/catch——任一回调抛错不得中断后续图表渲染（旧 forEach 会因单个异常整体中断） */
+      q.forEach(function (fn) { try { fn(); } catch (e) { /* 单图异常由 pdDrawChartSafe 兜底 */ } });
     };
     document.head.appendChild(s);
   }
@@ -7866,7 +7869,14 @@
       }
     }
     var d2 = dates.slice(start), v2 = values.slice(start);
-    var hasData = v2.some(function (v) { return v !== null && v !== undefined && !isNaN(v); });
+    /* E259：isNaN(Infinity)===false——成立日短、净值几乎不变的新品（如交银56号）在
+       年化/XIRR 计算中会出现 ±Infinity，旧判断把它们当有效数据，ECharts 拿到 Infinity
+       画不出折线（只剩网格灰线），且因 hasData=true 不写空态文案 → 用户看到「纯空白图卡」。
+       统一用 isFinite 判定有效值，并把非有限值归一为 null（connectNulls:false 正确断线）。 */
+    v2 = v2.map(function (v) {
+      return (v !== null && v !== undefined && typeof v === 'number' && !isFinite(v)) ? null : v;
+    });
+    var hasData = v2.some(function (v) { return v !== null && v !== undefined && isFinite(v); });
     if (!hasData) {
       /* 必须先 dispose：echarts.dispose() 会清空容器 innerHTML，
          若先写空态文案再 dispose，文案会被一并擦掉，只剩空白图卡。 */
@@ -7883,7 +7893,7 @@
     var tickCount = Math.min(narrow ? 3 : 6, Math.max(1, d2.length - 1));
     var tickSet = {};
     for (var tk = 0; tk <= tickCount; tk++) tickSet[Math.round(tk * (d2.length - 1) / tickCount)] = 1;
-    var nonNull = v2.filter(function (v) { return v !== null && v !== undefined && !isNaN(v); });
+    var nonNull = v2.filter(function (v) { return v !== null && v !== undefined && isFinite(v); });
     var vMin = Math.min.apply(null, nonNull.concat([0]));
     var vMax = Math.max.apply(null, nonNull.concat([0]));
     var pad = (vMax - vMin) * 0.12 || Math.abs(vMax) * 0.02 || 1;
@@ -8049,18 +8059,36 @@
     if (note) note.hidden = show;
   }
 
+  /* E259：单张图渲染失败不能拖垮其余三张。用安全包装逐图 try/catch，
+     任一图异常时该图降级为明确空态文案（而非纯空白），其它图照常渲染。 */
+  function pdDrawChartSafe(id, dates, values, points, color, unit, fmtVal) {
+    try {
+      pdDrawChart(id, dates, values, points, color, unit, fmtVal);
+      /* 渲染后校验：有数据分支必须真的画出 SVG。若 setOption 静默失败（如实例被污染），
+         容器仍空 → 降级为空态文案，杜绝「图例在、图空白」的假象。 */
+      var el = document.getElementById(id);
+      if (el && !el.classList.contains('pd-empty') && !el.querySelector('svg, canvas')) {
+        el.classList.add('pd-empty');
+        el.textContent = '该图数据暂不可用（可切换区间重试）';
+      }
+    } catch (e) {
+      var el2 = document.getElementById(id);
+      if (el2) { el2.classList.add('pd-empty'); el2.textContent = '该图渲染异常，请切换区间重试'; }
+    }
+  }
+
   function pdRenderCharts(series, points) {
     if (PD.showHoldCharts) {
-      pdDrawChart('pd-chart-cum', series.dates, series.cumGain, points, '#c0392b', '元', function (v) { return Number(v).toFixed(0); });
-      pdDrawChart('pd-chart-holdann', series.dates, series.holdAnn, points, '#B8860B', '%', function (v) { return Number(v).toFixed(1); });
+      pdDrawChartSafe('pd-chart-cum', series.dates, series.cumGain, points, '#c0392b', '元', function (v) { return Number(v).toFixed(0); });
+      pdDrawChartSafe('pd-chart-holdann', series.dates, series.holdAnn, points, '#B8860B', '%', function (v) { return Number(v).toFixed(1); });
     } else {
       /* 隐藏状态下释放旧图实例，避免区间切换/换产品时残留实例占用隐藏 DOM */
       ['pd-chart-cum', 'pd-chart-holdann'].forEach(function (id) {
         if (PD.charts[id]) { PD.charts[id].dispose(); delete PD.charts[id]; }
       });
     }
-    pdDrawChart('pd-chart-sinceann', series.dates, series.sinceAnn, points, '#0e5a73', '%', function (v) { return Number(v).toFixed(1); });
-    pdDrawChart('pd-chart-nav', series.dates, series.nav, points, '#2878af', '', function (v) { return Number(v).toFixed(4); });
+    pdDrawChartSafe('pd-chart-sinceann', series.dates, series.sinceAnn, points, '#0e5a73', '%', function (v) { return Number(v).toFixed(1); });
+    pdDrawChartSafe('pd-chart-nav', series.dates, series.nav, points, '#2878af', '', function (v) { return Number(v).toFixed(4); });
   }
 
   function pdRenderAll() {

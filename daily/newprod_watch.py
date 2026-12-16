@@ -30,6 +30,7 @@ CLI：
 import argparse
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -180,7 +181,32 @@ def generate_xhs():
         return None
     urls = [u for u in (meta.get("imageUrls") or []) if u]
     body = XHS_NOTE.read_text(encoding="utf-8").strip() if XHS_NOTE.exists() else ""
-    return (urls[0] if urls else None), body
+
+    # E256（2026-12-16）：同一天早间主轮与三个哨兵轮次此前共用唯一文件名
+    # xhs-YYYYMMDD-01.png → 唯一 CDN URL。微信/Server酱按 URL 缓存图片，
+    # 15:52 那轮虽已用 --drop-today 正确生成了「剔除今日」新图，微信却仍展示
+    # 早间缓存的旧图（带今日泳道、无新增）。故每轮增量推送必须改用「本轮唯一
+    # 文件名 + 唯一 URL」：把当日图复制成带轮次时间戳的快照再上传，逼微信重新拉取。
+    image_url = urls[0] if urls else None
+    try:
+        made = [ROOT / p for p in (meta.get("images") or []) if p]
+        src = made[0] if made else None
+        if src and src.exists():
+            stamp = now_bj().strftime("%Y%m%d-%H%M%S%f")
+            uniq = src.with_name(f"{src.stem}-w{stamp}{src.suffix}")
+            shutil.copyfile(src, uniq)
+            sys.path.insert(0, str(DAILY))
+            from img_host import upload_self
+            fresh = upload_self(uniq)
+            if fresh:
+                image_url = fresh
+                print("E256 本轮唯一图链：", image_url)
+    except Exception as exc:  # noqa: BLE001
+        print("::warning::E256 唯一图链上传失败，回退原图链：%s" % exc, file=sys.stderr)
+        # 兜底：即便上传失败也在 URL 后加时间戳参数，尽量击穿缓存
+        if image_url:
+            image_url = f"{image_url}?t={int(time.time())}"
+    return image_url, body
 
 
 def main():

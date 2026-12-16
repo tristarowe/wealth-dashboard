@@ -1457,6 +1457,111 @@ class E236NoticeEcdTests(unittest.TestCase):
             self.assertIn(rc, b)
             self.assertEqual(b[rc]["ecd"], ecd)
 
+    def test_E256_sentinel_uses_unique_image_url(self):
+        """E256：哨兵每轮推送必须用本轮唯一图链，防微信/CDN 缓存命中早间旧图。
+
+        15:52 那轮 --drop-today 已正确生成剔除今日的新图，但沿用 xhs-YYYYMMDD-01.png
+        唯一文件名 → 微信按 URL 缓存展示了早间带今日泳道的旧图。故 generate_xhs
+        必须复制成带轮次时间戳的唯一快照并上传，返回新 URL。
+        """
+        nw = (ROOT / "daily" / "newprod_watch.py").read_text(encoding="utf-8")
+        self.assertIn("E256", nw)
+        seg = nw[nw.index("def generate_xhs"):nw.index("def main(")]
+        # 必须引入 shutil 做快照复制
+        self.assertIn("import shutil", nw)
+        # 轮次时间戳放进文件名（%f 微秒防同秒撞名）
+        self.assertIn('strftime("%Y%m%d-%H%M%S%f")', seg)
+        self.assertIn("shutil.copyfile(src, uniq)", seg)
+        # 上传唯一快照并用其 URL 替换原有图链
+        self.assertIn("from img_host import upload_self", seg)
+        self.assertIn("image_url = fresh", seg)
+        # 上传失败兜底加时间戳参数击穿缓存
+        self.assertIn("?t=", seg)
+
+    def test_E257_xhs_font_locked_to_declared_scale(self):
+        """E257：字号严格锁 E173 定案（2列36/3列33/4列26/5列22），防溢出靠压缩间距不靠降字号。
+
+        旧逻辑（E243 二分）在 2列×4 卡片时把定案 2.0(36px) 降到 1.54(28px)，
+        用户看到「字体和之前不一致」。修复：定案字号优先，装不下先 force_compact
+        压缩间距；只有紧凑版式+定案字号仍溢出才二分降档兜底。
+        """
+        src = (ROOT / "daily" / "xhs_note.py").read_text(encoding="utf-8")
+        self.assertIn("E257", src)
+        # scale_for_lanes 定案档位未被改动
+        self.assertIn("if n == 2:\n        return LANE_SCALE_REF", src)
+        self.assertIn("LANE_SCALE_WIDE * base", src)
+        # render_html_page 支持强制紧凑
+        self.assertIn("force_compact=None", src)
+        self.assertIn("tight = max_rows >= 5 if force_compact is None else force_compact", src)
+        # main：定案字号锁死 + 紧凑优先 + 降档只做兜底
+        main_src = src[src.index("def main("):]
+        self.assertIn("declared = scale_for_lanes(n_lanes)", src)
+        self.assertIn("scale_override=declared, force_compact=True", main_src)
+        self.assertIn("只有紧凑版式下定案字号仍溢出，才二分降档兜底", main_src)
+        self.assertIn("E173定案", main_src)
+        # 档位函数实测值符合定案
+        sys.path.insert(0, str(ROOT / "daily"))
+        import importlib
+        import xhs_note as X
+        importlib.reload(X)
+        self.assertEqual(X.scale_for_lanes(1), 2.4)
+        self.assertEqual(X.scale_for_lanes(2), 2.0)
+        self.assertEqual(round(18 * X.scale_for_lanes(2)), 36)  # 2 列产品名 36px
+        self.assertEqual(round(18 * X.scale_for_lanes(3)), 33)  # 3 列 33px
+        self.assertEqual(round(18 * X.scale_for_lanes(4)), 26)  # 4 列 26px
+        self.assertEqual(round(18 * X.scale_for_lanes(5)), 22)  # 5 列 22px
+
+    def test_E258_guide_stays_relaxed_when_cards_compact(self):
+        """E258：压卡片不等于压攻略——攻略必须保持 E180 W1 舒展档，不能跟着卡片一起被压扁。
+        用户反馈「抢购攻略有挤压感，但空间大部分留空」：E257 的 force_compact 把攻略
+        从 408px(W1) 压到 293px、步骤 25→20px，其实只压卡片即可（水印区 flex:1 吸收空间）。"""
+        import importlib
+        import sys as _sys
+        _sys.path.insert(0, str(ROOT / "daily"))
+        import xhs_note as X
+        importlib.reload(X)
+        src = (ROOT / "daily" / "xhs_note.py").read_text(encoding="utf-8")
+        # ① render_html_page 必须有独立的 compact_guide 参数
+        self.assertIn("compact_guide=None", src)
+        # ② 卡片紧凑与攻略紧凑解耦：guide_cls 用 guide_tight，不再直接跟 tight
+        self.assertIn("guide_tight = tight if compact_guide is None else compact_guide", src)
+        self.assertIn("guide_cls = 'guide compact' if guide_tight else 'guide'", src)
+        # ③ main 防溢出优先「只压卡片 + 攻略舒展」，攻略压缩只作次选
+        self.assertIn("force_compact=True, compact_guide=False", src)
+        # ④ W1 舒展档 CSS 必须保留（步骤 25px / 行距 1.44 / 间距 9）
+        self.assertIn("font-size:25px;color:var(--ink);line-height:1.44;margin-bottom:9px", src)
+        # ⑤ 实测：2列×4 卡片，只压卡片+攻略舒展 也能装进 1440，且攻略字号=25px
+        base = "2026-12-16"
+        prods = X.load_products(base)
+        future = [p for p in prods if (p.get("raiseStart") or "") > base]
+        lanes = X.group_lanes(future)
+        if lanes and max(len(it) for _, it in lanes) >= 2:
+            doc = X.render_html_page(lanes, "12月16日 周三", len(future), today=base,
+                                     scale_override=2.0, force_compact=True, compact_guide=False)
+            self.assertLessEqual(X.measure_bottom(doc), 1440)
+            self.assertIn("class=\"guide\"", doc)  # 攻略是舒展档，非 guide compact
+
+    def test_E259_detail_chart_infinity_guard(self):
+        """E259：产品详情四图纯空白——isNaN(Infinity)===false 让 Infinity 被当有效值，
+        ECharts 画不出折线只剩网格、且不写空态文案。必须用 isFinite 判定+归一 null。"""
+        js = (ROOT / "assets" / "dashboard.js").read_text(encoding="utf-8")
+        self.assertIn("E259", js)
+        # ① hasData 用 isFinite，非有限值归一为 null
+        self.assertIn("isFinite(v)", js)
+        self.assertIn("!isFinite(v)) ? null : v", js)
+        self.assertIn("var hasData = v2.some(function (v) { return v !== null && v !== undefined && isFinite(v); });", js)
+        # ② nonNull 极值也用 isFinite（防 Infinity 污染 vMin/vMax/Y轴）
+        self.assertIn("var nonNull = v2.filter(function (v) { return v !== null && v !== undefined && isFinite(v); });", js)
+        # ③ 每张图独立 try/catch + 渲染后 SVG 校验兜底，杜绝纯空白
+        self.assertIn("function pdDrawChartSafe(", js)
+        self.assertIn("pdDrawChartSafe('pd-chart-cum'", js)
+        self.assertIn("pdDrawChartSafe('pd-chart-nav'", js)
+        self.assertIn("!el.querySelector('svg, canvas')", js)
+        self.assertIn("该图数据暂不可用", js)
+        # ④ ECharts 队列 flush 逐图隔离 + 失败可重试
+        self.assertIn("q.forEach(function (fn) { try { fn(); } catch (e)", js)
+        self.assertIn("window.__ECHARTS_INJECTED__ = false;", js)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
