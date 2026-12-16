@@ -1,0 +1,105 @@
+name: newprod-watch
+
+# E237（2026-12-16）：早间主轮之外的新品增量哨兵。
+# 用户诉求：新品公告在工作日 10:00–17:00 密集发布（14–17 点最多），早间 08:xx 主轮
+# 抓不到当天下午才发布的新品；要求「其他时间段分别抓新品，有新增才推微信，没有不推」。
+# 本工作流每天 3 个时段抓新品并比对指纹基线，只有出现新 regCode/名称才推一条微信快讯。
+# 与 daily-fetch 共用 nav-data 并发组串行，避免同时写 newproducts.json；不碰 push_state.json。
+on:
+  schedule:
+    # GitHub cron 为 UTC，实测排队 35–45 分钟落点，故挂号提前；以下对应北京 11:30/15:00/18:00 挂号
+    - cron: "30 3 * * *"    # UTC 03:30 = 北京 11:30（覆盖上午 10–11 点公告）
+    - cron: "0 7 * * *"     # UTC 07:00 = 北京 15:00（覆盖午后 13–15 点公告）
+    - cron: "0 10 * * *"    # UTC 10:00 = 北京 18:00（覆盖下午 16–17 点公告高峰）
+  workflow_dispatch:
+    inputs:
+      init_baseline:
+        description: "重建基线（把当前新品全量标记为已推，不推送）：false=正常监测 / true=重建"
+        required: false
+        default: "false"
+        type: choice
+        options:
+          - "false"
+          - "true"
+      dry_run:
+        description: "只检测不推送：false=正常 / true=仅检测"
+        required: false
+        default: "false"
+        type: choice
+        options:
+          - "false"
+          - "true"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: nav-data
+  queue: max
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: 安装依赖
+        run: |
+          pip install -r daily/requirements.txt
+          python -m playwright install --with-deps chromium
+          sudo apt-get update && sudo apt-get install -y fonts-noto-cjk poppler-utils
+
+      - name: 抓取新品预告（落盘 newproducts.json，哨兵只读）
+        env:
+          PYTHONIOENCODING: utf-8
+        # 与早间同口径；失败不阻断（本轮无新数据则不推送）
+        run: python daily/fetch_newproducts.py --days 14 --limit 200 --gap 1.2 || true
+
+      - name: 新品公告标题 ECD 实时登记（E236，随本轮新品落库）
+        env:
+          PYTHONIOENCODING: utf-8
+        run: python daily/notice_ecd.py || true
+
+      - name: 增量哨兵检测并按需推送（E237）
+        id: watch
+        env:
+          PYTHONIOENCODING: utf-8
+          SERVERCHAN_SENDKEY: ${{ secrets.SERVERCHAN_SENDKEY }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          INIT_BASELINE: ${{ inputs.init_baseline }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          if [ "$DRY_RUN" = "true" ]; then
+            python daily/newprod_watch.py --dry-run | tee watch.out
+          elif [ "$INIT_BASELINE" = "true" ]; then
+            python daily/newprod_watch.py --init | tee watch.out
+          else
+            python daily/newprod_watch.py | tee watch.out
+          fi
+          grep -q 'pushed=1' watch.out && echo "pushed=true" >> "$GITHUB_OUTPUT" || echo "pushed=false" >> "$GITHUB_OUTPUT"
+          grep -q 'init=1' watch.out && echo "init=true" >> "$GITHUB_OUTPUT" || echo "init=false" >> "$GITHUB_OUTPUT"
+
+      - name: 提交本轮数据（新品库/图文基线/ECD注册表，若有变化）
+        if: inputs.dry_run != 'true'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add daily/newproducts.json assets/newproducts.js daily/newprod_seen.json \
+                  daily/ecd_registry.json daily/xhs_note_meta.json daily/xhs_note.md \
+                  snapshots/xhs/xhs-*.png 2>/dev/null || true
+          if git diff --cached --quiet; then
+            echo "无数据变化，跳过提交"
+          else
+            # 新品数据变了必须 bump 缓存戳，否则 CDN 缓存旧 newproducts.js
+            python daily/bump_asset_stamp.py || true
+            git add index.html assets/dashboard.js tools/code_guard_marks.json 2>/dev/null || true
+            git commit -m "data: 新品增量哨兵 $(date -u +'%Y-%m-%d %H:%M')" || true
+            git pull --rebase origin main || true
+            git push origin HEAD:main || true
+          fi

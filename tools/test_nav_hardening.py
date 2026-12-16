@@ -1178,6 +1178,46 @@ class E236NoticeEcdTests(unittest.TestCase):
             doc = (ROOT / rel).read_text(encoding="utf-8")
             self.assertIn("E236", doc)
 
+    # ---- E237 多时段新品增量哨兵 ----
+    def test_E237_watch_workflow_wired(self):
+        wf = (ROOT / ".github" / "workflows" / "newprod-watch.yml").read_text(encoding="utf-8")
+        self.assertIn("E237", wf)
+        self.assertIn("python daily/newprod_watch.py", wf)
+        self.assertIn('cron: "30 3 * * *"', wf)   # 北京 11:30
+        self.assertIn('cron: "0 7 * * *"', wf)    # 北京 15:00
+        self.assertIn('cron: "0 10 * * *"', wf)   # 北京 18:00
+        self.assertIn("group: nav-data", wf)      # 与早间主轮串行
+        self.assertIn("init_baseline", wf)
+
+    def test_E237_fingerprint_prefers_regcode(self):
+        sys.path.insert(0, str(ROOT / "daily"))
+        import newprod_watch as W
+        # 有 regCode 必须以 R: 开头，忽略名称差异
+        fp1 = W.fingerprint({"regCode": "Z7001026002168", "name": "甲"})
+        fp2 = W.fingerprint({"regCode": "Z7001026002168", "name": "乙"})
+        self.assertEqual(fp1, fp2)
+        self.assertTrue(fp1.startswith("R:"))
+        # 无 regCode 退化串必须含名称+成立日+销售代码（防同名不同期误判）
+        fp3 = W.fingerprint({"name": "稳富7天", "establish": "2026-12-17", "noticeCode": "CYQWFQQPZ7D10A"})
+        self.assertIn("稳富7天", fp3)
+        self.assertIn("2026-12-17", fp3)
+        self.assertIn("CYQWFQQPZ7D10A", fp3)
+
+    def test_E237_does_not_touch_push_state(self):
+        src = (ROOT / "daily" / "newprod_watch.py").read_text(encoding="utf-8")
+        self.assertIn("不碰 push_state.json", src)
+        # 哨兵不得 import push_once / mark_sent（那是早间三连推幂等）
+        self.assertNotIn("from push_once import", src)
+        self.assertNotIn("mark_sent(", src)
+
+    def test_E237_rules_and_guard_recorded(self):
+        rules = (ROOT / "daily" / "NAV_RULES.md").read_text(encoding="utf-8")
+        self.assertIn("## 37. 多时段新品增量哨兵", rules)
+        self.assertIn("E237", rules)
+        guard = json.loads((ROOT / "tools" / "code_guard_marks.json").read_text(encoding="utf-8"))
+        self.assertIn(".github/workflows/newprod-watch.yml", guard["protected"])
+        self.assertIn("daily/newprod_watch.py", guard["protected"])
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

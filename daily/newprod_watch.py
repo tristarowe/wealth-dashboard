@@ -1,0 +1,254 @@
+# -*- coding: utf-8 -*-
+"""新品增量哨兵（E237）：在早间主轮之外的时间段抓新品，只有出现「新增产品」才推微信。
+
+背景（用户 2026-12-16 需求）：
+  新品公告集中在工作日 10:00–17:00 发布（14–17 点最密），早间 08:xx 主轮只能抓到
+  截至当时的公告，当天下午新发布的要等次日早间才进推送。用户要求「其他时间段分别
+  抓新品，有新增就推微信，没有新增就不推」。
+
+机制（勿回退）：
+  1. 本脚本不负责抓取本身——由工作流先跑 fetch_newproducts.py 落盘 newproducts.json，
+     本脚本只读该结果，避免重复抓、重复写库。
+  2. 指纹基线 daily/newprod_seen.json 记录已经推送过的产品（指纹 = regCode 优先，
+     退化为 name|establish|noticeCode）。首次运行只用当前库初始化基线，**不推送**
+     （早间主轮当天已推过，若首次就把存量当新增会重复轰炸）。
+  3. 之后每次比较「当前非成立新品指纹 - 基线指纹」，有新增才推：
+     - 生成小红书图文（调 xhs_note.py --force，含图床上传）；
+     - 用 Server酱推一条「建行新品快讯」，正文含新增清单 + 图文；
+     - 推送成功后把新增指纹并入基线；无新增则完全静默。
+  4. 独立 Server酱调用 + 独立基线，**不碰 push_state.json**（早间三连推幂等不受影响）。
+     每天最多推 3 条（工作流 3 个时段），与早间 2 条合计 5 条，正好在免费额度内；
+     额度用尽（code 40001）按警告处理、不写基线，下轮可重试。
+  5. 夜间（北京 20:00–06:00）不推送，仅记录。
+
+CLI：
+  python daily/newprod_watch.py                 # 正式：检测+生成图+推送+更新基线
+  python daily/newprod_watch.py --dry-run       # 只检测，不生成图/不推送/不写基线
+  python daily/newprod_watch.py --skip-generate # 检测+推送但复用已有图文（图床已有时）
+  python daily/newprod_watch.py --asof 2026-12-16 --init  # 手动重建基线（把当前库全量标记为已推）
+"""
+import argparse
+import json
+import os
+import subprocess
+import sys
+import time
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+import requests
+
+ROOT = Path(__file__).resolve().parent.parent
+DAILY = Path(__file__).resolve().parent
+NP_JSON = DAILY / "newproducts.json"
+SEEN_JSON = DAILY / "newprod_seen.json"
+XHS_META = DAILY / "xhs_note_meta.json"
+XHS_NOTE = DAILY / "xhs_note.md"
+KEY_FILE = DAILY / "serverchan.key"
+
+BJ = timezone(timedelta(hours=8))
+DIVIDER = "─" * 22
+
+
+def now_bj():
+    return datetime.now(BJ)
+
+
+def fingerprint(it):
+    """产品稳定指纹：登记编码优先，退化到 名称|成立日|公告销售代码。"""
+    reg = str(it.get("regCode") or "").strip()
+    if reg:
+        return "R:" + reg.upper()
+    name = str(it.get("name") or "").strip()
+    est = str(it.get("establish") or "").strip()
+    code = str(it.get("noticeCode") or "").strip()
+    return "N:%s|%s|%s" % (name, est, code)
+
+
+def load_current():
+    """读未成立新品（与早间小红书同源：establish > today）。"""
+    if not NP_JSON.exists():
+        return [], []
+    try:
+        d = json.loads(NP_JSON.read_text(encoding="utf-8"))
+    except Exception:
+        return [], []
+    today = now_bj().strftime("%Y-%m-%d")
+    items = d.get("items") or []
+    future = [it for it in items if (it.get("establish") or "") > today]
+    return items, future
+
+
+def load_seen():
+    if not SEEN_JSON.exists():
+        return None
+    try:
+        d = json.loads(SEEN_JSON.read_text(encoding="utf-8"))
+        if isinstance(d, dict) and isinstance(d.get("seen"), list):
+            return d
+    except Exception:
+        pass
+    return None
+
+
+def save_seen(state):
+    tmp = SEEN_JSON.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(state, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    tmp.replace(SEEN_JSON)
+
+
+def short_of(it):
+    """微信新增清单里的短名：优先短名，退化到全名去掉机构前缀。"""
+    s = str(it.get("short") or it.get("name") or "").strip()
+    return s[:40]
+
+
+def build_desp(new_items, note_body, image_url):
+    lines = []
+    if image_url:
+        lines += [f"![建行新品]({image_url})", "",
+                  f"[点此查看原图（可放大）]({image_url})", "", DIVIDER, ""]
+    lines.append("🆕 **本次新增 %d 只新品**" % len(new_items))
+    for it in new_items:
+        seg = ["· " + short_of(it)]
+        est = str(it.get("establish") or "")
+        if est:
+            seg.append("成立 " + est)
+        lines.append(" ".join(seg))
+    if note_body:
+        lines += ["", DIVIDER, "", note_body]
+    return "\n".join(lines)
+
+
+def send_wx(title, desp):
+    key = os.environ.get("SERVERCHAN_SENDKEY", "").strip()
+    if not key and KEY_FILE.exists():
+        key = KEY_FILE.read_text(encoding="utf-8").strip()
+    if not key:
+        print("未配置 SERVERCHAN_SENDKEY，跳过推送", file=sys.stderr)
+        return None  # None = 无额度/未配置，不写基线
+    try:
+        resp = requests.post(
+            f"https://sctapi.ftqq.com/{key}.send",
+            data={"title": title[:32], "desp": desp},
+            timeout=30,
+        )
+    except Exception as exc:  # noqa: BLE001
+        print("微信推送请求失败：%s" % str(exc)[:160], file=sys.stderr)
+        return None
+    data = resp.json() if resp.headers.get("content-type", "").startswith("application/json") else {}
+    print("Server酱返回：", resp.status_code, data)
+    if data.get("code") == 40001:
+        print("::warning::Server酱当日额度用尽，本条未送达（不写基线，下轮重试）", file=sys.stderr)
+        return None
+    if resp.status_code != 200 or data.get("code") not in (0, None):
+        print("::warning::微信推送失败：%s" % resp.text[:200], file=sys.stderr)
+        return None
+    return True
+
+
+def generate_xhs():
+    """调 xhs_note.py 重新生成当日图文并上传图床（含新增产品）。"""
+    cmd = [sys.executable, str(DAILY / "xhs_note.py"), "--force"]
+    env = os.environ.copy()
+    env["PYTHONIOENCODING"] = "utf-8"
+    r = subprocess.run(cmd, cwd=str(ROOT), env=env, capture_output=True, text=True, timeout=600)
+    print(r.stdout[-1200:])
+    if r.returncode != 0:
+        print("::warning::小红书图文生成失败：%s" % r.stderr[-400:], file=sys.stderr)
+        return None
+    try:
+        meta = json.loads(XHS_META.read_text(encoding="utf-8"))
+    except Exception:
+        return None
+    urls = [u for u in (meta.get("imageUrls") or []) if u]
+    body = XHS_NOTE.read_text(encoding="utf-8").strip() if XHS_NOTE.exists() else ""
+    return (urls[0] if urls else None), body
+
+
+def main():
+    ap = argparse.ArgumentParser(description="新品增量哨兵（E237）")
+    ap.add_argument("--dry-run", action="store_true", help="只检测，不生成图/不推送/不写基线")
+    ap.add_argument("--skip-generate", action="store_true", help="复用已有图文，不重新生成")
+    ap.add_argument("--init", action="store_true", help="把当前库全量标记为已推（重建基线，不推送）")
+    ap.add_argument("--asof", default="", help="基准日期说明（仅日志用）")
+    args = ap.parse_args()
+
+    _all, future = load_current()
+    cur = {fingerprint(it): it for it in future}
+    seen = load_seen()
+
+    # 首次运行：只建基线，不推送（早间主轮当天已推过）
+    if seen is None or args.init:
+        state = {
+            "seen": sorted(cur.keys()),
+            "lastCheck": now_bj().strftime("%Y-%m-%d %H:%M:%S"),
+            "lastPush": "",
+            "history": [],
+            "note": "新品增量哨兵已推送指纹基线；首次运行只建基线不推送（早间主轮已推当日新品）",
+        }
+        if not args.dry_run:
+            save_seen(state)
+        print("INIT 基线：%d 只（dry_run=%s），本轮不推送" % (len(cur), args.dry_run))
+        print("RESULT new=0 pushed=0 init=1")
+        return 0
+
+    old = set(seen.get("seen") or [])
+    new_keys = sorted(set(cur.keys()) - old)
+    print("检测：当前 %d 只，基线 %d 只，新增 %d 只" % (len(cur), len(old), len(new_keys)))
+    for k in new_keys[:20]:
+        print("  + %s | %s" % (k, short_of(cur[k])))
+
+    if not new_keys:
+        state = dict(seen)
+        state["lastCheck"] = now_bj().strftime("%Y-%m-%d %H:%M:%S")
+        if not args.dry_run:
+            save_seen(state)
+        print("RESULT new=0 pushed=0")
+        return 0
+
+    if args.dry_run:
+        print("RESULT new=%d pushed=0 dry_run=1" % len(new_keys))
+        return 0
+
+    # 夜间不推送，但也不写基线（留到白天轮补推）
+    hour = now_bj().hour
+    if hour >= 20 or hour < 6:
+        print("夜间时段（北京 %02d:xx）不推送，本轮不写基线" % hour, file=sys.stderr)
+        print("RESULT new=%d pushed=0 night=1" % len(new_keys))
+        return 0
+
+    image_url, body = (None, "")
+    if args.skip_generate:
+        try:
+            meta = json.loads(XHS_META.read_text(encoding="utf-8"))
+            urls = [u for u in (meta.get("imageUrls") or []) if u]
+            image_url = urls[0] if urls else None
+            body = XHS_NOTE.read_text(encoding="utf-8").strip() if XHS_NOTE.exists() else ""
+        except Exception:
+            pass
+    else:
+        got = generate_xhs()
+        if got:
+            image_url, body = got
+
+    desp = build_desp([cur[k] for k in new_keys], body, image_url)
+    ok = send_wx("建行新品快讯", desp)
+    if not ok:
+        print("RESULT new=%d pushed=0 send_failed=1" % len(new_keys))
+        return 0
+
+    state = dict(seen)
+    state["seen"] = sorted(old | set(new_keys))
+    state["lastCheck"] = state["lastPush"] = now_bj().strftime("%Y-%m-%d %H:%M:%S")
+    hist = state.setdefault("history", [])
+    hist.append({"at": state["lastPush"], "new": len(new_keys),
+                 "names": [short_of(cur[k]) for k in new_keys[:12]]})
+    state["history"] = hist[-30:]
+    save_seen(state)
+    print("RESULT new=%d pushed=1" % len(new_keys))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
