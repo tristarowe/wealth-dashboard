@@ -1562,6 +1562,43 @@ class E236NoticeEcdTests(unittest.TestCase):
         self.assertIn("q.forEach(function (fn) { try { fn(); } catch (e)", js)
         self.assertIn("window.__ECHARTS_INJECTED__ = false;", js)
 
+    def test_E260_newprod_watchdog_cron_delay_hardening(self):
+        """E260：新建 newprod-watch workflow 的 cron 首次启用延迟/丢队，导致时段漏抓。
+        加固：挂在稳定活跃的 nav-ccb 每小时任务末尾，三时段窗口内查当天该时段有无
+        newprod-watch run，无则 API dispatch 补跑；哨兵指纹基线幂等防重复推送。"""
+        wd = (ROOT / "daily" / "newprod_watchdog.py")
+        self.assertTrue(wd.exists())
+        src = wd.read_text(encoding="utf-8")
+        # ① 三个挂号时段（判定起点=挂号+5分钟），窗口跨2小时让 :37 轮覆盖两次
+        self.assertIn('("上午", 11, 5,  13,', src)
+        self.assertIn('("午后", 14, 35, 16,', src)
+        self.assertIn('("傍晚", 17, 35, 19,', src)
+        # ② 目标 workflow 与 dispatch 调用
+        self.assertIn('WF = "newprod-watch.yml"', src)
+        self.assertIn('/dispatches', src)
+        # ③ 幂等：查当天该时段起点的 run，有则跳过
+        self.assertIn('c >= threshold', src)
+        self.assertIn('不补发', src)
+        # ④ 窗口判定函数存在且三时段 :37 轮命中
+        self.assertIn('def current_slot(', src)
+        sys.path.insert(0, str(ROOT / "daily"))
+        import importlib
+        importlib.invalidate_caches()
+        import newprod_watchdog as W
+        from datetime import datetime
+        for h, exp in [(11, "上午"), (12, "上午"), (14, "午后"), (15, "午后"),
+                       (17, "傍晚"), (18, "傍晚"), (13, None), (16, None), (19, None)]:
+            idx = W.current_slot(datetime(2026, 12, 17, h, 37))
+            got = W.SLOTS[idx][0] if idx is not None else None
+            self.assertEqual(got, exp, "窗口判定 %02d:37 -> %s != %s" % (h, got, exp))
+        # ⑤ 挂在 nav-ccb 每小时任务末尾、always 执行、失败不阻断
+        nw = (ROOT / ".github" / "workflows" / "nav-ccb.yml").read_text(encoding="utf-8")
+        self.assertIn("python daily/newprod_watchdog.py || true", nw)
+        self.assertIn("新品哨兵漏触发看门狗", nw)
+        # ⑥ 哨兵自身幂等基线在，重复 dispatch 不重复推送
+        npw = (ROOT / "daily" / "newprod_watch.py").read_text(encoding="utf-8")
+        self.assertIn("newprod_seen.json", npw)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

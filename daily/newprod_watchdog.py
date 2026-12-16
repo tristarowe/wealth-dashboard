@@ -1,0 +1,158 @@
+"""E260 新品哨兵调度加固看门狗（挂在每小时任务 nav-ccb 末尾，if: always）。
+
+背景（2026-12-16）：
+  - 新品哨兵 newprod-watch.yml 是「新建 workflow」，GitHub 对新建/刚改过 cron 的
+    schedule 存在首次启用延迟（best-effort，且官方仅保证默认分支 + 错峰减延迟）；
+  - 12-16 当天该 workflow 15:46 才推上 main，11:00/14:30 两个挂号点根本没生效，
+    全天只有 1 次运行且是手动 workflow_dispatch（15:47）；
+  - 本机外部 dispatch 自动化（external_dispatch.py 等）全部 PAUSED，Github 侧
+    fetch-watchdog 也只覆盖 daily-fetch，没有任何东西兜底新品哨兵。
+  => 新品哨兵目前完全依赖自身新建 cron，一旦首次启用延迟/高负载丢队，整个时段漏抓。
+
+加固方案（沿用 morning_watchdog.py 的成功模式）：
+  - nav-ccb（每小时 :37）实测稳定触发、cron 早已生效。挂在它末尾每小时跑一次；
+  - 只在三个「落地窗口」内检查：11:10–11:50 / 14:40–15:20 / 17:40–18:20（北京），
+    :37 的小时任务正好落在每个窗口内（11:37/14:37 略早→用 14:40 起点需注意，见下）；
+  - 每个时段查当天该时段挂号时刻之后是否已有 newprod-watch run（含 queued/
+    in_progress/completed 任意状态）；无则 API dispatch 一次补跑；
+  - 哨兵自身用指纹基线 newprod_seen.json 去重，重复 dispatch 不会重复推送，幂等安全。
+
+时段判定（北京时间，created_at 由 UTC 换算后按北京日比较）：
+  挂号 11:00（UTC 03:00）→ 落地约 11:30；判定起点 11:05，窗口 11:05–13:00
+  挂号 14:30（UTC 06:30）→ 落地约 15:00；判定起点 14:35，窗口 14:35–16:00
+  挂号 17:30（UTC 09:30）→ 落地约 18:00；判定起点 17:35，窗口 17:35–19:00
+  判定起点 = 挂号时刻 + 5 分钟。窗口跨 2 小时，让 nav-ccb 的 :37 轮每时段覆盖两次
+  （如傍晚 17:37 + 18:37）：前一轮挂号刚过时若 run 尚未生成，后一轮再兜一次，
+  降低「排队延迟导致 run 晚于 :37 生成而误判漏跑」的概率。重复 dispatch 由哨兵
+  指纹基线去重，不会重复推送，仅多跑一次抓取，安全。
+
+用法：
+  python daily/newprod_watchdog.py            # 正常运行（GitHub Actions 内）
+  python daily/newprod_watchdog.py --dry-run  # 只打印判定，不 dispatch（本地核验）
+  python daily/newprod_watchdog.py --force    # 忽略「已有 run」去重（排障用）
+环境变量：GITHUB_TOKEN（CI 注入，需 actions: write；本地回退读 .git/git-credentials）。
+"""
+import json
+import os
+import re
+import sys
+import urllib.request
+from datetime import datetime, timedelta, timezone
+
+BJ = timezone(timedelta(hours=8))
+REPO = "tristarowe/wealth-dashboard"
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+WF = "newprod-watch.yml"
+API_BASE = "https://api.github.com/repos/%s/actions/workflows" % REPO
+
+# (时段名, 判定起点小时, 判定起点分钟, 窗口结束小时, 挂号北京时间说明)
+# 判定起点 = 挂号时刻 + 5 分钟；窗口跨 2 小时（结束小时 = 起点小时 + 2），让
+# nav-ccb 每小时 :37 轮每时段覆盖两次（如傍晚 17:37 + 18:37）。
+SLOTS = [
+    ("上午", 11, 5,  13, "11:00 挂号 / 约 11:30 落地"),
+    ("午后", 14, 35, 16, "14:30 挂号 / 约 15:00 落地"),
+    ("傍晚", 17, 35, 19, "17:30 挂号 / 约 18:00 落地"),
+]
+
+
+def token():
+    t = (os.environ.get("GITHUB_TOKEN") or "").strip()
+    if t:
+        return t
+    cred = os.path.join(ROOT, ".git", "git-credentials")
+    if os.path.exists(cred):
+        with open(cred, encoding="utf-8", errors="ignore") as f:
+            m = re.search(r"gh[pous]_[A-Za-z0-9]+", f.read())
+            if m:
+                return m.group(0)
+    return ""
+
+
+def api(method, url, payload=None):
+    tok = token()
+    headers = {
+        "Accept": "application/vnd.github+json",
+        "User-Agent": "newprod-watchdog",
+        "Authorization": "Bearer " + tok,
+    }
+    data = json.dumps(payload).encode("utf-8") if payload is not None else None
+    if data:
+        headers["Content-Type"] = "application/json"
+    req = urllib.request.Request(url, data=data, headers=headers, method=method)
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(req, timeout=45) as r:
+                raw = r.read().decode("utf-8", "replace")
+                return json.loads(raw) if raw else {}
+        except Exception as exc:
+            if attempt == 2:
+                raise
+            print("API 重试 %d/3：%s" % (attempt + 1, str(exc)[:100]), file=sys.stderr)
+
+
+def parse_created(s):
+    try:
+        return datetime.strptime(s, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    except (TypeError, ValueError):
+        return None
+
+
+def current_slot(now):
+    """返回当前北京时间所处的时段索引；不在任何窗口返回 None。"""
+    for i, (_name, sh, sm, eh, _desc) in enumerate(SLOTS):
+        start = now.replace(hour=sh, minute=sm, second=0, microsecond=0)
+        end = now.replace(hour=eh, minute=0, second=0, microsecond=0)
+        if start <= now < end:
+            return i
+    return None
+
+
+def check_slot(idx, now, dry, force):
+    name, sh, sm, eh, desc = SLOTS[idx]
+    threshold = now.replace(hour=sh, minute=sm, second=0, microsecond=0).astimezone(timezone.utc)
+    runs = api("GET", API_BASE + "/" + WF + "/runs?per_page=50").get("workflow_runs", [])
+    today = []
+    for r in runs:
+        c = parse_created(r.get("created_at"))
+        if c and c >= threshold:
+            today.append((r.get("created_at"), r.get("status"), r.get("conclusion"),
+                          r.get("event")))
+    if today and not force:
+        print("看门狗[%s]：%s 之后已有 %d 个 %s run（最新 %s / %s / %s / event=%s），不补发" %
+              (name, "%02d:%02d" % (sh, sm), len(today), WF,
+               today[0][0], today[0][1], today[0][2], today[0][3]))
+        return
+    print("看门狗[%s]：%s 之后无 %s run（%s），补发" % (name, "%02d:%02d" % (sh, sm), WF, desc))
+    if dry:
+        print("[dry-run] 不实际 dispatch")
+        return
+    api("POST", API_BASE + "/" + WF + "/dispatches", {"ref": "main"})
+    print("看门狗[%s]：已 dispatch %s（ref=main）" % (name, WF))
+
+
+def main():
+    dry = "--dry-run" in sys.argv
+    force = "--force" in sys.argv
+    now = datetime.now(BJ)
+    idx = current_slot(now)
+    if idx is None:
+        wins = " / ".join("%02d:%02d-%02d:00" % (s[1], s[2], s[3]) for s in SLOTS)
+        print("看门狗：北京时间 %s 不在新品哨兵窗口（%s），跳过" %
+              (now.strftime("%Y-%m-%d %H:%M"), wins))
+        return 0
+
+    tok = token()
+    if not tok and not dry:
+        print("::warning::看门狗无 GitHub token，无法检查/补发", file=sys.stderr)
+        return 0
+
+    try:
+        check_slot(idx, now, dry, force)
+    except Exception as exc:
+        # API 失败只告警不让每小时任务失败
+        print("::warning::新品哨兵看门狗检查失败：%s" % str(exc)[:150], file=sys.stderr)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

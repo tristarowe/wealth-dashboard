@@ -115,3 +115,14 @@ jobs:
           PYTHONIOENCODING: utf-8
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python daily/morning_watchdog.py || true
+
+      - name: 新品哨兵漏触发看门狗（E260，cron 启用延迟加固）
+        # 2026-12-16：newprod-watch.yml 是新建 workflow，cron 首次启用有延迟，
+        # 当天 11:00/14:30 挂号未生效、全天仅 1 次手动 dispatch。小时任务稳定触发，
+        # 在 11:05/14:35/17:35 三个窗口内查当天该时段有无 newprod-watch run，
+        # 无则 API dispatch 补跑。哨兵指纹基线幂等，重复不推送。窗口外/已有时自行跳过。
+        if: always()
+        env:
+          PYTHONIOENCODING: utf-8
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python daily/newprod_watchdog.py || true
