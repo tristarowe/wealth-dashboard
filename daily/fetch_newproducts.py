@@ -249,6 +249,20 @@ def extract_dates(flat):
 
     # ② 募集期 / 认购期（建行代销版式的主路径）
     if not start:
+        # E238（2026-12-16）：中银「南极星稳富」版式的要素表里「认购期」字段值被 PDF
+        # 拆到下一行错位，标签后 160 字内第一个日期其实是「理财产品成立日」(12-17)，
+        # 泛化 label_dates 会把它误当募集起始 → 三只稳富全归到成立日周四泳道（用户截图
+        # 反馈「跑到周四，完全错乱」）。正文「三、认购（一）认购期间：【2026】年【12】月
+        # 【16】日」才是权威募集起始，优先精确匹配这种「认购期间/募集期间：日期」正文表述。
+        for period_word in ("认购期间", "募集期间"):
+            m_period = re.search(re.escape(period_word) + r"\s*[:：]?\s*", flat)
+            if m_period:
+                dd_period = dates_in(flat[m_period.end():m_period.end() + 40])
+                if dd_period:
+                    start = dd_period[0][1]
+                    break
+        # E238：正文「认购期间：日期」已取到权威募集起始，跳过下方错位标签兜底
+        _period_start = start
         # E108b：浦银「最短持有期（鑫）系列」把显式认购区间写在「认购期」标签之前，
         # 而标签之后紧邻的日期其实是「认购确认日」。旧 label_dates 会把确认日当募集起始。
         # 先抓「日期 至 日期 …… 认购期/募集期」这种区间，取不到再走标签兜底。
@@ -260,16 +274,17 @@ def extract_dates(flat):
         rng = re.search(DATE + tm + r"\s*(?:至|到|~|～|—|–|-)\s*" +
                         DATE + tm + r"[^\n]{0,120}?(?:认购期|募集期)", flat)
         dd = []
-        if rng:
-            start, end = _d(rng), _d(rng, 3)
-        else:
-            seg, dd = label_dates(r"(?:募集期|认购期|募集期限|认购期限|认购时间|募集时间)", span=160)
-            if dd:
-                start = dd[0][1]
-                if len(dd) > 1:
-                    between = seg[dd[0][0].end():dd[1][0].start()]
-                    if len(between) <= 40 and re.search(r"至|到|—|–|-|~|～", between):
-                        end = dd[1][1]
+        if not _period_start:  # E238：正文已取到权威募集日时不覆盖
+            if rng:
+                start, end = _d(rng), _d(rng, 3)
+            else:
+                seg, dd = label_dates(r"(?:募集期|认购期|募集期限|认购期限|认购时间|募集时间)", span=160)
+                if dd:
+                    start = dd[0][1]
+                    if len(dd) > 1:
+                        between = seg[dd[0][0].end():dd[1][0].start()]
+                        if len(between) <= 40 and re.search(r"至|到|—|–|-|~|～", between):
+                            end = dd[1][1]
     if not end:
         end = start
 
@@ -341,6 +356,16 @@ def extract_risk(flat):
     m = re.search(r"风险(?:等级|级别|评级)[^\n]{0,40}?[（(]\s*(?:PR|R)\s*([1-5])\s*[）)]", flat)
     if m:
         return "R" + m.group(1)
+    # E238（2026-12-16）兜底：中银南极星稳富说明书正文写「级（中低风险）」+「产品管理人将根据
+    # 市场变化对产品风险等级进行动态管理」，等级词与「风险等级」标签被大段文字隔开，上面正则
+    # 都取不到 → 三只稳富卡片缺 R 角标。优先取明确带「（中低风险）」括号的表述（较可靠），
+    # 再退化全文中文风险词映射。仅在前述精确规则都失败时使用，不影响其它机构口径。
+    m = re.search(r"[（(]\s*(中低风险|中高风险|中等风险|低风险|中风险|高风险)\s*[）)]", flat)
+    if m:
+        return dict(CN_R)[m.group(1)]
+    m = re.search(r"(中低风险|中高风险|中等风险|低风险|中风险|高风险)", flat)
+    if m:
+        return dict(CN_R)[m.group(1)]
     return ""
 
 
@@ -604,17 +629,27 @@ def sanitize_product_name(name):
     若整体无产品形态词则判为残句交给调用方丢弃。
     """
     s = str(name or "").strip()
-    s = re.sub(r"^(?:产品(?:全称|名称)?|名称)?\s*(?:为|：|:)\s*", "", s)
+    # E238：先剥「产品全称/产品名称为：【…】」这类说明性前缀（允许无「为」直接跟书名号）
+    s = re.sub(r"^(?:产品(?:全称|名称)?|名称)\s*(?:为|：|:)?\s*", "", s)
+    s = re.sub(r"^(?:为|：|:)\s*", "", s)
     s = s.strip(" 　\t\r\n")
-    # 反复剥离开头的括号/书名号（含「为【」「：【」等组合）
+    # E238：剥开头「包裹产品名」的书名号（【XX】→XX），保留书名号内的产品名内容。
+    # 旧写法分两步：先剥左括号、再剥右括号，导致产品全名自带的「（南极星）中银理财…」
+    # 只被剥掉左括号，残留成「南极星）中银理财…」（截图里的残缺简称）。
+    # 新写法：书名号【】[] 成对出现时只去掉这两个符号、保留内容；
+    # 圆括号（南极星）/（稳利）是产品全名的有机组成（系列/客群标识），整段保留，
+    # 绝不单独剥左括号造成残缺。
     for _ in range(3):
-        s2 = re.sub(r"^[\[【（(]+", "", s)
-        s2 = re.sub(r"^[\]】）)]+", "", s2)
+        # 去掉开头成对书名号的外层符号，保留其中内容
+        s2 = re.sub(r"^[\[【]([^\[\]【】]{1,60})[\]】]", r"\1", s)
         if s2 == s:
             break
         s = s2
-    # 去尾部孤立书名号/括号、半截「理财产」
-    s = re.sub(r"[\]】）)]+$", "", s).strip()
+    # 去掉开头/结尾残留的孤立书名号（说明书截断），但不碰圆括号
+    s = re.sub(r"^[\[【]+", "", s).strip()
+    s = re.sub(r"[\]】]+$", "", s).strip()
+    # 去尾部半截「理财产」与孤立方括号
+    s = re.sub(r"\]$", "", s).strip()
     if s.endswith("理财产") and not s.endswith("理财产品"):
         s += "品"
     return s

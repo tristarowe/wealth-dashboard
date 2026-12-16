@@ -1,7 +1,7 @@
 (function () {
   /* 版本标记：index.html 的 boot() 据此识别旧缓存脚本并强制以时间戳重载
-     E138：产品数三处口径统一（顶部/持仓汇总/交易流水），缓存戳 20261216c */
-  window.__NP_LAYOUT_VERSION = '20261216c';
+     E138：产品数三处口径统一（顶部/持仓汇总/交易流水），缓存戳 20261216d */
+  window.__NP_LAYOUT_VERSION = '20261216d';
   var DATA = window.REPORT_DATA;
   if (!DATA || !Array.isArray(DATA.products)) return;
 
@@ -2698,7 +2698,7 @@
         markPoint/markLine + SVG 渲染器（约 500KB，gzip 173KB），并在首屏 init 后
         立即用 fetch 预热 HTTP 缓存、load 完成后空闲注入脚本——用户读首屏这几秒里
         图库已就绪，切到趋势页几乎不再等待。 */
-  var CHART_URL = './_shared/js/echarts.slim.js?v=20261216c';
+  var CHART_URL = './_shared/js/echarts.slim.js?v=20261216d';
   function injectEcharts() {
     if (window.echarts || window.__ECHARTS_INJECTED__) return;
     window.__ECHARTS_INJECTED__ = true;
@@ -6817,6 +6817,10 @@
     if (!head || !box) return;
 
     var NP = window.NEW_PRODUCTS || { lanes: [] };
+    /* E240：新品预告独立时间戳——分时段增量抓取会单独刷新 newproducts.js，
+       顶部 hero-report 只反映净值数据时间，无法判断新品是否抓过。这里显示新品自己的抓取时间。 */
+    var npFetched = document.getElementById('np-fetched');
+    if (npFetched) npFetched.textContent = '新品更新 ' + (NP.fetchedAt || NP.asOf || '—');
     var _todayKey = ymd(new Date());
     /* 拉平所有产品（附代销机构 + 发行机构）：
        过滤已成立（成立日<=今天不再算新品预告）；

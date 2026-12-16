@@ -14,7 +14,7 @@
      （早间主轮当天已推过，若首次就把存量当新增会重复轰炸）。
   3. 之后每次比较「当前非成立新品指纹 - 基线指纹」，有新增才推：
      - 生成小红书图文（调 xhs_note.py --force，含图床上传）；
-     - 用 Server酱推一条「建行新品快讯」，正文含新增清单 + 图文；
+     - 用 Server酱推一条「建行新品」（与早间同标题同风格），正文 = 图文 + 本轮新增清单；
      - 推送成功后把新增指纹并入基线；无新增则完全静默。
   4. 独立 Server酱调用 + 独立基线，**不碰 push_state.json**（早间三连推幂等不受影响）。
      每天最多推 3 条（工作流 3 个时段），与早间 2 条合计 5 条，正好在免费额度内；
@@ -104,20 +104,32 @@ def short_of(it):
 
 
 def build_desp(new_items, note_body, image_url):
+    """E239：输出风格与早间 notify.compose_xhs_push 完全一致——标题「建行新品」、
+    正文 = 竖版图 + 点开放大 + 实线分隔线 + 文案全文，不单独造「快讯」格式。
+    本轮新增产品在文案末尾补一段「本轮新增」清单，其余逐字同早间推送。"""
     lines = []
     if image_url:
         lines += [f"![建行新品]({image_url})", "",
                   f"[点此查看原图（可放大）]({image_url})", "", DIVIDER, ""]
-    lines.append("🆕 **本次新增 %d 只新品**" % len(new_items))
+    if note_body:
+        lines.append(md_hard_breaks(note_body))
+    # 本轮新增清单（附在图文之后，不改变早间图文主体）
+    lines += ["", DIVIDER, "", "本轮新增 %d 只：" % len(new_items)]
     for it in new_items:
         seg = ["· " + short_of(it)]
         est = str(it.get("establish") or "")
         if est:
             seg.append("成立 " + est)
         lines.append(" ".join(seg))
-    if note_body:
-        lines += ["", DIVIDER, "", note_body]
     return "\n".join(lines)
+
+
+def md_hard_breaks(text):
+    """与 notify.md_hard_breaks 同口径：非空行行尾补两个空格，避免 Server酱吞换行。"""
+    out = []
+    for line in text.split("\n"):
+        out.append((line + "  ") if line.strip() else line)
+    return "\n".join(out)
 
 
 def send_wx(title, desp):
@@ -233,7 +245,8 @@ def main():
             image_url, body = got
 
     desp = build_desp([cur[k] for k in new_keys], body, image_url)
-    ok = send_wx("建行新品快讯", desp)
+    # E239：与早间推送标题完全一致（用户要求不要单独的「建行新品快讯」）
+    ok = send_wx("建行新品", desp)
     if not ok:
         print("RESULT new=%d pushed=0 send_failed=1" % len(new_keys))
         return 0

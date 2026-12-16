@@ -707,8 +707,10 @@ class E216SinglePageToleranceTests(unittest.TestCase):
 
     def test_workflow_retry_reduced_and_budget_raised(self):
         df = (ROOT / ".github" / "workflows" / "daily-fetch.yml").read_text(encoding="utf-8")
-        self.assertIn("timeout-minutes: 90", df,
-                      "job 预算须提到 90min 留余量，避免重试挤掉推送")
+        import re as _re
+        _tm = _re.search(r"timeout-minutes:\s*(\d+)", df)
+        self.assertTrue(_tm and int(_tm.group(1)) >= 90,
+                        "job 预算须 ≥90min 留余量，避免重试挤掉推送（E241 已提到 120）")
         self.assertIn("净值攻坚 第 $i/2 次", df,
                       "净值攻坚重试须降到 2 次防吃满预算")
         # 单页容错已治本，外层重试不作 3 次放大
@@ -1217,6 +1219,42 @@ class E236NoticeEcdTests(unittest.TestCase):
         guard = json.loads((ROOT / "tools" / "code_guard_marks.json").read_text(encoding="utf-8"))
         self.assertIn(".github/workflows/newprod-watch.yml", guard["protected"])
         self.assertIn("daily/newprod_watch.py", guard["protected"])
+
+    # ---- E238/E239/E240/E241 (2026-12-16 二次修复) ----
+    def test_E238_name_and_date_fix(self):
+        sys.path.insert(0, str(ROOT / "daily"))
+        import fetch_newproducts as F
+        # 产品全名自带的圆括号（南极星）必须完整保留，不被剥成「南极星）」
+        self.assertEqual(F.sanitize_product_name("（南极星）中银理财-稳富7天持有期10号"),
+                         "（南极星）中银理财-稳富7天持有期10号")
+        self.assertEqual(F.clean_name("（南极星）中银理财-稳富7天持有期10号"), "稳富7天持有期10号")
+        # 说明书用书名号框住产品名时只去符号、保留内容
+        self.assertEqual(F.sanitize_product_name("产品全称【中银理财-稳富14天持有期8号】"),
+                         "中银理财-稳富14天持有期8号")
+        # 正文「认购期间：日期」是权威募集起始，优先于错位标签
+        src = (ROOT / "daily" / "fetch_newproducts.py").read_text(encoding="utf-8")
+        self.assertIn("认购期间", src)
+        self.assertIn("E238", src)
+
+    def test_E239_push_style_matches_morning(self):
+        src = (ROOT / "daily" / "newprod_watch.py").read_text(encoding="utf-8")
+        self.assertIn('send_wx("建行新品"', src)  # 与早间同标题
+        self.assertIn("def md_hard_breaks", src)  # 与早间同换行处理
+        self.assertNotIn('send_wx("建行新品快讯"', src)
+
+    def test_E240_np_timestamp(self):
+        html = (ROOT / "index.html").read_text(encoding="utf-8")
+        self.assertIn('id="np-fetched"', html)
+        js = (ROOT / "assets" / "dashboard.js").read_text(encoding="utf-8")
+        self.assertIn("np-fetched", js)
+        self.assertIn("NP.fetchedAt", js)
+
+    def test_E241_night_no_timeout_cancel(self):
+        wf = (ROOT / ".github" / "workflows" / "daily-fetch.yml").read_text(encoding="utf-8")
+        self.assertIn("timeout-minutes: 120", wf)
+        self.assertIn("E241", wf)
+        # 终检两个分支都已去掉裸 --repair（统一带 skip-coverage-repair）
+        self.assertNotIn("python daily/nav_selfheal.py --repair\n", wf)
 
 
 if __name__ == "__main__":

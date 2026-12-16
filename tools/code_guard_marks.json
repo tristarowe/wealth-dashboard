@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-16a06",
+  "version": "2026-12-16a07",
   "protected": {
     "index.html": [
       "mv-under",
@@ -21,7 +21,7 @@
       "data-stamp",
       "B2/Q2：横屏全表由 11px 提到 11.5px",
       "Q1：手机年表/月表",
-      "v=20261216c",
+      "v=20261216d",
       ".tag.ttype-buy",
       ".tag.ttype-sell",
       ".tag.ttype-warn",
@@ -302,7 +302,7 @@
       "公开底稿已脱敏",
       "T.items = T.items.filter(function (t) { return !!t.applyDate; })",
       "登录后可保存你的交易与手工产品数据",
-      "auth.js?v=20261216c",
+      "auth.js?v=20261216d",
       "退出后会清除本机交易缓存",
       "label.innerHTML = CHECK",
       "btn.title = '已登录（点击退出登录）'",
@@ -311,7 +311,7 @@
       "window.__GATE_BYPASS__",
       "id=\"gate-submit\"",
       "id=\"privacy-eye\"",
-      "privacy.js?v=20261216c",
+      "privacy.js?v=20261216d",
       "window.PRIVACY.maskClone",
       ".hero-title-row",
       "hideEls.forEach(function (el) { if (el) el.style.visibility = ''; });",
@@ -330,7 +330,7 @@
       "multiple size=\"1\"",
       ".ts-cell span{display:block}",
       ".ts-lane{width:176px",
-      "var NP_BUILD = '20261216c'",
+      "var NP_BUILD = '20261216d'",
       "window.__NP_LAYOUT_VERSION !== NP_BUILD",
       ".ts-cell{width:176px;flex:none;padding:6px 2px",
       "2026-11-24 三行版",
@@ -367,7 +367,7 @@
       "nth-child(n+2):nth-child(-n+6){text-align:right!important}",
       "2026-11-24 角标恢复填充/胶囊白底/金额三段对齐/数据说明并入产品库",
       "更新于 2026-11-26（含份额确认日 T+1/T+2 规则）",
-      "数据说明.pdf?v=20261216c",
+      "数据说明.pdf?v=20261216d",
       "mcell{display:inline-grid;grid-template-columns:minmax(0,1fr) auto auto;width:100%",
       "doc-attach-line{border-top:1px solid var(--rule);margin-bottom:12px}",
       "cloud-chip.on,.auth-chip.on{background:#fff!important;font-weight:500!important}",
@@ -542,7 +542,8 @@
       "产品详情_",
       "id=\"trade-nav-label\"",
       "募集期认购（申购日早于产品成立日）按银行确认口径固定使用净值 1.000000",
-      "./assets/data.js?v=20261216c"
+      "./assets/data.js?v=20261216d",
+      "id=\"np-fetched\""
     ],
     "assets/dashboard.js": [
       "2026-11-26 第五轮（用户：「角标改放首行右侧」）",
@@ -749,7 +750,7 @@
       "2026-11-24 卡片改版：三行呈现",
       "'<div class=\"nhead\">' +",
       "class=\"kl kl-e\">成立",
-      "window.__NP_LAYOUT_VERSION = '20261216c'",
+      "window.__NP_LAYOUT_VERSION = '20261216d'",
       ".ptags 提到名称之前 —— 与产品库一致",
       "var selQ = null;",
       "days.length < 7",
@@ -791,7 +792,7 @@
       "window.__DASH_TREND_SHOW__ = function () { renderTrend(); };",
       "y === String(calState.y)",
       "if (sel.id === 'incep-sel') openIncepPop(sel, wrap);",
-      "var CHART_URL = './_shared/js/echarts.slim.js?v=20261216c'",
+      "var CHART_URL = './_shared/js/echarts.slim.js?v=20261216d'",
       "if (!el.querySelector('.chart-loading'))",
       "var phOld = el.querySelector('.chart-loading');",
       "function injectEcharts()",
@@ -984,7 +985,10 @@
       "E226",
       "issue = base.match",
       "termDays + '天' + issue[2]",
-      "浦银月月鑫30天178号"
+      "浦银月月鑫30天178号",
+      "np-fetched",
+      "E240",
+      "新品更新 "
     ],
     "assets/store.js": [
       "sbTombstones",
@@ -1187,7 +1191,6 @@
       "--psbc-pages 60",
       "wait_for_nav",
       "早间落点守卫",
-      "timeout-minutes: 90",
       "target = now.replace(hour=8",
       "E109：夜间（20:00–05:59）连告警也静默",
       "E135",
@@ -1218,7 +1221,10 @@
       "MS_CLIENT_ID: ${{ secrets.MS_CLIENT_ID }}",
       "MS_REFRESH_TOKEN: ${{ secrets.MS_REFRESH_TOKEN }}",
       "新品公告标题 ECD 实时登记（E236）",
-      "python daily/notice_ecd.py || true"
+      "python daily/notice_ecd.py || true",
+      "E241",
+      "timeout-minutes: 120",
+      "--repair --skip-coverage-repair"
     ],
     "tools/sync_pages.py": [
       "def guard_marks"
@@ -1352,7 +1358,11 @@
       "name = sanitize_product_name(name)",
       "E236：公告标题里的销售代码",
       "\"noticeCode\": notice_code",
-      "\"noticeTitle\": n[\"title\"]"
+      "\"noticeTitle\": n[\"title\"]",
+      "E238：先剥「产品全称/产品名称为：【…】」",
+      "认购期间",
+      "E238：正文已取到权威募集日时不覆盖",
+      "圆括号（南极星）"
     ],
     "assets/auth.js": [
       "wealth3.auth.session",
@@ -2206,7 +2216,11 @@
       "--init",
       "RESULT new=%d pushed=1",
       "不碰 push_state.json",
-      "首次运行只建基线"
+      "首次运行只建基线",
+      "E239",
+      "def md_hard_breaks",
+      "本轮新增 %d 只",
+      "send_wx(\"建行新品\""
     ]
   },
   "min_counts": {

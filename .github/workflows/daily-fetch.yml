@@ -85,7 +85,10 @@ jobs:
     # 2026-12-15 E216：由 60 提到 90。今日 08:07 run 因 NLC165 单页抖动触发健康门禁
     # exit 2，净值攻坚三次重试吃满 60min，导致查漏/推送全被 cancel。单页容错已治本，
     # 这里再留 30min 余量做纵深防御，绝不让重试挤掉查漏与微信推送。
-    timeout-minutes: 90
+    # 2026-12-16 E241：由 90 提到 120。夜间轮实测跑到第21步终检时撞满 90min 被 cancel，
+    # 「提交数据」步骤 skipped → 用户看不到夜间更新（12-16 凌晨 run 现场）。加固步骤多、
+    # 二次查漏 900s，120min 确保提交不会被超时挤掉。
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
 
@@ -443,11 +446,11 @@ jobs:
         run: |
           # E231 极速模式：跳过 TAIL_LAG 的 900s 二次查漏（明面查漏步骤已跳过，
           # 若终检再拉起会白等 15 分钟阻塞推送）。加固留待 09:00 轮/晚轮执行。
-          if [ "$FAST_PUSH" = "true" ]; then
-            python daily/nav_selfheal.py --repair --skip-coverage-repair
-          else
-            python daily/nav_selfheal.py --repair
-          fi
+          # E241（2026-12-16）：所有轮次一律跳过终检的 900s 二次查漏——前面 E203
+          # 「T-2 自动查漏补缺」已做过完整查漏（含理财网限频+唯一ECD反查），终检再跑一次
+          # 是冗余加固；夜间轮实测因它 + 加固累积撞满 90min 被 cancel，「提交数据」被 skip
+          # → 用户看不到夜间更新。真正兜底交给独立的 nav-ccb/nav-rotate 小时任务。
+          python daily/nav_selfheal.py --repair --skip-coverage-repair
           echo "NAV_SELFHEAL_OK=1" >> "$GITHUB_ENV"
 
       - name: 提交数据
