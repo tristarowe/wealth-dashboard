@@ -46,6 +46,19 @@
   </header>
 
   <section>
+    <h2>✅ 落地状态：已全部实建并启用</h2>
+    <p class="lead">2026-12-16 已由 AI 通过 WorkBuddy 内置浏览器登录 cron-job.org，把下列 <strong>4 个新 job 全部创建并启用</strong>；Export「Crontab + curl」逐项核验 URL / cron / body / token 正确，6 job 列表全绿、下次执行时间吻合。本文下方填报参数保留作追溯与重建参考。</p>
+    <table>
+      <tr><th>Job</th><th>job id</th><th>Schedule</th><th>状态</th></tr>
+      <tr><td>CJC-NEWPROD-1</td><td><code>9093315</code></td><td><code>10 11 * * *</code></td><td><span class="tag new">已启用</span></td></tr>
+      <tr><td>CJC-NEWPROD-2</td><td><code>9093477</code></td><td><code>40 14 * * *</code></td><td><span class="tag new">已启用</span></td></tr>
+      <tr><td>CJC-NEWPROD-3</td><td><code>9093533</code></td><td><code>40 17 * * *</code></td><td><span class="tag new">已启用</span></td></tr>
+      <tr><td>CJC-WATCHDOG-HOURLY</td><td><code>9093551</code></td><td><code>35 * * * *</code></td><td><span class="tag new">已启用</span></td></tr>
+    </table>
+    <p class="warn"><strong>操作教训</strong>：cron-job.org 编辑页是受控表单，普通 type 只改显示值、不同步框架 state（保存会回退）；文本框必须用逐字符键盘事件或 <code>dom_cua_type</code>，且 <strong>Save 按钮在滚动区底部</strong>，须先把滚动条拖到底再点。Custom 模式下直接改 cron expression 文本框为 <code>35 * * * *</code> 即可设每小时 :35。</p>
+  </section>
+
+  <section>
     <h2>一、为什么扩展</h2>
     <div class="lead">
       12-16 下午 <strong>GitHub 原生 cron 全局丢事件</strong>：14:48 起 nav-ccb / nav-rotate（每小时）、daily-fetch、newprod-watch 三时段<strong>全部没有生成 run</strong>，而 pages 部署等动态事件正常——Actions 本身可用，只是 schedule 投递停摆。E260 看门狗挂在 nav-ccb 末尾，载体同样被丢，形同虚设。当时靠手动 dispatch 补跑才让 17:30 新品落地。
