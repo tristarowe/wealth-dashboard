@@ -1288,3 +1288,12 @@
 - **汇总 md**：新建 `历史Bug汇总与分析.md`——122 条 E 条目按 12 主题统计出现次数（小红书版式 34 / 净值滞后 33 居首，合计 54.9%）、逐主题根因→方案→勿回退、复发专题、本次修复登记、与 5 份文档的关系。**维护规则固化**：每次修复必更新该 md 的出现次数 + 本次修复登记 + 版本戳，并主动发送用户查阅。
 - **验证**：py_compile 通过；回归 110→111 条全过（新增 test_E253_sentinel_drops_today_lane，含"早间调用不带 --drop-today"反向断言）。
 - **勿回退**：早间主轮调用不得加 `--drop-today`（否则重现 E171 只剩未来泳道）；哨兵调用不得去掉 `--drop-today`（否则当日新品重复推送）。
+
+## E254 每日排查补三项：待补推队列 / aux workflow 掉档 / ECD 注册表（2026-12-16）
+
+- **用户诉求**：阅读 `历史Bug汇总与分析.md`（12 主题 122 条），判断哪些有必要加入每日排查修复。核对 11 个现有检查项后确认大部分已覆盖，仅三项值得补：① 待补推队列积压；② 新品/看门狗 workflow 掉档；③ ECD 绑定覆盖率。用户要求①②落地发布，③一起做但阈值放宽。
+- **修复①（待补推队列）**：`cloud_bugcheck.check_push_queue()` 读 `daily/push_pending.json` 的 items，兼容旧顶层单条格式；无积压→OK，读取失败/有积压→WARN 并列明 kind/date/入队时间。此前该队列无任何检查项读取——补推链路失效、报告持续积压时排查邮件却显示「一切正常」，正是用户反复反馈「收不到报告」的盲区。判定 WARN 而非 FAIL（补推是异步的，当天入队正常，多日积压才需人工）。
+- **修复②（CI 扩展 aux workflow）**：`check_ci` 覆盖从 3 个扩到 5 个，新增 `newprod-watch.yml` / `fetch-watchdog.yml`。分 core/aux 两组：core 当天无 run=cron 掉档 WARN；aux 因挂号间隔大、GitHub cron best-effort 实测排队 35–45min、E237 首次运行只建基线不推送，故「当天无 run / 无记录」只提示不误报；两组当天存在未恢复非 success 轮一视同仁 FAIL。
+- **修复③（ECD 注册表，阈值放宽）**：`check_ecd_coverage()` 读 `daily/ecd_registry.json`。公开仓库仅 4 只产品无法算真实覆盖率，改用注册表规模+字段完整性做代理指标：绑定数 <120（历史 147）或绑定项缺 ecd 或 cash_nav 结构异常→WARN，否则 OK。阈值放宽，只在明显异常时提示，逐产品核对由 ecd audit 负责。
+- **验证**：py_compile 通过；dry-run（PUSH_ONCE_FORCE 绕闸门）确认三项输出正确——待补推 OK（无积压）、ECD OK（绑定=147）、CI 正确把 aux 两条无记录按宽松提示不判 FAIL；aux 显示冗余已消除。回归 111→112 条全过（新增 test_E254）。守卫 version a15→a16。
+- **勿回退**：① 待补推积压判定必须是 WARN 不是 FAIL（补推异步）；② aux workflow 当天无 run 绝不可判 FAIL（GitHub cron best-effort + E237 基线设计，会天天误报）；③ ECD 阈值不得收紧到 120 以下逐产品卡（公开仓库产品数-only 4，会全量误报）；④ 三项须保持在 run_checks 调用链中。

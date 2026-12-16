@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-16a15",
+  "version": "2026-12-16a16",
   "protected": {
     "index.html": [
       "mv-under",
@@ -1729,7 +1729,19 @@
       "skip_push=true",
       "def _bj_date(",
       "当天存在未恢复的非 success 轮",
-      "per_page=30"
+      "per_page=30",
+      "def check_push_queue(",
+      "push_pending.json",
+      "待补推队列",
+      "def check_ecd_coverage(",
+      "ECD注册表",
+      "n < 120",
+      "newprod-watch.yml",
+      "fetch-watchdog.yml",
+      "is_core",
+      "E254② aux 宽松",
+      "check_push_queue()",
+      "check_ecd_coverage()"
     ],
     "daily/bugcheck_watchdog.py": [
       "2026-11-25 06:00",
@@ -2171,7 +2183,8 @@
       "test_selfheal_reports_missing_bindings",
       "class E228InceptionFingerprintTests",
       "class E229Nlc164UnpackTests",
-      "test_eight_guangda_and_two_xinyin_bound"
+      "test_eight_guangda_and_two_xinyin_bound",
+      "def test_E254_bugcheck_new_checks("
     ],
     "daily/manual_nav_overrides.json": [
       "E210 官方截图人工核实净值覆盖表",

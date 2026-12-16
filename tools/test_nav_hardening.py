@@ -1402,6 +1402,26 @@ class E236NoticeEcdTests(unittest.TestCase):
         self.assertIn("python daily/xhs_note.py || true", wf)
         self.assertNotIn("python daily/xhs_note.py --drop-today", wf)
 
+    def test_E254_bugcheck_new_checks(self):
+        """E254：每日排查须覆盖待补推队列/CI aux workflow/ECD 注册表，且 aux 宽松防误报。"""
+        cb = (ROOT / "daily" / "cloud_bugcheck.py").read_text(encoding="utf-8")
+        # ① 待补推队列检查
+        self.assertIn("def check_push_queue(", cb)
+        self.assertIn("push_pending.json", cb)
+        self.assertIn('add("待补推队列"', cb)
+        # ② CI 扩展新品/看门狗 workflow，但 aux 当天无 run 不判异常
+        self.assertIn("newprod-watch.yml", cb)
+        self.assertIn("fetch-watchdog.yml", cb)
+        self.assertIn("is_core", cb)
+        self.assertIn("E254② aux 宽松", cb)
+        # ③ ECD 注册表检查，阈值放宽
+        self.assertIn("def check_ecd_coverage(", cb)
+        self.assertIn("ecd_registry.json", cb)
+        self.assertIn("n < 120", cb)
+        # 三项都须接入 run_checks
+        self.assertIn("check_push_queue()", cb)
+        self.assertIn("check_ecd_coverage()", cb)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

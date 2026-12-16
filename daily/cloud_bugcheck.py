@@ -11,7 +11,8 @@ E190：先由 autofix_guards 自动修复可证明的守卫登记异常（迁标
 
 检查项（与本地 automation 第二步一致）：
   0. BUG_REGRESSION.md 条目统计（人工复核用，运行时不下结论）
-  1. CI 状态：daily-fetch / nav-ccb / nav-rotate 最近一轮 conclusion
+  1. CI 状态：daily-fetch / nav-ccb / nav-rotate（严格）+ newprod-watch / fetch-watchdog
+     （E254② aux 宽松：当天无 run 只提示不误报，但未恢复失败仍判 FAIL）
   2. 标记守卫：protected 文件标记齐全 + min_counts 次数下限
   3. 收益口径：check_ann.py（0 持仓为正常空跑）
   4. 数据口径：check_data.py（退出码 0）
@@ -19,6 +20,8 @@ E190：先由 autofix_guards 自动修复可证明的守卫登记异常（迁标
   6. Playwright 三视口：桌面/竖屏/横屏，标签/图表/新品/空态/角标
   7. 缓存戳一致：script ?v= / NP_BUILD / __NP_LAYOUT_VERSION
   8. 两站可达：GitHub Pages 与 WorkBuddy 预览站
+  9. 待补推队列（E254①）：push_pending.json 积压未送达报告 → WARN
+  10. ECD 注册表（E254③）：绑定数/字段完整性，阈值放宽避免误报
 
 用法：
   python daily/cloud_bugcheck.py            # 排查 + 自动修复 + 推送微信
@@ -102,15 +105,26 @@ def check_ci(token):
     bad = []
     warns = []
     today = datetime.now(BJ_TZ).strftime("%Y-%m-%d")
-    for wf in ["daily-fetch.yml", "nav-ccb.yml", "nav-rotate.yml"]:
+    # E254②：扩展覆盖到新品/看门狗 workflow。区分两组，避免误报：
+    #  - core（daily-fetch/nav-ccb/nav-rotate）：每天应有多轮，当天无 run = cron 掉档 WARN；
+    #  - aux（newprod-watch/fetch-watchdog）：挂号间隔大、GitHub cron best-effort 实测排队
+    #    35–45min、且 E237 首次运行只建基线不推送，故「当天无 run」宽松为仅提示，不 WARN 不 FAIL；
+    #    但只要当天存在**未恢复的非 success 轮**，两组一视同仁判 FAIL。
+    core_wfs = ["daily-fetch.yml", "nav-ccb.yml", "nav-rotate.yml"]
+    aux_wfs = ["newprod-watch.yml", "fetch-watchdog.yml"]
+    for wf, is_core in [(w, True) for w in core_wfs] + [(w, False) for w in aux_wfs]:
         try:
             d = api_get(
                 "https://api.github.com/repos/%s/actions/workflows/%s/runs?per_page=30" % (REPO, wf),
                 token)
             runs = d.get("workflow_runs", [])
             if not runs:
-                rows.append("%s 无运行记录" % wf)
-                bad.append("%s 无记录" % wf)
+                # aux 新 workflow 首次挂号前可能 0 记录（E237/E253 已记录），只提示不判异常
+                if is_core:
+                    rows.append("%s 无运行记录" % wf)
+                    bad.append("%s 无记录" % wf)
+                else:
+                    rows.append("%s 无运行记录（aux，首次挂号前可无记录）" % wf)
                 continue
             # queued/in_progress 的 conclusion=None 不算失败，但也不覆盖失败。
             done = [r for r in runs if r.get("status") == "completed"]
@@ -123,7 +137,10 @@ def check_ci(token):
             if not day_done:
                 # 当天没有任何已完成 run：可能全是 queued/in_progress，也可能整轮掉档
                 if not any(_bj_date(r.get("created_at")) == today for r in runs):
-                    warns.append("%s 今天无 run（cron 掉档特征）" % wf)
+                    if is_core:
+                        warns.append("%s 今天无 run（cron 掉档特征）" % wf)
+                    else:
+                        rows.append("%s 今天无 run（aux 宽松，挂号间隔大/排队延迟）" % wf)
                 continue
             for br in day_done:
                 if br.get("conclusion") == "success":
@@ -420,6 +437,90 @@ def check_fetch_steps():
         "台账 %d 轮（正常 %d），今天无步骤级失败" % (len(rounds), ok_n))
 
 
+def check_push_queue():
+    """E254①：读取待补推队列，把「报告未送达」纳入排查报告。
+
+    背景：邮件/Server酱发送失败时报告写入 daily/push_pending.json 的 items，
+    由 push_pending.py 次日补推。但该队列此前没有任何检查项读取——若补推链路
+    本身失效、队列持续积压，用户连续多日收不到报告而排查邮件却显示「一切正常」。
+    判定：
+      - 文件缺失 / items 空 → OK（无积压）；
+      - 兼容旧单条格式（顶层 title/report）→ 视作 1 条；
+      - 有积压 → WARN，列明 kind/date/入队时间（不是 FAIL：补推是异步的，
+        当天入队当天就能看到属正常，只有持续积压才需要人工介入）。
+    """
+    path = ROOT / "daily" / "push_pending.json"
+    if not path.exists():
+        add("待补推队列", "OK", "push_pending.json 不存在（无积压）")
+        return
+    try:
+        data = json.loads(path.read_text(encoding="utf-8") or "{}")
+    except Exception as e:
+        add("待补推队列", "WARN", "队列读取失败 %s，未覆盖" % repr(e)[:80])
+        return
+    if not isinstance(data, dict):
+        data = {}
+    items = [x for x in (data.get("items") or []) if isinstance(x, dict) and x.get("report")]
+    # 兼容 cloud_bugcheck 旧写入的顶层单条格式
+    if not items and data.get("report"):
+        items = [{"kind": data.get("kind") or "排查报告",
+                  "date": data.get("date", ""), "queued_at": data.get("queued_at", "")}]
+    if not items:
+        add("待补推队列", "OK", "无待补推积压")
+        return
+    brief = "；".join("%s@%s(入队%s)" % (
+        x.get("kind", "?"), x.get("date", "?"),
+        str(x.get("queued_at", ""))[5:16]) for x in items[:6])
+    add("待补推队列", "WARN",
+        "%d 条报告待补推未送达：%s；由 push_pending.py 次日补推，多日积压需人工核查" %
+        (len(items), brief))
+
+
+def check_ecd_coverage():
+    """E254③：检查唯一 ECD 注册表覆盖健康度（阈值放宽，避免天天误报）。
+
+    公开仓库产品库仅 4 只（完整 272 只在私有环境），无法在此算真实覆盖率，
+    故用注册表自身规模与字段完整性做代理指标：
+      - bindings 数量低于宽松下限（默认 120，历史 147）→ WARN（疑似注册表被清空/丢失）；
+      - 有绑定项缺 ecd 字段 → WARN（数据损坏，会导致匹配失效）；
+      - cash_nav / excluded 结构异常 → WARN；
+      - 其余 → OK。
+    阈值刻意放宽，只在「明显异常」时提示，不做逐产品核对（那由 ecd audit 负责）。
+    """
+    path = ROOT / "daily" / "ecd_registry.json"
+    if not path.exists():
+        add("ECD注册表", "WARN", "ecd_registry.json 缺失，未覆盖")
+        return
+    try:
+        r = json.loads(path.read_text(encoding="utf-8"))
+    except Exception as e:
+        add("ECD注册表", "WARN", "读取失败 %s，未覆盖" % repr(e)[:80])
+        return
+    bindings = r.get("bindings")
+    problems = []
+    n = 0
+    if not isinstance(bindings, dict):
+        problems.append("bindings 非 dict")
+    else:
+        n = len(bindings)
+        if n < 120:
+            problems.append("绑定数 %d<120（历史 147，疑似注册表中被清空）" % n)
+        no_ecd = [k for k, v in bindings.items()
+                  if not isinstance(v, dict) or not v.get("ecd")]
+        if no_ecd:
+            problems.append("%d 项缺 ecd：%s" % (len(no_ecd), "、".join(no_ecd[:4])))
+    cash = r.get("cash_nav")
+    if cash is not None and not isinstance(cash, (list, dict)):
+        problems.append("cash_nav 结构异常")
+    detail = "绑定=%d / cash_nav=%s / excluded=%s" % (
+        n, len(cash) if isinstance(cash, (list, dict)) else "-",
+        len(r.get("excluded")) if isinstance(r.get("excluded"), (list, dict)) else "-")
+    if problems:
+        add("ECD注册表", "WARN", detail + "；" + "；".join(problems))
+    else:
+        add("ECD注册表", "OK", detail + "（阈值放宽，仅异常时提示；公开仓库仅 4 只产品无法算真实覆盖率）")
+
+
 def check_stamps():
     h = (ROOT / "index.html").read_text(encoding="utf-8")
     srcs = re.findall(r'<script[^>]*\ssrc="([^"]+)"', h)
@@ -582,6 +683,8 @@ def run_checks():
     check_freshness()
     check_nav_gap()
     check_fetch_steps()
+    check_push_queue()
+    check_ecd_coverage()
     check_stamps()
     check_sites()
     check_pw_smoke()
