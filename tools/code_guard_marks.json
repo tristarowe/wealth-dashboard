@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-16a02",
+  "version": "2026-12-16a03",
   "protected": {
     "index.html": [
       "mv-under",
@@ -1605,6 +1605,15 @@
       "DEFAULT_MAIL_TO",
       "grant_type"
     ],
+    "daily/setup_mail_secrets.py": [
+      "E235",
+      "def main():",
+      "def put_secret(",
+      "def detect_provider(",
+      "SMTP_PASS",
+      "DEFAULT_TO",
+      "PROVIDERS"
+    ],
     ".github/workflows/bugcheck-report.yml": [
       "workflow_dispatch",
       "notify_report.py",
@@ -1759,7 +1768,8 @@
       "## E228 成立日+历史指纹锁定 D/I 份额",
       "## E229 nlc164_fallback 返回值解包崩溃",
       "## E233 排查报告改走邮件推送、取消微信那条",
-      "## E234 Outlook.com 邮箱改走 Microsoft Graph OAuth2"
+      "## E234 Outlook.com 邮箱改走 Microsoft Graph OAuth2",
+      "## E235 一键配置 SMTP Secrets 脚本"
     ],
     "daily/heal_data.py": [
       "CI 数据自愈：清除数据文件中的 git 冲突标记",

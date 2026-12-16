@@ -1225,3 +1225,10 @@
 - **令牌轮换**：微软每次换 token 会签发新 refresh_token，但旧 token 在 90 天内不会因使用而失效（官方文档确认），故 CI 不回写新 token，避免引入 PyNaCl 依赖与 secrets:write 权限；到期前重跑 `graph_auth.py` 一次即可。
 - **工作流**：daily-fetch / bugcheck-cloud / bugcheck-report / bugcheck-retry 四个 workflow 均注入 `MS_CLIENT_ID`/`MS_REFRESH_TOKEN`（保留 SMTP 与 SERVERCHAN 行）。
 - **勿回退**：① Outlook.com 邮箱禁止退回 SMTP 基本认证/应用密码，必走 Graph；② refresh_token 只在 Actions Secret，禁止落盘；③ Graph 与 SMTP 均通过 mailer.send，排查报告不得改回 notify.send（微信）；④ 授权前置：用户须在 Azure 注册应用（支持的账户类型选「任何组织目录和个人 Microsoft 帐户」）并添加委托权限 Mail.Send、offline_access，拿到 client id 传给 `--client-id`。
+
+
+## E235 一键配置 SMTP Secrets 脚本（2026-12-16）
+- **背景**：用户嫌 Azure OAuth 太复杂，改用更简单的「QQ/163 邮箱发件 + Outlook 收件」。Outlook 个人邮箱只能收不能发（发件被微软禁用），但作为收件邮箱无此限制。
+- **改造**：新增 `daily/setup_mail_secrets.py`，接收 `--user`（QQ/163 发件邮箱）、`--pass`（16 位 SMTP 授权码，非登录密码）、`--to`（收件邮箱，默认 trista_rowe@outlook.com）、`--provider`（qq/163/126/foxmail，按后缀自动判断）。用 PyNaCl sealed box + 仓库公钥把 SMTP_HOST/PORT/USER/PASS/MAIL_TO/MAIL_FROM 六个 Secret 加密写入 GitHub Actions，凭据只在命令行出现、不落盘、不进对话。
+- **工作流**：E233 已把六个 SMTP Secret 注入四个工作流，E234 又加了 Graph 变量。因 mailer.send 优先 Graph、Graph 未配置时回退 SMTP，故只配 SMTP Secret（不配 MS_*）即走 QQ/163 发信，二者互斥不冲突。
+- **勿回退**：① 授权码不是登录密码；② MAIL_TO 必须是收件邮箱 trista_rowe@outlook.com，不是发件邮箱；③ 脚本仅写 Secret、不发测试邮件（推送仍需用户显式授权）。
