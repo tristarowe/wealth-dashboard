@@ -160,8 +160,13 @@ def send_wx(title, desp):
 
 
 def generate_xhs():
-    """调 xhs_note.py 重新生成当日图文并上传图床（含新增产品）。"""
-    cmd = [sys.executable, str(DAILY / "xhs_note.py"), "--force"]
+    """调 xhs_note.py 重新生成当日图文并上传图床（含新增产品）。
+
+    E253（2026-12-16）：哨兵在 11:30/15:00/18:00 三个非早间时段运行，微信推送的
+    小红书图第一条泳道须剔除当日泳道——当日新品早间 08:05 主轮已推过，午间/下午
+    增量轮不再重复展示。早间主轮（daily-fetch.yml 直调 xhs_note.py）不加此参数，
+    行为不变。故这里必须带 --drop-today。"""
+    cmd = [sys.executable, str(DAILY / "xhs_note.py"), "--force", "--drop-today"]
     env = os.environ.copy()
     env["PYTHONIOENCODING"] = "utf-8"
     r = subprocess.run(cmd, cwd=str(ROOT), env=env, capture_output=True, text=True, timeout=600)

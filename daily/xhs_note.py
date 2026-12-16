@@ -622,6 +622,11 @@ def main():
     ap.add_argument("--no-upload", action="store_true", help="只落本地，不上传图床")
     ap.add_argument("--asof", default="", help="基准日期 YYYY-MM-DD（本地验证/补跑用；默认北京时间当天）")
     ap.add_argument("--keep-today", action="store_true", help="补跑/验证用：强制保留今日泳道（早间 9 点前默认保留）")
+    # E253（2026-12-16，用户要求）：非早间时段的新品哨兵推送，小红书图第一条泳道须剔除
+    # 当日泳道（当日新品早间 08:05 主轮已推过，午间/下午增量轮不再重复展示）。
+    # 早间主轮（daily-fetch.yml 调 xhs_note.py 无此参数）行为不变，仍保留今日泳道。
+    ap.add_argument("--drop-today", action="store_true",
+                    help="E253：强制剔除当日泳道（非早间哨兵轮次用），只推未来日期新品")
     args = ap.parse_args()
 
     if is_night_run():
@@ -638,11 +643,16 @@ def main():
     # 抢购的主角，9 点后当天图文也仍要说明「今天有哪些」；只有傍晚补跑的旧图才把今日列剥掉，
     # 否则早间推送只剩未来一列（12-10 实测只剩 12.14 单列，用户反馈「怎么只有一列泳道」）。
     now_bj = datetime.now(BJ_TZ)
+    # E253：--drop-today 强制剔除当日泳道（非早间哨兵轮次）；与 --keep-today 冲突时以剔除为准。
     keep_today = args.keep_today or (base_date == today_str() and now_bj.hour < 18)
+    if args.drop_today:
+        keep_today = False
     future = [p for p in products if (p.get("raiseStart") or "") > base_date]
     if keep_today:
         print("保留今日泳道（当天 18:00 前 / --keep-today）", file=sys.stderr)
     elif future:
+        if args.drop_today:
+            print("E253 剔除当日泳道：非早间哨兵轮次，当日新品早间已推不再重复", file=sys.stderr)
         products = future
     else:
         print("剔除今日后无未来新品，保留全量出图", file=sys.stderr)

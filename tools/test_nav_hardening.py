@@ -1384,6 +1384,24 @@ class E236NoticeEcdTests(unittest.TestCase):
         h = (ROOT / "daily" / "nav_holdings_t1.py").read_text(encoding="utf-8")
         self.assertIn('"Z7000926001674": "5811226579"', h)
 
+    def test_E253_sentinel_drops_today_lane(self):
+        """非早间哨兵推送的小红书图须剔除当日泳道；早间主轮行为不变。"""
+        xs = (ROOT / "daily" / "xhs_note.py").read_text(encoding="utf-8")
+        self.assertIn("E253", xs)
+        self.assertIn('add_argument("--drop-today"', xs)
+        main = xs[xs.index("def main("):]
+        self.assertIn("if args.drop_today:", main)
+        self.assertIn("keep_today = False", main)
+        nw = (ROOT / "daily" / "newprod_watch.py").read_text(encoding="utf-8")
+        self.assertIn("--drop-today", nw)
+        # 哨兵调 xhs_note 的 cmd 必须带 --drop-today
+        seg = nw[nw.index("def generate_xhs"):]
+        self.assertIn('"--force", "--drop-today"', seg)
+        # 早间主轮 daily-fetch.yml 调 xhs_note.py 不带 --drop-today
+        wf = (ROOT / ".github" / "workflows" / "daily-fetch.yml").read_text(encoding="utf-8")
+        self.assertIn("python daily/xhs_note.py || true", wf)
+        self.assertNotIn("python daily/xhs_note.py --drop-today", wf)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
