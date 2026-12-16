@@ -446,7 +446,7 @@ def repair_coverage():
 
 
 # ---------------- 编排 ----------------
-def run(repair=False, skip_network=False):
+def run(repair=False, skip_network=False, skip_coverage_repair=False):
     problems, repairs = [], []
     index = ({}, {}, {}, {})
     if repair and not skip_network:
@@ -472,7 +472,10 @@ def run(repair=False, skip_network=False):
                                                    "SOURCE_ROWS_LOW")])
         repairs += repair_bindings(candidates)
         if any(x["code"] == "TAIL_LAG" for x in problems):
-            repairs += repair_coverage()
+            if skip_coverage_repair:
+                repairs.append("E207 二次查漏在极速推送模式跳过（留待 09:00 加固轮/晚轮执行，避免阻塞推送）")
+            else:
+                repairs += repair_coverage()
         # 修复后复检（不再联网），确认 fatal 是否真的清掉
         problems = []
         problems += check_profile()[0]
@@ -512,8 +515,11 @@ def main():
     ap.add_argument("--repair", action="store_true", help="执行安全自修复（默认只读体检）")
     ap.add_argument("--check", action="store_true", help="只读体检（默认）")
     ap.add_argument("--no-network", action="store_true", help="沙箱/测试用：--repair 时不联网重抓")
+    ap.add_argument("--skip-coverage-repair", action="store_true",
+                    help="E231 极速推送模式：跳过 TAIL_LAG 触发的 900s 二次查漏，避免阻塞当日收益推送；加固留待后续轮次")
     a = ap.parse_args()
-    return run(repair=bool(a.repair and not a.check), skip_network=a.no_network)
+    return run(repair=bool(a.repair and not a.check), skip_network=a.no_network,
+               skip_coverage_repair=a.skip_coverage_repair)
 
 
 if __name__ == "__main__":
