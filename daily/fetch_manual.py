@@ -19,18 +19,26 @@ if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
 import sources  # noqa: E402
-from pull_cloud import supabase_config  # noqa: E402
+from pull_cloud import supabase_config, read_key  # noqa: E402
 
 MAX_HISTORY = 320  # 保留最近约 15 个月的净值点
 REG_RE = re.compile(r"^[A-Za-z0-9]{6,}$")
 
 
 def sb_headers(key):
-    return {"apikey": key, "Authorization": "Bearer " + key}
+    # E233：新版 sb_secret_/sb_publishable_ 不是 JWT，只走 apikey 头；
+    # 旧版 eyJ... JWT 仍需 Bearer。与 pull_cloud.sb_get 保持一致。
+    hdr = {"apikey": key}
+    if not key.startswith("sb_"):
+        hdr["Authorization"] = "Bearer " + key
+    return hdr
 
 
 def load_manual():
-    url, key, _, np_table = supabase_config()
+    url, anon_key, _, np_table = supabase_config()
+    # E233：手工产品表开 RLS，anon key 读到 0 行 → 手工添加的产品永不更新。
+    # 优先用 service_role（CI 注入 SUPABASE_SERVICE_ROLE_KEY）绕过 RLS。
+    key = read_key() or anon_key
     if not (url and key):
         return "", "", "", []
     try:

@@ -287,6 +287,9 @@ jobs:
         env:
           PYTHONIOENCODING: utf-8
           PW_CHANNEL: ""
+          # E233：手工添加产品存于 RLS 保护的 newproducts 表，fetch_data→fetch_manual
+          # 必须带 service_role 才能读到；缺这个 key 会静默读到 0 只，手工产品永不更新。
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         # 2026-12-01：基础抓取失败也不再阻断后续步骤（原裸跑一次失败即整轮 skipped）。
         # 最多三次，仍失败则记标记、继续提交其他步骤已抓到的数据并照常推送。
         run: |
