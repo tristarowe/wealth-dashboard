@@ -50,8 +50,11 @@ jobs:
       - name: 安装依赖
         run: |
           pip install -r daily/requirements.txt
-          python -m playwright install --with-deps chromium
-          sudo apt-get update && sudo apt-get install -y fonts-noto-cjk poppler-utils
+          # E245：Ubuntu 26.04 的 MS 仓库签名失效(403)，--with-deps 触发 apt 更新会让 job 失败；
+          # runner 已预装 chromium 依赖，只装浏览器二进制；系统包为兜底、失败不阻断。
+          python -m playwright install chromium || echo "::warning::playwright 浏览器安装失败"
+          sudo apt-get update -o Acquire::Retries=2 2>&1 | grep -v "packages.microsoft.com" || true
+          sudo apt-get install -y fonts-noto-cjk poppler-utils || echo "::warning::系统字体/PDF工具安装失败（兜底）"
 
       - name: 抓取新品预告（落盘 newproducts.json，哨兵只读）
         env:

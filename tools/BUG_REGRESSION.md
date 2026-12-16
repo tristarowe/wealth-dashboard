@@ -1250,3 +1250,10 @@
 - **泳道错乱**：中银稳富要素表认购期字段错位，extract_dates 误取成立日 12-17 当募集日 → 归周四。修复：正文「认购期间：日期」优先；风险等级兜底「（中低风险）」→R2 补齐角标。
 - **手工 ECD 不更新**：用户把建行 ECD（FBAE32217A0000000）填进 regCode，fetch_manual 当登记编码传理财网查不到。修复：ECD_RE 识别走建行 NLC164（0MS/005，备 0Y3/0Y1），实测抓到 12-15=1.0287。自动随早间 fetch_data→update_manual_products 生效。
 - **勿回退**：圆括号全名不单剥左括号；认购期间正文日期优先；手工 ECD 走 NLC164 不传理财网；mkt 逐一尝试。
+
+## E245 playwright --with-deps 触发 Ubuntu 26.04 微软仓库 403 致 CI 失败（2026-12-16）
+- **现象**：每日排查报 CI FAIL——daily-fetch.yml 安装依赖步骤失败，nav-ccb 建信补抓超时。查 GitHub Actions run 日志：daily-fetch「安装依赖」步骤里 `python -m playwright install --with-deps chromium` 触发 `apt-get update`，拉取 `https://packages.microsoft.com/ubuntu/26.04/prod` 返回 403 `InRelease is no longer signed`，`--with-deps` 安装系统依赖失败 exit 100；因 `run: |` 是 bash -e，后续 apt-get update / poppler 安装也被跳过，整个 job failure。
+- **影响面**：3 个工作流都用了 `--with-deps`（daily-fetch / bugcheck-cloud / newprod-watch），Ubuntu 26.04 新镜像下随时会踩，非站点代码 Bug 但会中断 CI 与云端排查的三视口冒烟。
+- **修复**：三个 workflow 统一改为 `python -m playwright install chromium`（只装浏览器二进制，用 runner 预装系统依赖，不触发坏仓库 apt 更新）；daily-fetch / newprod-watch 的 `apt-get update` 加容错并过滤 packages.microsoft.com 报错、系统包安装加 `|| true` 兜底（fonts/poppler 非必需）。守卫 version bump 到 2026-12-16a11 并登记三处特征串。
+- **另一项（非代码问题）**：nav-ccb「建信双源补抓」`nav_official.py --lag --limit 26` 跑满 600s 超时 exit 124，属建行官网源端响应慢，非站点 Bug；已在报告如实记录，不改代码。
+- **勿回退**：不得把 `--with-deps` 加回（会再次触发 Ubuntu 26.04 的 MS 仓库 403）；系统字体/PDF 工具安装失败只告警不阻断主链路。

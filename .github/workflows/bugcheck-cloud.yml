@@ -41,7 +41,9 @@ jobs:
       - name: 安装依赖
         run: |
           pip install -r daily/requirements.txt
-          python -m playwright install --with-deps chromium
+          # E245：Ubuntu 26.04 的 MS 仓库签名失效(403)，--with-deps 触发 apt 更新会让 job 失败；
+          # runner 已预装 chromium 系统依赖，只装浏览器二进制即可（三视口冒烟依赖它）。
+          python -m playwright install chromium
 
       - name: 执行云端全站排查并推送
         env:

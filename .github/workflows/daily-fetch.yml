@@ -99,10 +99,13 @@ jobs:
       - name: 安装依赖
         run: |
           pip install -r daily/requirements.txt
-          python -m playwright install --with-deps chromium
-          sudo apt-get update
+          # E245：Ubuntu 26.04 镜像的 packages.microsoft.com 仓库签名失效(403)，
+          # --with-deps 会触发 apt 更新该坏仓库并使整个 job 失败；runner 已预装 chromium 依赖，
+          # 故只装浏览器二进制、不装系统依赖；系统包为兜底，失败不阻断主链路。
+          python -m playwright install chromium || echo "::warning::playwright 浏览器安装失败，截图步骤将跳过"
+          sudo apt-get update -o Acquire::Retries=2 2>&1 | grep -v "packages.microsoft.com" || true
           # poppler-utils 提供 pdftotext：新品说明书 PDF 解析的第二道兜底
-          sudo apt-get install -y fonts-noto-cjk poppler-utils
+          sudo apt-get install -y fonts-noto-cjk poppler-utils || echo "::warning::系统字体/PDF工具安装失败（兜底，非必需）"
 
       # E207：先把 E191–E206 的坑固化成单元测试再动手抓。任何口径回退（页大小、
       # 唯一源优先级、跨日阈值、现金类 1.0、check_data asOf 模板）都在这里直接阻断，

@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-16a10",
+  "version": "2026-12-16a11",
   "protected": {
     "index.html": [
       "mv-under",
@@ -1234,7 +1234,8 @@
       "python daily/notice_ecd.py || true",
       "E241",
       "timeout-minutes: 120",
-      "--repair --skip-coverage-repair"
+      "--repair --skip-coverage-repair",
+      "python -m playwright install chromium || echo \"::warning::playwright 浏览器安装失败，截图步骤将跳过\""
     ],
     "tools/sync_pages.py": [
       "def guard_marks"
@@ -1670,7 +1671,8 @@
       "MS_REFRESH_TOKEN: ${{ secrets.MS_REFRESH_TOKEN }}",
       "contents: write",
       "提交排查推送标记（E128/E131，首轮已推时本步无变化）",
-      "python tools/commit_push_state.py || echo \"::warning::排查推送标记提交失败，请排查\""
+      "python tools/commit_push_state.py || echo \"::warning::排查推送标记提交失败，请排查\"",
+      "# E245：Ubuntu 26.04 的 MS 仓库签名失效(403)，--with-deps 触发 apt 更新会让 job 失败；"
     ],
     "daily/cloud_bugcheck.py": [
       "def check_ci",
@@ -1801,7 +1803,8 @@
       "## E229 nlc164_fallback 返回值解包崩溃",
       "## E233 排查报告改走邮件推送、取消微信那条",
       "## E234 Outlook.com 邮箱改走 Microsoft Graph OAuth2",
-      "## E235 一键配置 SMTP Secrets 脚本"
+      "## E235 一键配置 SMTP Secrets 脚本",
+      "## E245 playwright --with-deps 触发 Ubuntu 26.04 微软仓库 403 致 CI 失败"
     ],
     "daily/heal_data.py": [
       "CI 数据自愈：清除数据文件中的 git 冲突标记",
@@ -2224,7 +2227,8 @@
       "python daily/newprod_watch.py",
       "pushed=1",
       "init_baseline",
-      "group: nav-data"
+      "group: nav-data",
+      "# E245：Ubuntu 26.04 的 MS 仓库签名失效(403)，--with-deps 触发 apt 更新会让 job 失败；"
     ],
     "daily/newprod_watch.py": [
       "E237",
