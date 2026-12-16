@@ -1763,7 +1763,7 @@
     ".github/workflows/bugcheck-retry.yml": [
       "E129",
       "bugcheck-retry",
-      "cron: \"5 16 * * *\"",
+      "cron: \"50 0 * * *\"",
       "python daily/push_pending.py",
       "python tools/commit_push_pending.py"
     ],
