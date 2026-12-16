@@ -406,3 +406,22 @@ ecd_registry.json 唯一源注册表  >  reg_alias.json 别名  >  ccb_map.json 
 - **坑2 守卫标记未同步**：用户要求取消 `bugcheck-retry.yml` 北京 00:05 补推时点后，实际文件删了 `cron: "5 16 * * *"`，但 `tools/code_guard_marks.json` 的 `protected` 段仍强制要求该字面 → `bump_asset_stamp.py` 守卫自检失败 → 「提交数据」步骤 failure → 长图/推送全 skipped。**修复**：守卫标记同步改为 `cron: "50 0 * * *"`（08:50）。
 - **通用教训**：删/改任何 workflow 里的「标记性字面」（cron、特定脚本调用、E 编号）时，**必须同步 `tools/code_guard_marks.json` 的 protected 段**，否则 bump 自检拦提交。可用 `python daily/bump_asset_stamp.py --dry-run` 本地验证守卫一致性（不写盘）。
 - **勿回退**：① 极速轮终检必须传 `--skip-coverage-repair`，否则 900s 二次查漏阻塞推送；② 守卫标记与实际 workflow 字面必须一致；③ 排障时按「自检→模式判定→攻坚→抓取→终检→提交→长图→推送」逐步看 GitHub Actions job steps，`skipped` 与 `failure` 的分界点就是根因所在。
+
+## 35. 手工添加产品的 RLS 读取权限（E233，2026-12-16）
+
+> 用户 12-15 手工添加的「民生富竹14天17号」一直不更新。12-16 排查发现 `fetch_manual.py` 每天打印「云端暂无手工产品，跳过自动抓取」——读到 0 只。
+
+- **根因（双重）**：① 手工产品存于 Supabase `newproducts` 表（RLS 保护），`fetch_manual.load_manual()` 用 anon key（public 配置）读取，RLS 拦截返回 0 行；② CI「抓取净值并更新数据」步骤的 env 没注入 `SUPABASE_SERVICE_ROLE_KEY`，脚本也只读 `supabase_config()` 的 anon key、从不读 service_role 环境变量。两处叠加 → 手工产品永远读到空、永不补抓。
+- **修复**：① `fetch_manual.py` 改用 `pull_cloud.read_key()`（优先 service_role 环境变量）取 key，`sb_headers` 兼容新版 `sb_` key 只走 apikey 头（与 `pull_cloud.sb_get` 一致）；② `daily-fetch.yml` 抓取步骤 env 注入 `SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}`（与「拉取云端交易」步骤一致）。
+- **判别法**：手工产品不更新时，先看抓取日志有没有「云端暂无手工产品」——有就是 RLS/权限问题，不是源端无净值。anon key 裸读受保护表返回空是**静默失败**，不会报错。
+- **勿回退**：① 抓取步骤的 service_role env 不能删，否则手工产品再次全停；② `fetch_manual` 不能改回只读 anon key；③ 凡是读 `newproducts`/`trades` 受 RLS 表的脚本，都必须走 `read_key()` 优先 service_role。
+
+## 36. 新品公告标题 ECD 实时登记，无需等入库（E236，2026-12-16）
+
+> 用户反馈「昨天没抓到这3个新品」（南极星稳富7天10号/14天8号/30天10号，ECD `CYQWFQQPZ7D10A`/`CYQWFQQPZ14D08A`/`CYQWFQQPZ30D10A`），并要求「建行新品公告标题都有ECD，抓新品时就可以匹配上，无需等入库」。
+
+- **漏抓根因（双重）**：① 这三则公告 12-14 发布，但销售文件 PDF 是 **12-14 14:46–14:49** 才上传；12-14 抓取轮在 **09:24** 跑，PDF 尚未上线，解析不到。② `daily/newproducts.json` 从 12-14 09:29 之后**再无提交**（远端 Git 历史核实），说明 12-15/16 的 `fetch_newproducts.py` 步骤失败/产物未落库，被 `|| true` 静默吞掉。用户重问时本地重跑一次即全部抓到（asOf 12-16，14 条全含三只，窗口内无其它漏抓）——**解析器本身没问题，是落盘/调度环节漏了**。
+- **E236 机制（勿回退）**：① `fetch_newproducts.py` 抓新品时把公告标题里的销售代码存成 `noticeCode`/`noticeTitle` 字段（正则 `-([A-Z0-9]{10,20})-`）；② 新增 `daily/notice_ecd.py`，从 `noticeCode` 推导建行 ECD（`ZY` + 销售代码 + 补零至 17 位，与 E220 同源），**必须 NLC164 实盘取回净值才登记**（新品认购期净值 1.0 是真实打底非占位），ECD 已被其它 regCode 占用则拒绝（防串份额）；③ `daily-fetch.yml` 在「抓取新品预告」之后新增步骤 `python daily/notice_ecd.py || true`，产物 `daily/ecd_registry.json` 随主提交落库。从此新品在**预告阶段**就绑定 ECD，成立入库后可直接走 NLC164 抓净值，不必等 E220/E227/E228 慢一拍补绑。
+- **实测确认**：三只 ECD 由公告标题推导并经 NLC164 实盘验证（均 12-16 净值 1.0），已写入注册表 `bindings`（共 147 条），字段 `via=notice_ecd`、`noticeCode`。
+- **未绑 ECD 盘点（2026-12-16）**：产品库 272 只中 128 只未绑，但其中 **103 只是建信理财**（走建信官网 adapter 直连，本就不需要建行 ECD，属正常）；真正与建行代销相关、能从公告标题确认的是中银南极星系（标题带 `CY` 销售代码）——本次三只已全部确认。其它机构（浦银/交银/招银/中邮/贝淳）公告标题不带销售代码，须走各自官网份额（E222/E220）或编码段（E212）路径，不可套用 ZY 前缀。
+- **勿回退**：① `notice_ecd` 只对标题含「中银理财/南极星」且代码 `CY` 开头的产品套 ZY 前缀，禁止放宽到其它机构（会串份额）；② 未过 NLC164 实盘验证的候选一律不登记，取不到数据≠可绑；③ 新品抓取步骤的 `|| true` 是本轮漏抓的帮凶——若后续再现「抓了但库没更新」，先查远端 Git 历史 `daily/newproducts.json` 最后提交时间，再查 CI 该步骤是否 failure，不要只重跑本地就判「没问题」。

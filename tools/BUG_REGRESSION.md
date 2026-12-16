@@ -1232,3 +1232,10 @@
 - **改造**：新增 `daily/setup_mail_secrets.py`，接收 `--user`（QQ/163 发件邮箱）、`--pass`（16 位 SMTP 授权码，非登录密码）、`--to`（收件邮箱，默认 trista_rowe@outlook.com）、`--provider`（qq/163/126/foxmail，按后缀自动判断）。用 PyNaCl sealed box + 仓库公钥把 SMTP_HOST/PORT/USER/PASS/MAIL_TO/MAIL_FROM 六个 Secret 加密写入 GitHub Actions，凭据只在命令行出现、不落盘、不进对话。
 - **工作流**：E233 已把六个 SMTP Secret 注入四个工作流，E234 又加了 Graph 变量。因 mailer.send 优先 Graph、Graph 未配置时回退 SMTP，故只配 SMTP Secret（不配 MS_*）即走 QQ/163 发信，二者互斥不冲突。
 - **勿回退**：① 授权码不是登录密码；② MAIL_TO 必须是收件邮箱 trista_rowe@outlook.com，不是发件邮箱；③ 脚本仅写 Secret、不发测试邮件（推送仍需用户显式授权）。
+
+## E236 新品公告标题 ECD 实时登记，无需等入库（2026-12-16）
+- **背景**：用户反馈「昨天没抓到 3 个新品」（南极星稳富 7天10号/14天8号/30天10号，销售代码 `CYQWFQQPZ7D10A`/`CYQWFQQPZ14D08A`/`CYQWFQQPZ30D10A`），并要求「公告标题都有 ECD，抓新品时就能匹配，无需等入库」。
+- **漏抓根因（双重）**：① 这三则公告 12-14 发布但 PDF 14:46–14:49 才上传，12-14 抓取轮 09:24 跑时 PDF 未上线；② `daily/newproducts.json` 从 12-14 09:29 起再无提交（12-15/16 抓取步骤失败/未落库，被 `|| true` 吞）。本地重跑即全部抓到 → 解析器没问题，是落盘/调度环节漏了。
+- **修复**：① `fetch_newproducts.py` 抓新品时把标题销售代码存 `noticeCode`/`noticeTitle`；② 新增 `daily/notice_ecd.py`，ZY+代码补零到17位推 ECD，NLC164 实盘取回净值才登记，ECD 被占则拒（防串）；③ `daily-fetch.yml` 抓取新品后跑 `python daily/notice_ecd.py || true`。三只 ECD 实盘验证通过已入注册表（147 条，`via=notice_ecd`）。
+- **未绑 ECD 盘点**：产品库 272 只、未绑 128 只，其中 103 只建信理财走官网 adapter 本不需建行 ECD；真正能从公告标题确认的是中银南极星系（标题带 `CY` 码），本次三只已全确认。其它机构（浦银/交银/招银/中邮/贝淳）标题无码，须走各自官网份额（E222/E220）或编码段（E212）。
+- **勿回退**：① 只对标题含「中银理财/南极星」且代码 `CY` 开头套 ZY 前缀，禁放宽到其它机构；② 未过 NLC164 实盘验证的候选一律不登记；③ 再现「抓了但库没更新」先查远端 `newproducts.json` 最后提交时间 + CI 该步骤 failure，别只重跑本地就判没问题；④ E234/E235 已用于邮箱链路，本机制固定编号 E236。

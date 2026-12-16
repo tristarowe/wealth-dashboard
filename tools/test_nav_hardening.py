@@ -1145,5 +1145,39 @@ class E229Nlc164UnpackTests(unittest.TestCase):
         self.assertIn('return (d, nav), "建行NLC164单价', src)
 
 
+class E236NoticeEcdTests(unittest.TestCase):
+    """E236：新品公告标题销售代码→建行ECD实时登记，无需等入库。"""
+
+    def test_ecd_from_code_matches_boc_rule(self):
+        import notice_ecd as ne
+        # 14 位代码补 1 个 0 到 17 位；15 位代码不补
+        self.assertEqual(ne.ecd_from_code("CYQWFQQPZ7D10A"), "ZYCYQWFQQPZ7D10A0")
+        self.assertEqual(ne.ecd_from_code("CYQWFQQPZ14D08A"), "ZYCYQWFQQPZ14D08A")
+        self.assertEqual(ne.ecd_from_code("CYQWFQQPZ30D10A"), "ZYCYQWFQQPZ30D10A")
+        # 非中银 CY 代码 / 过长代码一律拒绝，防串份额
+        self.assertEqual(ne.ecd_from_code("PY250126154700000"), "")
+
+    def test_notice_code_regex(self):
+        import notice_ecd as ne
+        t = "（南极星）稳富7天持有期10号-CYQWFQQPZ7D10A-风险揭示书及产品说明书"
+        self.assertEqual(ne.notice_code_of(t), "CYQWFQQPZ7D10A")
+
+    def test_fetch_newproducts_stores_notice_code(self):
+        src = (ROOT / "daily" / "fetch_newproducts.py").read_text(encoding="utf-8")
+        self.assertIn('"noticeCode": notice_code', src)
+        self.assertIn('"noticeTitle": n["title"]', src)
+        self.assertIn("E236：公告标题里的销售代码", src)
+
+    def test_workflow_wires_notice_ecd(self):
+        wf = (ROOT / ".github" / "workflows" / "daily-fetch.yml").read_text(encoding="utf-8")
+        self.assertIn("python daily/notice_ecd.py || true", wf)
+        self.assertIn("新品公告标题 ECD 实时登记（E236）", wf)
+
+    def test_rules_record_E236(self):
+        for rel in ("daily/NAV_RULES.md", "tools/code_guard_marks.json"):
+            doc = (ROOT / rel).read_text(encoding="utf-8")
+            self.assertIn("E236", doc)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

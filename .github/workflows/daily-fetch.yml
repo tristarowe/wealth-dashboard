@@ -384,6 +384,14 @@ jobs:
         # 代销机构从销售文件要素表实测（A/B/F 级证据），未取到才留"待核实"
         run: python daily/fetch_newproducts.py --days 14 --limit 200 --gap 1.2 || true
 
+      # E236：抓新品时从公告标题销售代码实时推导建行 ECD 并登记注册表，
+      # 无需等产品入库后再走中银官网份额/编码段扫描。必须在抓取新品之后、
+      # 提交数据之前跑（产物 daily/ecd_registry.json 随主提交落库）。
+      - name: 新品公告标题 ECD 实时登记（E236）
+        env:
+          PYTHONIOENCODING: utf-8
+        run: python daily/notice_ecd.py || true
+
       # 2026-12-08 E136 方案一：新品并入从「推送后」移回抓取阶段串行执行。
       # 旧布局：并入 + 独立提交在推送后跑，形成当天第二个提交点，与下一轮在 nav-data
       # 组内并发写 library.js/library.json，rebase 需 replay 多提交 → 冲突反复失败

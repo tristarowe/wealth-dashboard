@@ -799,11 +799,20 @@ def build():
         # 之前的补法一致；不臆造其它渠道，只认本脚本的建行来源事实。
         if not clean_channels(channel_raw):
             channel_raw = "建设银行"
+        # E236：公告标题里的销售代码（如 CYQWFQQPZ7D10A）是建行 ECD 的钥匙。
+        # 抓新品时就存下来，notice_ecd.py 可据此实时推导建行 ECD 并登记注册表，
+        # 无需等产品入库后再走中银官网份额/编码段扫描（避免慢一拍/漏一轮）。
+        notice_code = ""
+        mcode = re.search(r"-([A-Z0-9]{10,20})-", n["title"])
+        if mcode:
+            notice_code = mcode.group(1)
         item = {
             "name": name,
             "issuer": issuer,
             "short": clean_name(name),
             "regCode": reg,
+            "noticeCode": notice_code,
+            "noticeTitle": n["title"],
             "raiseStart": start,
             "raiseEnd": end,
             "establish": est,
