@@ -1,0 +1,17 @@
+{
+  "rounds": [
+    {
+      "at": "2026-12-16 19:51:39",
+      "date": "2026-12-16",
+      "runId": "49772654143",
+      "attempt": "1",
+      "event": "schedule",
+      "fastPush": false,
+      "failedSteps": [
+        "T-2自动查漏补缺"
+      ]
+    }
+  ],
+  "updatedAt": "2026-12-16 19:51:39",
+  "note": "E251 抓取步骤级状态台账；由 daily-fetch 每轮末尾写入，cloud_bugcheck.check_fetch_steps 读取，供排查报告发现步骤级失败/超时。"
+}
