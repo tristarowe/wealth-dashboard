@@ -370,7 +370,9 @@ body{position:relative;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJ
    让 6 行卡片 + 抢购攻略在 1080×1440 内完整显示，不再裁掉攻略底部。字号仍走 --d-* 保持可读。 */
 .lanes.compact{padding:10px 12px;gap:8px 12px}
 .lanes.compact .card{padding:8px 10px;gap:5px}
-.lanes.compact .card .top,.lanes.compact .card .nm{min-height:calc(var(--d-nm) * 2.3)}
+/* E247：名称区改自适应单行高（原 2.3 倍行高把单行产品名撑成两行，名称下方留空一行）。
+   .card 本身 justify-content:center 会把「名称+日期」整体垂直居中，各卡视觉齐平且不留空行。 */
+.lanes.compact .card .top,.lanes.compact .card .nm{min-height:calc(var(--d-nm) * 1.35)}
 .compact~.wm-slot{min-height:34px}
 .guide.compact{padding:10px 12px;gap:6px}
 .guide.compact h3{font-size:31px}

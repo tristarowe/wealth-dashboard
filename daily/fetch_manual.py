@@ -99,6 +99,56 @@ def fetch_series_ecd(ecd, today):
     return [{"date": d, "nav": dedup[d]} for d in sorted(dedup)][-MAX_HISTORY:]
 
 
+def fetch_full_name(reg, is_ecd):
+    """E246：补全手工产品官方全称。
+
+    手工补录时用户填的 name 多为简称（如「民生富竹14天17号」）。官方全称取权威源端：
+      - 建行 ECD：NLCZST 说明书接口的 Fnd_Nm（实测 FBAE32217A0000000 →
+        「民生理财富竹固收14天持有期17号理财产品」）；
+      - Z7 登记编码：中国理财网 get_detail 的 prodBasicInfoVo.prodName。
+    抓不到返回空串，绝不编造；抓到后写回云端 data['fullName']，前端悬浮/详情页展示。
+    """
+    if is_ecd:
+        try:
+            from urllib.parse import urlencode
+            from sources import ccb
+            cl = ccb._Client()
+            cl.init()
+            params = {
+                **ccb.COMMON, "TXCODE": "NLCZST", "IvsmPd_ECD": reg,
+                "Txn_Mkt_ID": ECD_MKT_DEFAULT,
+                "FndCo_Agnc_Sale_InsID": ECD_SALE_DEFAULT,
+                "PD_Grp_ECD": "40", "Ctrl_Ind_Cgy": "09",
+            }
+            resp = cl.session.get(ccb.BASE, params=params, timeout=30)
+            flag = (resp.json() or {}).get("result")
+            if str(flag).lower() != "y":
+                return ""
+            fn = "%s%s%s%s%s.txt" % (reg, ECD_MKT_DEFAULT, ECD_SALE_DEFAULT, "40", "09")
+            url = "https://wealth.ccb.com/newsinfo/finance/" + fn
+            doc = cl.session.get(url, timeout=30, headers={"Referer": ccb.DETAIL}).json()
+            full = str((doc or {}).get("Fnd_Nm") or "").strip()
+            if full:
+                print("  -> 建行 NLCZST 官方全称：%s" % full)
+            return full
+        except Exception as exc:  # noqa: BLE001
+            print("  ! 建行全称抓取失败：%s" % str(exc)[:120])
+            return ""
+    try:
+        import chinawealth_nv as CN
+        client = CN.ChinaWealthClient()
+        client.init_license()
+        detail = client.get_detail(reg) or {}
+        basic = detail.get("prodBasicInfoVo") or {}
+        full = str(basic.get("prodName") or "").strip()
+        if full:
+            print("  -> 理财网官方全称：%s" % full)
+        return full
+    except Exception as exc:  # noqa: BLE001
+        print("  ! 理财网全称抓取失败：%s" % str(exc)[:120])
+        return ""
+
+
 def resolve_reg_by_name(name):
     """手工产品未填登记编码时，按名称在中国理财网反查（精确匹配优先）。
     反查成功会写回 data['regCode']，以后无需再查。"""
@@ -167,6 +217,13 @@ def update_one(url, key, np_table, row_key, data, today):
     data["navDate"] = latest["date"]
     data["history"] = series
     data["autoFetchedAt"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+    # E246：补全官方全称（用户手填 name 多为简称）。只在尚未写回时抓一次，
+    # 之后随 data 整体写回云端，前端悬浮 title / 详情页「产品全称」栏展示。
+    if not data.get("fullName"):
+        full = fetch_full_name(reg, bool(ECD_RE.match(reg)))
+        if full:
+            data["fullName"] = full
 
     try:
         resp = requests.patch(

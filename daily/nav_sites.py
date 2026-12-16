@@ -399,12 +399,146 @@ def psbc_cands(x):
              "rows": [{"date": dts, "nav": nav, "per10k": None}]}], 1
 
 
+# ---------------- 浦银理财（E244 第二批判定接入，2026-12-16 实测可用） ----------------
+# 统一入口 POST /api/search，chlid=1007 产品列表（含 registCode/prodCode/prodName）、
+# chlid=1008 历史净值（按 prodRegCode= 过滤，含 subShareCode 多份额）。
+# 同登记编码常有多个份额（净值微差），必须按 subShareCode 分组、交给 pick_share 用历史重叠点判定。
+# 需 legacy TLS（S_LEGACY）；heritage 净值用 netValueDate/shareNetVal，现金类 netRevPer10000。
+SPDB_SEARCH = "https://www.spdb-wm.com/api/search"
+SPDB_REF = "https://www.spdb-wm.com/"
+SPDB_HEADERS = {"User-Agent": UA, "Origin": SPDB_REF.rstrip("/"),
+                "Referer": SPDB_REF, "Accept": "application/json, text/plain, */*"}
+
+
+def spdb_query(chlid, searchword="", page=1, size=100, order_by="netValueDate", order="desc"):
+    body = {"chlid": chlid, "page": page, "size": size,
+            "searchword": searchword, "orderBy": order_by, "order": order}
+    r = S_LEGACY.post(SPDB_SEARCH, json=body, headers=SPDB_HEADERS, timeout=45, verify=False)
+    r.raise_for_status()
+    d = r.json() or {}
+    if int(d.get("code") or 0) != 20000:
+        return []
+    return ((d.get("data") or {}).get("content") or [])
+
+
+def spdb_series(reg):
+    """按登记编码拉历史净值，按份额分组；每个份额返回一个候选供 pick_share 判定。"""
+    pages = []
+    for pg in (1, 2, 3):
+        rows = spdb_query(1008, "(prodRegCode='%s')" % reg, page=pg, size=100)
+        pages.extend(rows)
+        if len(rows) < 100:
+            break
+    by_share = {}
+    for it in pages:
+        d = d8(it.get("netValueDate"))
+        nav = fnum(it.get("shareNetVal"))
+        p10k = fnum(it.get("netRevPer10000"))
+        if not d or nav is None:
+            continue
+        share = str(it.get("subShareCode") or "").strip()
+        by_share.setdefault(share, {})[d] = {"date": d, "nav": nav, "per10k": p10k}
+    out = []
+    for share, pts in by_share.items():
+        rows = [pts[d] for d in sorted(pts)]
+        # 去重同一天多条（多份额已分组，同份额同日通常唯一）
+        out.append({"tag": "浦银官网:%s/%s" % (reg, share or "-"), "rows": rows})
+    return out
+
+
+def spdb_cands(x):
+    reg = str(x.get("regCode") or "")
+    if not reg:
+        return [], 0
+    cands = spdb_series(reg)
+    return cands, len(cands)
+
+
+# ---------------- 交银理财（E244 第三批单点兜底接入，2026-12-16 实测可用） ----------------
+# 列表 POST /SITE/queryJylcProductInfo.do（REQ_MESSAGE 包裹），返回最新 f_netvalue /
+# f_tenthousincome / d_cdate，按产品名或基金代码检索。历史明细 queryJylcBreakDetail.do 实测
+# 返回空（接口疑似废弃），故与中邮同款走「列表单点」——仅推进最新一个净值/万收点。
+# keyWord 填登记编码效果不稳定，优先用产品全名/简称检索后按名称归一 + 基金代码双重锁定。
+BOCOM_LIST = "https://www.bocommwm.com/SITE/queryJylcProductInfo.do"
+BOCOM_REF = "https://www.bocommwm.com/"
+BOCOM_HEADERS = {"User-Agent": UA, "Referer": BOCOM_REF,
+                 "Accept": "application/json, text/plain, */*"}
+
+
+def bocom_list(keyword, start=1, end=30):
+    msg = {"REQ_HEAD": {}, "REQ_BODY": {"pageStart": start, "pageEnd": end,
+                                        "product": "personal", "keyWord": keyword}}
+    r = S_LEGACY.post(BOCOM_LIST, data={"REQ_MESSAGE": json.dumps(msg, ensure_ascii=False)},
+                      headers=BOCOM_HEADERS, timeout=45, verify=False)
+    r.raise_for_status()
+    return ((r.json() or {}).get("RSP_BODY") or {}).get("result") or []
+
+
+def bocom_cands(x):
+    reg = str(x.get("regCode") or "")
+    core = str(x.get("short") or x.get("name") or "")
+    # 优先用全称/简称关键字检索，再按名称归一筛同款；避免按登记编码（keyWord 不稳定）
+    hits = []
+    for kw in (core, str(x.get("name") or "")):
+        if kw:
+            try:
+                hits = bocom_list(kw)
+            except Exception:
+                hits = []
+            if hits:
+                break
+    if not hits and reg:
+        try:
+            hits = bocom_list(reg)
+        except Exception:
+            hits = []
+    # 名称归一：keyWord 用全称/简称检索本身已高度收敛，命中唯一时直接采用；
+    # 多条时再按「简称去机构/修饰后的序号」子串筛（官网全名常插入「惠享版」等词，
+    # 简称整体非连续子串，故放宽为「系列词 + 期号」双向包含）。
+    def _loose_match(h):
+        hk = key(h.get("c_fundname"))
+        ck = key(core)
+        if not ck:
+            return True
+        if ck in hk or hk in ck:
+            return True
+        # 提取期号（如 46号/133号）+ 系列前两字，两者都在官网名里即视为同款
+        m = re.search(r"(\d+)\s*[号期]", ck)
+        series = re.sub(r"\d+.*$", "", ck)[:4]
+        return bool(m and m.group(1) in hk and series and series[:2] in hk)
+
+    same = [h for h in hits if _loose_match(h)] if len(hits) > 1 else hits
+    out = []
+    for h in same[:8]:
+        d = d8(h.get("d_cdate"))
+        nav = fnum(h.get("f_netvalue"))
+        p10k = fnum(h.get("f_tenthousincome"))
+        if not d or nav is None:
+            continue
+        # 过滤未成立占位点：d_setupdate（销售日）晚于净值日的 1.0000 占位
+        setup = d8(h.get("d_setupdate"))
+        if setup and setup > d and abs(nav - 1.0) < 1e-9:
+            continue
+        code = str(h.get("c_fundcode") or "")
+        # 净值型产品 f_tenthousincome 常恒为 0（官网未填），若直接写 0 会覆盖库内真实万收；
+        # 交给 merge/off 按净值差算。现金类（nav≈1.0）才用官网万收真值。
+        if abs(nav - 1.0) < 1e-9:
+            p10k_out = p10k if (p10k is not None and abs(p10k) > 1e-9) else None
+        else:
+            p10k_out = None
+        out.append({"tag": "交银官网:%s" % (code or d),
+                    "rows": [{"date": d, "nav": nav, "per10k": p10k_out}]})
+    return out, len(out)
+
+
 SITES = [
     ("农银理财", abc_cands),
     ("信银理财", citic_cands),
     ("兴银理财", cib_cands),
     ("民生理财", cmbc_cands),
     ("中邮理财", psbc_cands),
+    ("浦银理财", spdb_cands),
+    ("交银理财", bocom_cands),
 ]
 
 

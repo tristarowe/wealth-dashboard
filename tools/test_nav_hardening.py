@@ -1305,6 +1305,46 @@ class E236NoticeEcdTests(unittest.TestCase):
         self.assertIn("per10k: pers", seg)
         self.assertNotIn("per10k: dates.map(function () { return null; })", seg)
 
+    def test_E246_manual_full_name(self):
+        """手工补录产品的官方全称须由权威源回填，前端悬浮/详情页显示全称、表格仍显示简称。"""
+        fm = (ROOT / "daily" / "fetch_manual.py").read_text(encoding="utf-8")
+        self.assertIn("E246", fm)
+        self.assertIn("def fetch_full_name", fm)
+        self.assertIn('data["fullName"]', fm)
+        # 官方全称来源：ECD 走建行 NLCZST 的 Fnd_Nm，Z7 走理财网 prodName
+        self.assertIn("NLCZST", fm)
+        self.assertIn("Fnd_Nm", fm)
+        self.assertIn("prodName", fm)
+        js = (ROOT / "assets" / "dashboard.js").read_text(encoding="utf-8")
+        seg = js[js.index("function manualToProduct"):js.index("function mergeManualProducts")]
+        self.assertIn("E246", seg)
+        self.assertIn("fullName || m.name", seg)
+        self.assertIn("short: m.name", seg)
+        # 规则文档存在且覆盖核心环节
+        rules = ROOT / "daily" / "MANUAL_PRODUCTS_RULES.md"
+        self.assertTrue(rules.exists())
+        rt = rules.read_text(encoding="utf-8")
+        for kw in ("fullName", "NLCZST", "ECD_RE", "service_role", "勿回退"):
+            self.assertIn(kw, rt)
+
+    def test_E247_xhs_no_blank_line_below_name(self):
+        """小红书卡片名称区不应固定两行高（否则单行名称下方留空一行）。"""
+        src = (ROOT / "daily" / "xhs_note.py").read_text(encoding="utf-8")
+        self.assertIn("E247", src)
+        self.assertIn("min-height:calc(var(--d-nm) * 1.35)", src)
+        self.assertNotIn("min-height:calc(var(--d-nm) * 2.3)", src)
+
+    def test_E248_spdb_bocom_adapters(self):
+        """浦银/交银官网 adapter 须注册进 SITES（光大因瑞数风控不接入）。"""
+        src = (ROOT / "daily" / "nav_sites.py").read_text(encoding="utf-8")
+        self.assertIn("def spdb_cands", src)
+        self.assertIn("def bocom_cands", src)
+        self.assertIn('("浦银理财", spdb_cands)', src)
+        self.assertIn('("交银理财", bocom_cands)', src)
+        # 浦银走 chlid=1008 净值、按 subShareCode 分组；交银走 REQ_MESSAGE 列表单点
+        self.assertIn("subShareCode", src)
+        self.assertIn("queryJylcProductInfo.do", src)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
