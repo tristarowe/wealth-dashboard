@@ -1364,3 +1364,11 @@
 - **修复（E264）**：① `fetch_data.py` 调 promote 补 `--no-self-commit`（统一由 workflow「提交数据」一次落库）；② `nav_official.commit()` 与 `promote.commit_in_ci()` 的 rebase 均改 `-X theirs` 兜住 content 冲突，promote 还补 fetch+rebase 再 push；③ `nav_official.py` 加 `--budget 480`（外层 600 前留 120s 给落盘）+ `--chart-timeout` 自适应（有预算 8s）+ 循环内到点优雅收尾照常 save+commit + 预算过半跳过 NLC165 全量；两 workflow（daily-fetch/nav-ccb）显式传 `--budget 480`。故障速查加三条。
 - **验证**：py_compile OK；小预算 dry-run（`--budget 1 --dry-run`）确认到点处理 2/26 只即优雅收尾、exit 0、照常落盘；回归 125→131（新增 test_E264 6 条全过）；守卫 a22→a23（+6 标记全命中源码）；缓存戳不变 o。
 - **勿回退**：① fetch_data 调 promote 必带 `--no-self-commit`，否则再现未推送提交致 rebase 连环冲突；② nav_official.commit 与 promote.commit_in_ci 的 rebase 必带 `-X theirs`；③ 外层 `timeout 600` 必须 > 脚本 `--budget 480`（留落盘余量），不可反超否则 SIGTERM 丢数；④ chart 超时在预算模式下保持短超时（8s），不可退回固定 30s 耗光夜间预算；⑤ 守卫标记清单的布局戳串必须与 dashboard.js 真实戳一致（E262 已对齐 o）。
+
+
+## E265（2026-12-16）：全量自检发现 21:50 晚轮是唯一单点，补外部时钟兜底
+- **发现**：用户要求按时间顺序自检明天全部抓取任务（不抓数）。梳理GitHub原生cron + 外部时钟6 job + 两个看门狗窗口后确认：早间净值有4触发点+morning_watchdog（07:30–12:00）、新品三时段有 cron+外部时钟+newprod_watchdog（11:05–19:00）三层兜底，唯独 21:50 晚轮（daily-fetch.yml `50 13 * * *`，只更数据不推微信）只靠 GitHub 原生 cron——两个看门狗窗口都不覆盖它、外部时钟也无对应 job，与 E261 全局丢事件同一风险面。
+- **修复（E265）**：`tools/cloud_clock.py` JOBS 从 6→7，新增 CJC-EVENING（cron `55 21 * * *` = 21:55，dispatch `daily-fetch.yml`），payload `PAYLOAD_EVENING={"ref":"main","inputs":{"skip_push":"true","wait_for_nav":"false"}}`——skip_push=true 显式静默（长图/小红书图/微信推送/推送标记全跳过，只更数据），复刻 21:50 晚轮语义、双保险绝不误推；新增 `--test-evening` 验证入口与 docstring 说明。
+- **网页实建**：AI 通过 WorkBuddy 内置浏览器登录 cron-job.org，Clone 早间 job（9032509）得 Copy，逐项改——标题 CJC-EVENING、调度 Every day at 21:55（小时/分钟用原生 select 键盘 End+Arrow 定位）、Advanced body 改 skip_push=true、开启 Enable job。第一次 SAVE 因在 COMMON 标签点击未生效（保存回退，列表仍显示 Inactive/Copy）——按 E263 教训重做：刷新复核（确认标题/时间/启用/body 全部持久化）后再 TEST RUN，实测 **204 No Content / 1.19s**，x-accepted-github-permissions: actions=write。新 job id **9094067**。
+- **验证**：py_compile OK；cloud_clock.py 打印确认 7 job、CJC-EVENING body 正确；回归新增 test_E265 4 条全过；守卫标记更新；缓存戳不变 o。
+- **勿回退**：① 晚轮兜底 payload 必须 skip_push=true，误设 false 会在夜间推微信（违反夜间不推规则）；② cron-job.org 保存后必须刷新复核持久化 + TEST RUN 见 204 才算生效（E263 护栏，Export/绿色 toast 都不能当终检）；③ 21:50 原生与 21:55 兜底都只更数据，重复由 nav-data 组串行 +「无数据变化」快速结束去重，勿改成推送型 payload。

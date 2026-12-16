@@ -18,6 +18,13 @@ API，完全绕开本机与 GitHub cron。重复触发是安全的（详见下�
     morning_watchdog.py + newprod_watchdog.py（E260），每小时给看门狗一次执行机会，
     即使 GitHub schedule 全局停摆也能兜底补跑净值/新品。
 
+2026-12-16 E265 扩展：扩到 7 个 job——
+  · CJC-EVENING（E265 新增）：21:55 dispatch daily-fetch.yml，兜底 21:50 晚轮
+    （GitHub 原生 cron 单点、两个看门狗窗口均不覆盖）。payload 用 skip_push=true
+    显式静默：长图/小红书图/微信推送/推送标记全跳过，只更数据，复刻晚轮语义。
+    21:50 原生与 21:55 兜底都只更数据不推，重复由 nav-data 组串行 +「无数据变化」
+    快速结束去重，安全。
+
 去重（重复 dispatch 安全）：
   - 净值：concurrency group=nav-data + queue:max 串行化；「无数据变化」快速结束；
     E128 推送标记保证一天只推一次三连推。
@@ -34,6 +41,7 @@ API，完全绕开本机与 GitHub cron。重复触发是安全的（详见下�
   python tools/cloud_clock.py --test       # 真实 dispatch 一次早间 job（验证配置，返回 204 即成功）
   python tools/cloud_clock.py --test-newprod   # 真实 dispatch 一次新品哨兵（验证配置）
   python tools/cloud_clock.py --test-watchdog  # 真实 dispatch 一次 nav-ccb 看门狗（验证配置）
+  python tools/cloud_clock.py --test-evening   # 真实 dispatch 一次晚轮兜底（验证配置，skip_push 静默）
 """
 import json
 import os
@@ -57,6 +65,9 @@ PAYLOAD = {"ref": "main", "inputs": {"skip_push": "false", "wait_for_nav": "fals
 PAYLOAD_NEWPROD = {"ref": "main", "inputs": {"init_baseline": "false", "dry_run": "false"}}
 # 小时看门狗载荷（E262）：nav-ccb 默认 limit=26，只刷新少量，重点在末尾两个 watchdog
 PAYLOAD_WATCHDOG = {"ref": "main", "inputs": {"limit": "26"}}
+# 晚轮兜底载荷（E265）：skip_push=true 显式静默——只更新数据、不生成图、不推微信。
+# 21:50 原生晚轮靠 notify.py 夜间门禁不推；外部兜底用 skip_push 双保险，绝不会误推。
+PAYLOAD_EVENING = {"ref": "main", "inputs": {"skip_push": "true", "wait_for_nav": "false"}}
 
 # 每个 job: name / cron(北京时间) / bjt / role / wf / payload
 # 时间按 E134 实测设计：云端 dispatch 排队仅 3–8 秒，抓取整轮 ~4 分钟；
@@ -81,6 +92,9 @@ JOBS = [
     dict(name="CJC-WATCHDOG-HOURLY", cron="35 * * * *", bjt="每小时 :35",
          role="小时看门狗（dispatch nav-ccb.yml 触发末尾 morning/newprod watchdog，E262）",
          wf="nav-ccb.yml", payload=PAYLOAD_WATCHDOG),
+    dict(name="CJC-EVENING", cron="55 21 * * *", bjt="21:55",
+         role="晚间净值兜底（dispatch daily-fetch.yml，skip_push=true 静默只更数据，E265）",
+         wf=WF, payload=PAYLOAD_EVENING),
 ]
 
 
@@ -131,7 +145,7 @@ def show_config():
     print("=" * 72)
     print("cron-job.org 云端定时器配置（时区统一选 Asia/Shanghai，共 %d 个 job）" % len(JOBS))
     print("=" * 72)
-    print("前 2 个为早间净值（E134/E135 原有，勿改）；后 4 个为 E262 新增。\n")
+    print("前 2 个为早间净值（E134/E135 原有，勿改）；中间 4 个为 E262 新增；末 1 个为 E265 晚轮兜底。\n")
     for j in JOBS:
         print("-" * 72)
         print("Title      :", j["name"])
@@ -233,6 +247,8 @@ def main():
         return _test_job("CJC-NEWPROD-1")
     if "--test-watchdog" in sys.argv:
         return _test_job("CJC-WATCHDOG-HOURLY")
+    if "--test-evening" in sys.argv:
+        return _test_job("CJC-EVENING")
     if "--test" in sys.argv:
         return test_dispatch()
     show_config()

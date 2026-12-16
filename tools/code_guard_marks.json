@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-16a23",
+  "version": "2026-12-16a24",
   "protected": {
     "index.html": [
       "mv-under",
@@ -1293,7 +1293,10 @@
       "CJC-NEWPROD-1",
       "CJC-WATCHDOG-HOURLY",
       "def check_newprod",
-      "PAYLOAD_NEWPROD"
+      "PAYLOAD_NEWPROD",
+      "PAYLOAD_EVENING",
+      "\"55 21 * * *\"",
+      "\"--test-evening\""
     ],
     "tools/commit_push_state.py": [
       "REL = \"daily/push_state.json\"",
@@ -2207,7 +2210,8 @@
       "class ExternalClockE262Tests",
       "test_E262_cloud_clock_has_six_jobs",
       "test_E262_hourly_watchdog_dispatches_nav_ccb",
-      "class E264NightFailureTests"
+      "class E264NightFailureTests",
+      "class E265EveningFallbackTests"
     ],
     "daily/manual_nav_overrides.json": [
       "E210 官方截图人工核实净值覆盖表",

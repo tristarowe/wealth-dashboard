@@ -1688,5 +1688,35 @@ class E264NightFailureTests(unittest.TestCase):
         self.assertIn("--chart-timeout", src)
 
 
+class E265EveningFallbackTests(unittest.TestCase):
+    """E265：21:50 晚轮唯一单点补齐——CJC-EVENING 21:55 静默兜底。"""
+
+    def _src(self, rel):
+        return (ROOT / rel).read_text(encoding="utf-8")
+
+    def test_E265_evening_job_exists(self):
+        src = self._src("tools/cloud_clock.py")
+        self.assertIn("CJC-EVENING", src, "缺少 CJC-EVENING job")
+        self.assertIn('"55 21 * * *"', src, "晚轮兜底 cron 必须是 21:55")
+        self.assertIn("PAYLOAD_EVENING", src)
+
+    def test_E265_evening_payload_silent(self):
+        """晚轮兜底 payload 必须 skip_push=true（夜间绝不推微信）。"""
+        src = self._src("tools/cloud_clock.py")
+        self.assertIn('"skip_push": "true"', src,
+                      "CJC-EVENING 必须 skip_push=true，否则夜间误推微信")
+
+    def test_E265_evening_dispatches_daily_fetch(self):
+        """晚轮兜底指向 daily-fetch.yml（wf=WF），与 21:50 原生同一 workflow。"""
+        src = self._src("tools/cloud_clock.py")
+        # CJC-EVENING 条目里 wf=WF（即 daily-fetch.yml）
+        block = src[src.find("CJC-EVENING"):]
+        block = block[:block.find("]")] if "]" in block else block
+        self.assertIn("wf=WF", block, "CJC-EVENING 未 dispatch daily-fetch.yml")
+
+    def test_E265_test_evening_entrypoint(self):
+        self.assertIn("--test-evening", self._src("tools/cloud_clock.py"))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
