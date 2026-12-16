@@ -428,8 +428,15 @@ jobs:
         id: nav_selfheal
         env:
           PYTHONIOENCODING: utf-8
+          FAST_PUSH: ${{ env.FAST_PUSH }}
         run: |
-          python daily/nav_selfheal.py --repair
+          # E231 极速模式：跳过 TAIL_LAG 的 900s 二次查漏（明面查漏步骤已跳过，
+          # 若终检再拉起会白等 15 分钟阻塞推送）。加固留待 09:00 轮/晚轮执行。
+          if [ "$FAST_PUSH" = "true" ]; then
+            python daily/nav_selfheal.py --repair --skip-coverage-repair
+          else
+            python daily/nav_selfheal.py --repair
+          fi
           echo "NAV_SELFHEAL_OK=1" >> "$GITHUB_ENV"
 
       - name: 提交数据
