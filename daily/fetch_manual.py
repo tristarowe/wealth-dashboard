@@ -23,6 +23,13 @@ from pull_cloud import supabase_config, read_key  # noqa: E402
 
 MAX_HISTORY = 320  # 保留最近约 15 个月的净值点
 REG_RE = re.compile(r"^[A-Za-z0-9]{6,}$")
+# E242：建行 ECD 格式——用户手工添加时把 ECD 填进了 regCode 字段（如民生富竹14天17号
+# 「FBAE32217A0000000」）。ECD 不是 Z7 登记编码，不能走中国理财网；必须走建行 NLC164。
+# 建行 ECD 形如 FBAE/FABE/FABA… + 数字，长度约 17；Z7 登记编码以 Z+12位数字开头。
+ECD_RE = re.compile(r"^(?:FB|ZY|FABE|FBAE)[A-Z0-9]{8,20}$", re.I)
+# 民生系列 ECD 的 NLC164 市场/销售参数（与 ecd_registry 富竹系一致，实测 mkt=0MS/sale=005 命中）
+ECD_MKT_DEFAULT = "0MS"
+ECD_SALE_DEFAULT = "005"
 
 
 def sb_headers(key):
@@ -75,6 +82,23 @@ def fetch_series(reg, today):
     return [{"date": d, "nav": dedup[d]} for d in sorted(dedup)][-MAX_HISTORY:]
 
 
+def fetch_series_ecd(ecd, today):
+    """E242：手工产品填了建行 ECD（存进 regCode 字段）时，走建行 NLC164 抓历史净值。
+
+    与 ecd_registry 主线同源（sources.ccb.fetch，mkt/sale 由注册表口径，民生系列实测 0MS/005）。
+    取近 15 个月窗口（NLC164 按日期降序返回），去重后按日期升序，只保留有效净值。
+    """
+    from datetime import timedelta
+    start = (datetime.strptime(today, "%Y-%m-%d") - timedelta(days=460)).strftime("%Y-%m-%d")
+    rows = sources.fetch("ccb", {"ecd": ecd, "mkt": ECD_MKT_DEFAULT, "sale": ECD_SALE_DEFAULT},
+                         start, today) or []
+    dedup = {}
+    for r in rows:
+        if r.get("date") and r.get("nav") is not None:
+            dedup[r["date"]] = float(r["nav"])
+    return [{"date": d, "nav": dedup[d]} for d in sorted(dedup)][-MAX_HISTORY:]
+
+
 def resolve_reg_by_name(name):
     """手工产品未填登记编码时，按名称在中国理财网反查（精确匹配优先）。
     反查成功会写回 data['regCode']，以后无需再查。"""
@@ -109,7 +133,27 @@ def update_one(url, key, np_table, row_key, data, today):
             return False
 
     try:
-        series = fetch_series(reg, today)
+        # E242：regCode 字段实际填的是建行 ECD（如民生富竹14天17号 FBAE32217A0000000）
+        # → 走建行 NLC164；否则按 Z7 登记编码走中国理财网。
+        if ECD_RE.match(reg):
+            print("  识别为建行 ECD，走 NLC164：%s" % reg)
+            series = fetch_series_ecd(reg, today)
+            if not series:
+                # 民生系列 mkt=0MS；其它机构（中银等）可能是 0Y3，逐一尝试
+                for mkt in ("0Y3", "0Y1"):
+                    try:
+                        from datetime import timedelta
+                        start = (datetime.strptime(today, "%Y-%m-%d") - timedelta(days=460)).strftime("%Y-%m-%d")
+                        rows = sources.fetch("ccb", {"ecd": reg, "mkt": mkt, "sale": ECD_SALE_DEFAULT}, start, today) or []
+                        dd = {r["date"]: float(r["nav"]) for r in rows if r.get("date") and r.get("nav") is not None}
+                        if dd:
+                            series = [{"date": d, "nav": dd[d]} for d in sorted(dd)][-MAX_HISTORY:]
+                            print("  -> mkt=%s 命中" % mkt)
+                            break
+                    except Exception:
+                        pass
+        else:
+            series = fetch_series(reg, today)
     except Exception as exc:  # noqa: BLE001
         print("  跳过（抓取失败）：%s %s" % (name, str(exc)[:160]))
         return False

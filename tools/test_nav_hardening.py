@@ -1256,6 +1256,25 @@ class E236NoticeEcdTests(unittest.TestCase):
         # 终检两个分支都已去掉裸 --repair（统一带 skip-coverage-repair）
         self.assertNotIn("python daily/nav_selfheal.py --repair\n", wf)
 
+    # ---- E242 手工产品 ECD 走 NLC164 ----
+    def test_E242_manual_ecd_path(self):
+        sys.path.insert(0, str(ROOT / "daily"))
+        import fetch_manual as FM
+        self.assertTrue(FM.ECD_RE.match("FBAE32217A0000000"))
+        self.assertTrue(FM.ECD_RE.match("ZYCYQWFQQPZ7D10A0"))
+        self.assertFalse(FM.ECD_RE.match("Z7007926000132"))  # Z7 登记编码不误判
+        src = (ROOT / "daily" / "fetch_manual.py").read_text(encoding="utf-8")
+        self.assertIn("def fetch_series_ecd", src)
+        self.assertIn("识别为建行 ECD，走 NLC164", src)
+        # 早间必须调用手工抓取
+        fd = (ROOT / "daily" / "fetch_data.py").read_text(encoding="utf-8")
+        self.assertIn("update_manual_products()", fd)
+
+    def test_E238_risk_fallback(self):
+        sys.path.insert(0, str(ROOT / "daily"))
+        import fetch_newproducts as F
+        self.assertEqual(F.extract_risk("级（中低风险）。本理财产品的风险评级，风险等级动态管理"), "R2")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
