@@ -613,3 +613,18 @@ jobs:
           fetch_data=${FETCH_DATA_FAILED:-0} nav_official=${NAV_OFFICIAL_FAILED:-0} \
           sync_nav=${SYNC_NAV_FAILED:-0}"
           echo "按 E128：失败告警不单独推送微信，仅记录日志（首轮排查报告统一汇总）"
+
+      # E251：把上面这些步骤级失败标记持久化成台账，供 cloud_bugcheck 排查报告读取。
+      # 原状态只在 Actions 日志里 echo，run 结束即消失；即使某轮净值攻坚两次超时、
+      # 基础抓取三次失败，只要整轮 conclusion 仍 success，排查报告完全看不到。
+      # 本步 always 执行，写入 daily/fetch_step_status.json 并直推远端。
+      - name: 记录抓取步骤状态台账（E251）
+        if: always()
+        env:
+          PYTHONIOENCODING: utf-8
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+          GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+          FAST_PUSH: ${{ env.FAST_PUSH }}
+        run: python daily/fetch_step_status.py || echo "::warning::抓取步骤状态台账写入失败，步骤级失败可能不进排查报告"

@@ -76,36 +76,156 @@ def api_get(url, token, timeout=40):
         return json.loads(r.read().decode("utf-8", "replace"))
 
 
+def _bj_date(iso):
+    """GitHub created_at 是 UTC，转换成北京日期 YYYY-MM-DD。"""
+    if not iso:
+        return ""
+    try:
+        return (datetime.strptime(iso[:19], "%Y-%m-%dT%H:%M:%S") +
+                timedelta(hours=8)).strftime("%Y-%m-%d")
+    except Exception:
+        return iso[:10]
+
+
 def check_ci(token):
+    """E252：检查当天**全部** run，而非只看最近一轮。
+
+    旧逻辑取 per_page=2 的最近一条 completed。漏洞：某轮被抢占/超时 cancelled 后，
+    若有更晚的成功轮（queue:max 下很常见），最近一条是 success → 抢占被完全掩盖。
+    新逻辑：
+      - 只看北京时间当天的 run；
+      - 任一轮 conclusion 非 success 且之后没有更晚的成功轮 → FAIL（当天未恢复）；
+      - 非 success 但已被后续成功轮覆盖 → WARN（提示曾发生抢占/重试，已自愈）；
+      - 当天无任何 run → WARN（cron 掉档特征）。
+    """
     rows = []
     bad = []
+    warns = []
+    today = datetime.now(BJ_TZ).strftime("%Y-%m-%d")
     for wf in ["daily-fetch.yml", "nav-ccb.yml", "nav-rotate.yml"]:
         try:
             d = api_get(
-                "https://api.github.com/repos/%s/actions/workflows/%s/runs?per_page=2" % (REPO, wf),
+                "https://api.github.com/repos/%s/actions/workflows/%s/runs?per_page=30" % (REPO, wf),
                 token)
             runs = d.get("workflow_runs", [])
             if not runs:
                 rows.append("%s 无运行记录" % wf)
-                bad.append(wf)
+                bad.append("%s 无记录" % wf)
                 continue
-            # 只取已完成的 run；in_progress/queued 的 conclusion=None 不算 failure
+            # queued/in_progress 的 conclusion=None 不算失败，但也不覆盖失败。
             done = [r for r in runs if r.get("status") == "completed"]
             last = done[0] if done else runs[0]
-            concl = last.get("conclusion")
-            state = last.get("status")
-            rows.append("%s %s/%s（%s）" % (wf, state, concl, last.get("created_at", "")[:16]))
-            if done and concl != "success":
-                bad.append(wf)
+            rows.append("%s 最近%s/%s(%s) 当天%d轮" % (
+                wf, last.get("status"), last.get("conclusion"),
+                last.get("created_at", "")[:16],
+                sum(1 for r in runs if _bj_date(r.get("created_at")) == today)))
+            day_done = [r for r in done if _bj_date(r.get("created_at")) == today]
+            if not day_done:
+                # 当天没有任何已完成 run：可能全是 queued/in_progress，也可能整轮掉档
+                if not any(_bj_date(r.get("created_at")) == today for r in runs):
+                    warns.append("%s 今天无 run（cron 掉档特征）" % wf)
+                continue
+            for br in day_done:
+                if br.get("conclusion") == "success":
+                    continue
+                bcat = br.get("created_at", "")
+                # 之后（含更晚 created_at）是否已有成功轮收口
+                recovered = any(
+                    r.get("conclusion") == "success" and r.get("created_at", "") > bcat
+                    for r in day_done)
+                tag = "%s %s@%s" % (wf, br.get("conclusion"), bcat[11:16])
+                if recovered:
+                    warns.append("%s 已被后续成功轮覆盖" % tag)
+                else:
+                    bad.append(tag)
         except Exception as e:
             rows.append("%s 查询失败 %s" % (wf, repr(e)[:60]))
-            bad.append(wf)
+            bad.append("%s 查询失败" % wf)
     detail = "；".join(rows)
+    if warns:
+        detail += "；提示：" + "；".join(warns)
     if bad:
-        add("CI 状态", "FAIL", "最近一轮非 success：%s | %s" % (",".join(bad), detail))
+        add("CI 状态", "FAIL", "当天存在未恢复的非 success 轮：%s | %s" %
+            (", ".join(bad[:8]), detail))
         return False
-    add("CI 状态", "OK", detail)
+    if warns:
+        add("CI 状态", "WARN", detail)
+    else:
+        add("CI 状态", "OK", detail)
     return True
+
+
+def autofix_fetch_retry(token, dry=False):
+    """E251：当天出现抓取步骤级失败时，自动补触发一轮 daily-fetch（静默补数据）。
+
+    安全约束（不重演用户抱怨的「抢占 / 越权推送」）：
+      ① 只针对台账里当天 failedSteps 非空的轮；
+      ② skip_push=true —— 只补数据，不推微信长图/新品（遵守推送显式授权纪律）；
+      ③ 有 queued/in_progress 的 daily-fetch 时不补，避免同组互顶；
+      ④ 当天已有 dispatch 补跑轮（且晚于失败时刻）视为已修，最多补 2 次，防反复；
+      ⑤ dry-run 只规划不 dispatch。
+    返回 (已修复描述列表, 错误列表)。
+    """
+    if not token:
+        return [], ["无 GITHUB_TOKEN，跳过抓取失败自动补跑"]
+    path = ROOT / "daily" / "fetch_step_status.json"
+    if not path.exists():
+        return [], []
+    try:
+        obj = json.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        return [], []
+    today = datetime.now(BJ_TZ).strftime("%Y-%m-%d")
+    failed_rounds = [r for r in (obj.get("rounds") or [])
+                     if str(r.get("date") or "") == today and r.get("failedSteps")]
+    if not failed_rounds:
+        return [], []
+    last_fail = failed_rounds[-1]
+    try:
+        fail_at = datetime.strptime(last_fail.get("at") or "",
+                                    "%Y-%m-%d %H:%M:%S").replace(tzinfo=BJ_TZ)
+    except Exception:
+        fail_at = None
+    try:
+        d = api_get("https://api.github.com/repos/%s/actions/workflows/daily-fetch.yml/runs?per_page=30" % REPO,
+                    token)
+        runs = d.get("workflow_runs", [])
+    except Exception as e:
+        return [], ["查询抓取轮状态失败：%s" % repr(e)[:80]]
+    active = [x for x in runs if x.get("status") in ("queued", "in_progress")]
+    if active:
+        return [], ["有 %d 个进行中/排队的抓取轮，跳过自动补跑防抢占" % len(active)]
+    day_runs = [x for x in runs if _bj_date(x.get("created_at")) == today]
+    dispatched = [x for x in day_runs if x.get("event") == "workflow_dispatch"]
+    if len(dispatched) >= 2:
+        return [], ["当天已自动补跑 %d 次，不再重复触发（防反复重试）" % len(dispatched)]
+    if fail_at:
+        for x in dispatched:
+            try:
+                cdt = datetime.strptime(x.get("created_at", "")[:19], "%Y-%m-%dT%H:%M:%S") \
+                    .replace(tzinfo=timezone.utc).astimezone(BJ_TZ)
+            except Exception:
+                continue
+            if cdt > fail_at:
+                return [], []  # 失败之后已有补跑轮
+    if dry:
+        return [], ["dry-run：计划补触发 daily-fetch（skip_push=true）修复失败轮 %s，未执行" %
+                    last_fail.get("runId", "-")]
+    url = "https://api.github.com/repos/%s/actions/workflows/daily-fetch.yml/dispatches" % REPO
+    body = json.dumps({"ref": "main", "inputs": {"skip_push": "true"}}).encode()
+    req = urllib.request.Request(url, data=body, method="POST", headers={
+        "Accept": "application/vnd.github+json",
+        "Authorization": "Bearer " + token,
+        "User-Agent": "cloud-bugcheck-autofix",
+        "Content-Type": "application/json",
+    })
+    try:
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            resp.read()
+    except Exception as e:
+        return [], ["补触发 daily-fetch 失败：%s" % repr(e)[:100]]
+    return ["当天抓取步骤失败（%s）已自动补触发一轮 daily-fetch（skip_push=true 静默补数据，不推微信）" %
+            "、".join(last_fail["failedSteps"][:3])], []
 
 
 def check_guards():
@@ -255,6 +375,49 @@ def check_nav_gap():
         add("T-2查漏补缺", "WARN", detail + "；需人工复核：" + names + extra)
     else:
         add("T-2查漏补缺", "OK", detail)
+
+
+def check_fetch_steps():
+    """E251：读取抓取步骤状态台账，把「步骤级失败/超时」纳入排查报告。
+
+    台账由 daily-fetch.yml 每轮末尾写入。此前这些失败只在 Actions 日志 echo，
+    run 结束即消失；整轮 conclusion 仍 success 时排查报告完全看不到。
+    判定：
+      - 文件缺失 → WARN（首次运行/未接入），不算站点 Bug；
+      - 当天某步骤失败 → FAIL，并在 detail 列出步骤名与 runId，供自动修复重跑；
+      - 当天无失败但最近一轮有失败 → WARN（跨零点残留提示）；
+      - 全部正常 → OK。
+    """
+    path = ROOT / "daily" / "fetch_step_status.json"
+    if not path.exists():
+        add("抓取步骤级状态", "WARN",
+            "fetch_step_status.json 缺失（E251 未运行/首次排查），步骤级失败暂未覆盖")
+        return
+    try:
+        obj = json.loads(path.read_text(encoding="utf-8"))
+        rounds = obj.get("rounds") or []
+    except Exception as e:
+        add("抓取步骤级状态", "WARN", "台账读取失败 %s" % repr(e)[:80])
+        return
+    today = datetime.now(BJ_TZ).strftime("%Y-%m-%d")
+    today_failed = sorted({s for r in rounds if str(r.get("date") or "") == today
+                           for s in (r.get("failedSteps") or [])})
+    last = rounds[-1] if rounds else {}
+    last_failed = last.get("failedSteps") or []
+    if today_failed:
+        add("抓取步骤级状态", "FAIL",
+            "今天(%s)有 %d 类抓取步骤失败：%s；最近一轮 run=%s/event=%s。详见自动修复栏。" %
+            (today, len(today_failed), "、".join(today_failed),
+             last.get("runId", "-"), last.get("event", "-")))
+        return
+    if last_failed:
+        add("抓取步骤级状态", "WARN",
+            "最近一轮(%s)有步骤失败 %s，但今天尚无失败记录（可能跨零点/后续轮已补跑）" %
+            (last.get("date", "-"), "、".join(last_failed)))
+        return
+    ok_n = sum(1 for r in rounds if not r.get("failedSteps"))
+    add("抓取步骤级状态", "OK",
+        "台账 %d 轮（正常 %d），今天无步骤级失败" % (len(rounds), ok_n))
 
 
 def check_stamps():
@@ -418,6 +581,7 @@ def run_checks():
     check_data()
     check_freshness()
     check_nav_gap()
+    check_fetch_steps()
     check_stamps()
     check_sites()
     check_pw_smoke()
@@ -494,6 +658,16 @@ def main():
     except Exception as e:
         fix_errors.append("自动修复环节异常：%s" % repr(e)[:120])
         print("[AUTOFIX] 异常：%s" % repr(e), file=sys.stderr)
+    # E251：抓取步骤级失败自动补跑（静默补数据，不推微信），并入报告「自动修复」栏。
+    try:
+        fx2, err2 = autofix_fetch_retry(github_token(), dry=dry)
+        for d in fx2:
+            if d not in fixes:
+                fixes.append(d)
+                print("[AUTOFIX] 抓取补跑：%s" % d)
+        fix_errors.extend(err2)
+    except Exception as e:
+        fix_errors.append("抓取失败自动补跑异常：%s" % repr(e)[:120])
     # E128：首轮 daily-fetch 已把排查报告作为三连推第三条发出时，09:00 定时轮静默。
     if has_sent_today("bugcheck"):
         print("当日已推送排查报告：%s；本轮静默不重复推送" % status_text(), file=sys.stderr)

@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-16a12",
+  "version": "2026-12-16a13",
   "protected": {
     "index.html": [
       "mv-under",
@@ -1249,7 +1249,9 @@
       "E241",
       "timeout-minutes: 120",
       "--repair --skip-coverage-repair",
-      "python -m playwright install chromium || echo \"::warning::playwright 浏览器安装失败，截图步骤将跳过\""
+      "python -m playwright install chromium || echo \"::warning::playwright 浏览器安装失败，截图步骤将跳过\"",
+      "记录抓取步骤状态台账（E251）",
+      "python daily/fetch_step_status.py"
     ],
     "tools/sync_pages.py": [
       "def guard_marks"
@@ -1688,7 +1690,9 @@
       "contents: write",
       "提交排查推送标记（E128/E131，首轮已推时本步无变化）",
       "python tools/commit_push_state.py || echo \"::warning::排查推送标记提交失败，请排查\"",
-      "# E245：Ubuntu 26.04 的 MS 仓库签名失效(403)，--with-deps 触发 apt 更新会让 job 失败；"
+      "# E245：Ubuntu 26.04 的 MS 仓库签名失效(403)，--with-deps 触发 apt 更新会让 job 失败；",
+      "actions: write",
+      "E251：排查发现抓取步骤级失败时自动补触发 daily-fetch"
     ],
     "daily/cloud_bugcheck.py": [
       "def check_ci",
@@ -1714,7 +1718,15 @@
       "E209",
       "其中%d只源端事实未取到",
       "import mailer",
-      "ok = mailer.send(title, report)"
+      "ok = mailer.send(title, report)",
+      "def check_fetch_steps(",
+      "fetch_step_status.json",
+      "抓取步骤级状态",
+      "def autofix_fetch_retry(",
+      "skip_push=true",
+      "def _bj_date(",
+      "当天存在未恢复的非 success 轮",
+      "per_page=30"
     ],
     "daily/bugcheck_watchdog.py": [
       "2026-11-25 06:00",
@@ -2262,6 +2274,14 @@
       "def md_hard_breaks",
       "本轮新增 %d 只",
       "send_wx(\"建行新品\""
+    ],
+    "daily/fetch_step_status.py": [
+      "E251",
+      "def collect_round",
+      "def merge_round",
+      "MAX_ROUNDS = 14",
+      "failedSteps",
+      "GitHub Contents API 直写"
     ]
   },
   "min_counts": {

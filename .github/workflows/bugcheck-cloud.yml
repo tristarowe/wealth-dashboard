@@ -19,7 +19,8 @@ on:
   workflow_dispatch:
 
 permissions:
-  actions: read
+  # E251：排查发现抓取步骤级失败时自动补触发 daily-fetch（skip_push=true 静默补数据）。
+  actions: write
   # E128：需要把「当日排查报告已推送」写回 daily/push_state.json，防止后续轮次重复推。
   contents: write
 

@@ -1257,3 +1257,25 @@
 - **修复**：三个 workflow 统一改为 `python -m playwright install chromium`（只装浏览器二进制，用 runner 预装系统依赖，不触发坏仓库 apt 更新）；daily-fetch / newprod-watch 的 `apt-get update` 加容错并过滤 packages.microsoft.com 报错、系统包安装加 `|| true` 兜底（fonts/poppler 非必需）。守卫 version bump 到 2026-12-16a11 并登记三处特征串。
 - **另一项（非代码问题）**：nav-ccb「建信双源补抓」`nav_official.py --lag --limit 26` 跑满 600s 超时 exit 124，属建行官网源端响应慢，非站点 Bug；已在报告如实记录，不改代码。
 - **勿回退**：不得把 `--with-deps` 加回（会再次触发 Ubuntu 26.04 的 MS 仓库 403）；系统字体/PDF 工具安装失败只告警不阻断主链路。
+
+## E251/E252 抓取步骤级失败纳入排查 + CI 当天全量 run 检查（2026-12-16）
+- **用户诉求**：「经常出现抓取任务超时、被抢占、不抓、抓漏、抓取失败，是否已加入排查和修复」。核对发现五类问题在防线层都有覆盖，但排查报告层有两个缺口：① 步骤级失败标记（NAV_ATTACK_FAILED / FETCH_DATA_FAILED / NAV_OFFICIAL_FAILED / SYNC_NAV_FAILED / NAV_GAP_AUTOFIX_FAILED）只 echo 到 Actions 日志，run 结束即消失，cloud_bugcheck 9 项检查无一读取——某轮净值攻坚两次超时、基础抓取三次失败，只要整轮 conclusion 仍 success（被 `|| true` /「记标记继续」吞掉），邮件报告完全看不到；② `check_ci` 取 `per_page=2` 最近一条 completed，被抢占（cancelled）后若有更晚成功轮（queue:max 下常见），最近一条 success 就把抢占完全掩盖。
+- **修复①（E251 步骤级台账）**：新增 `daily/fetch_step_status.py`，daily-fetch 末尾 always 步骤调用，把各步骤 GITHUB_ENV 失败标记连同 runId/event/触发方式写进 `daily/fetch_step_status.json`（保留最近 14 轮），GitHub Contents API 直写（GET sha + PUT + 409 重试，不碰 git，与 commit_push_state.py 同通道）。`cloud_bugcheck.check_fetch_steps()` 读取台账：当天有失败步骤→FAIL 并列明，最近一轮有失败但今天无→WARN，文件缺失→WARN，正常→OK。
+- **修复②（自动修复重跑）**：`cloud_bugcheck.autofix_fetch_retry()` 在排查发现当天步骤级失败时，自动补触发一轮 daily-fetch，**强制 `skip_push=true` 静默补数据、不推微信**（遵守推送显式授权纪律）；三道防抢占/防反复闸门：有 queued/in_progress 轮不补、失败后已有 dispatch 补跑轮不补、当天最多补 2 次。结果并入报告「自动修复」栏。bugcheck-cloud.yml 权限 `actions: read`→`write` 以支持 dispatch。
+- **修复③（E252 CI 全量）**：`check_ci` 改 `per_page=30` + 按北京日过滤当天 run：非 success 且之后无更晚成功轮→FAIL（当天未恢复），被后续成功轮覆盖→WARN（提示曾抢占/重试已自愈），当天无任何 run→WARN（cron 掉档特征）。
+- **验证**：`py_compile` 两脚本通过；两份 workflow YAML 解析通过；台账脚本 dry-run 采集/合并逻辑正确（注入 NAV_ATTACK_FAILED=1 能识别）；`cloud_bugcheck --dry-run`（PUSH_ONCE_FORCE 绕过闸门）确认新检查项生效：CI 项正确列出当天 2 次未恢复失败 + 7 次被覆盖的 cancelled，抓取步骤台账缺失显示 WARN。补跑 dispatch 在 dry-run 下不执行。
+- **勿回退**：① 自动补跑必须带 `skip_push=true`，禁止借排查之名推微信/邮件；② 台账写入失败只告警不阻断抓取主链路；③ CI 检查必须按北京日看当天**全部** run，不得退回只看最近一条（会掩盖被抢占）；④ 被后续成功轮覆盖的失败是 WARN 不是 FAIL，勿一刀切误报。
+
+## E250 2026-12-16 净值滞后自检：护栏口径拆分 + 交银专享份额锁定 + 5只未绑ECD名单
+
+- **用户反馈**：建信嘉鑫（数字人民币专享）30天、交银稳享固收精选日日开12号净值停在 12-14，官方已到 12-15；「强调过很多次、规则更新了还滞后」，要求 HTML 自检报告 + 修复。截图证实交银12号产品合同「销售代码 5811226579」=专享份额官方 ECD，断言 5811226579 正确。
+- **决定性诊断（源端均有 12-15，护栏挡住）**：
+  - 建信嘉鑫 `Z7000722001276`：NLC164（ECD JXJXZDCY30D111001，市场 0JH/005）实测 12-15=1.065733，库内 12-14=1.066306，单日 −5.73 万份。ECD 不在 NLC165 展示列表 → 走 `nlc164_fallback` → 复用现金口径 ±5 被拒。
+  - 交银12 `Z7000926001674`：官网专享份额 5811226579 的 12-15=1.0099（+8.00 万份），被 `BOCOM_FUNDCODES` 单点兜底的 ±5 拦；新 bocom adapter 又未进 `SITE_ORG_PREFIXES`、pick_share 单点无历史重叠判不了。三因叠加。
+  - 全库 42 只停在 12-14（已成立），非源端滞后而是护栏/挂载空档。
+- **修复**：① E250 护栏按产品口径分流（现金/低净值 ±5、净值型 ±10.5），见 `nav_holdings_t1.implied_jump_limit` / `implied_jump_ok` 与 `nav_gap_autofix.validate_hit`；② `SITE_ORG_PREFIXES` 补浦银/交银；③ `pick_share` 登记编码锁销售代码优先于 MIN_HITS；④ 交银12专享 5811226579 保持不动。
+- **17条交银映射复核（用户要求）**：逐条按产品名在交银官网检索，17/17 基金代码精确命中、官网名与产品名一致；仅 12号为「专享」份额（截图证实为官方代码），其余 16条无专享/普通错配。
+- **5个未绑定 ECD 且无 adapter 的产品（用户要求告知）**：招睿增瑞180天持有期11号增强型（招银，Z7001626001376）、贝淳金元60天持有期3期（贝莱德建信，Z7005126000210）、贝淳添元7天持有期4期（Z7005126000213）、贝淳26期（Z7005126000208）、贝淳25期（Z7005126000206）。均无理财子官网 adapter、无建行 ECD，其余 12只无 ECD 产品由官网 adapter 覆盖。
+- **ECD 统计**：产品库 272，已绑 ECD 255，未绑 17（12 官网可覆盖 / 5 需关注）。三张农银匠心截图为农银自有编码（非建行 ECD），官网 adapter 已到 12-15，无需补 ECD。
+- **验证**：① py_compile 3 文件通过；② 回归 108→110 条全过（新增 E250 护栏分流/白名单份额锁 2 条）；③ dry-run 确认两只 AUTO_FIX 到 12-15，E197 +11.78 仍拦；④ 17条映射官网精确命中；⑤ 报告 `净值滞后根因自检报告_20261216.html`。
+- **勿回退**：同 NAV_RULES.md §42 四条。
