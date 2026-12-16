@@ -10,7 +10,7 @@
 > 5. **修复后自动推送远端，不再询问**（用户 2026-12-16 授权「自动推送，后期不在询问」）：完成本文更新 + 回归 + 守卫同步后，直接提交并 `git push origin main`，结尾只报告已推送与核验结论，不再问「是否推远端」。
 > 6. **抓取规则同步（用户 2026-12-16 要求「新品和净值的抓取一起生成一个抓取规则 md，每次更新时需计入规则和更新 md」）**：每次更新任一抓取链路（调度/数据源/口径/查漏/看门狗/推送）或相关 Bug 修复，必须同步更新 `抓取规则.md`（新品+净值合并总览入口）——对应章节修订 + 第八节「变更记录」追加一行（日期/E编号/变更点/守卫与回归编号）。涉及净值另同步 `daily/NAV_RULES.md`。这一步与本文更新同等强制，且更新后随本文一起主动发用户查阅。
 >
-> 最后更新：**2026-12-16（E262 网页实建完成：AI 通过 WorkBuddy 内置浏览器登录 cron-job.org，把 4 个新 job 全部建好并启用——CJC-NEWPROD-1=9093315(11:10)/-2=9093477(14:40)/-3=9093533(17:40)/CJC-WATCHDOG-HOURLY=9093551(每小时:35)；Export 逐项核验 URL/cron/body/token 正确，6 job 列表全绿。详见 `抓取规则.md` v2026-12-16.4）**
+> 最后更新：**2026-12-16（E263：19:35 邮件报 CJC-WATCHDOG-HOURLY 每小时 422——根因是该 job 网页实际保存的 body 是继承新品哨兵的错误 payload（`init_baseline/dry_run`），而 nav-ccb.yml 只认 `limit`；E262 Export 显示正确但保存回退，受控表单坑二次踩。已改正为 `limit=26`、保存后刷新复核、TEST RUN 实测 204 端到端通过。`抓取规则.md` v2026-12-16.5）**
 
 ---
 
@@ -18,7 +18,7 @@
 
 | 口径 | 数量 | 说明 |
 |---|---|---|
-| 详细修复条目（E105–E262） | **129 条** | 有「## E 编号 + 标题 + 根因 + 修复 + 勿回退」的完整条目 |
+| 详细修复条目（E105–E263） | **130 条** | 有「## E 编号 + 标题 + 根因 + 修复 + 勿回退」的完整条目 |
 | 汇总表行（A/B/C/D/E 类） | **165 行** | 顶部速查表：A 数据抓取 19、B 发布链路 6、C 隐私安全 4、D 收益口径 6、E 前端 UI 130 |
 | 覆盖日期 | **17 个工作日** | 2026-11-03 ~ 2026-12-16，最密集 12-09（41 次提及）、12-03（37 次）、12-10（22 次） |
 | 回归断言 | **125 条全过** | `tools/test_nav_hardening.py`，随每次修复递增 |
@@ -40,7 +40,7 @@
 | 7 | 前端 UI / 字号 / 颜色 / 对齐 / 筛选 | 4 | 3.3% | E114、E115、E123、E139 | 低 |
 | 8 | 收益口径 / 年化 / 确认日 / 评分 | 4 | 3.2% | E138、E185、E186、E259 | 中 |
 | 9 | 缓存戳 / CDN / 数据时间戳 | 2 | 1.6% | E191、E218 | 中（看到旧数据） |
-| 10 | 定时 / 看门狗 / 调度 / 哨兵 | 5 | 4.0% | E107、E134（含 E135 修正）、E260、E261、E262 | 高（任务不跑） |
+| 10 | 定时 / 看门狗 / 调度 / 哨兵 | 6 | 4.7% | E107、E134（含 E135 修正）、E260、E261、E262、E263 | 高（任务不跑） |
 | 11 | CI / 构建 / 环境 / 依赖 | 3 | 2.4% | E245、E251/E252、E254 | 中（流水线失败） |
 | 12 | 其他（删除产品、全站美化、导出、认知纠正等） | 10 | 8.2% | E105、E109、E113、E130、E190、E218b、E225、E229 等 | 低 |
 
@@ -111,6 +111,7 @@
 | 2026-12-16 | **E261** | 定时/看门狗/调度（GitHub 全局 cron 丢事件） | 用户反馈「17:30 新品抓取到 18:09 没落地」——查云端：newprod-watch 全天仍只有 15:47 那 1 次手动 dispatch，**三个自动挂号 11:00/14:30/17:30 均未生成 run**；更关键：nav-ccb（每小时）、nav-rotate（每小时）、daily-fetch 从 14:48–16:08 起全无新 schedule run，而 `pages-build-deployment`（dynamic 事件）18:08 仍正常 → **GitHub Actions 本身可用，是 schedule 事件投递故障（全局丢事件）**；E260 watchdog 挂在 nav-ccb 上、其载体同样被丢，故 17:35–19:00 傍晚窗口无人执行、看门狗形同虚设。E260 代码 17:48 才推上 main，16:08 那轮还用的是旧版（步骤列表无新品看门狗） | 立即用 git 凭据 token `POST /actions/workflows/newprod-watch.yml/dispatches`（`ref=main`）手动补跑 17:30 这轮，HTTP 204 已接受、run #2 已 in_progress；把「GitHub 全局 cron 丢事件」根因与手动 dispatch 处置写入 `抓取规则.md` 故障速查 + 变更记录（v2026-12-16.2）并登记根治待办（cron-job.org 仅挂早间两 job、本机 external_dispatch 全 PAUSED，需扩展外部时钟覆盖三时段+小时 watchdog）。纯诊断+文档，无功能代码改动 | 回归 120 条全过（未新增断言）；纯文档更新 |
 | 2026-12-16 | **E262** | 定时/看门狗/调度（外部时钟根治全局 cron 丢事件） | 用户授权「把外部时钟扩展到新品三时段和小时看门狗」——E261 根治项：cron-job.org 此前仅 2 个早间净值 job，GitHub schedule 全局停摆时新品三时段与看门狗均无人兜底（E260 watchdog 载体 nav-ccb 同被丢），缺一层不共用失效窗口的外部时钟 | `tools/cloud_clock.py` 从 2 job 扩到 6 job：新增 CJC-NEWPROD-1/2/3（11:10/14:40/17:40 dispatch `newprod-watch.yml`，payload 固定 init_baseline=false/dry_run=false）+ CJC-WATCHDOG-HOURLY（每小时 :35 dispatch `nav-ccb.yml`，触发末尾 morning/newprod watchdog，limit=26 轻量补抓）；时段设在 E260 watchdog 窗口起点之后使其识别去重、不重复 dispatch；修 check 用 /runs 不用 /dispatches 的真 bug；新增 `外部时钟扩展配置说明_E262.html`（6 job 填报字段+去重+验证）；config 打印 6 job、加 --check-newprod/--test-newprod/--test-watchdog。本地无 cron-job.org API 凭据，4 个新 job 需照说明在网页手建 | 回归 120→125（新增 test_E262 5 条）；守卫 a21→a22（+8 标记，修正布局戳 g→o）；缓存戳不变（无前端改动）；抓取规则.md v2026-12-16.3 |
 | 2026-12-16 | **E262（落地复核）** | 外部时钟网页实建（运维） | 用户「你打开网页，自己操作」——此前 E262 只生成配置说明、4 个新 job 仍待人工手建，兜底层未真正生效；需在 cron-job.org 网页把 4 个 job 建好并逐项核验，否则 GitHub cron 全局停摆时仍无兜底 | AI 通过 WorkBuddy 内置浏览器登录 cron-job.org（沿用已登录态），以 **Clone 现有 CJC-MORNING-1** 方式继承 token/headers/时区/通知配置，再逐 job 改标题/URL/时间/body：CJC-NEWPROD-1(11:10)、-2(14:40)、-3(17:40) dispatch newprod-watch.yml + body `init_baseline=false/dry_run=false`；CJC-WATCHDOG-HOURLY(每小时:35) dispatch nav-ccb.yml + body `limit=26`；逐一打开 Enable，用 Export「Crontab + curl」核验每项配置正确，最后 jobs 列表确认 6 job 全绿、下次执行时间吻合（11:10/14:40/17:40/每小时:35）。**关键教训**：cron-job.org 是受控表单，普通 type 只改显示值不同步框架 state（保存回退），必须用逐字符键盘事件或 `dom_cua_type`；Save 按钮在滚动区底部，须先拖滚动条到底再点 | 纯运维落地（无代码改动，回归仍 125 / 守卫 a22 / 缓存戳 o）；网页 6 job 全绿；抓取规则.md v2026-12-16.4、Bug md v2026-12-16.11 |
+| 2026-12-16 | **E263** | 定时/看门狗/调度（cron-job.org job body 保存回退） | 用户 19:35 收到邮件「Cronjob failed: CJC-WATCHDOG-HOURLY / Last status: Failed (422 Unprocessable Entity)」。对照实验坐实：本地按正确 payload `{"ref":"main","inputs":{"limit":"26"}}` dispatch nav-ccb.yml → **204 成功**，而 `{"init_baseline":"false","dry_run":"false"}` → **422 `Unexpected inputs provided`**；打开网页该 job 的 Advanced→Request body 发现实际保存的正是继承新品哨兵的错误 body——**E262 实建时 Export 显示正确、但保存回退了（受控表单坑二次踩）**，导致每小时 :35 看门狗全部失败、兜底层形同虚设 | 网页 Advanced→Request body：focus→Ctrl+A→`dom_cua_type` 填 `{"ref":"main","inputs":{"limit":"26"}}`→Save；**保存后刷新页面重新打开确认 body 持久化**（补 E262 缺失的终检步骤）；网页 TEST RUN 端到端实发一次 → **204 No Content / 1.16s，422 消除**。`抓取规则.md` 2.4.1 补两护栏（body 按目标 workflow input 填不可照抄 + 保存后刷新复核且 TEST RUN 204 才算生效）、故障速查加 422 条目、变更记录 v2026-12-16.5。**勿回退**：web 表单改值必须 `dom_cua_type`/逐字符键盘；Export 不能当保存前终检，必须保存后刷新复核 + TEST RUN 204 | 纯运维修复（无代码改动，回归仍 125 / 守卫 a22 / 缓存戳 o）；网页 TEST RUN 204 端到端通过 |
 
 > **15:00 新品任务核查结论（同日）**：newprod-watch workflow 状态 active、挂号 11:30/15:00/18:00，GitHub Actions 当前 0 次运行记录（首轮挂号 11:30 落在 workflow 创建 12:33 之前，15:00 挂号 UTC 07:00 尚在排队窗口内）；E255 已修正：首轮改为按早间已推口径建基线、未来泳道当增量即推；并发组拆独立、挂号提前 30 分钟。详见本次回复正文。
 
@@ -128,4 +129,4 @@
 
 ---
 
-<!-- 版本戳：v2026-12-16.11（E262 落地复核：4 个新 job 网页实建并启用）；每次更新递增并在第一节「最后更新」同步 -->
+<!-- 版本戳：v2026-12-16.12（E263：看门狗 job body 保存回退致 422，已改正并 TEST RUN 204 验证）；每次更新递增并在第一节「最后更新」同步 -->
