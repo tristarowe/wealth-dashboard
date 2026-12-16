@@ -1275,6 +1275,13 @@ class E236NoticeEcdTests(unittest.TestCase):
         import fetch_newproducts as F
         self.assertEqual(F.extract_risk("级（中低风险）。本理财产品的风险评级，风险等级动态管理"), "R2")
 
+    def test_inspect_manual_full_deps(self):
+        """inspect-manual --fetch 会 import fetch_manual（依赖 Crypto），必须装完整 requirements。"""
+        wf = (ROOT / ".github" / "workflows" / "inspect-manual.yml").read_text(encoding="utf-8")
+        self.assertIn("pip install -r daily/requirements.txt", wf)
+        self.assertNotIn("pip install requests\n", wf)
+        self.assertIn("tools/inspect_manual.py --fetch", wf)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
