@@ -96,10 +96,12 @@ def api(url, token, method="GET", payload=None, retries=4):
 
 
 def put_secret(token, name, value, pub):
-    from nacl.public import SealedBox
+    from nacl.public import SealedBox, PublicKey
     from nacl.encoding import Base64Encoder
 
-    sealed = SealedBox(base64.b64decode(pub["key"])).encrypt(value.encode("utf-8"))
+    # GitHub 返回的 key 是 base64 编码的 Ed25519 公钥；必须先构造 PublicKey 对象
+    pk = PublicKey(pub["key"], encoder=Base64Encoder)
+    sealed = SealedBox(pk).encrypt(value.encode("utf-8"))
     encrypted = Base64Encoder.encode(sealed).decode("utf-8")
     api(
         "https://api.github.com/repos/%s/actions/secrets/%s" % (REPO, name),
