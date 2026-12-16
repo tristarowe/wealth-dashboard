@@ -1345,6 +1345,45 @@ class E236NoticeEcdTests(unittest.TestCase):
         self.assertIn("subShareCode", src)
         self.assertIn("queryJylcProductInfo.do", src)
 
+    def test_E250_guard_split_by_product_type(self):
+        """E250：净值型正常波动放行、现金型/低净值异常结转仍拦、专享份额锁定。"""
+        # 建信嘉鑫数字人民币专享30天：1.066306→1.065733 = -5.73 万份，净值型须放行
+        jx = {"regCode": "Z7000722001276"}
+        ok, imp = nh.implied_jump_ok(jx, 1.066306, 1.065733)
+        self.assertTrue(ok, "净值型 -5.73 万份属正常波动，不应被现金口径 ±5 误杀")
+        self.assertAlmostEqual(imp, -5.73, places=1)
+        # 交银12号专享份额 5811226579：1.0091→1.0099 = +8.00，净值型须放行
+        jy = {"regCode": "Z7000926001674"}
+        ok, imp = nh.implied_jump_ok(jy, 1.0091, 1.0099)
+        self.assertTrue(ok, "交银12专享份额 +8.00 万份须放行（官方销售代码即ECD）")
+        # E197 稳富14天7号：1.000330→1.001508 = +11.78，低净值产品仍须拦
+        ok, imp = nh.implied_jump_ok({"inception": "2026-01-01"}, 1.000330, 1.001508)
+        self.assertFalse(ok, "E197 异常结转 +11.78 仍须拦进 NEEDS_REVIEW")
+        # validate_hit 同源：低净值 +11.78 拦、净值型 +8 放行
+        okg, why = ng.validate_hit(jy, "2026-12-14", 1.0091, "2026-12-15", 1.0099, "交银理财官网")
+        self.assertTrue(okg, "validate_hit 对净值型 +8 须放行：%s" % why)
+        okl, whyl = ng.validate_hit({"inception": "2026-01-01"}, "2026-12-08", 1.000330,
+                                    "2026-12-10", 1.001508, "建行官网ECD")
+        self.assertFalse(okl, "validate_hit 对低净值 +11.78 须拦：%s" % whyl)
+        # 现金类 registry 产品：±5 不变
+        self.assertEqual(nh.implied_jump_limit(None, {"regCode": "Z7001026001175"}), 5.0)
+        self.assertEqual(nh.implied_jump_limit(1.0000001), 5.0)
+
+    def test_E250_adapter_whitelist_and_share_lock(self):
+        """查漏级联白名单含浦银/交银；登记编码精确锁销售代码优先于 MIN_HITS。"""
+        src = (ROOT / "daily" / "nav_gap_autofix.py").read_text(encoding="utf-8")
+        self.assertIn("SITE_ORG_PREFIXES = ", src)
+        seg = src[src.index("SITE_ORG_PREFIXES = "):src.index("SITE_ORG_PREFIXES = ") + 180]
+        for org in ("农银", "信银", "兴银", "民生", "中邮", "浦银", "交银"):
+            self.assertIn(org, seg, "查漏级联白名单须含 %s" % org)
+        ns = (ROOT / "daily" / "nav_sites.py").read_text(encoding="utf-8")
+        self.assertIn("E250", ns)
+        self.assertIn("登记编码锁定销售代码", ns)
+        self.assertIn("BOCOM_FUNDCODES", ns)
+        # 交银12号映射保持官方专享销售代码，未被改成普通份额
+        h = (ROOT / "daily" / "nav_holdings_t1.py").read_text(encoding="utf-8")
+        self.assertIn('"Z7000926001674": "5811226579"', h)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

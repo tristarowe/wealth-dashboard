@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>净值滞后根因自检报告 · 2026-12-16</title>
+<style>
+  :root{
+    --bg:#f5f7fa; --panel:#fff; --ink:#1f2733; --sub:#5b6773; --line:#e3e8ee;
+    --red:#d92b2b; --redbg:#fdeeee; --green:#0a8f5b; --greenbg:#e9f7f0;
+    --amber:#c47d00; --amberbg:#fff5e2; --blue:#1b62b3; --bluebg:#eaf2fc;
+    --mono:'SFMono-Regular',Consolas,'Liberation Mono',monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font:15px/1.7 -apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif}
+  .wrap{max-width:1080px;margin:0 auto;padding:32px 24px 80px}
+  header.hero{background:linear-gradient(135deg,#162b45,#1f4e79);color:#fff;border-radius:16px;
+    padding:34px 36px;box-shadow:0 12px 34px rgba(20,45,75,.18)}
+  header.hero h1{margin:0 0 8px;font-size:27px;letter-spacing:.3px}
+  header.hero .meta{opacity:.85;font-size:13.5px}
+  header.hero .lead{margin-top:18px;background:rgba(255,255,255,.12);border-left:3px solid #7fb4ef;
+    padding:13px 16px;border-radius:0 8px 8px 0;font-size:14.5px}
+  h2{font-size:20px;margin:38px 0 14px;padding-left:12px;border-left:4px solid var(--blue)}
+  h3{font-size:16px;margin:24px 0 10px;color:#243b55}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:22px 24px;
+    margin:14px 0;box-shadow:0 2px 8px rgba(30,50,80,.04)}
+  .grid{display:grid;gap:14px}
+  .g4{grid-template-columns:repeat(4,1fr)} .g2{grid-template-columns:1fr 1fr}
+  @media(max-width:820px){.g4{grid-template-columns:repeat(2,1fr)}.g2{grid-template-columns:1fr}}
+  .kpi{background:#fff;border:1px solid var(--line);border-radius:12px;padding:18px 20px}
+  .kpi .num{font-size:30px;font-weight:700;line-height:1.2}
+  .kpi .lbl{font-size:12.5px;color:var(--sub);margin-top:6px}
+  .kpi.red .num{color:var(--red)} .kpi.blue .num{color:var(--blue)}
+  .kpi.green .num{color:var(--green)} .kpi.amber .num{color:var(--amber)}
+  .tag{display:inline-block;font-size:12px;padding:2px 9px;border-radius:20px;font-weight:600}
+  .tag.r{background:var(--redbg);color:var(--red)} .tag.g{background:var(--greenbg);color:var(--green)}
+  .tag.a{background:var(--amberbg);color:var(--amber)} .tag.b{background:var(--bluebg);color:var(--blue)}
+  code{font-family:var(--mono);background:#f0f3f7;border:1px solid #e1e6ec;border-radius:5px;
+    padding:1px 6px;font-size:12.8px;color:#b02a5b}
+  pre{background:#111a25;color:#dfe8f2;border-radius:10px;padding:16px 18px;overflow:auto;
+    font:12.6px/1.65 var(--mono);margin:12px 0}
+  pre .cm{color:#7d93a8} pre .hl{color:#ffd479} pre .ok{color:#7ee2a8} pre .bad{color:#ff8f8f}
+  table{width:100%;border-collapse:collapse;font-size:13.5px;margin:10px 0}
+  th,td{padding:9px 11px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}
+  th{background:#f7f9fb;color:#35455a;font-weight:600;font-size:12.5px}
+  tr:last-child td{border-bottom:none}
+  .up{color:var(--red);font-weight:600} .down{color:var(--green);font-weight:600}
+  .flow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:14px 0}
+  .flow .node{background:var(--bluebg);border:1px solid #cfe0f5;border-radius:8px;padding:8px 13px;font-size:13px}
+  .flow .node.bad{background:var(--redbg);border-color:#f3cece}
+  .flow .node.good{background:var(--greenbg);border-color:#c8ead9}
+  .flow .arw{color:#9aa8b6;font-size:18px}
+  .note{background:var(--amberbg);border:1px solid #f2dfb5;border-radius:9px;padding:13px 16px;font-size:13.5px;margin:12px 0}
+  .danger{background:var(--redbg);border:1px solid #f3cece;border-radius:9px;padding:13px 16px;font-size:13.5px;margin:12px 0}
+  .okbox{background:var(--greenbg);border:1px solid #c8ead9;border-radius:9px;padding:13px 16px;font-size:13.5px;margin:12px 0}
+  ul,ol{margin:8px 0 8px 4px;padding-left:22px} li{margin:5px 0}
+  .sm{font-size:12.5px;color:var(--sub)}
+  .steps{counter-reset:s} .steps .st{position:relative;padding-left:40px;margin:14px 0}
+  .steps .st:before{counter-increment:s;content:counter(s);position:absolute;left:0;top:0;width:27px;height:27px;
+    background:var(--blue);color:#fff;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700}
+  footer{margin-top:44px;text-align:center;color:#93a0ad;font-size:12px}
+  .pill{display:inline-block;background:#eef2f6;border-radius:6px;padding:1px 8px;font-size:12px;color:#475569}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="hero">
+  <h1>净值滞后根因自检报告</h1>
+  <div class="meta">自检时间：2026-12-16 14:15 GMT+8　·　对象：建信嘉鑫30天、交银稳享日日开12号及全库滞后产品　·　数据版本：戳 20261216g</div>
+  <div class="lead">
+    <b>一句话结论：</b>这两只产品的净值<b>在官方源端都已经到 12-15 了</b>，不是源没披露、也不是抓取规则没写，而是
+    抓取链路里的<b>两道“防串份额”校验护栏（单日万份 ±5、份额判定）把真实数据挡在了门外</b>；
+    加上新接入的交银/浦银 adapter <b>没有挂进 T-1 查漏级联的机构白名单</b>，导致“规则更新了却依然滞后”。
+    本报告逐点给出证据、影响面和修复方案。
+  </div>
+</header>
+
+<div class="grid g4" style="margin-top:18px">
+  <div class="kpi red"><div class="num">2</div><div class="lbl">用户点名滞后产品（源端均有 12-15）</div></div>
+  <div class="kpi amber"><div class="num">42</div><div class="lbl">库内停在 12-14 的已成立产品</div></div>
+  <div class="kpi blue"><div class="num">255 / 272</div><div class="lbl">已绑 ECD / 产品库总数</div></div>
+  <div class="kpi green"><div class="num">17</div><div class="lbl">未绑 ECD（12 只官网可覆盖 / 5 只需关注）</div></div>
+</div>
+
+<h2>一、两只点名产品：源端有数，被护栏拦截</h2>
+
+<h3>1.1 建信嘉鑫（数字人民币专享）30天 · <code>Z7000722001276</code></h3>
+<div class="card">
+  <p><span class="tag r">看板 12-14 = 1.066306</span>　→　<span class="tag g">建行 NLC164 源端 12-15 = 1.065733</span></p>
+  <p>实测直连建行单产品净值接口（ECD <code>JXJXZDCY30D111001</code>，市场 <code>0JH/005</code>）拿到完整 8 点序列，末点确实有 12-15：</p>
+  <pre>2026-12-10  1.066574
+2026-12-11  1.066425
+2026-12-12  1.066472
+2026-12-13  1.066519
+2026-12-14  1.066306   <span class="cm">← 看板现值</span>
+2026-12-15  1.065733   <span class="hl">← 源端已有，看板没写</span></pre>
+  <p><b>为什么没写进去：</b>该产品的 ECD <b>不在 NLC165 展示列表里</b>（已实测 <code>ecd in nlc_by_ecd = False</code>，名称索引也无命中），
+  抓取只能走 <code>nlc164_fallback</code> 兜底。而兜底函数里有一道<b>单日万份 ±5 护栏</b>：</p>
+  <pre><span class="cm"># daily/nav_holdings_t1.py :: nlc164_fallback / validate_hit</span>
+implied = (nav - curnav) * 10000        <span class="cm"># (1.065733 − 1.066306)×10000</span>
+if implied &lt; -5 or implied &gt; 5:           <span class="bad"># = -5.73 → 触发</span>
+    return None, <span class="hl">"单日万份异常-5.73"</span></pre>
+  <div class="danger">
+    <b>根因本质：</b>12-15 单位净值<b>下跌 0.054%</b>（万份 −5.73）是债券类理财完全正常的日波动，
+    却被“防异常结转/防串份额”的 ±5 万份护栏当成异常拒绝了。这道护栏是按<b>现金管理类</b>（万份收益每天约 1~2）标定的，
+    用在<b>净值型</b>产品上会系统性误杀任何单日波动超过 0.05% 的正常产品。
+  </div>
+  <p class="sm">同一护栏在 <code>nav_gap_autofix.validate_hit</code>（T-2 查漏二次补缺）里也有一份，两处都会拦。实测复现：
+  <code>validate_hit(12-15, 1.065733) → False, "单日万份收益异常-5.73（超±5，需人工核验）"</code>。</p>
+</div>
+
+<h3>1.2 交银稳享固收精选日日开12号 · <code>Z7000926001674</code></h3>
+<div class="card">
+  <p><span class="tag r">看板 12-14 = 1.0091</span>　→　<span class="tag g">交银官网源端 12-15 = 1.0094（建行代销份额）</span></p>
+  <p>交银官网该期产品同时挂着两个份额，官网 12-15 两份额都能查到：</p>
+  <table>
+    <tr><th>份额代码</th><th>官网名称</th><th>12-15 净值</th><th>相对库内 12-14=1.0091</th><th>结果</th></tr>
+    <tr><td><code>5811226578</code></td><td>稳享固收精选日日开12号（<b>普通/建行代销</b>）</td><td>1.0094</td><td class="up">+3.00 / 万份</td><td><span class="tag g">合规，可写</span></td></tr>
+    <tr><td><code>5811226579</code></td><td>稳享固收精选日日开12号（<b>专享</b>）</td><td>1.0099</td><td class="up">+8.00 / 万份</td><td><span class="tag r">超 ±5 被拦</span></td></tr>
+  </table>
+  <div class="danger">
+    <b>根因一（份额挂错）：</b><code>daily/nav_holdings_t1.py</code> 的 <code>BOCOM_FUNDCODES</code> 硬编码表里，
+    <code>Z7000926001674</code> 被映射到 <code>5811226579</code>（<b>专享份额</b>）。官网给的是专享 +8.00，
+    被交银单点兜底处的 <code>-5 &lt;= … &lt;= 5</code> 护栏拦下 → 整条链路拿不到更新。
+    而<b>建行代销对应的是 5811226578（+3.00，在护栏内）</b>，却没被采用。
+  </div>
+  <div class="danger">
+    <b>根因二（新 adapter 没接进级联）：</b>今天 14:03 刚加的 <code>bocom_cands</code>（E248）虽然能一次返回两个份额，
+    但 ① 查漏级联 <code>SITE_ORG_PREFIXES = ("农银","信银","兴银","民生","中邮")</code> <b>没同步加进“交银/浦银”</b>，
+    <code>site_source_hit()</code> 直接跳过；② 即便调用，<code>pick_share</code> 要求 ≥3 个历史重叠点精确一致（<code>MIN_HITS=3</code>），
+    而交银列表接口只返回<b>单点</b>，实测 <code>pick_share → 多份额无法判定（0/0，0/0）</code>。
+    ③ 全库数据文件 <code>library.json</code> 最后写入时间 <b>11:23</b>，早于 adapter 的 14:03——<b>adapter 写入后本轮没有重跑过</b>。
+  </div>
+</div>
+
+<h2>二、为什么“规则更新了很多次，还是滞后”</h2>
+<div class="card">
+  <p>把两个点名产品放回整条数据链路看，滞后不是单点 bug，而是<b>四类结构性空档叠加</b>：</p>
+  <div class="steps">
+    <div class="st"><b>护栏口径错配（净值型 vs 现金型）</b><br>
+      <code>±5 万份</code> 是为了防“异常结转/串份额”设计的（E197 案例：稳富14天7号 +11.78 被拦），口径基于现金类产品日收益量级。
+      但它在 <code>nlc164_fallback</code> 与 <code>validate_hit</code> 中<b>对所有产品一视同仁</b>，
+      净值型产品单日波动 0.05%~0.1%（= 5~10 万份）非常普遍，于是<b>每天都有正常产品被误杀</b>，形成“越抓越滞后”。</div>
+    <div class="st"><b>唯一源命中但主列表缺失 → 兜底被护栏卡死</b><br>
+      建信嘉鑫这类 ECD 在册、却不在 NLC165 展示子集的产品，只能走 NLC164 兜底；
+      兜底本是为解决“列表缺失”而加（E211/E219），却因为复用了同一套 ±5 护栏，<b>兜底通道形同虚设</b>。</div>
+    <div class="st"><b>份额映射错配 + 新 adapter 未挂载</b><br>
+      交银12号被硬编码到“专享”份额；今天新增的 bocom/spdb adapter 只登记进 <code>nav_sites.SITES</code>，
+      <b>没有同步进查漏级联的机构白名单</b>，也没有重跑数据。规则“写进代码”≠“生效于看板”。</div>
+    <div class="st"><b>调度与数据时序错位</b><br>
+      E231 极速推送模式（8 点轮）会跳过 7 个纯加固步骤；E245 曾致 12-16 CI 安装依赖失败；
+      GitHub cron 多次掉档靠外部 dispatch 补发。结果是<b>代码改了、数据文件没重算</b>——
+      本轮 <code>library.json</code> 停在 11:23，<code>nav_sites.py</code> 改在 14:03，中间没有一次抓取把新逻辑落盘。</div>
+  </div>
+  <div class="note">
+    <b>一句话归纳：</b>规则不是没写，而是<b>写了没接到正确的执行路径上</b>——
+    要么被更保守的护栏否决（建信嘉鑫），要么挂在错误份额/未挂载的 adapter 上（交银12号），
+    要么改完代码没重跑数据。这正是“强调多次、更新规则，仍滞后”的根源。
+  </div>
+</div>
+
+<h2>三、全库滞后分布（42 只停在 12-14）</h2>
+<div class="card">
+  <table>
+    <tr><th>机构</th><th>12-14 数量</th><th>典型成因</th></tr>
+    <tr><td>交银理财</td><td>16</td><td><code>BOCOM_FUNDCODES</code> 单点兜底 + ±5 护栏；多为份额映射问题</td></tr>
+    <tr><td>中邮理财</td><td>11</td><td>官网列表路径已到 12-15，部分 ECD 未绑，走 T-2 二次查漏</td></tr>
+    <tr><td>光大理财</td><td>6</td><td>瑞数风控，官网直连不稳定；E228 指纹补绑后多只已到 12-14，剩余靠建行源</td></tr>
+    <tr><td>建信理财</td><td>2</td><td>含本次点名的数字人民币专享30天（NLC165 缺失 + NLC164 护栏拦截）</td></tr>
+    <tr><td>中银 / 民生</td><td>各 2</td><td>南极星系公告 ECD 已登记（E236），个别源端仍未披露</td></tr>
+    <tr><td>贝莱德建信 / 招银 / 浦银</td><td>各 1</td><td>新品无历史可核，等首轮净值后自动绑；浦银新 adapter 已覆盖</td></tr>
+  </table>
+  <p class="sm">注：全库 272 只中，12-15 已到 226 只、12-16 有 2 只、空值 2 只（募集期）；源端画像 <code>nav_source_health.json</code> 显示 NLC165 主源健康（7995 条、跳过率 0），排除“主源整体故障”。</p>
+</div>
+
+<h2>四、ECD 绑定统计（用户问数）</h2>
+<div class="grid g2">
+  <div class="card">
+    <h3 style="margin-top:0">绑定情况</h3>
+    <table>
+      <tr><th>口径</th><th>数量</th></tr>
+      <tr><td>产品库总数</td><td><b>272</b></td></tr>
+      <tr><td>已绑 ECD（registry + cash_nav + alias + ccb_map 并集）</td><td><b class="up">255</b></td></tr>
+      <tr><td>未绑 ECD</td><td><b class="down">17</b></td></tr>
+      <tr><td>其中：有理财子官网直连、<b>不需要 ECD 也能更新</b></td><td><b class="up">12</b></td></tr>
+      <tr><td>其中：无官网 adapter、需重点盯</td><td><b class="down">5</b></td></tr>
+    </table>
+    <p class="sm">注册表明细：<code>ecd_registry.bindings</code> 147 条 + <code>cash_nav</code> 5 条；并入 <code>reg_alias</code> 14 条与 <code>ccb_map</code> 后去重计 255 只。</p>
+  </div>
+  <div class="card">
+    <h3 style="margin-top:0">17 只未绑 ECD 明细</h3>
+    <p><span class="tag b">官网 adapter 可覆盖 · 12 只</span></p>
+    <p class="sm">惠农鸿锦14天9号、灵活鸿锦14天16号（中邮）｜月月鑫223号、周周鑫265号、天添鑫198号（浦银）｜稳享慧选日开127号、稳享日日开19号、稳享慧利133号、稳享日日开12号（交银）｜农银匠心天天利19号、灵动7天11期、灵动30天22期（农银）</p>
+    <p style="margin-top:12px"><span class="tag a">无 adapter · 5 只（均已到 12-15/16，暂不滞后）</span></p>
+    <p class="sm">招睿增瑞180天11号（招银）｜贝淳金元60天3期、贝淳添元7天4期、贝淳26期、贝淳25期（贝莱德建信）</p>
+  </div>
+</div>
+
+<h2>五、三张建行截图的核验结论</h2>
+<div class="card">
+  <p>用户提供的三张截图为<b>农银理财 APP</b> 产品详情页（非建行代销产品编码页），显示的是产品登记编码与单位净值：</p>
+  <table>
+    <tr><th>截图产品</th><th>页面编码</th><th>页面净值日</th><th>库内状态</th></tr>
+    <tr><td>农银匠心·天天利19号（低波优享）</td><td><code>NYJXTTL19Q0000000</code></td><td>12-15 · 1.005169</td><td><span class="tag g">已到 12-15，一致</span></td></tr>
+    <tr><td>农银匠心灵动7天11期（低波优享）</td><td><code>NYJXLD7011Q0000000</code></td><td>12-15 · 1.004984</td><td><span class="tag g">已到 12-15，一致</span></td></tr>
+    <tr><td>农银匠心·灵动30天22期（低波优享）</td><td><code>NYJXLD30022Q0000000</code></td><td>12-15 · 1.001864</td><td><span class="tag g">已到 12-15，一致</span></td></tr>
+  </table>
+  <div class="okbox">
+    三只产品<b>净值已与截图逐位一致、都到 12-15</b>，走的是<b>农银官网 adapter</b>（<code>abc_cands</code>），不是建行 ECD 路径。
+    截图里的 <code>NYJX…</code> 是农银自有产品编码，实测在 20 个建行市场代码下 <b>NLC164 均无记录</b>，<b>不能当建行 ECD 绑定</b>。
+    因此这 3 只<b>无需补 ECD、无需人工处理</b>，之前“A/B 档需截图”的判断应按 E248 结论作废。
+  </div>
+</div>
+
+<h2>六、修复方案（建议按此执行）</h2>
+<div class="card steps">
+  <div class="st"><b>拆开护栏口径：净值型豁免 ±5 万份</b><br>
+    在 <code>nlc164_fallback</code> 与 <code>validate_hit</code> 中，只有<b>现金管理类/万份收益口径</b>产品才做单日 ±5 万份校验；
+    净值型产品保留“±5% 量级 + 历史序列重叠一致”校验即可。保留 E197 对异常结转的防护（真异常走 NEEDS_REVIEW），
+    但不再误杀 −5.73 这类正常波动。<br><span class="pill">影响：建信嘉鑫、以及所有 NLC165 缺失走兜底的净值型产品</span></div>
+  <div class="st"><b>纠正交银12号份额映射</b><br>
+    <code>BOCOM_FUNDCODES["Z7000926001674"]</code> 由 <code>5811226579</code>（专享）改为 <code>5811226578</code>（建行代销普通份额，+3.00 在护栏内）。
+    同时复核其余 16 条映射是否有同类“专享/普通”错配。</div>
+  <div class="st"><b>把新 adapter 挂进查漏级联</b><br>
+    <code>SITE_ORG_PREFIXES</code> 增补 <code>"浦银","交银"</code>，与 <code>nav_sites.SITES</code> 保持一致；
+    并对交银“列表单点”场景放宽 <code>pick_share</code> 的 <code>MIN_HITS</code> 判据（单点时按登记编码精确锁定份额，而非历史重叠）。</div>
+  <div class="st"><b>改完必须重跑数据并校验落盘</b><br>
+    本地重跑 <code>nav_holdings_t1 --all</code> 的 T-2 查漏 / <code>nav_gap_autofix --repair</code>，确认 <code>library.json</code> 的
+    <code>fetchedAt</code> 与 <code>latestDate</code> 真正推进到 12-15，再 bump 缓存戳、覆盖发布站；
+    严禁“只改代码不重跑”造成看板与源端二次脱节。</div>
+</div>
+
+<div class="note" style="margin-top:22px">
+  <b>本次报告为自检与归因，未改动抓取代码与线上数据。</b>若要立即让这两只在看板显示 12-15，请确认后按第六节 4 步修复并重跑；
+  也可只先纠正份额映射 + 净值型护栏豁免（步骤 1、2）快速见效。
+</div>
+
+<footer>净值滞后根因自检报告 · 生成于 2026-12-16 14:15 GMT+8 · 数据版本戳 20261216g</footer>
+</div>
+</body>
+</html>

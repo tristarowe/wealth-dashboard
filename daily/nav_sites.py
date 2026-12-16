@@ -595,6 +595,20 @@ def pick_share(x, cands):
     if not scored:
         return None, None, "官网无序列"
 
+    # E250：登记编码精确锁定份额优先于 MIN_HITS 历史重叠。
+    # 交银/浦银官网列表接口只返回「单点」，历史重叠点天然为 0，多份额时
+    # pick_share 会因「多份额无法判定」整只放弃（交银12号专享即此情形）。
+    # 但 BOCOM_FUNDCODES 是逐只按官方销售代码/建行代销核过的映射（登记编码→
+    # 销售代码，用户 12-16 以官方公告截图证实 5811226579 即专享份额 ECD），
+    # 属比历史重叠更强的身份锁。命中时直接取该代码候选，绕过 MIN_HITS。
+    reg = str(x.get("regCode") or "")
+    lock = (nlc.BOCOM_FUNDCODES or {}).get(reg) if reg else None
+    if lock:
+        exact = [s for s in scored if lock in str(s[3].get("tag") or "")]
+        if exact:
+            best = exact[0][3]
+            return best["rows"], best["tag"], "登记编码锁定销售代码%s(单点)" % lock
+
     scored.sort(key=lambda s: (s[0], s[1]), reverse=True)
     rate, hit, tot, best = scored[0]
 

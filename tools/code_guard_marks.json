@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-16a13",
+  "version": "2026-12-16a14",
   "protected": {
     "index.html": [
       "mv-under",
@@ -1076,7 +1076,8 @@
       "(\"浦银理财\", spdb_cands)",
       "(\"交银理财\", bocom_cands)",
       "subShareCode",
-      "queryJylcProductInfo.do"
+      "queryJylcProductInfo.do",
+      "E250"
     ],
     "daily/nav_holdings_t1.py": [
       "def pull_nlc165(",
@@ -1143,7 +1144,8 @@
       "优先用传入的 ecd",
       "E220（2026-12-15）",
       "for pid, reg, _prod in holds",
-      "E220（2026-12-15）：NLC164 单产品接口兜底"
+      "E220（2026-12-15）：NLC164 单产品接口兜底",
+      "E250"
     ],
     "daily/sync_nav_data.py": [],
     "daily/backfill_byname.py": [],
@@ -2088,7 +2090,8 @@
       "max_candidates=120",
       "budget_seconds=45",
       "E229",
-      "got = accept(fb, fsrc)"
+      "got = accept(fb, fsrc)",
+      "E250"
     ],
     "daily/NAV_RULES.md": [
       "# 净值抓取与更新规则（唯一权威源）",

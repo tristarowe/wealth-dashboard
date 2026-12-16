@@ -114,12 +114,15 @@ def validate_hit(x, cur, curnav, date, nav, src):
         return False, "现金类1.0占位"
     if curnav and (nav < curnav * 0.95 or nav > curnav * 1.05):
         return False, "净值量级异常%.4f vs %.4f" % (nav, curnav)
-    # 单日隐含万份收益 ±5：autofix 专属保守护栏（含所有 src，不只前缀），
-    # 超限一律送人工，绝不自动补（防异常结转/串份额被 ECD 路径带过去）。
+    # E250：单日隐含万份收益护栏按产品口径分流（与 nlc164_fallback 同源）。
+    # 现金型/低净值产品沿用 ±5；已积累净值的净值型放宽到 ±10.5——0.05%~0.1%
+    # 日波动属债券理财正常，按现金标定会系统性误杀。E197 异常结转（+11.78）
+    # 仍是低净值产品，继续拦进 NEEDS_REVIEW；串份额由 ±5% 量级 + 历史重叠拦。
     if curnav:
-        implied = (nav - curnav) * 10000
-        if implied < -5 or implied > 5:
-            return False, "单日万份收益异常%+.2f（超±5，需人工核验）" % implied
+        ok, implied = nh.implied_jump_ok(x, curnav, nav)
+        if not ok:
+            limit = nh.implied_jump_limit(curnav, x)
+            return False, "单日万份收益异常%+.2f（超±%s，需人工核验）" % (implied, limit)
     return True, ""
 
 
@@ -141,7 +144,9 @@ def manual_override_points(x, reg, state):
 
 
 # E225：有官网 adapter 的理财子公司机构前缀，与 nav_sites.SITES 保持一致。
-SITE_ORG_PREFIXES = ("农银", "信银", "兴银", "民生", "中邮")
+# E250（2026-12-16）：补入 E248 已接入的浦银/交银——此前只登记进 nav_sites.SITES
+# 未同步本白名单，site_source_hit 直接跳过，adapter「写了不生效」。
+SITE_ORG_PREFIXES = ("农银", "信银", "兴银", "民生", "中邮", "浦银", "交银")
 
 
 def site_source_hit(x, cur, curnav, state=None):
