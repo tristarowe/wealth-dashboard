@@ -4,6 +4,15 @@ name: inspect-manual
 # 用于确认「民生富竹14天17号」填的 ECD 字段名/值。只读、不写回。手动 dispatch 使用。
 on:
   workflow_dispatch:
+    inputs:
+      do_fetch:
+        description: "立即补抓手工产品并写回云端：false=只读 / true=补抓"
+        required: false
+        default: "false"
+        type: choice
+        options:
+          - "false"
+          - "true"
 
 permissions:
   contents: read
@@ -18,8 +27,14 @@ jobs:
         with:
           python-version: "3.11"
       - run: pip install requests
-      - name: 打印云端手工产品字段
+      - name: 打印云端手工产品字段（可选补抓）
         env:
           PYTHONIOENCODING: utf-8
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-        run: python tools/inspect_manual.py
+          DO_FETCH: ${{ inputs.do_fetch }}
+        run: |
+          if [ "$DO_FETCH" = "true" ]; then
+            python tools/inspect_manual.py --fetch
+          else
+            python tools/inspect_manual.py
+          fi
