@@ -1,7 +1,7 @@
 (function () {
   /* 版本标记：index.html 的 boot() 据此识别旧缓存脚本并强制以时间戳重载
      E138：产品数三处口径统一（顶部/持仓汇总/交易流水），缓存戳 20261216g */
-  window.__NP_LAYOUT_VERSION = '20261216g';
+  window.__NP_LAYOUT_VERSION = '20261216o';
   var DATA = window.REPORT_DATA;
   if (!DATA || !Array.isArray(DATA.products)) return;
 
@@ -3227,7 +3227,16 @@
     'Z7005126000173': '日开',  /* 贝淳24期（每日开放，E198） */
     'Z7005126000168': '日开'   /* 贝淳23期（每日开放，E198） */
   };
+  /* 持有期判定是纯函数（只依赖产品的 regCode/short/name），但每次筛选要对全库 500+ 产品
+     重跑一串 replace + 正则，是筛选卡顿的主因之一。这里按产品唯一标识做结果缓存。 */
+  var termCache = Object.create(null);
   function termOf(p) {
+    var key = String((p && p.regCode) || '') ||
+      ('N|' + String((p && p.short) || '') + '|' + String((p && p.name) || ''));
+    if (Object.prototype.hasOwnProperty.call(termCache, key)) return termCache[key];
+    return (termCache[key] = termOfRaw(p));
+  }
+  function termOfRaw(p) {
     var reg = String((p && p.regCode) || '');
     if (TERM_BY_REG[reg]) return TERM_BY_REG[reg];   /* E204 精确绑定优先（名称写法多变，regCode 最稳） */
     var s = String((p.short || '') + (p.name || ''))
@@ -3503,7 +3512,6 @@
     var tbody = document.getElementById('prod-body');
     if (!tbody) return;
     var allModels = mergeProductModels();
-    var peerAvg30 = peerAvg30Of(allModels);
     var favList = favs();
 
     var list = allModels.filter(function (item) {
