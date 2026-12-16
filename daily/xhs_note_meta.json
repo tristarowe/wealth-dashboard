@@ -1,12 +1,14 @@
 {
-  "asOf": "20261215",
-  "generatedAt": "2026-12-15 14:12:39",
-  "title": "12.15建行理财一周新品速览｜6只预售",
+  "asOf": "20261216",
+  "generatedAt": "2026-12-16 15:51:59",
+  "title": "12.16建行理财一周新品速览｜6只预售",
   "count": 6,
   "orgCount": 3,
   "pages": 1,
   "images": [
-    "snapshots\\xhs\\xhs-20261215-01.png"
+    "snapshots/xhs/xhs-20261216-01.png"
   ],
-  "imageUrls": []
+  "imageUrls": [
+    "https://cdn.jsdelivr.net/gh/tristarowe/wealth-dashboard@main/snapshots/xhs-20261216-01.png"
+  ]
 }
