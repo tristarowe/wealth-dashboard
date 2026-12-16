@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-16a21",
+  "version": "2026-12-16a22",
   "protected": {
     "index.html": [
       "mv-under",
@@ -750,7 +750,7 @@
       "2026-11-24 卡片改版：三行呈现",
       "'<div class=\"nhead\">' +",
       "class=\"kl kl-e\">成立",
-      "window.__NP_LAYOUT_VERSION = '20261216g'",
+      "window.__NP_LAYOUT_VERSION = '20261216o'",
       ".ptags 提到名称之前 —— 与产品库一致",
       "var selQ = null;",
       "days.length < 7",
@@ -1284,7 +1284,12 @@
       "00 09 * * *",
       "def show_config",
       "def check",
-      "def test_dispatch"
+      "def test_dispatch",
+      "E262",
+      "CJC-NEWPROD-1",
+      "CJC-WATCHDOG-HOURLY",
+      "def check_newprod",
+      "PAYLOAD_NEWPROD"
     ],
     "tools/commit_push_state.py": [
       "REL = \"daily/push_state.json\"",
@@ -2192,7 +2197,10 @@
       "class E228InceptionFingerprintTests",
       "class E229Nlc164UnpackTests",
       "test_eight_guangda_and_two_xinyin_bound",
-      "def test_E254_bugcheck_new_checks("
+      "def test_E254_bugcheck_new_checks(",
+      "class ExternalClockE262Tests",
+      "test_E262_cloud_clock_has_six_jobs",
+      "test_E262_hourly_watchdog_dispatches_nav_ccb"
     ],
     "daily/manual_nav_overrides.json": [
       "E210 官方截图人工核实净值覆盖表",
