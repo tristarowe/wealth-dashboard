@@ -155,6 +155,29 @@ jobs:
               print("落点 %s 已过 08:00，直接抓取" % now.strftime("%H:%M:%S"), flush=True)
           PY
 
+      # E231 早间极速模式（2026-12-16）：把「当日收益推送」与「全库加固」解耦。
+      # 旧布局所有加固（审计9min+查漏20min+建信系刷新20min+…）横在 commit/推送前，
+      # 08:05 落点拖到 09:00+ 才推送（用户 8:30 收到诉求）。收益长图只依赖持仓净值
+      # + 新品预告，二者在「抓取净值并更新数据」「抓取新品预告」后即就绪。
+      # 早间窗口(北京 08:00–08:59)设 FAST_PUSH=true，跳过纯加固步骤；09:00 外部
+      # dispatch 与晚轮 21:50（notify.py 夜间门禁本就不推微信）补跑全量加固，
+      # 即使晚轮 cron 掉档也有 09:00 兜底，保持单提交点、不丢加固。
+      - name: 运行模式判定（E231 早间极速 vs 全天加固）
+        env:
+          PYTHONIOENCODING: utf-8
+        run: |
+          python - <<'PY'
+          from datetime import datetime, timezone, timedelta
+          import os
+          bj = datetime.now(timezone(timedelta(hours=8)))
+          # 只有 08:00–08:59 主轮走极速；09:00 外部 dispatch 及晚轮 21:50
+          # 都走全天加固（前者保证加固当日就有轮次兜底，不依赖易掉档的晚轮）。
+          fast = 'true' if bj.hour == 8 else 'false'
+          print("运行模式: %s（北京 %s）" % ("早间极速推送" if fast=='true' else "全天加固", bj.strftime("%H:%M")), flush=True)
+          with open(os.environ['GITHUB_ENV'], 'a') as f:
+              f.write('FAST_PUSH=%s\n' % fast)
+          PY
+
       - name: 净值攻坚（NLC165：持仓优先 + 全库精确补漏 + 建信官网）
         id: attack
         env:
@@ -199,6 +222,8 @@ jobs:
       # E199 唯一源审计：列出「靠名称命中但未绑唯一源ECD」的产品。名称写法多变，
       # 这些产品是未来漏抓的高危对象。只读不写，审计失败不影响本轮其余步骤。
       - name: 唯一源审计（只读）
+        # E231：早间极速模式跳过（只读审计，与当日收益推送无关，晚轮补跑）
+        if: env.FAST_PUSH != 'true'
         continue-on-error: true
         env:
           PYTHONIOENCODING: utf-8
@@ -209,6 +234,8 @@ jobs:
       # 报告写入 daily/nav_gap_report.json，NEEDS_REVIEW 由排查报告汇总提示。
       # 不再靠用户人工发现滞后；失败不阻断本轮（continue-on-error）。
       - name: T-2 自动查漏补缺（E203）
+        # E231：早间极速模式跳过（历史 T-2 补漏，晚轮 21:50 全量补跑）
+        if: env.FAST_PUSH != 'true'
         continue-on-error: true
         env:
           PYTHONIOENCODING: utf-8
@@ -272,6 +299,8 @@ jobs:
           fi
 
       - name: 刷新产品库建信系净值（建信 chart + 建行官网 NLC165 双源取较新）
+        # E231：早间极速模式跳过（产品库全量刷新，晚轮补跑；收益长图用 data.js 不受影响）
+        if: env.FAST_PUSH != 'true'
         env:
           PYTHONIOENCODING: utf-8
         # 建信官网 chart 自身滞后约一个交易日（T 日上午只到 T-2），
@@ -305,6 +334,8 @@ jobs:
           fi
 
       - name: 刷新产品库农银/信银/兴银/民生/中邮净值（官网直连，第一批 2026-11-22 + 民生 2026-11-23 + 中邮 2026-11-27）
+        # E231：早间极速模式跳过（产品库官网刷新，晚轮补跑）
+        if: env.FAST_PUSH != 'true'
         env:
           PYTHONIOENCODING: utf-8
         # 五家都不需要登录/签名，列表接口自带最新净值；多份额靠「历史重叠点精确一致」判定，
@@ -313,12 +344,16 @@ jobs:
         run: python daily/nav_sites.py || true
 
       - name: 轮换补抓其他产品净值（持仓产品优先）
+        # E231：早间极速模式跳过（轮换补抓，晚轮补跑）
+        if: env.FAST_PUSH != 'true'
         env:
           PYTHONIOENCODING: utf-8
           NAV_NO_COMMIT: "1"
         run: python daily/nav_rotate.py --limit 10 --prefer empty || true
 
       - name: 补齐产品库风险等级
+        # E231：早间极速模式跳过（风险等级补齐，晚轮补跑）
+        if: env.FAST_PUSH != 'true'
         env:
           PYTHONIOENCODING: utf-8
         run: python daily/backfill_risk.py || true
@@ -361,6 +396,8 @@ jobs:
       # 默认只跑 targets（未绑定且 inception<=今天），写回 ecd_registry.json。
       # 2026-12-15：失败/超时不阻断主链路（绑定是加固，不是数据生产），告警由 E207 体检兜底。
       - name: 成立日指纹自动补绑 ECD（E228）
+        # E231：早间极速模式跳过（指纹扫描要拉全量索引很慢，加固性质，晚轮补跑）
+        if: env.FAST_PUSH != 'true'
         env:
           PYTHONIOENCODING: utf-8
         run: |
