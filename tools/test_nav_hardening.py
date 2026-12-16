@@ -1600,5 +1600,46 @@ class E236NoticeEcdTests(unittest.TestCase):
         self.assertIn("newprod_seen.json", npw)
 
 
+class ExternalClockE262Tests(unittest.TestCase):
+    """E262：外部时钟从 2 job 扩到 6 job——新品三时段 + 小时看门狗兜底。"""
+
+    def test_E262_cloud_clock_has_six_jobs(self):
+        src = (ROOT / "tools" / "cloud_clock.py").read_text(encoding="utf-8")
+        for name in ["CJC-MORNING-1", "CJC-MORNING-2",
+                     "CJC-NEWPROD-1", "CJC-NEWPROD-2", "CJC-NEWPROD-3",
+                     "CJC-WATCHDOG-HOURLY"]:
+            self.assertIn(name, src, "缺少外部时钟 job " + name)
+
+    def test_E262_newprod_jobs_dispatch_newprod_watch(self):
+        src = (ROOT / "tools" / "cloud_clock.py").read_text(encoding="utf-8")
+        # 三个新品 job 必须 dispatch newprod-watch.yml，且 init_baseline=false（否则重建基线不推送）
+        self.assertIn('wf="newprod-watch.yml"', src)
+        self.assertIn('"init_baseline": "false"', src)
+        self.assertIn('"dry_run": "false"', src)
+        for cron in ["10 11 * * *", "40 14 * * *", "40 17 * * *"]:
+            self.assertIn(cron, src, "缺少新品时段 cron " + cron)
+
+    def test_E262_hourly_watchdog_dispatches_nav_ccb(self):
+        src = (ROOT / "tools" / "cloud_clock.py").read_text(encoding="utf-8")
+        # 小时看门狗 dispatch nav-ccb.yml（末尾挂 morning/newprod watchdog）
+        self.assertIn('name="CJC-WATCHDOG-HOURLY"', src)
+        self.assertIn('wf="nav-ccb.yml"', src)
+        self.assertIn("35 * * * *", src)
+        self.assertIn('"limit": "26"', src)
+
+    def test_E262_nav_ccb_still_mounts_both_watchdogs(self):
+        # 外部时钟 dispatch nav-ccb 能兜底的前提：它末尾仍挂两个 watchdog
+        nw = (ROOT / ".github" / "workflows" / "nav-ccb.yml").read_text(encoding="utf-8")
+        self.assertIn("python daily/morning_watchdog.py || true", nw)
+        self.assertIn("python daily/newprod_watchdog.py || true", nw)
+
+    def test_E262_external_clock_config_doc_exists(self):
+        doc = ROOT / "外部时钟扩展配置说明_E262.html"
+        self.assertTrue(doc.exists(), "E262 配置说明 HTML 缺失")
+        html = doc.read_text(encoding="utf-8")
+        for name in ["CJC-NEWPROD-1", "CJC-NEWPROD-2", "CJC-NEWPROD-3", "CJC-WATCHDOG-HOURLY"]:
+            self.assertIn(name, html)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
