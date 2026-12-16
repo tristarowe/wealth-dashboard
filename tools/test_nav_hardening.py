@@ -1641,5 +1641,52 @@ class ExternalClockE262Tests(unittest.TestCase):
             self.assertIn(name, html)
 
 
+class E264NightFailureTests(unittest.TestCase):
+    """E264：夜间抓取失败三因——fetch_data 内部 promote 自提交致 rebase 冲突、
+    nav_official 夜间源端卡死耗满外层 timeout 被 SIGTERM 丢数据、守卫清单戳历史失配。"""
+
+    def _src(self, rel):
+        return (ROOT / rel).read_text(encoding="utf-8", errors="ignore")
+
+    def test_E264_fetch_data_promote_no_self_commit(self):
+        """fetch_data 内部调 promote 必须 --no-self-commit，杜绝未推送本地提交。"""
+        src = self._src("daily/fetch_data.py")
+        self.assertIn("--no-self-commit", src,
+                      "fetch_data 调 promote 未传 --no-self-commit，会留下未推送提交致 rebase 冲突")
+
+    def test_E264_nav_official_has_budget_and_graceful_stop(self):
+        """nav_official 必须有 --budget 预算并在循环内到点优雅收尾、照常落盘。"""
+        src = self._src("daily/nav_official.py")
+        self.assertIn('"--budget"', src, "缺少 --budget 参数")
+        self.assertIn("达到抓取预算", src, "循环内缺少到点提前收尾")
+        self.assertNotIn("sys.exit(1)", src.split("达到抓取预算")[-1][:300],
+                         "到点收尾不得直接退出丢数据")
+
+    def test_E264_nav_official_rebase_uses_theirs(self):
+        """nav_official.commit 的 pull --rebase 必须带 -X theirs 兜住 content 冲突。"""
+        src = self._src("daily/nav_official.py")
+        self.assertIn('"pull", "--rebase", "-X", "theirs"', src,
+                      "nav_official commit 的 rebase 缺 -X theirs")
+
+    def test_E264_promote_push_rebases_before_push(self):
+        """promote.commit_in_ci 的裸 git push 必须先 fetch + rebase -X theirs。"""
+        src = self._src("daily/promote_newproducts.py")
+        self.assertIn('"rebase", "-X", "theirs", "origin/main"', src,
+                      "promote push 前缺 rebase -X theirs")
+
+    def test_E264_workflows_pass_budget(self):
+        """两条调用 nav_official 的 workflow 都显式传 --budget（<外层 timeout 600）。"""
+        df = self._src(".github/workflows/daily-fetch.yml")
+        nccb = self._src(".github/workflows/nav-ccb.yml")
+        self.assertIn("nav_official.py --budget 480", df, "daily-fetch 未传 --budget")
+        self.assertIn("--budget 480", nccb, "nav-ccb 未传 --budget")
+
+    def test_E264_chart_timeout_configurable(self):
+        """chart_rows 超时可配，自适应夜间短超时，避免单只 30s 耗光预算。"""
+        src = self._src("daily/nav_official.py")
+        self.assertIn("def chart_rows(ecd, timeout=30)", src)
+        self.assertIn("--chart-timeout", src)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

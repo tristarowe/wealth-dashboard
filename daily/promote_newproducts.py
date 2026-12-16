@@ -146,11 +146,22 @@ def commit_in_ci():
         diff = subprocess.run(["git", "diff", "--cached", "--quiet"], check=False)
         if diff.returncode == 0:
             return
-        subprocess.run(["git", "-c", "user.name=github-actions[bot]",
-                        "-c", "user.email=41898282+github-actions[bot]@users.noreply.github.com",
-                        "commit", "-m", "data: 新品成立后并入产品库"], check=False, timeout=120)
-        subprocess.run(["git", "push"], check=False, timeout=180)
-        print("已在 CI 中提交产品库变更", flush=True)
+        ident = ["git", "-c", "user.name=github-actions[bot]",
+                 "-c", "user.email=41898282+github-actions[bot]@users.noreply.github.com"]
+        subprocess.run(ident + ["commit", "-m", "data: 新品成立后并入产品库"],
+                       check=False, timeout=120)
+        # E264：push 前先 rebase -X theirs 到 origin/main，避免并发轮次下 push 被拒
+        # 后留下未推送本地提交，后续 replay 撞 assets/newproducts.js 冲突。
+        subprocess.run(ident + ["fetch", "origin", "main"], check=False, timeout=120)
+        rb = subprocess.run(ident + ["rebase", "-X", "theirs", "origin/main"],
+                            check=False, timeout=120)
+        if rb.returncode != 0:
+            subprocess.run(ident + ["rebase", "--abort"], check=False, timeout=60)
+            print("CI rebase 失败，放弃推送交主提交步骤处理", flush=True)
+            return
+        if subprocess.run(ident + ["push", "origin", "HEAD:main"],
+                          check=False, timeout=180).returncode == 0:
+            print("已在 CI 中提交产品库变更", flush=True)
     except Exception as exc:
         print("CI 提交产品库变更失败：%s" % exc, flush=True)
 

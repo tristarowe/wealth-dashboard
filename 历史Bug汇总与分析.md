@@ -10,7 +10,7 @@
 > 5. **修复后自动推送远端，不再询问**（用户 2026-12-16 授权「自动推送，后期不在询问」）：完成本文更新 + 回归 + 守卫同步后，直接提交并 `git push origin main`，结尾只报告已推送与核验结论，不再问「是否推远端」。
 > 6. **抓取规则同步（用户 2026-12-16 要求「新品和净值的抓取一起生成一个抓取规则 md，每次更新时需计入规则和更新 md」）**：每次更新任一抓取链路（调度/数据源/口径/查漏/看门狗/推送）或相关 Bug 修复，必须同步更新 `抓取规则.md`（新品+净值合并总览入口）——对应章节修订 + 第八节「变更记录」追加一行（日期/E编号/变更点/守卫与回归编号）。涉及净值另同步 `daily/NAV_RULES.md`。这一步与本文更新同等强制，且更新后随本文一起主动发用户查阅。
 >
-> 最后更新：**2026-12-16（E263：19:35 邮件报 CJC-WATCHDOG-HOURLY 每小时 422——根因是该 job 网页实际保存的 body 是继承新品哨兵的错误 payload（`init_baseline/dry_run`），而 nav-ccb.yml 只认 `limit`；E262 Export 显示正确但保存回退，受控表单坑二次踩。已改正为 `limit=26`、保存后刷新复核、TEST RUN 实测 204 端到端通过。`抓取规则.md` v2026-12-16.5）**
+> 最后更新：**2026-12-16（E264：应要求排查夜间新品/净值频繁失败并全部修复。拉 run 日志确认外部时钟只解决「没触发」，这些是「触发了但脚本/提交失败」。三因：① `fetch_data.py` 内部调 promote 未传 `--no-self-commit` → 未推送提交 `051a1a1` → 每轮 rebase replay 撞 `newproducts.js` 冲突三次失败丢数；② `nav_official --lag` 夜间源端卡死耗满外层 600s 被 SIGTERM，`save/commit` 未跑数据全丢；③ 守卫戳 g 失配（E262 已修、非活问题）。①② 已改代码 + 6 条回归，`抓取规则.md` v2026-12-16.6）**
 
 ---
 
@@ -18,7 +18,7 @@
 
 | 口径 | 数量 | 说明 |
 |---|---|---|
-| 详细修复条目（E105–E263） | **130 条** | 有「## E 编号 + 标题 + 根因 + 修复 + 勿回退」的完整条目 |
+| 详细修复条目（E105–E264） | **131 条** | 有「## E 编号 + 标题 + 根因 + 修复 + 勿回退」的完整条目 |
 | 汇总表行（A/B/C/D/E 类） | **165 行** | 顶部速查表：A 数据抓取 19、B 发布链路 6、C 隐私安全 4、D 收益口径 6、E 前端 UI 130 |
 | 覆盖日期 | **17 个工作日** | 2026-11-03 ~ 2026-12-16，最密集 12-09（41 次提及）、12-03（37 次）、12-10（22 次） |
 | 回归断言 | **125 条全过** | `tools/test_nav_hardening.py`，随每次修复递增 |
@@ -36,7 +36,7 @@
 | 3 | **微信推送 / 裂图 / 额度 / 标记 / 缓存图** | **12** | 9.8% | E128、E129、E171、E221、E233–E237、E256 | 高（用户收到旧图/收不到） |
 | 4 | **ECD / 唯一源 / 份额 / 编码映射** | **9** | 7.4% | E204、E220、E224、E227、E228、E236、E238/E242 | **最高（错配致漏抓）** |
 | 5 | **新品抓取 / 预告 / 日期 / 持有期** | **7** | 5.7% | E106、E132、E142、E143、E176、E226 | 中 |
-| 6 | **rebase / 并发 / push 冲突** | **5** | 4.1% | E131、E133、E136、E214、E215 | 高（静默丢数据） |
+| 6 | **rebase / 并发 / push 冲突** | **6** | 4.8% | E131、E133、E136、E214、E215、E264 | 高（静默丢数据） |
 | 7 | 前端 UI / 字号 / 颜色 / 对齐 / 筛选 | 4 | 3.3% | E114、E115、E123、E139 | 低 |
 | 8 | 收益口径 / 年化 / 确认日 / 评分 | 4 | 3.2% | E138、E185、E186、E259 | 中 |
 | 9 | 缓存戳 / CDN / 数据时间戳 | 2 | 1.6% | E191、E218 | 中（看到旧数据） |
@@ -112,6 +112,7 @@
 | 2026-12-16 | **E262** | 定时/看门狗/调度（外部时钟根治全局 cron 丢事件） | 用户授权「把外部时钟扩展到新品三时段和小时看门狗」——E261 根治项：cron-job.org 此前仅 2 个早间净值 job，GitHub schedule 全局停摆时新品三时段与看门狗均无人兜底（E260 watchdog 载体 nav-ccb 同被丢），缺一层不共用失效窗口的外部时钟 | `tools/cloud_clock.py` 从 2 job 扩到 6 job：新增 CJC-NEWPROD-1/2/3（11:10/14:40/17:40 dispatch `newprod-watch.yml`，payload 固定 init_baseline=false/dry_run=false）+ CJC-WATCHDOG-HOURLY（每小时 :35 dispatch `nav-ccb.yml`，触发末尾 morning/newprod watchdog，limit=26 轻量补抓）；时段设在 E260 watchdog 窗口起点之后使其识别去重、不重复 dispatch；修 check 用 /runs 不用 /dispatches 的真 bug；新增 `外部时钟扩展配置说明_E262.html`（6 job 填报字段+去重+验证）；config 打印 6 job、加 --check-newprod/--test-newprod/--test-watchdog。本地无 cron-job.org API 凭据，4 个新 job 需照说明在网页手建 | 回归 120→125（新增 test_E262 5 条）；守卫 a21→a22（+8 标记，修正布局戳 g→o）；缓存戳不变（无前端改动）；抓取规则.md v2026-12-16.3 |
 | 2026-12-16 | **E262（落地复核）** | 外部时钟网页实建（运维） | 用户「你打开网页，自己操作」——此前 E262 只生成配置说明、4 个新 job 仍待人工手建，兜底层未真正生效；需在 cron-job.org 网页把 4 个 job 建好并逐项核验，否则 GitHub cron 全局停摆时仍无兜底 | AI 通过 WorkBuddy 内置浏览器登录 cron-job.org（沿用已登录态），以 **Clone 现有 CJC-MORNING-1** 方式继承 token/headers/时区/通知配置，再逐 job 改标题/URL/时间/body：CJC-NEWPROD-1(11:10)、-2(14:40)、-3(17:40) dispatch newprod-watch.yml + body `init_baseline=false/dry_run=false`；CJC-WATCHDOG-HOURLY(每小时:35) dispatch nav-ccb.yml + body `limit=26`；逐一打开 Enable，用 Export「Crontab + curl」核验每项配置正确，最后 jobs 列表确认 6 job 全绿、下次执行时间吻合（11:10/14:40/17:40/每小时:35）。**关键教训**：cron-job.org 是受控表单，普通 type 只改显示值不同步框架 state（保存回退），必须用逐字符键盘事件或 `dom_cua_type`；Save 按钮在滚动区底部，须先拖滚动条到底再点 | 纯运维落地（无代码改动，回归仍 125 / 守卫 a22 / 缓存戳 o）；网页 6 job 全绿；抓取规则.md v2026-12-16.4、Bug md v2026-12-16.11 |
 | 2026-12-16 | **E263** | 定时/看门狗/调度（cron-job.org job body 保存回退） | 用户 19:35 收到邮件「Cronjob failed: CJC-WATCHDOG-HOURLY / Last status: Failed (422 Unprocessable Entity)」。对照实验坐实：本地按正确 payload `{"ref":"main","inputs":{"limit":"26"}}` dispatch nav-ccb.yml → **204 成功**，而 `{"init_baseline":"false","dry_run":"false"}` → **422 `Unexpected inputs provided`**；打开网页该 job 的 Advanced→Request body 发现实际保存的正是继承新品哨兵的错误 body——**E262 实建时 Export 显示正确、但保存回退了（受控表单坑二次踩）**，导致每小时 :35 看门狗全部失败、兜底层形同虚设 | 网页 Advanced→Request body：focus→Ctrl+A→`dom_cua_type` 填 `{"ref":"main","inputs":{"limit":"26"}}`→Save；**保存后刷新页面重新打开确认 body 持久化**（补 E262 缺失的终检步骤）；网页 TEST RUN 端到端实发一次 → **204 No Content / 1.16s，422 消除**。`抓取规则.md` 2.4.1 补两护栏（body 按目标 workflow input 填不可照抄 + 保存后刷新复核且 TEST RUN 204 才算生效）、故障速查加 422 条目、变更记录 v2026-12-16.5。**勿回退**：web 表单改值必须 `dom_cua_type`/逐字符键盘；Export 不能当保存前终检，必须保存后刷新复核 + TEST RUN 204 | 纯运维修复（无代码改动，回归仍 125 / 守卫 a22 / 缓存戳 o）；网页 TEST RUN 204 端到端通过 |
+| 2026-12-16 | **E264** | rebase/并发 + 净值滞后（夜间抓取失败三因） | 用户问「夜间新品和净值抓取经常失败，闹钟能否解决」——拉 run 日志确认外部时钟只解决「没触发」（E261 那类），这些是**触发了但脚本/提交失败**：① daily-fetch 步骤13 `fetch_data.py` 内部调 `promote_newproducts.py` **未传 `--no-self-commit`**（与 workflow 步骤20 单一提交点设计矛盾，E136 重构漏改），promote 自行 commit+push→并发下 push 被拒（fetch first）留未推送提交 `051a1a1`，后续每轮脚本 `pull --rebase` replay 它时 `assets/newproducts.js` content 冲突、`-X theirs` 未用→abort，三次失败「提交数据」整轮丢；② `nav_official.py --lag` 夜间源端卡死，chart 30s×26 + NLC165 400页耗满外层 `timeout 600`→exit 124 SIGTERM，`save()/commit()` 未执行已抓数据全丢（00:58 run 现场）；③ 守卫戳 `20261216g` 失配（日志缺标记）经核查是历史中间态，E262「g→o」已修、当前 main 一致、非活问题 | ① `fetch_data.py` 调 promote 补 `--no-self-commit`，统一由 workflow「提交数据」一次落库；② `nav_official.commit()` 与 `promote.commit_in_ci()` 的 rebase 均改 `-X theirs` 兜住 content 冲突（promote 还补 fetch+rebase 再 push）；③ `nav_official.py` 加 `--budget 480`（外层 600 前 120s 余量）+ 循环内到点优雅收尾照常 save+commit + chart 超时自适应 8s + 预算过半跳过 NLC165 全量；两 workflow（daily-fetch/nav-ccb）显式传 `--budget 480`。故障速查加三条。**勿回退**：fetch_data 调 promote 必带 `--no-self-commit`；两处 rebase 必带 `-X theirs`；外层 timeout 必须 > 脚本 budget | 回归 125→131（新增 test_E264 6 条全过）；守卫 a22→a23（+6 标记）；缓存戳不变 o；抓取规则.md v2026-12-16.6 |
 
 > **15:00 新品任务核查结论（同日）**：newprod-watch workflow 状态 active、挂号 11:30/15:00/18:00，GitHub Actions 当前 0 次运行记录（首轮挂号 11:30 落在 workflow 创建 12:33 之前，15:00 挂号 UTC 07:00 尚在排队窗口内）；E255 已修正：首轮改为按早间已推口径建基线、未来泳道当增量即推；并发组拆独立、挂号提前 30 分钟。详见本次回复正文。
 
@@ -129,4 +130,4 @@
 
 ---
 
-<!-- 版本戳：v2026-12-16.12（E263：看门狗 job body 保存回退致 422，已改正并 TEST RUN 204 验证）；每次更新递增并在第一节「最后更新」同步 -->
+<!-- 版本戳：v2026-12-16.13（E264：夜间抓取失败三因修复，回归 131 条 / 守卫 a23）；每次更新递增并在第一节「最后更新」同步 -->

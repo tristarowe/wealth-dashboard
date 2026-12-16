@@ -1349,3 +1349,18 @@
 - **验证**：py_compile OK；9 个 cloud_clock 守卫串全在；`--check-newprod` 查到今天 2 个 newprod-watch run（含 18:11 补跑）；6 job 配置输出字段正确（URL 指向各自 workflow、payload 正确）；回归 120→125（新增 test_E262 5 条）；守卫 a21→a22（+8 标记：cloud_clock 5 + test 3；顺带把 dashboard.js 布局戳失效标记 g→o 对齐真实值）；缓存戳不变（无前端改动）。
 - **人工待办（无法代做）**：本地无 cron-job.org API 凭据，4 个新 job 需照 `外部时钟扩展配置说明_E262.html` 在网页手建并开失败通知；沿用 E134 专用 fine-grained token（仅 wealth-dashboard Actions 读写）。
 - **勿回退**：① 新品 job 的 `init_baseline` 必须 false（true 会重建基线、把新品全标已推而不推送）；② 时段必须在 watchdog 窗口起点之后，否则 watchdog 与外钟会双重 dispatch（虽幂等但浪费 Actions）；③ 小时看门狗 dispatch 的是 nav-ccb（末尾挂两个 watchdog），不可改成别的 workflow；④ 时区必须 Asia/Shanghai，误选 UTC 整体早 8 小时；⑤ 6 job 是 GitHub schedule 全局停摆时唯一不共用失效窗口的兜底层，不可因「某天看到三轮准」而删。
+
+
+## E263（2026-12-16）：cron-job.org 看门狗 job 请求体保存回退致每小时 422
+- **用户反馈**：19:35 收到邮件「Cronjob failed: CJC-WATCHDOG-HOURLY / Last status: Failed (422 Unprocessable Entity)」。
+- **排查**：对照实验坐实——本地按正确 payload `{"ref":"main","inputs":{"limit":"26"}}` dispatch nav-ccb.yml → 204 成功，`{"init_baseline":"false","dry_run":"false"}` → 422 `Unexpected inputs provided`。打开网页 Advanced→Request body 发现实际保存的正是继承新品哨兵的错误 body——E262 实建时 Export 显示正确但保存回退（受控表单坑二次踩），每小时 :35 看门狗全部失败、兜底层形同虚设。
+- **修复（E263）**：网页 focus body→Ctrl+A→`dom_cua_type` 填正确 JSON→Save→**刷新页面复核持久化**（补 E262 缺失终检）→网页 TEST RUN 端到端实发一次 → **204 No Content / 1.16s**，422 消除。`抓取规则.md` 2.4.1 补两护栏（body 按目标 workflow input 填不可照抄 + 保存后刷新复核且 TEST RUN 204 才算生效）、故障速查加 422 条目。
+- **验证**：GitHub 上 TEST RUN 立即产生两个 workflow_dispatch run（#259/#260）；远端 HEAD 1f8f5b2。纯运维、无代码改动，回归仍 125 / 守卫 a22 / 缓存戳 o。
+- **勿回退**：cron-job.org 受控表单改值必须 `dom_cua_type`/逐字符键盘（普通 type 改显示值不同步 state 会回退）；Export 不能当保存前终检，必须保存后刷新复核 + TEST RUN 见 204；每个 job body 必须匹配目标 workflow 的 input 定义（newprod=init_baseline/dry_run、nav-ccb=limit、daily-fetch=skip_push/wait_for_nav），不可照抄。
+
+## E264（2026-12-16）：夜间新品/净值抓取频繁失败三因——外部时钟解决不了的那类
+- **用户反馈**：「夜间新品和净值抓取经常失败，这个闹钟是否能解决这个问题」。
+- **核查结论**：拉 run 日志确认外部时钟只解决「没触发」（E261 全局 cron 丢事件那类），夜间失败是「触发了但脚本/提交失败」，两类问题。三因：① rebase 冲突——daily-fetch 步骤13 `fetch_data.py` 内部调 `promote_newproducts.py` **未传 `--no-self-commit`**（与 workflow 步骤20 单一提交点设计矛盾、E136 重构漏改），promote 自行 commit+push 在并发下被拒（fetch first）留未推送提交 `051a1a1`，后续每轮脚本 `pull --rebase` replay 它时 `assets/newproducts.js` content 冲突、未用 `-X theirs`→abort，三次失败「提交数据」整轮数据丢；② 夜间超时丢数——`nav_official.py --lag` chart 30s×26 + NLC165 400页耗满外层 `timeout 600`→exit 124 SIGTERM，`save()/commit()` 未执行、已抓数据全丢（00:58 run 现场）；③ 守卫戳 `20261216g` 失配经核查是历史中间态（清单 g/源码 o），E262「g→o」已修、当前 main 一致、非活问题。
+- **修复（E264）**：① `fetch_data.py` 调 promote 补 `--no-self-commit`（统一由 workflow「提交数据」一次落库）；② `nav_official.commit()` 与 `promote.commit_in_ci()` 的 rebase 均改 `-X theirs` 兜住 content 冲突，promote 还补 fetch+rebase 再 push；③ `nav_official.py` 加 `--budget 480`（外层 600 前留 120s 给落盘）+ `--chart-timeout` 自适应（有预算 8s）+ 循环内到点优雅收尾照常 save+commit + 预算过半跳过 NLC165 全量；两 workflow（daily-fetch/nav-ccb）显式传 `--budget 480`。故障速查加三条。
+- **验证**：py_compile OK；小预算 dry-run（`--budget 1 --dry-run`）确认到点处理 2/26 只即优雅收尾、exit 0、照常落盘；回归 125→131（新增 test_E264 6 条全过）；守卫 a22→a23（+6 标记全命中源码）；缓存戳不变 o。
+- **勿回退**：① fetch_data 调 promote 必带 `--no-self-commit`，否则再现未推送提交致 rebase 连环冲突；② nav_official.commit 与 promote.commit_in_ci 的 rebase 必带 `-X theirs`；③ 外层 `timeout 600` 必须 > 脚本 `--budget 480`（留落盘余量），不可反超否则 SIGTERM 丢数；④ chart 超时在预算模式下保持短超时（8s），不可退回固定 30s 耗光夜间预算；⑤ 守卫标记清单的布局戳串必须与 dashboard.js 真实戳一致（E262 已对齐 o）。

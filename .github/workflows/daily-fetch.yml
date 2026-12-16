@@ -339,7 +339,9 @@ jobs:
             # 2026-12-15 E214：nav_official.py 会全量扫 NLC165 398 页 + 建信 chart，
             # 源端卡顿时单次可挂死近 1 小时（12-15 08:05 run 现场），把后续微信推送
             # 整个拖死。每次调用加 timeout 600s 硬上限，超时按失败重试，绝不无限挂。
-            if timeout 600 python daily/nav_official.py; then
+            # 2026-12-16 E264：--budget 480 让脚本在 480s 优雅收尾并照常 save+commit，
+            # 留 120s 给落盘提交；外层 timeout 600 只作最后防线，避免 SIGTERM 丢数据。
+            if timeout 600 python daily/nav_official.py --budget 480; then
               ok=1
               echo "::endgroup::"
               break

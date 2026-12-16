@@ -230,9 +230,15 @@ def main():
     print("数据日期：", stats["dataDate"], "| 当日万收总计：", stats["total"])
 
     # 新品成立后自动并入产品库；失败只提示，不影响净值入库
+    # E264：必须传 --no-self-commit。此前这里让 promote 自行 git commit+push，
+    # 并发轮次下 push 被拒（fetch first）后留下未推送本地提交 051a1a1，
+    # 后续每个脚本的 pull --rebase replay 它时 assets/newproducts.js 反复冲突，
+    # 最终「提交数据」步骤 rebase 三次失败、整轮数据丢失（12-16 事故）。
+    # 统一提交点：并入产物只落盘，由 workflow「提交数据」步骤一次 add+commit+push。
     try:
         import subprocess
-        subprocess.run([sys.executable, str(Path(__file__).with_name("promote_newproducts.py"))],
+        subprocess.run([sys.executable, str(Path(__file__).with_name("promote_newproducts.py")),
+                        "--no-self-commit"],
                        check=False, timeout=900)
     except Exception as exc:
         print("新品并入产品库跳过：%s" % exc, file=sys.stderr)

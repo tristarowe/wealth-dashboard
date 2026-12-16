@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-16a22",
+  "version": "2026-12-16a23",
   "protected": {
     "index.html": [
       "mv-under",
@@ -1161,7 +1161,10 @@
       "A18 防线",
       "CONFLICT_GUARD_FILES",
       "autostash 恢复冲突",
-      "扫描范围 = 本次提交文件 + 全量前端数据文件"
+      "扫描范围 = 本次提交文件 + 全量前端数据文件",
+      "\"--budget\"",
+      "\"pull\", \"--rebase\", \"-X\", \"theirs\"",
+      "达到抓取预算"
     ],
     "tools/external_dispatch.py": [
       "GitHub 之外的早间调度器",
@@ -1255,7 +1258,8 @@
       "--repair --skip-coverage-repair",
       "python -m playwright install chromium || echo \"::warning::playwright 浏览器安装失败，截图步骤将跳过\"",
       "记录抓取步骤状态台账（E251）",
-      "python daily/fetch_step_status.py"
+      "python daily/fetch_step_status.py",
+      "nav_official.py --budget 480"
     ],
     "tools/sync_pages.py": [
       "def guard_marks"
@@ -1445,7 +1449,8 @@
       "2026-12-10 E181：成立日净值「入库即打底」，根治时序错位",
       "from nav_holdings_t1 import apply_inception_seeds",
       "seeded = apply_inception_seeds(items, a.today)",
-      "成立日打底 %d 只（入库即打底，无需等次日攻坚）"
+      "成立日打底 %d 只（入库即打底，无需等次日攻坚）",
+      "\"rebase\", \"-X\", \"theirs\", \"origin/main\""
     ],
     "daily/shot.py": [
       "inject_live_trades",
@@ -1606,7 +1611,8 @@
       "timeout 600 python daily/nav_official.py",
       "rebase -X theirs origin/main",
       "python daily/newprod_watchdog.py || true",
-      "新品哨兵漏触发看门狗"
+      "新品哨兵漏触发看门狗",
+      "--lag --limit ${{ inputs.limit || '26' }} --budget 480"
     ],
     "daily/notify.py": [
       "NIGHT_SKIP_NEWPROD",
@@ -2200,7 +2206,8 @@
       "def test_E254_bugcheck_new_checks(",
       "class ExternalClockE262Tests",
       "test_E262_cloud_clock_has_six_jobs",
-      "test_E262_hourly_watchdog_dispatches_nav_ccb"
+      "test_E262_hourly_watchdog_dispatches_nav_ccb",
+      "class E264NightFailureTests"
     ],
     "daily/manual_nav_overrides.json": [
       "E210 官方截图人工核实净值覆盖表",

@@ -41,8 +41,10 @@ HEADERS = {"User-Agent": "Mozilla/5.0", "Referer": "https://www.wealthccb.com/"}
 NAME_TOLERANCE = 0.02
 
 
-def chart_rows(ecd):
-    r = requests.get(CHART, params={"id": ecd}, headers=HEADERS, timeout=30)
+def chart_rows(ecd, timeout=30):
+    # E264：timeout 由主循环预算控制（夜间源端卡顿时缩短到 8s 快速跳过，避免
+    # 单只耗满 30s × 26 只 = 780s 撞外层 600s 被 kill，导致已抓数据全丢）。
+    r = requests.get(CHART, params={"id": ecd}, headers=HEADERS, timeout=timeout)
     r.raise_for_status()
     data = (r.json() or {}).get("data") or []
     rows = []
@@ -199,7 +201,13 @@ def commit(files, message):
     ident = ["git", "-c", "user.name=github-actions[bot]",
              "-c", "user.email=41898282+github-actions[bot]@users.noreply.github.com"]
     for _ in range(3):
-        r = subprocess.run(ident + ["pull", "--rebase", "--autostash", "origin", "main"],
+        # E264：加 -X theirs —— rebase 中 ours=origin/main、theirs=本轮本地提交，
+        # 每个冲突文件自动保留本轮版本。此前不带策略时，残留的本地提交
+        # （如 fetch_data 内部 promote 产生的「新品成立后并入产品库」）在 replay
+        # 到 assets/newproducts.js 时 content 冲突直接 abort，数据丢弃。
+        # 与 workflow「提交数据」步骤 rebase -X theirs 保持同一策略。
+        r = subprocess.run(ident + ["pull", "--rebase", "-X", "theirs", "--autostash",
+                                    "origin", "main"],
                            check=False, timeout=120)
         # A18 防线 2：rebase 冲突后 git 会把标记写进文件，必须先清标记再 continue/push。
         # 若 rebase 处于中间态，先解决为 ours（本轮已抓到的净值）再继续。
@@ -236,16 +244,36 @@ def main():
     # 避免周末/节假日净值下午才发布时，整库一直停在 T-2 直到次日 08:00
     ap.add_argument("--lag", action="store_true",
                     help="配合 --limit：按 latestDate 升序取最落后的若干只（小时轮转用）")
+    # E264：脚本级预算（秒）。外层 workflow 用 timeout 600 硬杀，一旦撞线 python 被 SIGTERM，
+    # save()/commit() 不执行，前面抓到的净值全丢。这里留 90s 安全边际给落盘提交，
+    # 默认 480s：到点优雅停止抓取、照常 save+commit，避免整轮数据丢失。
+    ap.add_argument("--budget", type=int, default=480,
+                    help="抓取阶段预算秒数（留余量给落盘提交；0=不限，默认480）")
+    ap.add_argument("--chart-timeout", type=int, default=0,
+                    help="chart 单只请求超时秒数（0=按预算自适应，夜间卡顿时缩短）")
     a = ap.parse_args()
+
+    deadline = (time.monotonic() + a.budget) if a.budget > 0 else None
+
+    def left():
+        return deadline is None or time.monotonic() < deadline
+
+    # 夜间/预算紧张时缩短 chart 单只超时：30s 长超时在源端卡死时会耗光预算。
+    chart_to = a.chart_timeout or (8 if deadline else 30)
 
     lib = promo.load_json(promo.LIB_JSON, {"items": []})
     items = lib.get("items") or []
     cmap = promo.load_json(os.path.join(HERE, "ccb_map.json"), {})
 
     by_name, by_ecd = {}, {}
-    if not a.no_nlc:
-        print("抓取建行官网 NLC165 全量（补 T-1）...", flush=True)
-        by_name, by_ecd = nlc.pull_nlc165(a.gap)
+    if not a.no_nlc and left():
+        # E264：预算只剩一半时不启动 NLC165 全量（最多 400 页慢源），优先把时间留给
+        # chart 补点 + 落盘提交；NLC 尾部 T-1 由下一小时轮次补，绝非丢弃。
+        if deadline is None or time.monotonic() < deadline - a.budget / 2:
+            print("抓取建行官网 NLC165 全量（补 T-1）...", flush=True)
+            by_name, by_ecd = nlc.pull_nlc165(a.gap)
+        else:
+            print("预算过半，跳过 NLC165 全量，优先 chart 补点（下一轮补 T-1）", flush=True)
         print("  NLC165 有效净值 名称 %d / ECD %d" % (len(by_name), len(by_ecd)), flush=True)
 
     todo = [x for x in items
@@ -260,10 +288,15 @@ def main():
     ok, fail, adv_nlc, tail_mismatch, lagging = 0, 0, 0, [], []
     t1 = (datetime.now(nlc.CN) - timedelta(days=1)).strftime("%Y-%m-%d")
     for i, x in enumerate(todo, 1):
+        # E264：到预算即优雅停止抓取，下方照常 save()+commit() 保住已抓数据。
+        if not left():
+            print("达到抓取预算 %ss，提前收尾（%d/%d 已处理），已抓数据照常落盘" %
+                  (a.budget, i - 1, len(todo)), flush=True)
+            break
         reg = str(x.get("regCode") or "")
         ecd = cmap[reg]
         try:
-            rows = chart_rows(ecd)
+            rows = chart_rows(ecd, timeout=chart_to)
         except Exception as exc:
             rows = []
             if not (by_ecd or by_name):

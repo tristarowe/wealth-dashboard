@@ -54,7 +54,9 @@ jobs:
           PYTHONIOENCODING: utf-8
         # 2026-12-15 E214：源端卡顿时 nav_official.py 可挂死，本任务与 daily-fetch 共用
         # nav-data 队列，一旦卡住会把早间全量抓取和微信推送整个堵在后面。加 600s 硬上限。
-        run: timeout 600 python daily/nav_official.py --lag --limit ${{ inputs.limit || '26' }}
+        # 2026-12-16 E264：--budget 480 让脚本在 480s 优雅收尾照常落盘，外层 timeout 600
+        # 只作最后防线；夜间源端卡顿不再因 SIGTERM 丢掉已抓净值，下一小时轮次续补。
+        run: timeout 600 python daily/nav_official.py --lag --limit ${{ inputs.limit || '26' }} --budget 480
 
       - name: 产品库较新净值回填持仓底稿
         env:
