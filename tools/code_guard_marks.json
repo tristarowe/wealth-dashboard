@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-16a01",
+  "version": "2026-12-16a02",
   "protected": {
     "index.html": [
       "mv-under",
@@ -1214,7 +1214,9 @@
       "单页容错已在脚本内治本",
       "for i in 1 2; do",
       "SMTP_HOST: ${{ secrets.SMTP_HOST }}",
-      "E233：排查报告改走邮件"
+      "E233：排查报告改走邮件",
+      "MS_CLIENT_ID: ${{ secrets.MS_CLIENT_ID }}",
+      "MS_REFRESH_TOKEN: ${{ secrets.MS_REFRESH_TOKEN }}"
     ],
     "tools/sync_pages.py": [
       "def guard_marks"
@@ -1586,7 +1588,22 @@
       "SMTP_SSL",
       "starttls",
       "MIMEMultipart(\"alternative\")",
-      "E233"
+      "E233",
+      "E234",
+      "def graph_configured():",
+      "def smtp_configured():",
+      "GRAPH_SEND_URL",
+      "Mail.Send",
+      "consumers/oauth2/v2.0/token"
+    ],
+    "daily/graph_auth.py": [
+      "E234",
+      "def main():",
+      "device_code",
+      "def github_put_secret(",
+      "MS_REFRESH_TOKEN",
+      "DEFAULT_MAIL_TO",
+      "grant_type"
     ],
     ".github/workflows/bugcheck-report.yml": [
       "workflow_dispatch",
@@ -1594,6 +1611,8 @@
       "secrets.SERVERCHAN_SENDKEY",
       "secrets.SMTP_HOST",
       "secrets.MAIL_TO",
+      "secrets.MS_CLIENT_ID",
+      "secrets.MS_REFRESH_TOKEN",
       "邮件推送排查报告（E233）",
       "提交排查推送标记（E128/E131）",
       "python tools/commit_push_state.py || echo \"::warning::排查推送标记提交失败，请排查\""
@@ -1606,6 +1625,8 @@
       "SERVERCHAN_SENDKEY: ${{ secrets.SERVERCHAN_SENDKEY }}",
       "SMTP_HOST: ${{ secrets.SMTP_HOST }}",
       "MAIL_TO: ${{ secrets.MAIL_TO }}",
+      "MS_CLIENT_ID: ${{ secrets.MS_CLIENT_ID }}",
+      "MS_REFRESH_TOKEN: ${{ secrets.MS_REFRESH_TOKEN }}",
       "contents: write",
       "提交排查推送标记（E128/E131，首轮已推时本步无变化）",
       "python tools/commit_push_state.py || echo \"::warning::排查推送标记提交失败，请排查\""
@@ -1737,7 +1758,8 @@
       "## E227 产品库全量ECD必绑审计",
       "## E228 成立日+历史指纹锁定 D/I 份额",
       "## E229 nlc164_fallback 返回值解包崩溃",
-      "## E233 排查报告改走邮件推送、取消微信那条"
+      "## E233 排查报告改走邮件推送、取消微信那条",
+      "## E234 Outlook.com 邮箱改走 Microsoft Graph OAuth2"
     ],
     "daily/heal_data.py": [
       "CI 数据自愈：清除数据文件中的 git 冲突标记",
@@ -1789,6 +1811,8 @@
       "bugcheck-retry",
       "cron: \"50 0 * * *\"",
       "SMTP_HOST: ${{ secrets.SMTP_HOST }}",
+      "MS_CLIENT_ID: ${{ secrets.MS_CLIENT_ID }}",
+      "MS_REFRESH_TOKEN: ${{ secrets.MS_REFRESH_TOKEN }}",
       "python daily/push_pending.py",
       "python tools/commit_push_pending.py"
     ],

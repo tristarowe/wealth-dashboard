@@ -1216,3 +1216,12 @@
 - **改造**：新增 `daily/mailer.py`（与 notify.send 同接口的 `send(title, desp)` + `configured()`），SMTP 凭据全走 GitHub Actions Secret（SMTP_HOST/SMTP_PORT/SMTP_USER/SMTP_PASS/MAIL_TO/MAIL_FROM），465 走 SMTP_SSL、其余走 STARTTLS，正文 Markdown→HTML+纯文本双格式。排查报告 4 条入口全部改邮件：`notify.py` 三连推第三条、`cloud_bugcheck.py` 定时轮、`notify_report.py` 手动轮、`push_pending.py` 补推按 kind 路由（排查报告→邮件，收益/新品→微信）。四个工作流（daily-fetch / bugcheck-cloud / bugcheck-report / bugcheck-retry）注入 SMTP secrets，保留 SERVERCHAN_SENDKEY 供收益/新品使用。
 - **优雅降级**：SMTP 未配置或发送失败只记日志、返回 False，沿用 `_queue_pending` 入队补推，绝不回退微信、不阻断排查主流程。
 - **勿回退**：① 排查报告只走 mailer，不得改回 notify.send（微信）；② 收益长图/新品预告必须继续走微信，不得一并改邮件；③ SMTP 密钥只在 Actions Secret，禁止落盘进版本库；④ 编号 E212（ECD 发现）/E230（fetch-watchdog）/E231（早间极速）已占用，本次为 E233。
+
+
+## E234 Outlook.com 邮箱改走 Microsoft Graph OAuth2（2026-12-16）
+- **背景**：用户指定收件邮箱 `trista_rowe@outlook.com`，坚持用 Outlook 自动发信。查证：Outlook.com/Hotmail 个人邮箱自 2024 起停用 SMTP 基本认证（含应用密码），实测报 `5.7.139 basic authentication is disabled`，普通 SMTP 通道对该邮箱无效，必须 OAuth2 委托权限 `Mail.Send`。
+- **改造**：`daily/mailer.py` 新增 Graph 通道（`graph_configured()`/`smtp_configured()`/`send()` Graph 优先）：用 refresh_token 向 `consumers/oauth2/v2.0/token` 换 access_token，再 POST `graph.microsoft.com/v1.0/me/sendMail`；正文走原有 Markdown→HTML。SMTP 通道保留作兼容（QQ/163 等）。两者全未配置则记日志返回 False，不回退微信。
+- **一键授权**：新增 `daily/graph_auth.py`，设备代码流引导用户在浏览器登录个人微软账户并同意 `Mail.Send`+`offline_access`，拿到 refresh_token 后用 PyNaCl sealed box 加密写入仓库 Secrets（MS_CLIENT_ID / MS_REFRESH_TOKEN / MAIL_TO）。依赖 pynacl 脚本按需自动装；找不到 GitHub token 时打印明文让用户手动填。
+- **令牌轮换**：微软每次换 token 会签发新 refresh_token，但旧 token 在 90 天内不会因使用而失效（官方文档确认），故 CI 不回写新 token，避免引入 PyNaCl 依赖与 secrets:write 权限；到期前重跑 `graph_auth.py` 一次即可。
+- **工作流**：daily-fetch / bugcheck-cloud / bugcheck-report / bugcheck-retry 四个 workflow 均注入 `MS_CLIENT_ID`/`MS_REFRESH_TOKEN`（保留 SMTP 与 SERVERCHAN 行）。
+- **勿回退**：① Outlook.com 邮箱禁止退回 SMTP 基本认证/应用密码，必走 Graph；② refresh_token 只在 Actions Secret，禁止落盘；③ Graph 与 SMTP 均通过 mailer.send，排查报告不得改回 notify.send（微信）；④ 授权前置：用户须在 Azure 注册应用（支持的账户类型选「任何组织目录和个人 Microsoft 帐户」）并添加委托权限 Mail.Send、offline_access，拿到 client id 传给 `--client-id`。
