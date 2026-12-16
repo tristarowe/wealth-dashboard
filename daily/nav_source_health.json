@@ -1,16 +1,26 @@
 {
   "source": "NLC165",
   "healthy": true,
-  "page_size": 20,
-  "pages": 399,
-  "rows": 6726,
-  "records": 7970,
+  "page_size": 30,
+  "pages": 267,
+  "rows": 6789,
+  "records": 7995,
   "attempts": [
     {
       "size": 20,
-      "pages": 399,
-      "records": 7970,
-      "rows": 6726,
+      "pages": 0,
+      "records": 0,
+      "rows": 0,
+      "reason": "首Page取不到（HTTP 0 空响应（页 1 次 3））",
+      "skipped_pages": 0,
+      "skip_ratio": 1.0,
+      "skipped_detail": []
+    },
+    {
+      "size": 30,
+      "pages": 267,
+      "records": 7995,
+      "rows": 6789,
       "reason": "",
       "skipped_pages": 0,
       "skip_ratio": 0.0,
@@ -20,5 +30,5 @@
   "reason": "",
   "skipped_pages": 0,
   "note": "",
-  "checkedAt": "2026-12-15 20:46:14"
+  "checkedAt": "2026-12-16 11:22:31"
 }
