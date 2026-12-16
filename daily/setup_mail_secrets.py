@@ -84,7 +84,9 @@ def api(url, token, method="GET", payload=None, retries=4):
             req.add_header(k, v)
         try:
             with urllib.request.urlopen(req, timeout=30) as resp:
-                return json.loads(resp.read().decode("utf-8"))
+                raw = resp.read().decode("utf-8")
+                # PUT secret 成功时 GitHub 返回 204 No Content（空 body），不能当 JSON 解析
+                return json.loads(raw) if raw.strip() else {}
         except urllib.error.HTTPError as exc:
             body = exc.read().decode("utf-8", "ignore")
             raise RuntimeError("HTTP %s %s" % (exc.code, body[:200]))
