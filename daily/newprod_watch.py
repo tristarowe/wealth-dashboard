@@ -191,22 +191,42 @@ def main():
     ap.add_argument("--asof", default="", help="基准日期说明（仅日志用）")
     args = ap.parse_args()
 
-    _all, future = load_current()
+    all_items, future = load_current()
     cur = {fingerprint(it): it for it in future}
     seen = load_seen()
 
-    # 首次运行：只建基线，不推送（早间主轮当天已推过）
-    if seen is None or args.init:
+    # E255：首次运行不再「全量建基线、不推送」——改为把**早间主轮已推的当日/在募泳道**
+    # （raiseStart <= today）标记为已推，把**未来泳道**（raiseStart > today，早间 08:05
+    # 图里未展示）当作增量推送。这样今天首轮哨兵就能真正推一条，而不会静默空转。
+    # --init 仍保留「全量重建基线不推送」语义（手动压制增量用）。
+    if seen is None and not args.init:
+        today = now_bj().strftime("%Y-%m-%d")
+        seeded = {fingerprint(it): it for it in all_items
+                  if (it.get("raiseStart") or "") <= today}
+        state = {
+            "seen": sorted(seeded.keys()),
+            "lastCheck": now_bj().strftime("%Y-%m-%d %H:%M:%S"),
+            "lastPush": "",
+            "history": [],
+            "note": "E255：首次运行按早间已推口径建基线（raiseStart<=today=%d 只），未来泳道作为增量待推" % len(seeded),
+        }
+        if not args.dry_run:
+            save_seen(state)
+        print("INIT 基线（早间已推口径）：已推 %d 只，未来泳道 %d 只待本轮检测（dry_run=%s）"
+              % (len(seeded), len(cur) - len(seeded), args.dry_run))
+        seen = state  # 继续走下面的增量检测，本轮即推送未来泳道新品
+
+    if args.init:
         state = {
             "seen": sorted(cur.keys()),
             "lastCheck": now_bj().strftime("%Y-%m-%d %H:%M:%S"),
             "lastPush": "",
             "history": [],
-            "note": "新品增量哨兵已推送指纹基线；首次运行只建基线不推送（早间主轮已推当日新品）",
+            "note": "手动 --init：全量标记为已推，不推送",
         }
         if not args.dry_run:
             save_seen(state)
-        print("INIT 基线：%d 只（dry_run=%s），本轮不推送" % (len(cur), args.dry_run))
+        print("INIT 全量基线：%d 只（dry_run=%s），本轮不推送" % (len(cur), args.dry_run))
         print("RESULT new=0 pushed=0 init=1")
         return 0
 

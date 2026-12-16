@@ -1185,10 +1185,11 @@ class E236NoticeEcdTests(unittest.TestCase):
         wf = (ROOT / ".github" / "workflows" / "newprod-watch.yml").read_text(encoding="utf-8")
         self.assertIn("E237", wf)
         self.assertIn("python daily/newprod_watch.py", wf)
-        self.assertIn('cron: "30 3 * * *"', wf)   # 北京 11:30
-        self.assertIn('cron: "0 7 * * *"', wf)    # 北京 15:00
-        self.assertIn('cron: "0 10 * * *"', wf)   # 北京 18:00
-        self.assertIn("group: nav-data", wf)      # 与早间主轮串行
+        # E255：挂号整体提前 30 分钟（抵消 GitHub 排队），并发组从 nav-data 拆出
+        self.assertIn('cron: "0 3 * * *"', wf)    # 北京 11:00 挂号
+        self.assertIn('cron: "30 6 * * *"', wf)   # 北京 14:30 挂号
+        self.assertIn('cron: "30 9 * * *"', wf)   # 北京 17:30 挂号
+        self.assertIn("group: newprod-watch", wf)  # E255 独立组，不再被净值长任务饿死
         self.assertIn("init_baseline", wf)
 
     def test_E237_fingerprint_prefers_regcode(self):
@@ -1421,6 +1422,40 @@ class E236NoticeEcdTests(unittest.TestCase):
         # 三项都须接入 run_checks
         self.assertIn("check_push_queue()", cb)
         self.assertIn("check_ecd_coverage()", cb)
+
+    def test_E255_sentinel_first_run_pushes_future_lanes(self):
+        """E255：哨兵首轮按早间已推口径建基线（raiseStart<=today），未来泳道当增量推送。"""
+        nw = (ROOT / "daily" / "newprod_watch.py").read_text(encoding="utf-8")
+        self.assertIn("E255", nw)
+        self.assertIn("if seen is None and not args.init:", nw)
+        self.assertIn('(it.get("raiseStart") or "") <= today', nw)
+        self.assertIn("seen = state  # 继续走下面的增量检测", nw)
+        # --init 仍保留全量建基线不推送
+        self.assertIn("if args.init:", nw)
+
+    def test_E255_sentinel_own_concurrency_group(self):
+        """E255：哨兵用独立并发组 newprod-watch，cron 挂号提前 30 分钟。"""
+        wf = (ROOT / ".github" / "workflows" / "newprod-watch.yml").read_text(encoding="utf-8")
+        self.assertIn("group: newprod-watch", wf)
+        self.assertNotIn("group: nav-data", wf)
+        self.assertIn('cron: "0 3 * * *"', wf)
+        self.assertIn('cron: "30 6 * * *"', wf)
+        self.assertIn('cron: "30 9 * * *"', wf)
+
+    def test_E255_five_ecd_bindings(self):
+        """E255：5 只无 ECD 产品按公告/截图代码补全绑定（贝淳真 ECD 比展示码多一位）。"""
+        r = json.loads((ROOT / "daily" / "ecd_registry.json").read_text(encoding="utf-8"))
+        b = r["bindings"]
+        expect = {
+            "Z7001626001376": "ZY667723A00000000",
+            "Z7005126000210": "BKBC00GS261112010",
+            "Z7005126000213": "BKBC00GS261112014",
+            "Z7005126000208": "BKBC00GS261112033",
+            "Z7005126000206": "BKBC00GS261112032",
+        }
+        for rc, ecd in expect.items():
+            self.assertIn(rc, b)
+            self.assertEqual(b[rc]["ecd"], ecd)
 
 
 if __name__ == "__main__":

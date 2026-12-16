@@ -7,10 +7,11 @@ name: newprod-watch
 # 与 daily-fetch 共用 nav-data 并发组串行，避免同时写 newproducts.json；不碰 push_state.json。
 on:
   schedule:
-    # GitHub cron 为 UTC，实测排队 35–45 分钟落点，故挂号提前；以下对应北京 11:30/15:00/18:00 挂号
-    - cron: "30 3 * * *"    # UTC 03:30 = 北京 11:30（覆盖上午 10–11 点公告）
-    - cron: "0 7 * * *"     # UTC 07:00 = 北京 15:00（覆盖午后 13–15 点公告）
-    - cron: "0 10 * * *"    # UTC 10:00 = 北京 18:00（覆盖下午 16–17 点公告高峰）
+    # GitHub cron 为 UTC，实测排队 35–45 分钟落点，故挂号提前；E255 再提前 30 分钟：
+    # 目标落地北京 11:30/15:00/18:00 → 挂号 11:00/14:30/17:30（UTC 03:00/06:30/09:30）
+    - cron: "0 3 * * *"     # UTC 03:00 = 北京 11:00 挂号（排队后约 11:30–11:45 落地）
+    - cron: "30 6 * * *"    # UTC 06:30 = 北京 14:30 挂号（排队后约 15:00–15:15 落地）
+    - cron: "30 9 * * *"    # UTC 09:30 = 北京 17:30 挂号（排队后约 18:00–18:15 落地）
   workflow_dispatch:
     inputs:
       init_baseline:
@@ -34,7 +35,10 @@ permissions:
   contents: write
 
 concurrency:
-  group: nav-data
+  # E255：从 nav-data 拆出独立组——早间 daily-fetch 单次可跑 100+ 分钟且共用组会让
+  # 哨兵整轮排队甚至跳过（12-16 实测 0 次运行）。新品抓取只读/只写 newproducts.json
+  # 的公告字段，与净值链路不冲突，独立组后挂号准点落地、不再被净值长任务饿死。
+  group: newprod-watch
   queue: max
   cancel-in-progress: false
 
