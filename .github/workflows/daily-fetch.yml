@@ -73,7 +73,11 @@ concurrency:
   # nav-ccb（每小时 :37）/ nav-rotate（每小时 :07）与本 workflow 共用 nav-data 组，
   # 早间兜底 run 若处于 pending，会被整点小时任务顶掉（12-06 08:08 那次即被 cancelled）。
   # queue:max 允许同组最多 100 个 pending 排队而不互相取消，兜底才真正生效。
-  queue: max
+  # 2026-12-17 E266：max 导致单长任务（夜间轮实测 120min）期间 pending 无限堆积，
+  # 看门狗/兜底全饿死（当日 21:50 后积了 5 个 pending 全部排队等 1 个 in_progress）。
+  # 改为有限值 3：同组最多 3 个 pending，超出的最旧者被取消，队列不再无限膨胀；
+  # 兜底仍有 3 个槽位，不会退回 queue:single 那种被整点任务立刻顶掉的情形。
+  queue: 3
   cancel-in-progress: false
 
 jobs:
@@ -431,13 +435,16 @@ jobs:
       # E228 全库 ECD 必绑：对未绑且已成立的产品用「成立日+历史净值指纹」反向锁 ECD，
       # 默认只跑 targets（未绑定且 inception<=今天），写回 ecd_registry.json。
       # 2026-12-15：失败/超时不阻断主链路（绑定是加固，不是数据生产），告警由 E207 体检兜底。
+      # 2026-12-17 E266：15min→5min。此步是加固非数据生产，却实测卡住整条队列
+      # （12-16 夜间轮 23:00 到此步后停滞，后续终检/提交全被阻塞）；5min 足够且
+      # 超时按既有 warning 兜底继续，不让非关键步骤独占 nav-data 组。
       - name: 成立日指纹自动补绑 ECD（E228）
         # E231：早间极速模式跳过（指纹扫描要拉全量索引很慢，加固性质，晚轮补跑）
         if: env.FAST_PUSH != 'true'
         env:
           PYTHONIOENCODING: utf-8
         run: |
-          timeout 900 python daily/inception_fingerprint_bind.py --write \
+          timeout 300 python daily/inception_fingerprint_bind.py --write \
             || echo "::warning::E228 指纹补绑未完成，待明日重试（不影响主链路）" >&2
 
       # E207 收口：所有抓取/回填步骤完成后再自证一次。主源不健康、画像非法、

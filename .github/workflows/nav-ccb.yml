@@ -32,7 +32,8 @@ concurrency:
   group: nav-data
   # 2026-12-08 E135：与 daily-fetch / nav-rotate 同改 queue:max。本 workflow 每小时 :37 触发，
   # 默认 queue:single 会取消同组已有的 pending run（早间 daily-fetch 兜底会被顶掉）。
-  queue: max
+  # 2026-12-17 E266：随 nav-data 组统一由 max 改有限值 3，杜绝长任务期间 pending 无限堆积。
+  queue: 3
   cancel-in-progress: false
 
 jobs:
