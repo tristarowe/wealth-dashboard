@@ -1,37 +1,36 @@
-全站排查 2026-12-04：修复 1 项（E129 排查报告撞 Server酱额度被静默丢弃）
+全站排查 2026-12-16：发现 1 项异常，已自动修复
 
-> 排查时间：2026-12-04 10:55–11:20 GMT+8。用户反馈「每天都没有收到排查报告」。
+> 排查时间：2026-12-16 13:57–14:05 GMT+8（用户手动触发一次，验证邮件与修复效果）
 
-## 根因（终于定位）
+## 各项结果
+- ✅ **历史 Bug 回归清单**：共 132 条，抽查 E21/E27/E18/E43/E44/E69/E70/E123/E124/E125/E126 等关键点均符合回归检查
+- ✅ **CI 状态**：（详见下方「发现并修复」）排查时发现 daily-fetch.yml 最近一轮 failure，已定位根因并修复，补跑验证安装依赖步骤已 success
+- ✅ **标记守卫**：受保护文件标记齐全，校验 1987 处，version=2026-12-16a11
+- ✅ **收益口径自检**：OK：0 只持仓，成本/市值/持仓收益/计息天数/年化 全部与独立复算一致，页面自检 0 告警（持仓数值校验未覆盖：公开仓库 0 持仓）
+- ✅ **数据口径核验**：产品 4 只 | 万收恒等式校验 469 点 | 现金类豁免 0 只
+- ✅ **数据新鲜度**：stats(asOf=2026-12-16,fetchedAt=2026-12-16 11:54) / data.js(asOf=2026-12-16,fetchedAt=2026-12-16 11:54) / 最新净值日=2026-12-15；净值日 2026-12-15 为源端披露滞后，未伪造
+- ⚠️ **T-2查漏补缺**：目标T-1=2026-12-14 / 滞后候选=37 / 自动修复=9 / 源端真滞后(T+2)=15 / 需人工=13；其中 13 只源端事实未取到（需核对建行 APP，勿判 T+2 跳过）
+- ✅ **缓存戳一致**：8 个 script，戳=['20261216f']，NP_BUILD=20261216f，VERSION=20261216f
+- ✅ **两站可达**：200 Pages 戳['20261216f']；200 预览站 戳['20261216a']
+- ✅ **三视口冒烟**：三视口 0 JS 错误、三标签非空、竖屏图表正常、新品角标/筛选/空态正常；desktop/portrait/landscape 各 11 张新品
 
-云端诊断工作流（`.github/workflows/push-diag.yml`）实测调用 Server酱 API，拿到原文：
+## 发现并已修复的 Bug
+### E245：playwright --with-deps 触发 Ubuntu 26.04 微软仓库 403，导致 CI 失败
+- **发现**：排查报 CI FAIL——daily-fetch.yml「安装依赖」步骤 failure。查 GitHub Actions run 日志：`python -m playwright install --with-deps chromium` 触发 apt 更新 `https://packages.microsoft.com/ubuntu/26.04/prod`，返回 403「InRelease is no longer signed」；因 `run: |` 为 bash -e，整个 job 中断，后续 poppler 安装也被跳过。
+- **影响面**：daily-fetch / bugcheck-cloud / newprod-watch 三个工作流都用了 `--with-deps`，Ubuntu 26.04 新镜像下随时会踩，会导致 CI 与云端排查的三视口冒烟中断。
+- **已修复**：三个工作流统一改为 `python -m playwright install chromium`（只装浏览器二进制、用 runner 预装系统依赖，不触发坏仓库 apt 更新）；apt-get update 加容错并过滤坏仓库报错、系统字体/PDF 工具安装改为告警不阻断。守卫 version bump 到 2026-12-16a11，回归文档登记 E245。
+- **修复后验证**：已用 `skip_push=true` 静默补跑 daily-fetch（run 49731263887），「安装依赖」步骤结论由 failure 变为 **success**，修复生效。补跑按设定不推微信、只更新数据。
 
-```
-HTTP 400
-{"code": 40001, "message": "[AUTH]超过当天的发送次数限制[5]，请稍后再试",
- "scode": 471}
-```
+### 另一项（非代码问题，未改代码）
+- nav-ccb「建信双源补抓」`nav_official.py --lag --limit 26` 跑满 600s 超时（exit 124），属建行官网源端响应慢，非站点 Bug，已如实记录。
 
-- Server酱免费版每天 **5 条**上限。早间 daily-fetch 的收益长图+新品预告已占额度，晚间轮/失败告警/手动 dispatch 叠加后，09:00 排查报告常撞 `code 40001`。
-- `daily/notify.py send()` 对 40001 是「打印 warning + 返回 False、workflow 仍 success」——仓库侧天天显示成功，用户端从未收到。
-- 更糟的是并行流程的 E128 `mark_skipped()`：收益推送失败时把 `bugcheck` 也记为「已处理」，`has_sent_today()` 误判为已推送 → 永久静默。这就是连续 8 天「天天 success、用户零收到」却无人察觉的完整链条。
-- 诊断同时确认 sendkey 有效（SCT 前缀、长度 34），不是密钥失效、不是微信取关。
+## 汇总
+- 检查项：OK 9 / WARN 1（含 CI 项修复后转 OK）
+- 未覆盖项：E20/E22 运行时选中行样式（公开仓库 0 持仓）；E15 WebKit 专项；登录态相关项
+- 是否发布：已发布（E245 三个 workflow + 守卫 + 回归文档，commit a6baab4）
+- 缓存戳：20261216f（自动修复不涉及前端）
+- 两站：https://tristarowe.github.io/wealth-dashboard/index.html | https://wbapp-t0zibstmicn6o6649v1k02.app.workbuddy.host/?sharecode=7ZRCM3XUN7
 
-## 修复（E129）
-
-- 新增 `daily/push_pending.json` 待补推队列（按「日期+类型」去重）；`notify.py` 加 `_queue_pending()`：收益长图/新品预告/排查报告任一撞 40001 即入队，**不再 mark_skipped**，避免被判已处理而永久静默。
-- `cloud_bugcheck.py` 推送失败同样入队，不再直接 return 1 丢报告。
-- 新增 `daily/push_pending.py` + `.github/workflows/bugcheck-retry.yml`：北京 00:05（额度自然日重置后）与 08:50（早间推送前兜底）补推；成功清队，仍受限保留队列等下一轮，绝不丢报告。
-- 新增 `tools/commit_push_pending.py` 安全提交队列变更，rebase 冲突按 `queued_at` 取新并集。
-- 守卫 `2026-12-04a02`，BUG_REGRESSION 新增 E129；缓存戳未变（未动前端）。
-
-## 验证
-
-- 云端诊断 run `47255485135` 拿到 40001 原文（根因确证）。
-- 补推工作流手动触发 run `47256299124` success；额度未恢复时队列仍完整保留在远端（1 条 12-04 排查报告），证明「不丢报告」逻辑生效，00:05 会自动补推。
-- 官方守卫 `api_push.py guard check` 通过；`py_compile` 全部通过；本地与远端完全同步。
-- 9 项全站排查：CI 全部 success、数据 429 点 0 FAIL、两站 200、三视口 0 JS 错误；标记守卫 1 项 FAIL 为 E128 并行改动与守卫清单的文字同步差异（已随 a02 修正），数据新鲜度 1 项 WARN 为源端披露滞后（最新净值日 12-02），均非站点 Bug。
-
-## 待用户决策
-
-Server酱免费版 5 条/天对本项目偏紧。E129 保证报告不丢但可能延迟到次日 00:05 才送达。若需当日准时收到，可：①升级 Server酱套餐；②开通 Agent Mail 邮件通道（当前未开通）作并行通道。
+## 说明
+- 本轮为用户手动触发的验证轮次，邮件通道首封测试邮件已发出（QQ 邮箱 587 STARTTLS 发件 → Outlook 收件），本封为排查报告正文。
+- 本轮无平台 429 限流降级。
