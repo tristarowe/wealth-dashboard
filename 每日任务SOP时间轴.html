@@ -6,65 +6,61 @@
 <title>每日任务 SOP 时间轴 · 泳道图版</title>
 <style>
   :root{
-    --navy:#1f3a93; --navy2:#2a4bb0; --ink:#1f2d3d; --sub:#62748e; --muted:#93a1b5;
-    --line:#e3e8ef; --bg:#eef2f8; --card:#fff;
-    --trigger:#64748b; --trigger-bg:#eef1f5;
-    --net:#2878af; --net-bg:#eaf3fa;
-    --new:#8b5cf6; --new-bg:#f2ecfd;
-    --nav:#2e9e6b; --nav-bg:#e8f6ef;
-    --watch:#e8823a; --watch-bg:#fdf1e6;
-    --deliver:#d92d20; --deliver-bg:#fdecea;
-    --guard:#0891b2; --guard-bg:#e6f7fb;
-    --wait:#dc2626; --wait-bg:#fff1f1;
-    --confirm:#ea580c; --confirm-bg:#fff7ed;
+    --navy:#1f3a93; --navy2:#2f58c4; --ink:#1b2838; --sub:#54657d; --muted:#8b98ab;
+    --line:#dde4ee; --bg:#eef2f8; --card:#fff;
+    --trigger:#5b6b80; --trigger-bg:#eff2f6;
+    --net:#1f6fa8; --net-bg:#e9f3fb;
+    --new:#7c46d6; --new-bg:#f2edfd;
+    --nav:#218a5c; --nav-bg:#e7f6ee;
+    --watch:#d2701f; --watch-bg:#fdf1e2;
+    --deliver:#c6281e; --deliver-bg:#fdebe8;
+    --guard:#0a7f99; --guard-bg:#e5f6fa;
+    --wait:#d92d20; --wait-bg:#fff0ee;
+    --confirm:#e06a10; --confirm-bg:#fff4e6;
   }
   *{box-sizing:border-box}
-  body{margin:0;background:var(--bg);color:var(--ink);
+  body{margin:0;background:var(--bg);color:var(--ink);font-size:15px;
     font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
-    line-height:1.45;padding:14px;-webkit-text-size-adjust:100%}
-  .page{max-width:1180px;margin:0 auto;background:var(--card);border-radius:14px;overflow:hidden;box-shadow:0 6px 24px rgba(31,58,147,.08)}
+    line-height:1.5;padding:16px;-webkit-text-size-adjust:100%}
+  .page{max-width:1400px;margin:0 auto;background:var(--card);border-radius:16px;overflow:hidden;
+    box-shadow:0 8px 30px rgba(31,58,147,.10)}
 
-  /* 顶部系列条 */
   .topbar{background:linear-gradient(135deg,var(--navy),var(--navy2));color:#fff;text-align:center;
-    font-size:12px;letter-spacing:2px;padding:9px;font-weight:700}
+    font-size:13px;letter-spacing:3px;padding:11px;font-weight:700}
 
-  /* 标题 */
-  .hero{display:flex;align-items:center;gap:14px;padding:18px 20px 12px}
-  .badge{background:linear-gradient(135deg,#2f6fe4,var(--navy));color:#fff;font-size:30px;font-weight:800;
-    border-radius:12px;padding:10px 16px;line-height:1;box-shadow:0 4px 12px rgba(47,111,228,.3)}
-  .hero h1{margin:0;font-size:25px;color:var(--navy);letter-spacing:.5px}
-  .hero .sub{font-size:13px;color:var(--sub);margin-top:3px}
+  .hero{display:flex;align-items:center;gap:18px;padding:24px 26px 16px}
+  .badge{background:linear-gradient(135deg,#3a7bf0,var(--navy));color:#fff;font-size:38px;font-weight:800;
+    border-radius:14px;padding:12px 20px;line-height:1;box-shadow:0 6px 16px rgba(58,123,240,.32)}
+  .hero h1{margin:0;font-size:31px;color:var(--navy);letter-spacing:.5px}
+  .hero .sub{font-size:15px;color:var(--sub);margin-top:5px}
 
-  /* 核心切口 */
-  .insight{display:flex;gap:10px;margin:0 20px 14px;background:#f5f9ff;border:1px solid #d7e6fa;
-    border-radius:10px;padding:11px 14px;font-size:13px;color:#33507a}
-  .insight .ico{font-size:20px;line-height:1.2}
+  .insight{display:flex;gap:12px;margin:0 26px 16px;background:#f3f8ff;border:1px solid #cfe0f8;
+    border-radius:12px;padding:14px 16px;font-size:15px;color:#2f4b74}
+  .insight .ico{font-size:24px;line-height:1.2}
   .insight b{color:var(--navy)}
 
-  /* 图标题条 */
   .chart-title{background:linear-gradient(135deg,var(--navy),var(--navy2));color:#fff;text-align:center;
-    font-size:15px;font-weight:700;padding:10px;margin:0 20px 10px;border-radius:8px}
+    font-size:18px;font-weight:700;padding:13px;margin:0 26px 12px;border-radius:10px;letter-spacing:.5px}
 
-  /* 维护提示 */
-  .notice{margin:0 20px 8px;background:#fff8e6;border:1px solid #f0d98a;color:#7a5b12;
-    border-radius:9px;padding:9px 12px;font-size:12px}
+  .notice{margin:0 26px 8px;background:#fff8e6;border:1px solid #f0d98a;color:#7a5b12;
+    border-radius:10px;padding:11px 14px;font-size:13.5px}
   .notice b{color:#8a5a00}
-  code{background:#eef1f5;border-radius:4px;padding:1px 5px;font-size:11px;color:#334}
-  .hint{text-align:center;color:var(--muted);font-size:11px;margin:6px 0}
+  code{background:#edf1f6;border-radius:5px;padding:1px 6px;font-size:12.5px;color:#334}
+  .hint{text-align:center;color:var(--muted);font-size:12.5px;margin:8px 0}
 
-  /* 泳道图 */
-  .chart-wrap{margin:0 20px 16px;overflow-x:auto;border:1px solid var(--line);border-radius:10px}
-  .swim-grid{display:grid;grid-template-columns:112px repeat(6,160px);min-width:1072px;width:max-content}
-  .swim-grid > div{border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:7px}
-  .corner,.phase{background:#eef3fb;font-weight:700;color:var(--navy);text-align:center;
-    position:sticky;top:0;z-index:3;font-size:12px}
-  .corner{position:sticky;left:0;z-index:5;display:flex;align-items:center;justify-content:center}
-  .phase b{display:block;font-size:10px;color:#5b6f92;font-weight:600;margin-top:2px;font-variant-numeric:tabular-nums}
+  .chart-wrap{margin:0 26px 18px;overflow-x:auto;border:1px solid var(--line);border-radius:12px;
+    box-shadow:inset 0 0 0 1px #f4f6fa}
+  .swim-grid{display:grid;grid-template-columns:150px repeat(6,214px);min-width:1434px;width:max-content}
+  .swim-grid > div{border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:11px}
+  .corner,.phase{background:#edf3fc;font-weight:700;color:var(--navy);text-align:center;
+    position:sticky;top:0;z-index:3;font-size:14.5px;padding:13px 8px}
+  .corner{position:sticky;left:0;z-index:5;display:flex;align-items:center;justify-content:center;font-size:14px}
+  .phase b{display:block;font-size:12.5px;color:#60749a;font-weight:600;margin-top:4px;font-variant-numeric:tabular-nums}
   .lane{position:sticky;left:0;z-index:2;background:#f7f9fc;text-align:center;
-    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:12px}
-  .lane .lic{font-size:19px;line-height:1}
-  .lane b{font-size:12px}
-  .lane small{font-size:9px;color:var(--muted);line-height:1.2}
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:14px}
+  .lane .lic{font-size:26px;line-height:1}
+  .lane b{font-size:15px}
+  .lane small{font-size:11.5px;color:var(--muted);line-height:1.25}
   .lane.trigger{background:var(--trigger-bg);color:var(--trigger)}
   .lane.net{background:var(--net-bg);color:var(--net)}
   .lane.new{background:var(--new-bg);color:var(--new)}
@@ -74,49 +70,45 @@
   .lane.guard{background:var(--guard-bg);color:var(--guard)}
 
   .cell{background:#fff;vertical-align:top}
-  .node{font-size:11px;border-radius:7px;padding:5px 7px;margin:0 0 5px;border:1px solid;line-height:1.35}
+  .node{font-size:13.5px;border-radius:9px;padding:9px 11px;margin:0 0 8px;border:1px solid;line-height:1.42}
   .node:last-child{margin-bottom:0}
-  .node .n{font-weight:700;font-size:10px;opacity:.7;display:block;margin-bottom:1px}
-  .node .t{font-variant-numeric:tabular-nums;font-weight:800;margin-right:4px}
-  .node.net{background:var(--net-bg);border-color:#b9d8ee;color:#1c5d8a}
-  .node.new{background:var(--new-bg);border-color:#d8c7f7;color:#6d3fd0}
-  .node.nav{background:var(--nav-bg);border-color:#bfe6d2;color:#1f7a52}
-  .node.watch{background:var(--watch-bg);border-color:#f6d2ae;color:#b3611f}
-  .node.deliver{background:var(--deliver-bg);border-color:#f6c4bd;color:#b42318}
-  .node.guard{background:var(--guard-bg);border-color:#bde7f0;color:#0e7490}
-  .node.trigger{background:var(--trigger-bg);border-color:#d6deea;color:#52637a}
-  /* 特殊卡点 */
-  .node.wait{border:1.5px dashed var(--wait);background:var(--wait-bg);color:#991b1b;font-weight:600}
-  .node.confirm{border:1.5px dashed var(--confirm);background:var(--confirm-bg);color:#9a3412;font-weight:600}
-  .node.star{border-left:4px solid #f5b301}
-  .flowmark{color:var(--navy);font-size:10px;font-weight:700;margin-top:1px;opacity:.8}
-  .diamond{margin:2px auto 4px;text-align:center}
-  .diamond svg{display:block;margin:0 auto}
+  .node .n{font-weight:700;font-size:12px;opacity:.8;display:block;margin-bottom:3px}
+  .node .t{font-variant-numeric:tabular-nums;font-weight:800;font-size:15px;margin-right:5px}
+  .node.net{background:var(--net-bg);border-color:#bcdcf0;color:#175b8a}
+  .node.new{background:var(--new-bg);border-color:#d6c4f6;color:#6335b5}
+  .node.nav{background:var(--nav-bg);border-color:#bbe4d0;color:#186b47}
+  .node.watch{background:var(--watch-bg);border-color:#f5d3a9;color:#a85a14}
+  .node.deliver{background:var(--deliver-bg);border-color:#f5c6c0;color:#a81e16}
+  .node.guard{background:var(--guard-bg);border-color:#bce5ee;color:#0a6b82}
+  .node.trigger{background:var(--trigger-bg);border-color:#d3dce8;color:#4a5a6f}
+  .node.wait{border:2px dashed var(--wait);background:var(--wait-bg);color:#8f1c14;font-weight:600;font-size:14px}
+  .node.confirm{border:2px dashed var(--confirm);background:var(--confirm-bg);color:#8c3d08;font-weight:600}
+  .node.star{border-left:5px solid #f2b705}
+  .flowmark{color:var(--navy);font-size:12.5px;font-weight:700;margin-top:2px;display:block;opacity:.85}
+  .diamond{margin:6px auto 4px;text-align:center}
 
-  /* 底部两栏 */
-  .bottom{display:grid;grid-template-columns:1fr;gap:12px;padding:0 20px 16px}
-  @media(min-width:760px){.bottom{grid-template-columns:1.35fr 1fr}}
-  .panel{border:1px solid var(--line);border-radius:10px;padding:13px 14px;background:#fbfcfe}
-  .panel h3{margin:0 0 10px;font-size:14px;color:var(--navy);display:flex;align-items:center;gap:6px}
-  .apps{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-  .app{background:#fff;border:1px solid var(--line);border-radius:9px;padding:10px 8px;text-align:center}
-  .app .ai{font-size:22px;line-height:1.1}
-  .app b{display:block;font-size:12px;margin:5px 0 3px;color:var(--ink)}
-  .app span{font-size:10px;color:var(--sub);line-height:1.35;display:block}
+  .bottom{display:grid;grid-template-columns:1fr;gap:14px;padding:0 26px 18px}
+  @media(min-width:820px){.bottom{grid-template-columns:1.3fr 1fr}}
+  .panel{border:1px solid var(--line);border-radius:12px;padding:16px 18px;background:#fbfcfe}
+  .panel h3{margin:0 0 12px;font-size:17px;color:var(--navy);display:flex;align-items:center;gap:8px}
+  .apps{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+  .app{background:#fff;border:1px solid var(--line);border-radius:11px;padding:14px 10px;text-align:center}
+  .app .ai{font-size:28px;line-height:1.1}
+  .app b{display:block;font-size:14px;margin:7px 0 4px;color:var(--ink)}
+  .app span{font-size:12.5px;color:var(--sub);line-height:1.42;display:block}
   .memo{list-style:none;margin:0;padding:0}
-  .memo li{display:flex;gap:9px;align-items:flex-start;margin-bottom:9px;font-size:12px;color:#3b4c66}
+  .memo li{display:flex;gap:11px;align-items:flex-start;margin-bottom:12px;font-size:13.5px;color:#3b4c66}
   .memo li:last-child{margin-bottom:0}
-  .memo .mi{flex:0 0 22px;height:22px;border-radius:50%;background:var(--navy);color:#fff;
-    font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center}
+  .memo .mi{flex:0 0 26px;height:26px;border-radius:50%;background:var(--navy);color:#fff;
+    font-size:14px;font-weight:700;display:flex;align-items:center;justify-content:center}
   .memo b{color:var(--navy)}
 
-  .footbar{background:linear-gradient(135deg,var(--navy),var(--navy2));color:#fff;text-align:center;
-    font-size:13px;font-weight:700;letter-spacing:1px;padding:11px}
-
-  /* 读图要点 */
-  .read{margin:0 20px 16px;background:#f7f9fc;border:1px solid var(--line);border-radius:10px;
-    padding:12px 14px;font-size:12px;color:var(--sub)}
+  .read{margin:0 26px 18px;background:#f7f9fc;border:1px solid var(--line);border-radius:12px;
+    padding:14px 18px;font-size:13.5px;color:var(--sub)}
   .read b{color:var(--ink)}
+
+  .footbar{background:linear-gradient(135deg,var(--navy),var(--navy2));color:#fff;text-align:center;
+    font-size:15px;font-weight:700;letter-spacing:1.5px;padding:13px}
 </style>
 </head>
 <body>
@@ -149,7 +141,6 @@
   <div class="chart-wrap">
     <div class="swim-grid">
 
-      <!-- 表头 -->
       <div class="corner">角色 / 阶段</div>
       <div class="phase">① 早间主链<b>07:30–10:30</b></div>
       <div class="phase">② 上午<b>11:00–13:00</b></div>
@@ -159,9 +150,9 @@
       <div class="phase">⑥ 常驻 / 每周<b>每小时 · 周日</b></div>
 
       <!-- 触发层 -->
-      <div class="lane trigger"><span class="lic">⏰</span><b>触发层</b><small>GitHub定时<br>外部时钟</small></div>
+      <div class="lane trigger"><span class="lic">⏰</span><b>触发层</b><small>GitHub 定时<br>外部时钟</small></div>
       <div class="cell">
-        <div class="node trigger" data-bjt="07:30"><span class="n">GitHub 挂号</span><span class="t">07:30</span>daily-fetch（UTC 昨23:30）</div>
+        <div class="node trigger" data-bjt="07:30"><span class="n">GitHub 挂号</span><span class="t">07:30</span>daily-fetch（UTC 昨 23:30）</div>
         <div class="node trigger star" data-bjt="08:05"><span class="n">外部主投 ★</span><span class="t">08:05</span>CJC-MORNING-1</div>
         <div class="node trigger" data-bjt="08:15"><span class="n">备份挂号</span><span class="t">08:15</span>daily-fetch</div>
         <div class="node trigger" data-bjt="08:35"><span class="n">第三错峰</span><span class="t">08:35</span>daily-fetch</div>
@@ -192,9 +183,9 @@
       <!-- 净值主链 -->
       <div class="lane net"><span class="lic">🔵</span><b>净值主链</b><small>daily-fetch</small></div>
       <div class="cell" data-bjt="07:30-land">
-        <div class="node wait"><span class="n">等待落地</span>挂号后排队 35–45 分钟才真跑</div>
+        <div class="node wait"><span class="n">等待落地</span>挂号后排队 35–45 分钟才真正开跑</div>
         <div class="node net" data-bjt="08:05-main"><span class="n">极速模式</span>先出收益图 + 新品预告</div>
-        <div class="node net"><span class="flowmark">↓</span></div>
+        <span class="flowmark">↓</span>
       </div>
       <div class="cell"></div>
       <div class="cell"></div>
@@ -211,22 +202,22 @@
         <div class="node new star"><span class="n">抓新品公告</span>三时段扫描</div>
         <div class="node confirm"><span class="n">责任确认</span>指纹基线比对（防重复抓）</div>
         <div class="diamond">
-          <svg width="132" height="92" viewBox="0 0 132 92" aria-label="有新增?">
-            <polygon points="66,4 128,46 66,88 4,46" fill="#fff7ed" stroke="#ea580c" stroke-width="2"/>
-            <text x="66" y="42" text-anchor="middle" font-size="12" font-weight="700" fill="#9a3412">有新增？</text>
-            <text x="66" y="58" text-anchor="middle" font-size="9" fill="#9a3412">是→推送 / 否→静默</text>
+          <svg width="168" height="112" viewBox="0 0 168 112" aria-label="有新增?">
+            <polygon points="84,5 163,56 84,107 5,56" fill="#fff4e6" stroke="#e06a10" stroke-width="2.5"/>
+            <text x="84" y="51" text-anchor="middle" font-size="14" font-weight="700" fill="#8c3d08">有新增？</text>
+            <text x="84" y="70" text-anchor="middle" font-size="11" fill="#8c3d08">是 → 推送 / 否 → 静默</text>
           </svg>
         </div>
       </div>
       <div class="cell" data-bjt="14:40-new">
         <div class="node new star"><span class="n">抓新品公告</span>同上流程</div>
         <div class="node confirm"><span class="n">责任确认</span>指纹基线比对</div>
-        <div class="node new"><span class="flowmark">◇ 有新增？→ 推 / 静默</span></div>
+        <span class="flowmark">◇ 有新增？→ 推 / 静默</span>
       </div>
       <div class="cell" data-bjt="17:40-new">
         <div class="node new star"><span class="n">抓新品公告</span>同上流程</div>
         <div class="node confirm"><span class="n">责任确认</span>指纹基线比对</div>
-        <div class="node new"><span class="flowmark">◇ 有新增？→ 推 / 静默</span></div>
+        <span class="flowmark">◇ 有新增？→ 推 / 静默</span>
       </div>
       <div class="cell"></div>
       <div class="cell"></div>
@@ -266,7 +257,7 @@
       <div class="lane deliver"><span class="lic">🔴</span><b>交付层</b><small>推送 / 发布</small></div>
       <div class="cell" data-bjt="08:26-08:46">
         <div class="node deliver star"><span class="n">微信推送 ★</span>当日收益图<br>约 08:26–08:46</div>
-        <div class="node deliver"><span class="flowmark">↑ 结果反馈给用户</span></div>
+        <span class="flowmark">↑ 结果反馈给用户</span>
       </div>
       <div class="cell" data-bjt="11:10-push">
         <div class="node deliver"><span class="n">有新增才推</span>「建行新品」</div>
@@ -285,11 +276,11 @@
       <!-- 排查守卫 -->
       <div class="lane guard"><span class="lic">⚪</span><b>排查守卫</b><small>校验 / 加固</small></div>
       <div class="cell">
-        <div class="node guard" data-bjt="08:40">08:40 fetch-watchdog①</div>
+        <div class="node guard" data-bjt="08:40">08:40 fetch-watchdog ①</div>
         <div class="node guard" data-bjt="08:50">08:50 推送前补推</div>
         <div class="node guard" data-bjt="09:00-check">09:00 每日排查<br>bugcheck-cloud</div>
-        <div class="node guard" data-bjt="09:30">09:30 watchdog②</div>
-        <div class="node guard" data-bjt="10:30">10:30 watchdog③</div>
+        <div class="node guard" data-bjt="09:30">09:30 watchdog ②</div>
+        <div class="node guard" data-bjt="10:30">10:30 watchdog ③</div>
       </div>
       <div class="cell"></div>
       <div class="cell"></div>
@@ -297,7 +288,7 @@
       <div class="cell"></div>
       <div class="cell">
         <div class="node confirm"><span class="n">硬校验</span>E269 workflow 配置<br>E270 SOP 同步</div>
-        <div class="node guard"><span class="flowmark">← 推送前 + 每日排查</span></div>
+        <span class="flowmark">← 推送前 + 每日排查</span>
       </div>
 
     </div>
@@ -323,7 +314,7 @@
   </div>
 
   <div class="read">
-    <b>读图要点：</b>① 横向是时间段、纵向是角色泳道；节点右上编号③表示流程顺序。
+    <b>读图要点：</b>① 横向是时间段、纵向是角色泳道，节点落在「谁 × 哪个时段」的交叉格里。
     ② <b>挂号 ≠ 落地</b>：定时任务到点只是占位，排队几十分钟后才真跑（红虚线「等待落地」）。
     ③ 橙虚线是<b>责任确认</b>（指纹比对 / 硬校验），菱形是<b>判断分支</b>（有新增？→ 推 / 静默）。
     ④ queue 只能 <code>max</code>/<code>single</code>，禁用数字（E269）。
