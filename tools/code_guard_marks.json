@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-17a32",
+  "version": "2026-12-17a33",
   "protected": {
     "index.html": [
       "mv-under",
@@ -1513,6 +1513,9 @@
     "daily/xhs_note.py": [
       "E144，半自动：生成图+文案，人工在小红书 App 发布",
       "E273（2026-12-17，用户反馈「没按最新新品数据出图」）",
+      "E274（2026-12-17，用户「信银一组、贝莱德一组 / 单列>5自动拆2组，表头不动」）",
+      "LANE_SPLIT_THRESHOLD = 5",
+      "def split_wide_lanes",
       "def load_freshest_payload",
       "chosen = head if ts_h > ts_l else local",
       "E272（2026-12-17，用户规则）",
@@ -2208,6 +2211,7 @@
       "E207"
     ],
     "tools/test_nav_hardening.py": [
+      "E274WideLaneSplitTests",
       "E207",
       "E273FreshDataGuardTests",
       "E272NineAmDropTodayTests",

@@ -1964,5 +1964,57 @@ class E273FreshDataGuardTests(unittest.TestCase):
             X.NP_JSON.write_text(backup, encoding="utf-8")
 
 
+class E274WideLaneSplitTests(unittest.TestCase):
+    """E274（2026-12-17）：日期泳道>5只自动按机构拆2组，表头/日期不变。"""
+
+    @staticmethod
+    def _import_x():
+        import sys as _sys
+        _sys.path.insert(0, str(ROOT / "daily"))
+        import importlib
+        import xhs_note as X
+        importlib.reload(X)
+        return X
+
+    def _p(self, X, name, issuer):
+        return {"name": name, "issuer": issuer, "raiseStart": "2026-12-21", "establish": "2026-12-24"}
+
+    def test_stale_lane_leaves_untouched(self):
+        """≤5 只（含5）泳道原样返回，不拆——护 E154/E155 与早间主轮。"""
+        X = self._import_x()
+        items5 = [self._p(X, f"n{i}", "信银理财有限责任公司") for i in range(5)]
+        lanes = X.split_wide_lanes([("2026-12-21", items5)])
+        self.assertEqual(len(lanes), 1)
+        self.assertEqual(len(lanes[0][1]), 5)
+        self.assertEqual(lanes[0][0], "2026-12-21")
+
+    def test_wide_lane_splits_into_two_groups(self):
+        """>5 只按机构拆成 2 组，日期表头保持相同（不动），信银在前。"""
+        X = self._import_x()
+        xy = [self._p(X, f"信银{i}", "信银理财有限责任公司") for i in range(3)]
+        bl = [self._p(X, f"贝淳{i}", "贝莱德建信理财有限责任公司") for i in range(4)]
+        lanes = X.split_wide_lanes([("2026-12-21", bl + xy)])
+        self.assertEqual(len(lanes), 2)
+        self.assertEqual([d for d, _ in lanes], ["2026-12-21", "2026-12-21"])  # 表头日期不变
+        self.assertEqual(len(lanes[0][1]), 3)  # 信银 3
+        self.assertEqual(len(lanes[1][1]), 4)  # 贝莱德 4
+        self.assertTrue(all("信银" in p["name"] for p in lanes[0][1]))
+
+    def test_threshold_and_default_flow(self):
+        """阈值=5（不含5，即6只起拆）；main 自动拆、无 --group-by-issuer 参数。"""
+        X = self._import_x()
+        self.assertEqual(X.LANE_SPLIT_THRESHOLD, 5)
+        xs = (ROOT / "daily" / "xhs_note.py").read_text(encoding='utf-8')
+        main_src = xs[xs.index("def main("):]
+        self.assertIn("lane_rows = split_wide_lanes(lane_rows)", main_src)
+        self.assertNotIn("--group-by-issuer", xs)
+        # 图片表头仍是日期（非机构名）
+        self.assertIn("html.escape(lane_day_label(day))", xs)
+
+    def test_issuer_short_strips_suffix(self):
+        X = self._import_x()
+        self.assertEqual(X.issuer_short("信银理财有限责任公司"), "信银理财")
+        self.assertEqual(X.issuer_short("贝莱德建信理财有限责任公司"), "贝莱德建信理财")
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -239,6 +239,42 @@ def group_lanes(products):
     return sorted(groups.items(), key=lambda kv: (kv[0] == "日期待定", kv[0]))
 
 
+LANE_SPLIT_THRESHOLD = 5  # E274：单泳道产品数 >5（不含5）时自动拆成 2 组；表头/日期泳道不变
+
+
+def issuer_short(issuer):
+    """E274：机构简称——「信银理财有限责任公司」→「信银理财」，仅用于宽泳道拆分排序。"""
+    s = (issuer or "").strip()
+    for suffix in ("有限责任公司", "股份有限公司", "有限公司"):
+        s = s.replace(suffix, "")
+    return s or "其他机构"
+
+
+def split_wide_lanes(lane_rows):
+    """E274（2026-12-17，用户「信银一组、贝莱德一组 / 单列>5自动拆2组，表头不动」）：
+    日期泳道保持不变、表头仍是日期；仅当某日期泳道产品数 >5（不含5）时，
+    在该泳道内按机构拆成 2 组并排展示（信银一组、贝莱德一组），避免单列过长把字号压小。
+    返回 [(同一日期, [产品...]), ...]；≤5 只的泳道原样返回，行为与 E154/E155 完全一致。"""
+    out = []
+    for day, items in lane_rows:
+        if len(items) <= LANE_SPLIT_THRESHOLD:
+            out.append((day, items))
+            continue
+        by_issuer = {}
+        for p in items:
+            k = issuer_short(p.get("issuer"))
+            by_issuer.setdefault(k, []).append(p)
+        groups = sorted(by_issuer.items(),
+                        key=lambda kv: (0 if "信银" in kv[0] else 1 if "贝莱德" in kv[0] else 2, kv[0]))
+        if len(groups) <= 2:
+            parts = [g[1] for g in groups]
+        else:  # 机构>2 时并成 2 组（信银单独，其余合并），保证固定 2 组不超宽
+            parts = [groups[0][1], [p for _, g in groups[1:] for p in g]]
+        for part in parts:
+            out.append((day, part))  # 表头沿用同一日期，不动
+    return out
+
+
 def full_window_lanes(products, base_date):
     """E154：按底稿 window（含今天 7 个工作日）生成完整泳道，空日期保留「无新品」占位，
     与线上新品预告模块逐列对齐。"""
@@ -700,6 +736,7 @@ def main():
     date_compact = base_date.replace("-", "")
     # E154：图片泳道逐列对齐线上新品预告模块（含空日期列）；文案仍只分段非空的募集日
     lane_rows = group_lanes(products)  # E155：删除无新品泳道，只画有产品的日期列
+    lane_rows = split_wide_lanes(lane_rows)  # E274：单泳道>5只按机构拆2组，表头/日期不变
     total_pages = 1
 
     def expected_names():
