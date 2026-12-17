@@ -274,6 +274,69 @@ class ChinawealthFallbackTests(unittest.TestCase):
         self.assertIn("Z7001626001160", st.get("cw_pending_regs", set()))
 
 
+class EarlySkipChinawealthTests(unittest.TestCase):
+    """E279：早间极速轮对披露滞后机构跳过中国理财网，避免白撞触发验证限流。
+
+    12-17 早间 41 只兜底、耗尽 600s 预算的根因：早间 08:0x 窗口里中银/交银/中邮/
+    光大/民生尚未挂出 T-1，逐级降级必走到理财网白撞一次；理财网更是 T+2 展示。
+    """
+
+    def _state(self, cw_fetch, early, budget=3):
+        return {
+            "ecd_reg": {}, "alias": {}, "cmap": {}, "cash_nav": {},
+            "excluded": [], "bocom": {}, "psbc": {},
+            "by_name": {}, "by_ecd": {}, "ident_idx": {}, "loose_idx": {},
+            "cw_budget": budget, "cw_gap": 0, "cw_calls": 0,
+            "cw_blocked": 0, "cw_stop": False, "cw_fetch": cw_fetch,
+            "early_session": early,
+        }
+
+    def test_early_skips_chinawealth_for_lag_org(self):
+        """早间轮 + 披露滞后机构（光大）-> 绝不调用理财网。"""
+        calls = []
+
+        def fake_fetch(reg):
+            calls.append(reg)
+            return ([{"date": "2026-12-16", "nav": 1.0026}], {})
+
+        st = self._state(fake_fetch, early=True)
+        x = {"name": "光大理财阳光金乐盈日开31号", "short": "阳光金乐盈日开31号",
+             "orgShort": "光大理财"}
+        ng.find_source(x, "2026-12-14", 1.0024, "Z7001426002797", st)
+        self.assertEqual(calls, [])            # 早间轮绕过理财网
+        self.assertEqual(st["cw_budget"], 3)   # 额度未被消耗
+
+    def test_early_keeps_chinawealth_for_non_lag_org(self):
+        """早间轮但机构不在滞后组（招银）-> 仍照常查理财网，不误伤。"""
+        calls = []
+
+        def fake_fetch(reg):
+            calls.append(reg)
+            return ([{"date": "2026-12-16", "nav": 1.0026}], {})
+
+        st = self._state(fake_fetch, early=True)
+        x = {"name": "招银理财招睿增鑫30天持有期4号", "short": "招睿增鑫30天4号",
+             "orgShort": "招银理财"}
+        hit, src, _ = ng.find_source(x, "2026-12-14", 1.0022,
+                                     "Z7001626001126", st)
+        self.assertEqual(calls, ["Z7001626001126"])
+        self.assertEqual(hit, ("2026-12-16", 1.0026))
+
+    def test_non_early_keeps_chinawealth_for_lag_org(self):
+        """非早间轮（晚轮 FAST_PUSH 非 true）-> 滞后机构也照查，覆盖面不变。"""
+        calls = []
+
+        def fake_fetch(reg):
+            calls.append(reg)
+            return ([{"date": "2026-12-16", "nav": 1.0026}], {})
+
+        st = self._state(fake_fetch, early=False)
+        x = {"name": "光大理财阳光金乐盈日开31号", "short": "阳光金乐盈日开31号",
+             "orgShort": "光大理财"}
+        ng.find_source(x, "2026-12-14", 1.0024, "Z7001426002797", st)
+        self.assertEqual(calls, ["Z7001426002797"])
+
+
 class ManualOverrideTests(unittest.TestCase):
     """E210：官方截图人工核实净值必须双锁、可复现、不猜数、不再每天报人工。
 

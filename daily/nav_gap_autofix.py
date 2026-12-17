@@ -148,6 +148,24 @@ def manual_override_points(x, reg, state):
 # 未同步本白名单，site_source_hit 直接跳过，adapter「写了不生效」。
 SITE_ORG_PREFIXES = ("农银", "信银", "兴银", "民生", "中邮", "浦银", "交银")
 
+# E279（2026-12-17）：早间极速轮对「次日上午才披露 T-1」的机构跳过中国理财网兜底。
+# 这些机构（中银/交银/中邮/光大/民生）在 08:0x 早间窗口必然还没挂出 T-1，而中国
+# 理财网是 T+1 报送、T+2 展示更慢；逐级降级走到理财网只会白撞一次并触发人机验证
+# 限流（12-17 早间 41 只兜底即此故）。晚轮（FAST_PUSH 非 true）与 09:00 之后的
+# 外部 dispatch 仍照常查理财网，覆盖面不受影响。
+EARLY_SKIP_CW_ORGS = ("中银", "交银", "中邮", "光大", "民生")
+
+
+def early_skip_cw(x, state):
+    """E279：早间极速轮且机构属披露滞后组时，跳过中国理财网兜底（True=跳过）。
+
+    state 无 early_session 键（回归测试 / 非早间轮）时返回 False，行为与既有一致。
+    """
+    if not state.get("early_session"):
+        return False
+    org = str(x.get("orgShort") or "")
+    return any(org.startswith(w) for w in EARLY_SKIP_CW_ORGS)
+
 
 def site_source_hit(x, cur, curnav, state=None):
     """E225：从理财子官网 adapter 取最新点，返回 ((date,nav), 来源标签)。
@@ -328,7 +346,8 @@ def find_source(x, cur, curnav, reg, state):
     #    招银/浦银/光大等非建行代销产品不在 NLC165 列表里，常规源全部落空时
     #    必须查理财网，否则会把「理财网已披露 T-1」误判成 SOURCE_LAG。
     #    受 state 的额度/连续验证失败计数保护（见 main 的 --cw-max）。
-    if reg and state.get("cw_budget", 0) > 0 and not state.get("cw_stop"):
+    if (reg and state.get("cw_budget", 0) > 0 and not state.get("cw_stop")
+            and not early_skip_cw(x, state)):
         try:
             cw = state.get("cw_fetch")
             if cw is None:
@@ -431,6 +450,10 @@ def main():
         # E222：按数据源新鲜度逐级抓取——到 T-1 立即收口，未到则继续找下一个源，
         # 全源遍历完取能抓到的最新候选落地。回归测试的 state 无这两键，行为不变。
         "target": t1, "collect_best": True,
+        # E279（2026-12-17）：早间极速轮（FAST_PUSH=true，08:00-08:59 窗口）标记。
+        # 对披露滞后机构跳过中国理财网兜底，避免白撞触发人机验证限流。
+        # 回归测试的 state 无此键 -> .get() 取 None（falsy），行为不变。
+        "early_session": (os.environ.get("FAST_PUSH") or "").strip().lower() == "true",
     }
     print("唯一源注册表 %d 条 / 现金类专用 %d 条 / 排除 %d 条" %
           (len(state["ecd_reg"]), len(state["cash_nav"]), len(state["excluded"])), flush=True)

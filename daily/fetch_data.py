@@ -18,7 +18,10 @@ DATA_JS = ROOT / "assets" / "data.js"
 CONFIG = Path(__file__).resolve().parent / "sources_config.json"
 STATS = Path(__file__).resolve().parent / "stats.json"
 CN = timezone(timedelta(hours=8))
-FALLBACK = "中国理财网"
+# E279（2026-12-17）：本轮各源都没给出「最新日期」时，最新点其实是库内既有数据，
+# 默认来源名不能误标成「中国理财网」（曾把库内日期错误归因到理财网）。改为中性标签；
+# 只有本轮真正从理财网取到该日期时才由下方 sources.label 标「中国理财网」。
+FALLBACK = "库内存量"
 
 
 def load_data():
