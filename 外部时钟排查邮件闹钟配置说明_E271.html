@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>外部时钟排查邮件闹钟配置说明 · E271 · cron-job.org</title>
+<style>
+  :root{--bg:#f5f7fa;--card:#fff;--ink:#1f2937;--sub:#6b7280;--line:#e5e7eb;--new:#059669;--warn:#b45309;--accent:#2563eb}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,"PingFang SC","Microsoft YaHei",Segoe UI,sans-serif;line-height:1.7}
+  .wrap{max-width:960px;margin:0 auto;padding:28px 20px 60px}
+  header{background:linear-gradient(135deg,#1e3a8a,#2563eb);color:#fff;border-radius:14px;padding:26px 28px;box-shadow:0 6px 20px rgba(37,99,235,.18)}
+  header h1{margin:0 0 6px;font-size:24px}
+  header .meta{opacity:.9;font-size:13px}
+  .badge{display:inline-block;background:rgba(255,255,255,.18);border-radius:20px;padding:2px 12px;margin-right:8px;font-size:12px}
+  section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px 22px;margin-top:18px;box-shadow:0 1px 3px rgba(0,0,0,.04)}
+  h2{font-size:18px;margin:0 0 12px;padding-left:10px;border-left:4px solid var(--accent)}
+  h3{font-size:15px;margin:18px 0 8px;color:var(--accent)}
+  p{margin:8px 0}
+  .lead{background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;padding:14px 16px;color:#1e40af}
+  .warn{background:#fffbeb;border:1px solid #fde68a;border-radius:10px;padding:14px 16px;color:var(--warn)}
+  .ok{background:#ecfdf5;border:1px solid #a7f3d0;border-radius:10px;padding:14px 16px;color:#065f46}
+  table{width:100%;border-collapse:collapse;margin:10px 0;font-size:13px}
+  th,td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+  th{background:#f3f4f6;font-weight:600}
+  .tag{display:inline-block;border-radius:6px;padding:1px 8px;font-size:11px;font-weight:600;color:#fff}
+  .tag.new{background:var(--new)}
+  .job{border:1px solid var(--line);border-left:4px solid var(--new);border-radius:8px;padding:14px 16px;margin:12px 0;background:#fafafa}
+  .job h4{margin:0 0 8px;font-size:15px}
+  .kv{display:grid;grid-template-columns:100px 1fr;gap:4px 10px;font-size:13px}
+  .kv .k{color:var(--sub);font-weight:600}
+  pre{background:#0f172a;color:#e2e8f0;border-radius:8px;padding:12px 14px;overflow-x:auto;font-size:12px;margin:8px 0 0;white-space:pre-wrap;word-break:break-all}
+  code{background:#f1f5f9;border-radius:4px;padding:1px 6px;font-size:12px;color:#0f172a}
+  ol,ul{padding-left:22px}
+  li{margin:5px 0}
+  .foot{color:var(--sub);font-size:12px;text-align:center;margin-top:24px}
+  .hl{background:#dcfce7;padding:1px 5px;border-radius:4px}
+  .step{background:#fff;border:1px solid var(--line);border-radius:8px;padding:10px 14px;margin:8px 0}
+  .step b{color:var(--accent)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>排查邮件「外部闹钟」配置说明</h1>
+    <div class="meta"><span class="badge">E271</span><span class="badge">2026-12-17</span>cron-job.org · 每日 06:00 唤起床底排查报告邮件</div>
+  </header>
+
+  <section>
+    <h2>✅ 代码侧已全部就绪</h2>
+    <p class="ok">本 <span class="hl">E271</span> 已把新 job 完整写入 <code>tools/cloud_clock.py</code>（第 8 个 job）、同步 SOP 图 <code>data-bjt="06:00"</code>、守卫标记、7 条回归断言，并已用本地令牌真实 dispatch 目标工作流实测 <strong>HTTP 204</strong>。<strong>唯一剩下的一步</strong>是在 cron-job.org 网页把这个 job 建出来并启用——下方给出逐项可照抄参数。</p>
+    <p class="warn">本会话没有 cron-job.org 账号凭据 / 浏览器操作能力，<strong>无法代你在网页点建</strong>。这一步只能由你本人登录完成（约 3 分钟），其余全部已搞定。</p>
+  </section>
+
+  <section>
+    <h2>一、为什么加这个闹钟</h2>
+    <div class="lead">
+      12-17 早上你没收到排查邮件。核查发现发件本身没问题（邮箱、密码、程序都好，前一天还成功发过），问题是<span class="hl">没有一路去按"发送"按钮</span>：本机定时任务近两周没按时跑、云端定时今早丢事件、最后的备用看门狗早已被改成只记账不出手——三层全空。
+    </div>
+    <p>这个新 job 走 <strong>cron-job.org 国际云端时钟</strong>，完全不依赖你的电脑是否开机、也不依赖 GitHub 自带定时（它偶尔丢事件）。它每天北京时间 <strong>06:00</strong> 准时触发云端全站排查并把报告邮件发到你邮箱。重复触发也不会重复发——同一天只发一封（当日闸门 + 串行队列双重保险）。</p>
+    <p>⚠️ 这个闹钟<span class="hl">只发排查报告邮件</span>，和收益长图、新品预告的微信推送互不影响，不会多推微信。</p>
+  </section>
+
+  <section>
+    <h2>二、新建 job 参数（逐项照抄）</h2>
+    <p>登录 <code>cron-job.org</code> → <strong>Create cronjob</strong>，按下面填。<strong>时区务必选 Asia/Shanghai</strong>（选成 UTC 会提前 8 小时）。</p>
+
+    <div class="job">
+      <h4>CJC-BUGCHECK-DAILY <span class="tag new">E271 新增</span></h4>
+      <div class="kv">
+        <div class="k">Title</div><div><code>CJC-BUGCHECK-DAILY</code></div>
+        <div class="k">Schedule</div><div><code>0 6 * * *</code>（Every day at 06:00，时区 Asia/Shanghai）</div>
+        <div class="k">URL</div><div><code>https://api.github.com/repos/tristarowe/wealth-dashboard/actions/workflows/bugcheck-cloud.yml/dispatches</code></div>
+        <div class="k">Method</div><div><code>POST</code></div>
+        <div class="k">Body</div><div><code>{"ref":"main"}</code> —— <strong style="color:#b45309">只能有 ref，不能加 inputs</strong></div>
+      </div>
+      <pre>Request method : POST
+URL            : https://api.github.com/repos/tristarowe/wealth-dashboard/actions/workflows/bugcheck-cloud.yml/dispatches
+Body           : {"ref":"main"}
+
+Request headers（点 Advanced / Headers 逐条添加）:
+  Authorization        : Bearer github_pat_你的专用令牌
+  Accept               : application/vnd.github+json
+  Content-Type         : application/json
+  X-GitHub-Api-Version : 2022-11-28</pre>
+      <p class="warn" style="margin-top:10px"><strong>Body 千万别加 inputs</strong>：<code>bugcheck-cloud.yml</code> 的 <code>workflow_dispatch</code> 没有定义任何输入，多传字段会返回 <strong>422</strong>（E263 踩过这个坑）。<code>{"ref":"main"}</code> 就是完整正确的 body。</p>
+    </div>
+
+    <div class="warn">
+      <strong>令牌</strong>：沿用 E134 建好的 fine-grained token（<code>cron-job-morning</code>，仅授权 wealth-dashboard 的 Actions 读写）。不要用全权限老令牌填第三方。每个 job 在编辑页 Notifications 里开启失败通知（邮件/Webhook），cron-job.org 自己宕机时你能第一时间知道。
+    </div>
+  </section>
+
+  <section>
+    <h2>三、建好后如何验证（3 步）</h2>
+    <div class="step"><b>① 存完刷新复核</b>：Save 后刷新页面，确认标题、时间 06:00、Enable 开启、body 都是 <code>{"ref":"main"}</code> 且已持久化（cron-job.org 受控表单有保存回退坑，E263）。</div>
+    <div class="step"><b>② TEST RUN 见 204</b>：编辑页点 <strong>Execute now</strong>，应返回 <strong>HTTP 204 No Content</strong>——GitHub 接受触发的成功响应。</div>
+    <div class="step"><b>③ 本机核对</b>：约 1–2 分钟后在本仓库跑 <code>python tools/cloud_clock.py --check-bugcheck</code>，应看到今天 06:00 后的 bugcheck-cloud run；次日 06:15 左右查收排查邮件。</div>
+    <p>也可本机 <code>python tools/cloud_clock.py --test-bugcheck</code> 立即真实触发一次验证（今天已推过邮件，当日闸门会拦住重复发送，不会重复打扰你）。</p>
+  </section>
+
+  <section>
+    <h2>四、重复触发为什么安全</h2>
+    <table>
+      <tr><th>层</th><th>去重机制</th><th>效果</th></tr>
+      <tr><td>并发队列</td><td>concurrency group <code>bugcheck-cloud</code>，<code>cancel-in-progress:false</code></td><td>多个 run 串行排队，不互相取消</td></tr>
+      <tr><td>推送闸门</td><td>cloud_bugcheck 的 push_once <code>bugcheck</code> 当日标记</td><td>一天只发一封排查邮件，后到的 run 读到标记静默</td></tr>
+      <tr><td>闹钟 vs 原生</td><td>外部 06:00 闹钟 + GitHub 原生 09:00 cron 互为冗余</td><td>谁先跑到谁发，另一个自动跳过，无重复邮件</td></tr>
+    </table>
+  </section>
+
+  <div class="foot">生成于 2026-12-17 · E271 排查邮件外部闹钟 · 详见 抓取规则.md v2026-12-17.4 / tools/BUG_REGRESSION.md E271 / 历史Bug汇总与分析.md</div>
+</div>
+</body>
+</html>

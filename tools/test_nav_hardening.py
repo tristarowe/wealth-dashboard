@@ -1829,5 +1829,89 @@ class E270SopSyncTests(unittest.TestCase):
         self.assertIn("check_sop_sync()", bc[bc.find("def run_checks"):])
 
 
+class E271BugcheckAlarmTests(unittest.TestCase):
+    """E271：排查报告邮件外部闹钟——CJC-BUGCHECK-DAILY 每日 06:00 dispatch bugcheck-cloud。
+
+    根治 12-17 早间排查邮件漏发（本地 automation + GitHub cron + watchdog 三重失效）。
+    外部时钟不丢事件，06:00 准时唤起云端全站排查并发报告邮件。
+    """
+
+    def _src(self, rel):
+        return (ROOT / rel).read_text(encoding="utf-8")
+
+    def test_E271_bugcheck_job_exists(self):
+        src = self._src("tools/cloud_clock.py")
+        self.assertIn("CJC-BUGCHECK-DAILY", src, "缺少排查邮件闹钟 job")
+        self.assertIn("PAYLOAD_BUGCHECK", src)
+
+    def test_E271_bugcheck_cron_is_0600(self):
+        """闹钟必须每日北京时间 06:00 触发。"""
+        src = self._src("tools/cloud_clock.py")
+        self.assertIn('"0 6 * * *"', src, "排查闹钟 cron 必须是 06:00")
+        self.assertIn('bjt="06:00"', src)
+
+    def test_E271_bugcheck_dispatches_cloud_workflow(self):
+        """闹钟指向 bugcheck-cloud.yml（云端全站排查+邮件），非 daily-fetch。"""
+        src = self._src("tools/cloud_clock.py")
+        block = src[src.find("CJC-BUGCHECK-DAILY"):]
+        block = block[:block.find("]")] if "]" in block else block
+        self.assertIn('wf="bugcheck-cloud.yml"', block,
+                      "排查闹钟未 dispatch bugcheck-cloud.yml")
+
+    def test_E271_bugcheck_payload_only_ref(self):
+        """payload 只能有 ref——bugcheck-cloud 无 inputs，传多余会 422（E263）。"""
+        src = self._src("tools/cloud_clock.py")
+        self.assertIn('PAYLOAD_BUGCHECK = {"ref": "main"}', src,
+                      "排查闹钟 payload 必须只有 ref，多余 inputs 会 422")
+
+    def test_E271_bugcheck_test_entrypoint(self):
+        src = self._src("tools/cloud_clock.py")
+        self.assertIn("--test-bugcheck", src)
+        self.assertIn("--check-bugcheck", src)
+        self.assertIn("def check_bugcheck", src)
+
+    def test_E271_sop_marked_0600(self):
+        """SOP 图必须有 06:00 标记，否则 check_sop_sync 拒推。"""
+        sop = self._src("每日任务SOP时间轴.html")
+        self.assertIn('data-bjt="06:00"', sop)
+        self.assertIn("CJC-BUGCHECK-DAILY", sop)
+
+    def test_E271_guard_registered(self):
+        marks = json.loads(self._src("tools/code_guard_marks.json"))
+        self.assertIn("CJC-BUGCHECK-DAILY", marks["protected"]["tools/cloud_clock.py"])
+        self.assertIn('"0 6 * * *"', marks["protected"]["tools/cloud_clock.py"])
+        self.assertIn('data-bjt="06:00"', marks["protected"]["每日任务SOP时间轴.html"])
+
+
+class E271NineAmDropTodayTests(unittest.TestCase):
+    """E271（2026-12-17）：微信 9 点后推送的建行新品图一律剔除当日泳道。"""
+
+    def test_default_threshold_is_9am(self):
+        """默认保留今日泳道阈值必须是 hour<9（原 E171 的 hour<18 已收紧）。"""
+        xs = (ROOT / "daily" / "xhs_note.py").read_text(encoding="utf-8")
+        self.assertIn("E271", xs)
+        main = xs[xs.index("def main("):]
+        # 关键不变量：默认阈值 9 点，不能再回退到 18
+        self.assertIn("now_bj.hour < 9", main)
+        self.assertNotIn("now_bj.hour < 18", main)
+        self.assertIn("keep_today = args.keep_today or (base_date == today_str() and now_bj.hour < 9)", main)
+
+    def test_drop_today_still_forces_exclusion(self):
+        """--drop-today 强制剔除仍保留（与 9 点默认叠加）。"""
+        xs = (ROOT / "daily" / "xhs_note.py").read_text(encoding="utf-8")
+        main = xs[xs.index("def main("):]
+        self.assertIn("if args.drop_today:", main)
+        self.assertIn("keep_today = False", main)
+        # --keep-today 仍可显式保留（补跑/验证用）
+        self.assertIn('add_argument("--keep-today"', xs)
+
+    def test_morning_main_run_unaffected(self):
+        """早间主轮 daily-fetch 仍用默认参数（hour<9 保留今日新品，抢购主角不丢）。"""
+        wf = (ROOT / ".github" / "workflows" / "daily-fetch.yml").read_text(encoding="utf-8")
+        self.assertIn("python daily/xhs_note.py || true", wf)
+        self.assertNotIn("python daily/xhs_note.py --drop-today", wf)
+        self.assertNotIn("python daily/xhs_note.py --keep-today", wf)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

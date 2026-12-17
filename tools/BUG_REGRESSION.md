@@ -1387,3 +1387,11 @@
 - **防"忘更新"机制**：新增 `tools/check_sop_sync.py`——**信任根取自配置源码**（所有 workflow 的 `cron:`、cloud_clock.py 的 JOBS `bjt=`、newprod/morning watchdog 窗口起点），UTC cron 换算成北京（小时+8分钟不变），逐一核对 SOP 图 `data-bjt` 标记是否覆盖；缺失即 FAIL。接入两道门禁：`.githooks/pre_push_guard.py`（推送前）+ `daily/cloud_bugcheck.py:check_sop_sync()`（每日09:00排查）。SOP 图本身加入受保护清单（防被删使校验失效）。
 - **验证**：正向校验 OK；反向模拟改 newprod cron 为 `5 4`（北京12:05）→ 校验立即报"缺少时间点 12:05"（证明能抓出漏更新）；编译 OK；回归 142→148（新增 E270 6 条：图存在/校验器存在/当前同步/UTC换算/关键标记/两道门禁）；SOP 图 4 标记 + 守卫清单标记全命中；cloud_bugcheck 独立跑 check_sop_sync → OK。
 - **勿回退**：① 调整任何 cron / 外部时钟 job / 看门狗窗口 / workflow 步骤时长后，**必须同步更新 `每日任务SOP时间轴.html`**（改 data-bjt 标记或正文），否则 pre-push 与每日排查会拦下；② `check_sop_sync.py` 的时间点必须从配置源码动态抽取，**不得改成硬编码固定值**（否则新增任务漏检）；③ 两道门禁（pre-push + cloud_bugcheck）不得摘除；④ SOP 图的 data-bjt 口径与北京时间一致（UTC 小时+8、分钟不变、跨天取模），weekly 用 `03:00` 不用「周日03:00」。
+
+## E271（2026-12-17）：排查报告邮件漏发——三重调度失效致无人 dispatch，新增外部闹钟兜底
+- **用户诉求**：「今早没人去按『发送』按钮 → 新增一个外部闹钟应对这个问题」（引用排查结论，要求给每日排查邮件加外部闹钟兜底）。
+- **根因（延续 12-17 早间核查）**：发件链路配置完好（6 SMTP Secret 齐全、闸门未锁、12-16 实测送达），但当天没有任何一路 dispatch 邮件——① 本地 WorkBuddy 06:00 automation（adae950f）近两周未按时触发；② GitHub 原生 bugcheck-cloud 09:00 cron 丢事件（E261）；③ bugcheck-watchdog 自 11-26 阉割成只记日志不补发。三层全空。
+- **修复**：外部时钟 cron-job.org 从 7→8 job，新增 **CJC-BUGCHECK-DAILY**（每日北京 06:00，`0 6 * * *`，dispatch `bugcheck-cloud.yml`，payload 仅 `{"ref":"main"}`）。借外部时钟不丢事件、不依赖本机开机/GitHub cron 的特性，准时唤起云端全站排查并发出报告邮件。新增 `cloud_clock.py --test-bugcheck` / `--check-bugcheck`；新增配置说明 `外部时钟排查邮件闹钟配置说明_E271.html`；SOP 图加 `data-bjt="06:00"` 节点。
+- **验证**：py_compile OK；回归 148→155（新增 E271 7 条：job 存在/cron=06:00/dispatch bugcheck-cloud/payload 仅 ref/入口/SOP 标记/守卫登记）；SOP 同步校验 + workflow 配置硬校验均 OK；`--test-bugcheck` 真实 dispatch 实测 **HTTP 204**（目标 workflow 可被唤起）。
+- **勿回退**：① payload **只能 `{"ref":"main"}`**——bugcheck-cloud 的 workflow_dispatch 无 inputs，传多余 inputs 会 422（E263）；② 该闹钟触发的是**邮件报告**，与收益长图/新品预告微信推送互不影响，不得改成会推微信的 workflow；③ 重复 dispatch 由 concurrency group `bugcheck-cloud` 串行 + cloud_bugcheck 的 push_once `bugcheck` 当日闸门去重（一天一封），勿摘闸门；④ 网页 job 时区必须 Asia/Shanghai，`0 6` 才是北京 06:00；⑤ 新增/改 job 后必须同步 `每日任务SOP时间轴.html` 的 data-bjt 标记（E270）。
+- **运维待办（用户操作）**：cron-job.org 网页实体 job 需按 `外部时钟排查邮件闹钟配置说明_E271.html` 新建并启用（本会话无浏览器/无 cron-job.org 凭据，无法代建）；建后 TEST RUN 见 204、开失败通知；代码侧配置与验证已全部就绪。

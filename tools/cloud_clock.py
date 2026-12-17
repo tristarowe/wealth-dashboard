@@ -25,6 +25,16 @@ API，完全绕开本机与 GitHub cron。重复触发是安全的（详见下�
     21:50 原生与 21:55 兜底都只更数据不推，重复由 nav-data 组串行 +「无数据变化」
     快速结束去重，安全。
 
+2026-12-17 E271 扩展：扩到 8 个 job——
+  · CJC-BUGCHECK-DAILY（E271 新增）：每日 06:00 dispatch bugcheck-cloud.yml，
+    给「每日全站排查 + 排查报告邮件」加外部闹钟。根治 12-17 早间排查邮件漏发：
+    本地 WorkBuddy automation 06:00 未按时触发 + GitHub 原生 09:00 cron 丢事件 +
+    watchdog 只记日志三重失效，导致当天没有任何一路 dispatch 邮件。外部时钟不依赖
+    本机与 GitHub cron，06:00 准时唤起云端全站排查并发出报告邮件。
+    payload 只需 {"ref":"main"}——bugcheck-cloud.yml 的 workflow_dispatch 无 inputs，
+    传多余 inputs 会 422（E263 教训）。重复 dispatch 安全：concurrency group
+    bugcheck-cloud 串行 + cloud_bugcheck 的 push_once bugcheck 当日闸门，一天只发一封。
+
 去重（重复 dispatch 安全）：
   - 净值：concurrency group=nav-data + queue:max 串行化；「无数据变化」快速结束；
     E128 推送标记保证一天只推一次三连推。
@@ -42,6 +52,8 @@ API，完全绕开本机与 GitHub cron。重复触发是安全的（详见下�
   python tools/cloud_clock.py --test-newprod   # 真实 dispatch 一次新品哨兵（验证配置）
   python tools/cloud_clock.py --test-watchdog  # 真实 dispatch 一次 nav-ccb 看门狗（验证配置）
   python tools/cloud_clock.py --test-evening   # 真实 dispatch 一次晚轮兜底（验证配置，skip_push 静默）
+  python tools/cloud_clock.py --test-bugcheck  # 真实 dispatch 一次排查邮件闹钟（验证配置）
+  python tools/cloud_clock.py --check-bugcheck # 查询今天 06:00 后 bugcheck-cloud 的 run
 """
 import json
 import os
@@ -68,6 +80,9 @@ PAYLOAD_WATCHDOG = {"ref": "main", "inputs": {"limit": "26"}}
 # 晚轮兜底载荷（E265）：skip_push=true 显式静默——只更新数据、不生成图、不推微信。
 # 21:50 原生晚轮靠 notify.py 夜间门禁不推；外部兜底用 skip_push 双保险，绝不会误推。
 PAYLOAD_EVENING = {"ref": "main", "inputs": {"skip_push": "true", "wait_for_nav": "false"}}
+# 排查邮件闹钟载荷（E271）：bugcheck-cloud.yml 的 workflow_dispatch 无 inputs，
+# 只能传 ref，传多余 inputs 会 422（E263 教训）。重复触发由 push_once 当日闸门去重。
+PAYLOAD_BUGCHECK = {"ref": "main"}
 
 # 每个 job: name / cron(北京时间) / bjt / role / wf / payload
 # 时间按 E134 实测设计：云端 dispatch 排队仅 3–8 秒，抓取整轮 ~4 分钟；
@@ -95,6 +110,9 @@ JOBS = [
     dict(name="CJC-EVENING", cron="55 21 * * *", bjt="21:55",
          role="晚间净值兜底（dispatch daily-fetch.yml，skip_push=true 静默只更数据，E265）",
          wf=WF, payload=PAYLOAD_EVENING),
+    dict(name="CJC-BUGCHECK-DAILY", cron="0 6 * * *", bjt="06:00",
+         role="排查报告邮件闹钟（每日 06:00 dispatch bugcheck-cloud.yml，全站排查+邮件，E271）",
+         wf="bugcheck-cloud.yml", payload=PAYLOAD_BUGCHECK),
 ]
 
 
@@ -145,7 +163,8 @@ def show_config():
     print("=" * 72)
     print("cron-job.org 云端定时器配置（时区统一选 Asia/Shanghai，共 %d 个 job）" % len(JOBS))
     print("=" * 72)
-    print("前 2 个为早间净值（E134/E135 原有，勿改）；中间 4 个为 E262 新增；末 1 个为 E265 晚轮兜底。\n")
+    print("前 2 个为早间净值（E134/E135 原有，勿改）；中间 4 个为 E262 新增；"
+          "倒数第 2 个为 E265 晚轮兜底；末 1 个为 E271 排查邮件闹钟。\n")
     for j in JOBS:
         print("-" * 72)
         print("Title      :", j["name"])
@@ -165,8 +184,8 @@ def show_config():
     print("   Permissions 只开 Actions: read and write，有效期设最长，随时可撤销。")
     print("2. 同一 workflow 的多个 job 错峰互为冗余；重复 dispatch 由各自基线去重，安全。")
     print("3. 用 --header 打印本机现有令牌的完整 header（勿贴到公开场合）。")
-    print("4. --check 查早间净值 run；--check-newprod 查今天新品三时段 run。")
-    print("5. --test / --test-newprod / --test-watchdog 立即验证对应 job（HTTP 204 成功）。")
+    print("4. --check 查早间净值 run；--check-newprod 查新品三时段；--check-bugcheck 查排查闹钟 run。")
+    print("5. --test / --test-newprod / --test-watchdog / --test-evening / --test-bugcheck 立即验证（204 成功）。")
     print("6. 务必给每个 job 开启失败通知（邮件/Webhook），否则 cron-job.org 自身静默")
     print("   宕机时你只能等次日才发现又晚了。")
 
@@ -219,6 +238,10 @@ def check_newprod():
     return _check_workflow("newprod-watch.yml", 10, "newprod-watch（新品三时段）")
 
 
+def check_bugcheck():
+    return _check_workflow("bugcheck-cloud.yml", 6, "bugcheck-cloud（排查邮件闹钟）")
+
+
 def _test_job(name):
     job = next((j for j in JOBS if j["name"] == name), None)
     if job is None:
@@ -243,6 +266,10 @@ def main():
         return check()
     if "--check-newprod" in sys.argv:
         return check_newprod()
+    if "--check-bugcheck" in sys.argv:
+        return check_bugcheck()
+    if "--test-bugcheck" in sys.argv:
+        return _test_job("CJC-BUGCHECK-DAILY")
     if "--test-newprod" in sys.argv:
         return _test_job("CJC-NEWPROD-1")
     if "--test-watchdog" in sys.argv:
