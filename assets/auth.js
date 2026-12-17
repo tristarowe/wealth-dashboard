@@ -76,20 +76,61 @@
   function isLogin() { return !!token(); }
 
   function parseErr(r, d) {
+    var code = d && (d.error_code || d.code);
+    if (code === 'invalid_credentials') return new Error('邮箱或密码不正确');
+    if (code === 'email_not_confirmed') return new Error('邮箱尚未验证，请先在邮箱中完成验证');
     var m = (d && (d.msg || d.message || d.error_description || d.error)) || ('HTTP ' + r.status);
     return new Error(String(m));
   }
 
-  function postToken(body) {
-    return fetch(url + '/auth/v1/token?grant_type=' + body.grant_type, {
+  /* E267：移动网络 / 微信内置浏览器里 supabase.co 可能长时间无响应，原先 fetch 无超时，
+     点「登录」会一直卡在「登录中…」不出结果。这里加 12s 超时并在网络类错误上重试一次，
+     超时/断网给出可操作的中文提示，避免无限转圈。 */
+  var TIMEOUT_MS = 12000;
+
+  function fetchTimeout(u, opts, ms) {
+    var o = { method: opts.method, headers: opts.headers, body: opts.body };
+    var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    if (ctrl) {
+      o.signal = ctrl.signal;
+      var p = fetch(u, o);
+      var t = setTimeout(function () { ctrl.abort(); }, ms);
+      return p.then(function (r) { clearTimeout(t); return r; },
+        function (e) { clearTimeout(t); throw e; });
+    }
+    /* 无 AbortController（旧 webview）：用计时竞速兜底，保证不会无限等待 */
+    return Promise.race([fetch(u, o), new Promise(function (_, rej) {
+      setTimeout(function () { var e = new Error('timeout'); e.name = 'AbortError'; rej(e); }, ms);
+    })]);
+  }
+
+  function isNetErr(e) {
+    return !!e && (e.name === 'AbortError' || e.name === 'TypeError' ||
+      /Failed to fetch|NetworkError|timeout/i.test(e.message || ''));
+  }
+
+  function friendlyNetErr() {
+    return new Error('无法连接云端服务：当前网络可能受限或超时，请切换网络（WiFi / 移动数据）后重试');
+  }
+
+  function postTokenOnce(body) {
+    return fetchTimeout(url + '/auth/v1/token?grant_type=' + body.grant_type, {
       method: 'POST',
       headers: { apikey: anon, 'Content-Type': 'application/json' },
       body: JSON.stringify(body)
-    }).then(function (r) {
+    }, TIMEOUT_MS).then(function (r) {
       return r.json().then(function (d) {
         if (!r.ok) throw parseErr(r, d);
         return normalize(d);
       });
+    });
+  }
+
+  function postToken(body) {
+    return postTokenOnce(body).catch(function (e) {
+      if (!isNetErr(e)) throw e;
+      /* 网络类错误（超时/断连）重试一次；仍失败则换成可操作的中文提示 */
+      return postTokenOnce(body).catch(function (e2) { throw isNetErr(e2) ? friendlyNetErr() : e2; });
     });
   }
 
