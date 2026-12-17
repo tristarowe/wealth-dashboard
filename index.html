@@ -8,7 +8,7 @@
 <!-- 2026-11-24 u 首屏优化：看板脚本提前并行下载，云端域名提前握手；
      两者都不阻塞 HTML 解析，避免旧版「大库先下载完才开始拉 dashboard.js」的串行等待。 -->
 <link rel="preconnect" href="https://asqaxvrovorqfqwpgjkb.supabase.co" crossorigin>
-<link rel="preload" as="script" href="./assets/dashboard.js?v=20261217d" fetchpriority="low">
+<link rel="preload" as="script" href="./assets/dashboard.js?v=20261217f" fetchpriority="low">
 <style>
   :root{
     --bg:#f3f5f7; --card:#fff; --soft:#F9FFFF;
@@ -205,7 +205,7 @@
   /* 今日收益 / 持仓收益 之间不设分割线（2026-11-18 按需求取消） */
   /* 「数据」列：区间标签与表头下拉、数值列统一居中，避免表头居中而内容左对齐的错位 */
   #hold-table td.mlabel{font-size:12px;color:var(--muted);white-space:nowrap;padding:6px 8px;text-align:center}
-  #hold-table .th-select#hold-data-sel{text-align:center;text-align-last:center}
+  #hold-table .th-select#hold-data-sel,#hold-table .th-select.hold-data-clone-sel{text-align:center;text-align-last:center}
   #hold-table td.pwin,#hold-table td.awin{font-size:13px;font-weight:400;text-align:center}
   .lbl span{display:block;font-size:11px;color:var(--muted);white-space:nowrap}
   .th-lbl{display:block;font-size:12px;font-weight:600;color:var(--muted);margin-bottom:3px;white-space:nowrap}
@@ -897,12 +897,12 @@
     font-family:var(--font);font-size:11px;font-weight:600;color:var(--muted);line-height:1.25;
     white-space:normal;pointer-events:none}
   #hold-table th.navdate-th .th-btn.on{color:var(--accent-deep);border-color:var(--accent);font-weight:700}
-  #hold-table th.navdate-th #hold-date-sel{position:absolute;inset:0;width:100%;max-width:none;height:100%;
+  #hold-table th.navdate-th #hold-date-sel,#hold-table th.navdate-th .hold-date-clone-sel{position:absolute;inset:0;width:100%;max-width:none;height:100%;
     margin:0;padding:0;border:0;opacity:0;cursor:pointer;z-index:2}
   /* 2026-11-21：select 是 inset:0 的透明覆盖层，包壳必须同样铺满表头，
      否则包壳高度为 0、上层透明按钮点不到（净值日期筛选会失效） */
   #hold-table th.navdate-th .csel-wrap{position:absolute;inset:0;width:auto}
-  #hold-table .th-select#hold-date-sel.on{color:var(--accent-deep);border-color:var(--accent);font-weight:700}
+  #hold-table .th-select#hold-date-sel.on,#hold-table .th-select.hold-date-clone-sel.on{color:var(--accent-deep);border-color:var(--accent);font-weight:700}
   .swipe-tip{display:none;text-align:center;font-size:11.5px;color:var(--muted);margin-top:6px}
   /* 每日赎回建议 2026-12-03 E116：持仓汇总表格下方一行，结论+原因同排。
      结论产品名用蓝、原因另起一行用红字强调；金额数字纳入隐私打码（类 .sa-amt）。 */
@@ -2956,7 +2956,7 @@
             <div class="att-title">数据说明与口径（PDF）</div>
             <div class="att-sub">含全局口径、顶部指标卡、盈亏、年化口径辨析、交易、新品预告、产品库、添加产品、数据体检九组 · 更新于 2026-11-26（含份额确认日 T+1/T+2 规则）</div>
           </div>
-          <a class="btn primary" href="./assets/数据说明.pdf?v=20261217d" target="_blank" rel="noopener">点击查看</a>
+          <a class="btn primary" href="./assets/数据说明.pdf?v=20261217f" target="_blank" rel="noopener">点击查看</a>
         </div>
       </div>
     </section>
@@ -3183,9 +3183,9 @@
      「新 HTML + 旧渲染」的错位（表现为新品预告仍是拉伸甘特卡片 + 巨大原生多选框）。 -->
 <!-- 2026-11-24 u：ECharts / html2canvas 改按需加载（趋势图、导出长图才拉），
      不再让 338KB + 47KB 的库阻塞首屏；加载器分别在 dashboard.js 与本页导出逻辑内。 -->
-<script src="./assets/data.js?v=20261217d" onerror="this.onerror=null;this.src='./assets/data.js?t='+Date.now()"></script>
-<script src="./assets/risk_levels.js?v=20261217d"></script>
-<script src="./assets/transactions.js?v=20261217d"></script>
+<script src="./assets/data.js?v=20261217f" onerror="this.onerror=null;this.src='./assets/data.js?t='+Date.now()"></script>
+<script src="./assets/risk_levels.js?v=20261217f"></script>
+<script src="./assets/transactions.js?v=20261217f"></script>
 <script>
   /* 公开底稿已脱敏：只含 id+pid 的占位行供后台抓净值，不含 applyDate 等明细。
      前端渲染前剔除这类行，真实交易明细由登录后从 Supabase 云端拉取。 */
@@ -3194,32 +3194,45 @@
     if (T && T.items) T.items = T.items.filter(function (t) { return !!t.applyDate; });
   })();
 </script>
-<script src="./assets/newproducts.js?v=20261217d"></script>
-<script src="./assets/library.js?v=20261217d"></script>
-<script src="./assets/supabase-config.js?v=20261217d"></script>
-<script src="./assets/auth.js?v=20261217d"></script>
-<script src="./assets/store.js?v=20261217d" onerror="this.onerror=null;this.src='./assets/store.js?t='+Date.now()"></script>
+<script src="./assets/newproducts.js?v=20261217f"></script>
+<script src="./assets/library.js?v=20261217f"></script>
+<script src="./assets/supabase-config.js?v=20261217f"></script>
+<script src="./assets/auth.js?v=20261217f"></script>
+<script src="./assets/store.js?v=20261217f" onerror="this.onerror=null;this.src='./assets/store.js?t='+Date.now()"></script>
 <script>
   /* 先用本地缓存/内置底稿立即渲染，云端数据在后台取回后再重绘，避免等待网络白屏 */
   /* 前序脚本缺失或命中旧缓存时（STORE_READY 不存在）也照常加载看板，避免页面停在空白骨架 */
   (function () {
-    var NP_BUILD = '20261217d';
+    var NP_BUILD = '20261217f';
+    /* E281：旧缓存脚本（版本标记不匹配）已经在当前页跑过一次 init；同页再插新脚本会
+       二次初始化（双份事件监听、双份弹层、浮动表头克隆重复），表现为全站下拉筛选卡顿、
+       点不开或关不掉。改为带 _npv 时间戳整页重载一次，重载页直接以 ?t= 只加载一次新脚本。 */
+    var FORCE_TS = '';
+    var _npvM = /[?&]_npv=(\d+)/.exec(location.search);
+    if (_npvM) FORCE_TS = _npvM[1];
     function boot(msg, forced) {
       var tip = document.getElementById('boot-tip');
       if (tip && msg) { tip.textContent = msg; tip.hidden = false; }
       var s = document.createElement('script');
+      var useTs = forced || !!FORCE_TS;
       /* 带版本戳优先；若仍命中旧缓存（缺少版本标记）则以时间戳强制再拉一次，
          杜绝「新 HTML + 旧 dashboard.js」导致的新品预告错位。 */
-      s.src = forced ? './assets/dashboard.js?t=' + Date.now() : './assets/dashboard.js?v=' + NP_BUILD;
+      s.src = useTs ? './assets/dashboard.js?t=' + (FORCE_TS || Date.now()) : './assets/dashboard.js?v=' + NP_BUILD;
       s.onerror = function () {
-        if (forced) {
+        if (useTs) {
           if (tip) { tip.textContent = '看板脚本加载失败，请下拉刷新或清除浏览器缓存后重试'; tip.hidden = false; }
           return;
         }
         boot(msg, true);
       };
       s.onload = function () {
-        if (!forced && window.__NP_LAYOUT_VERSION !== NP_BUILD) { boot(msg, true); return; }
+        if (!useTs && window.__NP_LAYOUT_VERSION !== NP_BUILD) {
+          if (!FORCE_TS) {
+            location.replace(location.pathname + location.search +
+              (location.search ? '&' : '?') + '_npv=' + Date.now());
+            return;
+          }
+        }
         afterLoad();
       };
       document.body.appendChild(s);
@@ -3230,7 +3243,7 @@
       // 隐私小眼睛：dashboard.js 就绪后再加载，才能包装 DASHBOARD_REFRESH 并在渲染后套用打码
       if (!window.PRIVACY) {
         var pv = document.createElement('script');
-        pv.src = './assets/privacy.js?v=20261217d';
+        pv.src = './assets/privacy.js?v=20261217f';
         document.body.appendChild(pv);
       }
       if (!window.STORE_REFRESH || typeof window.STORE_REFRESH.then !== 'function') return;
@@ -3662,7 +3675,7 @@
       if (h2cLoading) return h2cLoading;
       h2cLoading = new Promise(function (resolve, reject) {
         var s = document.createElement('script');
-        s.src = './assets/html2canvas.min.js?v=20261217d';
+        s.src = './assets/html2canvas.min.js?v=20261217f';
         s.onload = resolve;
         s.onerror = function () { h2cLoading = null; reject(new Error('截图组件加载失败')); };
         document.head.appendChild(s);

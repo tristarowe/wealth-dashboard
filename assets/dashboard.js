@@ -1,7 +1,7 @@
 (function () {
   /* 版本标记：index.html 的 boot() 据此识别旧缓存脚本并强制以时间戳重载
      E138：产品数三处口径统一（顶部/持仓汇总/交易流水），缓存戳 20261216g */
-  window.__NP_LAYOUT_VERSION = '20261217e';
+  window.__NP_LAYOUT_VERSION = '20261217f';
   var DATA = window.REPORT_DATA;
   if (!DATA || !Array.isArray(DATA.products)) return;
 
@@ -2129,6 +2129,17 @@
       lab.classList.toggle('on', !!keep);
       lab.innerHTML = '<span>' + (keep ? mmdd(keep) : '净值<br>日期') + '</span>';
     }
+    /* E281：同步浮动表头克隆层（克隆节点已去 id，改用 class 标记），
+       否则冻结表头里净值日期下拉的选项/文字停在初始状态，点选也无法反映 */
+    Array.prototype.forEach.call(document.querySelectorAll('.hold-date-clone-sel'), function (cs) {
+      if (cs.options.length !== s.options.length) cs.innerHTML = s.innerHTML;
+      cs.value = keep;
+      cs.classList.toggle('on', !!keep);
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('.hold-date-clone-lab'), function (cl) {
+      cl.classList.toggle('on', !!keep);
+      cl.innerHTML = '<span>' + (keep ? mmdd(keep) : '净值<br>日期') + '</span>';
+    });
   }
 
   function bindDateFilter() {
@@ -4228,7 +4239,9 @@
     document.addEventListener('click', function (e) {
       if (!selPop) return;
       if (selPop.contains(e.target)) return;
-      if (e.target.closest && (e.target.closest('.sel-wrap') || e.target.closest('.ms-select-wrap'))) return;
+      /* E281：白名单必须包含 .csel-wrap（表头紧凑下拉），否则点触发器先被捕获阶段关闭、
+         冒泡阶段又重开，同键再点永远收不起来 */
+      if (e.target.closest && (e.target.closest('.sel-wrap') || e.target.closest('.csel-wrap') || e.target.closest('.ms-select-wrap'))) return;
       closeSelPop();
     }, true);
     document.addEventListener('keydown', function (e) {
@@ -7422,6 +7435,39 @@
     }
   }
 
+  /* E281：浮动表头是 cloneNode 出来的展示副本，不带原事件监听，里面的筛选下拉
+     （净值日期 / 数据 / 交易流水类型等）点了没反应；克隆的 select 还带着重复 id，
+     会污染 getElementById。这里按顺序把克隆层的筛选触发器接到原表 select 上：
+     - 弹层锚点用克隆层自己（在视口内，跟随浮动表头定位）
+     - 原 select 的选中项同步回克隆层，冻结表头文字不滞后 */
+  function bindFloatHeadControls(table, clone) {
+    var head = table.tHead;
+    if (!head) return;
+    function forward(selector, opener) {
+      var ohs = head.querySelectorAll(selector);
+      var chs = clone.querySelectorAll(selector);
+      Array.prototype.forEach.call(chs, function (ch, i) {
+        var oh = ohs[i];
+        if (!oh) return;
+        ch.addEventListener('click', function (e) {
+          e.preventDefault();
+          e.stopPropagation();
+          var os = oh.parentNode ? oh.parentNode.querySelector('select') : null;
+          if (!os) return;
+          var p = ch.parentNode;
+          var anchor = (p && p.classList && (p.classList.contains('csel-wrap') || p.classList.contains('sel-wrap'))) ? p : ch;
+          opener(os, anchor);
+        });
+      });
+    }
+    forward('.csel-hit', function (sel, anchor) { openSelPop(sel, anchor, { single: true }); });
+    forward('.ms-sel-hit', function (sel, anchor) { openSelPop(sel, anchor, { single: true }); });
+    forward('.sel-hit', function (sel, anchor) {
+      if (sel.id === 'incep-sel') openIncepPop(sel, anchor);
+      else openSelPop(sel, anchor);
+    });
+  }
+
   function buildFloatHeads() {
     FLOAT_HEADS.forEach(function (h) {
       if (h.box.parentNode) h.box.parentNode.removeChild(h.box);
@@ -7435,15 +7481,48 @@
       var box = document.createElement('div');
       box.className = 'float-head';
       box.setAttribute('aria-hidden', 'true');
-      /* cloneNode(false) 保留 id/class，表头样式才能沿用；克隆体排在 body 末尾，
-         getElementById 仍先取到原表，不影响既有逻辑 */
+      /* cloneNode(false) 保留 table 的 id/class（大量宽度/字号 CSS 依赖 #hold-table 等），
+         克隆体排在 body 末尾，getElementById 仍先取到原表；但表头内部的 id 必须剥掉，
+         否则 #hold-date-sel / #hold-data-sel 出现重复 ID，JS 取到克隆节点导致筛选失灵。
+         剥 id 前给关键节点打上 class，供 CSS 与 populateDateFilter 同步。 */
       var clone = table.cloneNode(false);
       var cg = table.querySelector('colgroup');
       if (cg) clone.appendChild(cg.cloneNode(true));
       clone.appendChild(table.tHead.cloneNode(true));
+      var cHead = clone.querySelector('thead') || clone;
+      var cDateSel = cHead.querySelector('[id="hold-date-sel"]');
+      if (cDateSel) cDateSel.classList.add('hold-date-clone-sel');
+      var cDateLab = cHead.querySelector('[id="hold-date-lab"]');
+      if (cDateLab) cDateLab.classList.add('hold-date-clone-lab');
+      var cDataSel = cHead.querySelector('[id="hold-data-sel"]');
+      if (cDataSel) cDataSel.classList.add('hold-data-clone-sel');
+      Array.prototype.forEach.call(clone.querySelectorAll('[id]'), function (el) {
+        el.removeAttribute('id');
+      });
+      bindFloatHeadControls(table, clone);
+      var syncSels = function () {
+        var osels = table.tHead.querySelectorAll('select');
+        var csels = clone.querySelectorAll('select');
+        Array.prototype.forEach.call(osels, function (os, i) {
+          var cs = csels[i];
+          if (!cs) return;
+          if (cs.options.length !== os.options.length) cs.innerHTML = os.innerHTML;
+          cs.selectedIndex = os.selectedIndex;
+        });
+      };
+      syncSels();
+      /* change 监听只挂在原表上一次（resize 会反复重建克隆层，不能每次往原 select 堆监听） */
+      if (!table.__fhChangeBound) {
+        table.__fhChangeBound = true;
+        table.addEventListener('change', function () {
+          for (var k = 0; k < FLOAT_HEADS.length; k++) {
+            if (FLOAT_HEADS[k].table === table) FLOAT_HEADS[k].sync();
+          }
+        });
+      }
       box.appendChild(clone);
       document.body.appendChild(box);
-      FLOAT_HEADS.push({ wrap: wrap, table: table, box: box, clone: clone });
+      FLOAT_HEADS.push({ wrap: wrap, table: table, box: box, clone: clone, sync: syncSels });
     });
     updateFloatHeads();
   }

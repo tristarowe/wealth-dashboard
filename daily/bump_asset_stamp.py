@@ -65,6 +65,25 @@ def bump(old, new, dry_run=False):
         txt = open(path, encoding="utf-8", errors="ignore").read()
         if old in txt:
             staged[rel] = txt.replace(old, new)
+    # E281：index 的 NP_BUILD 与 dashboard 的 __NP_LAYOUT_VERSION 必须同步到新戳。
+    # 历史事故：某一端单独改戳/漏改，boot() 判定版本不匹配 → dashboard.js 二次加载、
+    # 事件监听与弹层全部双份，全站筛选卡顿/失灵。这里强制对齐，避免再次分叉。
+    if "index.html" in staged:
+        staged["index.html"] = re.sub(
+            r"(var NP_BUILD = ')20\d{6}[a-z](';)", lambda m: m.group(1) + new + m.group(2), staged["index.html"])
+    if "assets/dashboard.js" in staged:
+        staged["assets/dashboard.js"] = re.sub(
+            r"(window\.__NP_LAYOUT_VERSION = ')20\d{6}[a-z](')", lambda m: m.group(1) + new + m.group(2), staged["assets/dashboard.js"])
+    if "tools/code_guard_marks.json" in staged:
+        staged["tools/code_guard_marks.json"] = re.sub(
+            r"(var NP_BUILD = ')20\d{6}[a-z](';)", lambda m: m.group(1) + new + m.group(2), staged["tools/code_guard_marks.json"])
+        staged["tools/code_guard_marks.json"] = re.sub(
+            r"(window\.__NP_LAYOUT_VERSION = ')20\d{6}[a-z](')", lambda m: m.group(1) + new + m.group(2), staged["tools/code_guard_marks.json"])
+    if not dry_run and "index.html" in staged and "assets/dashboard.js" in staged:
+        m1 = re.search(r"var NP_BUILD = '(20\d{6}[a-z])'", staged["index.html"])
+        m2 = re.search(r"window\.__NP_LAYOUT_VERSION = '(20\d{6}[a-z])'", staged["assets/dashboard.js"])
+        if m1 and m2 and m1.group(1) != m2.group(1):
+            raise SystemExit("版本戳不一致：index=%s dashboard=%s" % (m1.group(1), m2.group(1)))
     if staged and not dry_run:
         verify_guards(staged)
         for rel, content in staged.items():

@@ -1447,3 +1447,18 @@
 - **修复**：① `daily-fetch.yml` T-2 改单次 `timeout 360` + `--cw-max 8 --cw-gap 2`（只给无官网 adapter 的光大 6 只留额度，保留理财网兜底）；② `nav_holdings_t1.py` 新增 `NLC165_CACHE=daily/.nlc165_cache.json`、`NLC165_CACHE_TTL=3600`、`_nlc165_cache_read()/_apply()/_write()`，`pull_nlc165(gap, use_cache=True)` 命中 60min/当日/healthy/rows 达标缓存直接返回并还原全部索引全局，抓取失败不写缓存，`NLC165_CACHE=0` 可禁用，`.gitignore` 忽略缓存文件；③ `fetch_data.py` 新增 `_CW_BLOCKED`，遇「人机验证/触发网站/Captcha」立即熔断本轮剩余产品、普通失败重试 3→2、退避 5/10→3s；`sources/chinawealth.py` 子进程 timeout 240→90s。
 - **验证**：py_compile OK；回归 182→189（E280RuntimeOptimizationTests 4 条 + E280FetchDataChinawealthCircuitBreakerTests 3 条，覆盖 workflow 单次360/预算8/2、缓存读写还原与命中不联网、过期/不健康拒绝、失败不写缓存、人机验证熔断、普通失败重试2次、子进程90s）全过；守卫 a37→a38（daily-fetch 标记更新 + 新增缓存/测试/文档标记）；pre-push guard 退出 0；预计 95min→~55min。
 - **勿回退**：① 光大 6 只（已绑 ECD 无官网 adapter）仍依赖理财网，不可删 cw 兜底，只可降预算；② 缓存必须同时校验 60min TTL + 当日 + healthy + rows 下限，缺一即回源；③ 人机验证类失败必须直接熔断，禁止恢复重试/长退避；④ T-2 不得恢复 2 次×600s 打满；⑤ 缓存文件不进版本库（.gitignore）。
+
+## E281（2026-12-17）：全站下拉筛选卡顿/无法筛选根治 + 新品哨兵缓存戳不升
+
+- **背景**：用户反馈「全站的下拉筛选按钮出现卡顿异常或无法筛选，前期反馈过仍然有问题，这次必须完全解决。请排查原因并修复，特别是盈亏汇总的净值日期和产品库的」；同时「新品哨兵的抓取怎么没有抓取到更新？还是和早上的一样，明明建行有新发公告」。
+- **根因①（全站卡顿主因）**：E277 把 `assets/dashboard.js` 顶部 `__NP_LAYOUT_VERSION` 改成 `20261217e`，但 `index.html` 的 `NP_BUILD` 仍是 `20261217d`（守卫标记也各记各的），`boot()` 检测到 `window.__NP_LAYOUT_VERSION !== NP_BUILD` 就在同一页再插入一次 `dashboard.js?t=...` → 整个 IIFE 执行两遍：事件监听双份、渲染双份、弹层两套、浮动表头克隆翻倍（实测 2 次 dashboard.js 请求、6 个 `.float-head`、3 个 `#hold-date-sel`）。
+- **根因②（净值日期/表头筛选失灵）**：`buildFloatHeads()` 克隆 `thead` 时保留 `#hold-date-sel`/`#hold-data-sel`/`#hold-date-lab` 重复 id，且克隆层 `.csel-hit` 是 `cloneNode` 出来无监听的节点——冻结表头出现时点「净值日期/数据」完全没反应；`populateDateFilter()` 也只更新原表不更新克隆层。
+- **根因③（紧凑下拉关不掉）**：`beautifyFilterSelects()` 全局捕获 click 白名单只有 `.sel-wrap`/`.ms-select-wrap`，漏 `.csel-wrap`：点触发器先被捕获阶段 `closeSelPop()`、冒泡阶段又 `openSelPop()`，同键再点永远收不起来（实测 reclick 后 pop 仍为 1）。
+- **根因④（新品哨兵看起来没更新）**：14:44 那轮抓取时建行尚未发布「招银理财招睿丰和7天持有期15号」（当轮 117→34→12 无新增属实）；但该轮 `bump_asset_stamp.py` 因守卫标记过期（期望 `v=20261217c`，实际 `d`）自检失败，workflow 用 `|| true` 吞错，数据提交了但缓存戳没升，用户端更容易继续看到早上的旧缓存。
+- **修复**：
+  1. 版本戳统一 `20261217f`（index/dashboard/guard 三处一致）；`daily/bump_asset_stamp.py` 额外正则对齐 `NP_BUILD` 与 `__NP_LAYOUT_VERSION` 并在写入前校验不一致即 `SystemExit`，杜绝再次分叉。
+  2. `index.html` boot：版本不匹配不再同页二次加载脚本，改为带 `_npv=<时间戳>` `location.replace` 整页重载一次，重载页直接 `?t=` 只加载一次新脚本；保留 `window.__NP_LAYOUT_VERSION !== NP_BUILD` 守卫标记。
+  3. `dashboard.js`：捕获关闭白名单补 `.csel-wrap`；`buildFloatHeads()` 剥掉克隆内部全部 `id`（克隆前给关键节点打 `.hold-date-clone-sel/.hold-date-clone-lab/.hold-data-clone-sel`），新增 `bindFloatHeadControls()` 把克隆层 `.csel-hit/.sel-hit/.ms-sel-hit` 代理到原表 select（锚点用克隆层自身），原表 `change` 一次委托同步克隆 select；`populateDateFilter()` 同步克隆层选项与文字；`index.html` CSS 补克隆 class 选择器。
+  4. `newprod-watch.yml`：不再 `bump_asset_stamp.py || true`，失败记录 `BUMP_FAILED=1`、继续提交数据并在结尾 `exit 1` 显式报错。
+- **验证**：Playwright 实测（1400×900 + 390×844 移动端）：dashboard.js 仅 1 次请求、float-head 3 个（移动端 5 个）、`#hold-date-sel/#hold-data-sel/#hold-date-lab` 各唯一；净值日期触发器再点开→关正常；浮动表头克隆数据下拉点选后原 select 与克隆 select 双向同步；产品库净值日期筛选 20→6 行、成立期弹层正常、无 JS 报错；旧缓存模拟（首次返回旧版本脚本）自动 `_npv` 重载一次后单实例。回归 189→197（`E281FilterDropdownFixTests` 8 条）全过；守卫 a38→a39；缓存戳 `20261217d/e`→`20261217f`。
+- **勿回退**：① index `NP_BUILD` 与 dashboard `__NP_LAYOUT_VERSION` 必须一致且 bump 必须校验；② 版本不匹配不得同页二次加载脚本；③ 浮动表头克隆不得保留内部 id，筛选控件必须代理到原 select；④ 捕获关闭白名单必须含 `.csel-wrap`；⑤ workflow 不得吞 `bump_asset_stamp.py` 失败。

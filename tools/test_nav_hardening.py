@@ -13,6 +13,7 @@
 """
 import json
 import os
+import re
 import sys
 import tempfile
 import unittest
@@ -2412,6 +2413,79 @@ class E280FetchDataChinawealthCircuitBreakerTests(unittest.TestCase):
         src = (ROOT / "daily" / "sources" / "chinawealth.py").read_text(encoding="utf-8")
         self.assertIn("timeout=90", src, "E280：理财网子进程上限 240→90s")
         self.assertNotIn("timeout=240", src)
+
+
+class E281FilterDropdownFixTests(unittest.TestCase):
+    """E281（2026-12-17）：全站下拉筛选卡顿/无法筛选。
+    根因：index NP_BUILD 与 dashboard __NP_LAYOUT_VERSION 不一致 → boot 同页二次加载
+    dashboard.js（双份监听/双份弹层/浮动表头克隆翻倍）；浮动表头克隆重复 id 且筛选
+    控件无监听；.csel-wrap 漏出捕获关闭白名单导致同键点不开也关不掉。"""
+
+    def _read(self, rel):
+        return (ROOT / rel).read_text(encoding="utf-8")
+
+    def test_version_stamp_aligned(self):
+        idx, js = self._read("index.html"), self._read("assets/dashboard.js")
+        m1 = re.search(r"var NP_BUILD = '(20\d{6}[a-z])'", idx)
+        m2 = re.search(r"window\.__NP_LAYOUT_VERSION = '(20\d{6}[a-z])'", js)
+        self.assertTrue(m1 and m2, "两处版本戳必须存在")
+        self.assertEqual(m1.group(1), m2.group(1),
+                         "index NP_BUILD 与 dashboard __NP_LAYOUT_VERSION 必须一致，否则二次加载")
+
+    def test_boot_reloads_instead_of_double_init(self):
+        idx = self._read("index.html")
+        self.assertNotIn("boot(msg, true); return;", idx, "版本不匹配不得同页再加载一次脚本")
+        self.assertIn("_npv=", idx, "改为带 _npv 整页重载一次")
+        self.assertIn("location.replace(location.pathname + location.search", idx)
+        self.assertIn("window.__NP_LAYOUT_VERSION !== NP_BUILD", idx, "保留版本标记守卫")
+
+    def test_csel_wrap_in_capture_whitelist(self):
+        js = self._read("assets/dashboard.js")
+        self.assertIn("e.target.closest('.csel-wrap')", js,
+                      "捕获关闭白名单必须含 .csel-wrap，否则紧凑下拉点触发器无法收起")
+
+    def test_float_head_strips_ids_and_forwards_filters(self):
+        js = self._read("assets/dashboard.js")
+        idx = self._read("index.html")
+        self.assertIn("function bindFloatHeadControls", js)
+        self.assertIn("el.removeAttribute('id')", js, "浮动表头克隆必须剥掉内部重复 id")
+        self.assertIn("hold-date-clone-sel", js)
+        self.assertIn("hold-date-clone-lab", js)
+        self.assertIn(".hold-date-clone-sel", idx, "CSS 需覆盖克隆 select")
+        self.assertIn(".hold-data-clone-sel", idx, "CSS 需覆盖克隆数据下拉")
+
+    def test_populate_date_filter_syncs_clone(self):
+        js = self._read("assets/dashboard.js")
+        seg = js[js.index("function populateDateFilter"):]
+        seg = seg[:seg.index("\n  }") + 4] if "\n  }" in seg else seg[:4000]
+        self.assertIn(".hold-date-clone-sel", seg, "净值日期选项/选中值要同步到浮动表头克隆层")
+        self.assertIn(".hold-date-clone-lab", seg, "净值日期表头文字要同步到克隆层")
+
+    def test_bump_normalizes_version_pair(self):
+        import bump_asset_stamp as b
+        src = (ROOT / "daily" / "bump_asset_stamp.py").read_text(encoding="utf-8")
+        self.assertIn("版本戳不一致", src, "bump 必须校验两处版本戳一致")
+        staged = b.bump("20261217f", "20261217g", dry_run=True)
+        self.assertIn("index.html", staged)
+        self.assertIn("assets/dashboard.js", staged)
+        self.assertIn("tools/code_guard_marks.json", staged)
+
+    def test_newprod_workflow_surfaces_bump_failure(self):
+        wf = self._read(".github/workflows/newprod-watch.yml")
+        self.assertNotIn("bump_asset_stamp.py || true", wf, "E281：bump 失败不能再被吞掉")
+        self.assertIn("BUMP_FAILED=1", wf)
+        self.assertIn('if [ "$BUMP_FAILED" = "1" ]; then exit 1; fi', wf)
+
+    def test_guard_marks_stamp_synced(self):
+        g = json.loads(self._read("tools/code_guard_marks.json"))
+        idx = self._read("index.html")
+        js = self._read("assets/dashboard.js")
+        m = re.search(r"var NP_BUILD = '(20\d{6}[a-z])'", idx)
+        stamp = m.group(1)
+        idx_marks = "\n".join(g["protected"]["index.html"])
+        js_marks = "\n".join(g["protected"]["assets/dashboard.js"])
+        self.assertIn("var NP_BUILD = '%s';" % stamp, idx_marks)
+        self.assertIn("window.__NP_LAYOUT_VERSION = '%s'" % stamp, js_marks)
 
 
 if __name__ == "__main__":
