@@ -30,7 +30,7 @@
 import argparse
 import json
 import sys
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -51,6 +51,9 @@ TOL = 5e-5
 # 容差放到 2e-4 会把两个份额混成一样导致无法区分。必须用严格 5e-5。
 # 个别末点的 2e-4 舍入误差由「一致率>=0.9」吸收（如 95号 56/57 仍达标）。
 DAY_TOL = 5e-5
+# E283：默认只扫近 30 天新发/未绑定产品（原先全库 118 只待匹配，且无缓存时拉 NLC165
+# 索引就耗满 300s 超时）；显式 --only 不受天数限制，用于人工点名复核老产品。
+DEFAULT_RECENT_DAYS = 30
 
 
 def load_json(p, default):
@@ -182,6 +185,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--write", action="store_true", help="写入注册表（默认只报告）")
     ap.add_argument("--only", default="", help="只跑指定 regCode，逗号分隔")
+    ap.add_argument("--days", type=int, default=DEFAULT_RECENT_DAYS,
+                    help="E283：默认只扫近 N 天新发/未绑定产品（默认 %d 天）" % DEFAULT_RECENT_DAYS)
     a = ap.parse_args()
 
     lib = load_json(LIB, {}).get("items", [])
@@ -191,10 +196,27 @@ def main():
             if isinstance(v, dict) and v.get("ecd")}
 
     only = set(s.strip() for s in a.only.split(",") if s.strip())
-    targets = [x for x in lib if (not only or str(x.get("regCode")) in only)
-               and str(x.get("regCode")) not in bindings
-               and (x.get("inception") or "") <= "2026-12-15"]
-    print("待指纹匹配 %d 只，拉 NLC165 索引..." % len(targets), flush=True)
+    # E283：默认只扫近 N 天新发/未绑定产品；--only 显式点名时不设时间窗。
+    now_cn = datetime.now(CN) if CN else datetime.now()
+    cutoff = (now_cn - timedelta(days=max(0, a.days))).strftime("%Y-%m-%d")
+    targets = []
+    for x in lib:
+        r = str(x.get("regCode"))
+        if r in bindings:
+            continue
+        if only:
+            if r in only:
+                targets.append(x)
+            continue
+        inc = x.get("inception") or ""
+        if inc and cutoff <= inc <= "2026-12-15":
+            targets.append(x)
+    if not targets:
+        print("待指纹匹配 0 只（E283：近 %d 天新发/未绑定范围内无候选，跳过 NLC165 索引拉取）"
+              % a.days, flush=True)
+        return 0
+    print("待指纹匹配 %d 只（E283：近 %d 天新发/未绑定），拉 NLC165 索引..."
+          % (len(targets), a.days), flush=True)
     nh.pull_nlc165(0.05)
 
     ok, skip = [], []

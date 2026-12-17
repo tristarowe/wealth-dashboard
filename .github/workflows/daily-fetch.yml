@@ -306,7 +306,8 @@ jobs:
             echo "::group::基础净值抓取 第 $i/3 次"
             # E215：data.js 时间戳/持仓净值唯一写入点，必须带 timeout——卡死会让
             # 「数据更新」静默停在昨天（12-15 事故）。单次 600s 硬上限，超时走重试。
-            if timeout 600 python daily/fetch_data.py; then
+            # E283：单次 600→420s（正常 220-375s；600s 空等+重试曾拖到 990s），仍重试 3 次。
+            if timeout 420 python daily/fetch_data.py; then
               ok=1
               echo "::endgroup::"
               break

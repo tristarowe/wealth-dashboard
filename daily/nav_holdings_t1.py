@@ -67,7 +67,9 @@ SOURCE_HEALTH_JSON = os.path.join(HERE, "nav_source_health.json")
 # #10/#11/#12/#14/#22/#23 六步都要索引，原先各拉一遍重复耗 10min+；改为首次健康抓取
 # 落盘，60 分钟内、当日且 healthy 的后续调用直接复用，过期/跨日/不健康自动回源重拉。
 NLC165_CACHE = os.path.join(HERE, ".nlc165_cache.json")
-NLC165_CACHE_TTL = 3600
+# E283：60min→120min。基准轮全链路可能跨 60min，原 TTL 会让后段步骤（#14/#22/#23）
+# 缓存失效重拉 267 页；延长到 2h 保证同一轮共享索引始终命中。
+NLC165_CACHE_TTL = 7200
 CN = timezone(timedelta(hours=8))
 
 DESKTOP_UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -1501,6 +1503,27 @@ def main():
     if cash_nav:
         print("现金类单位净值路径 %d 只（NLC164单位净值 + NLC165万份收益）" % len(cash_nav), flush=True)
 
+    # E283：唯一源审计空候选秒过——先筛「已成立 + 有登记编码 + 未绑唯一源 ECD + 未在排除表」
+    # 的候选；无候选直接结束，不拉 NLC165 全量索引（实测审计 6-7.5min 几乎全耗在拉 267 页索引，
+    # 真正扫描 <1s，且多数轮次结果就是 0 只建议补绑）。有候选时照旧拉索引（优先复用 E280 缓存）。
+    audit_cands = None
+    if a.audit_source:
+        ecd_excluded_pre = load_ecd_excluded()
+        today_pre = datetime.now(CN).strftime("%Y-%m-%d")
+        audit_cands = [
+            x for x in lib_items
+            if str(x.get("regCode") or "")
+            and str(x.get("regCode") or "") not in ecd_reg
+            and str(x.get("regCode") or "") not in ecd_excluded_pre
+            and (x.get("inception") or "") and (x.get("inception") or "") <= today_pre
+        ]
+        if not audit_cands:
+            print("\n=== 唯一源审计（E199）：以下产品靠名称命中但未绑唯一源ECD ===", flush=True)
+            print("=== 审计结束：0 只建议补绑唯一源（E283：无未绑定候选，跳过 NLC165 索引拉取）===",
+                  flush=True)
+            return 0
+        print("唯一源审计候选 %d 只（未绑定且已成立），开始审计..." % len(audit_cands), flush=True)
+
     print("抓取建行官网 NLC165 全量...", flush=True)
     nlc_by_name, nlc_by_ecd = pull_nlc165(a.gap)
     # E207 硬门禁：错误页/页大小变更/索引过少都必须非零退出，绝不允许「抓 0 条但退出 0」
@@ -1528,7 +1551,7 @@ def main():
         print("（建议：核对库内历史与源端逐点一致后，在 ecd_registry.json 登记 ecd）", flush=True)
         ecd_excluded = load_ecd_excluded()
         audit_rows = []
-        for x in lib_items:
+        for x in (audit_cands or []):
             reg = str(x.get("regCode") or "")
             if not reg or reg in ecd_reg or reg in ecd_excluded:
                 continue  # 已绑定唯一源 / 刻意排除（现金类占位）

@@ -520,3 +520,13 @@ ecd_registry.json 唯一源注册表  >  reg_alias.json 别名  >  ccb_map.json 
 - **根因③（建议与评分不一致）**：`renderSumAdvice()` 旧逻辑按年化升序选最低并硬写「占用资金却最多」，实际占用金额并非最多；且与盈亏汇总的综合评分脱节。修复：复用 `computeProfitBase()`（与盈亏汇总同口径 `scoreFor + peerAvg30`），按综合评分升序选最低（同分按占用金额降序，评分缺失排最后），文案展示「综合评分 X 分（评级）」；仅当选中者占用金额确实为可赎回候选中最大（`topMv`）才说「占用资金最多」。
 - **根因④（筛选顿感）**：`syncSelLabel/sizeSelWrap/fitFilterLabel` 每次新建 canvas+多次 `getComputedStyle`；`placeSelPop` 每次滚动读 `offsetWidth/offsetHeight` 强制回流；单选先 `commit()` 重渲染再关弹层；盈亏汇总每次切净值日期都重跑 `summaryRows/scoreFor/renderMetrics`；产品表列显隐遍历全表写 inline style。修复：共享离屏 canvas+字体缓存（按外壳 class+视口宽）；弹层缓存尺寸 + `translate3d` 定位（CSS `left:0;top:0;will-change:transform`）；先 `closeSelPop()` 再 `commit()`；滚动/resize/产品筛选/净值日期 rAF 合帧；`profitBaseCache` 基础行缓存 + `syncDateFilterUi` 即时反馈 + `skipMetrics`；`applyProductCols()` 改纯 class 切换（CSS `#prod-table.only-ann/only-p10k/no-p10k`）；`prodDispName` 结果缓存；滚动监听 `{capture:true,passive:true}`。
 - **勿回退**：① 现金类只认 `cash_nav` 在册，严禁再用「净值 ≤1.005 / =1.0」判现金类；② `disclosureLag` 只由后端已核验 `sourceLag`（非 cwPending）或人工登记写入，已到 T-1 必须隐藏；③ 建议卡必须走 `scoreFor` 综合评分，不得写死「占用资金最多」；④ 回归 205 条（E282 8 条）与守卫 a40 不得减少；⑤ 缓存戳三处一致 `20261217h`。
+
+## 47. 基准轮再瘦身（E283，2026-12-17）
+
+- **背景**：基准轮实测 95.1min（E280 前老代码）；即使有 E280 缓存，① #11 唯一源审计仍无条件先拉 NLC165 267 页索引（旧实测 379s 几乎全耗拉索引、扫描 <1s、结果 0 只建议补绑）；② `NLC165_CACHE_TTL=3600` 若整轮超 60min 后段 #14/#22/#23 会重拉索引；③ #22 指纹补绑默认扫全库未绑定 118 只且无缓存时 300s 超时耗在拉索引；④ #13 `fetch_data.py` 单次 timeout 600s，旧实测首次 600s 超时+重试共 990s（正常 220-375s）。
+- **修复**：
+  1. `nav_holdings_t1.py --audit-source`：拉 NLC165 前先筛「已成立 `inception<=今日` + 有 `regCode` + 未在 `ecd_registry` + 未在 `ecd_excluded`」候选；候选为空直接输出 0 只 `return 0`（不拉索引）；有候选才照旧拉索引（优先复用 E280 缓存）且只遍历候选审计。
+  2. `NLC165_CACHE_TTL` 3600→7200（2 小时），保证基准轮全链路跨 60min 仍命中同一份索引。
+  3. `inception_fingerprint_bind.py` 新增 `--days`（默认 `DEFAULT_RECENT_DAYS=30`）：默认只扫近 30 天新发/未绑定产品；候选为空直接退出不拉索引；显式 `--only` 不受天数限制（人工点名复核老产品仍可用）。
+  4. `daily-fetch.yml` #13 `fetch_data.py` 单次 `timeout 600`→`timeout 420`（仍 3 次重试）。
+- **勿回退**：① 审计空候选不得再拉 NLC165 全量索引；② `NLC165_CACHE_TTL` 不得低于 7200s；③ 指纹补绑默认只扫近 30 天、`--only` 可点名；④ #13 必须保留 timeout 与 3 次重试；⑤ 回归 210 条（E283 5 条）与守卫 a41 不得减少。

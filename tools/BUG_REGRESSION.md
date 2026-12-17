@@ -1473,3 +1473,14 @@
 - **根因④（筛选顿感）**：标签测宽每次新建 canvas+重复 `getComputedStyle`；弹层定位每次读 `offsetWidth/offsetHeight` 强制回流；单选先重渲染再关弹层；盈亏汇总切净值日期重跑 `summaryRows/scoreFor/renderMetrics`；产品表列显隐遍历全表写 inline style。修复：共享离屏 canvas + 字体缓存；弹层缓存尺寸 + `translate3d`（CSS `left:0;top:0;will-change:transform`）；先 `closeSelPop()` 再 `commit()`；滚动/resize/筛选 rAF 合帧 + `{capture:true,passive:true}`；`profitBaseCache` 基础行缓存 + `syncDateFilterUi` + `skipMetrics`；`applyProductCols()` 纯 class 切换（CSS `#prod-table.only-ann/only-p10k/no-p10k`）；`prodDispName` 缓存；按钮加 `touch-action:manipulation`。
 - **验证**：`node --check assets/dashboard.js` 通过；回归 197→205（`E282PerfNavAdviceTests` 8 条）全过；守卫 a39→a40；缓存戳 `20261217g`→`20261217h`；Playwright 本地实测筛选响应/角标/建议文案/列显隐/0 JS 报错；推送后触发 daily-fetch 补中银 3 只到 12-16。
 - **勿回退**：① 现金类只认 `cash_nav` 在册，严禁用净值阈值判现金类；② `disclosureLag` 只由已核验 `sourceLag`（非 cwPending）或人工登记写入，到 T-1 必须隐藏；③ 建议卡必须走 `scoreFor`，不得写死占用最多；④ 缓存戳三处一致 `20261217h`。
+
+## E283（2026-12-17）：基准轮再瘦身（审计空候选秒过 + 缓存 TTL 2h + 指纹补绑缩范围 + #13 超时 420s）
+
+- **背景**：用户追问「基准轮有没有可再优化的步骤，能否控制在 1 小时内」；并质疑「唯一源审计现在基本都绑了 ECD，为啥还要 6–7.5 分钟，要绑的只是新发产品吧」。
+- **根因①（#11 审计空转）**：`nav_holdings_t1.py --audit-source` 在审计前无条件 `pull_nlc165()` 拉 267 页全量索引（旧实测 379s 几乎全耗在拉索引，扫描本身 <1s，结果 0 只）；E280 共享缓存上线后本可秒过，但逻辑上仍应先筛候选。
+- **根因②（缓存 TTL 过短）**：`NLC165_CACHE_TTL=3600`，基准轮全链路可能跨 60min，后段 #14/#22/#23 缓存失效会重拉 267 页。
+- **根因③（#22 指纹补绑范围过大）**：`inception_fingerprint_bind.py` 默认扫全库未绑定 118 只，旧实测 300s 超时耗在拉 NLC165 索引。
+- **根因④（#13 超时空等）**：`fetch_data.py` 单次 timeout 600s，旧实测首次 600s 超时+重试共 990s；正常只需 220–375s。
+- **修复**：① `--audit-source` 拉索引前先筛「已成立 `inception<=今日` + 有 `regCode` + 未在 `ecd_registry` + 未在 `ecd_excluded`」候选，空则直接输出 0 只 `return 0`，不拉索引；有候选只遍历候选审计。② `NLC165_CACHE_TTL` 3600→7200。③ 指纹补绑新增 `--days`（默认 30），默认只扫近 30 天新发/未绑定，候选为空直接退出不拉索引；显式 `--only` 绕过时间窗。④ `daily-fetch.yml` #13 `timeout 600`→`timeout 420`（仍 3 次重试）。
+- **验证**：回归 205→210（`E283RuntimeOptimizationTests` 5 条）全过；守卫 a40→a41；预期基准轮由 95min（E280 前）压到约 40–45min。
+- **勿回退**：① 审计空候选不得再拉 NLC165 全量索引；② `NLC165_CACHE_TTL` 不得低于 7200；③ 指纹补绑默认近 30 天、`--only` 可点名；④ #13 必须保留 timeout 与 3 次重试；⑤ 回归 210 条与守卫 a41 不得减少。

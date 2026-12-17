@@ -666,9 +666,9 @@ class E214WorkflowGuardTests(unittest.TestCase):
 
     def test_fetch_data_step_has_timeout(self):
         df = self._wf("daily-fetch.yml")
-        self.assertIn("timeout 600 python daily/fetch_data.py", df,
+        self.assertIn("timeout 420 python daily/fetch_data.py", df,
                       "基础净值抓取(data.js时间戳唯一写入点)必须带 timeout，"
-                      "否则卡死会让『数据更新』静默停在前一天")
+                      "否则卡死会让『数据更新』静默停在前一天（E283 600→420）")
 
     def test_both_use_rebase_x_theirs(self):
         for name in ("nav-ccb.yml", "daily-fetch.yml"):
@@ -2583,6 +2583,53 @@ class E282PerfNavAdviceTests(unittest.TestCase):
         seg = js[js.index("function openSelPop"):js.index("function openIncepPop")]
         self.assertIn("closeSelPop();\n          commit();", seg)
         self.assertIn("placeSelPop(true)", seg, "搜索过滤改变尺寸后须重新量一次")
+
+
+class E283RuntimeOptimizationTests(unittest.TestCase):
+    """E283：基准轮再瘦身——审计空候选秒过 + 缓存 TTL 2h + 指纹补绑缩范围 + #13 超时 420s。"""
+
+    @staticmethod
+    def _read(rel):
+        return (ROOT / rel).read_text(encoding="utf-8", errors="ignore")
+
+    def test_audit_source_empty_candidates_skips_nlc165(self):
+        src = self._read("daily/nav_holdings_t1.py")
+        self.assertIn("E283：唯一源审计空候选秒过", src)
+        self.assertIn("audit_cands = [", src)
+        self.assertIn("无未绑定候选，跳过 NLC165 索引拉取", src)
+        self.assertIn("for x in (audit_cands or []):", src)
+        pre = src.index("audit_cands = [")
+        pull = src.index('print("抓取建行官网 NLC165 全量..."')
+        self.assertLess(pre, pull, "空候选判断必须在拉 NLC165 全量索引之前")
+        self.assertLess(src.index("if not audit_cands:"), pull)
+        self.assertLess(src.index("if not audit_cands:"), src.index("audit_cands = [") + 1200)
+
+    def test_nlc165_cache_ttl_extended_to_2h(self):
+        src = self._read("daily/nav_holdings_t1.py")
+        self.assertIn("NLC165_CACHE_TTL = 7200", src)
+        self.assertNotIn("NLC165_CACHE_TTL = 3600", src)
+        self.assertIn("E283：60min→120min", src)
+
+    def test_fetch_data_timeout_420(self):
+        wf = self._read(".github/workflows/daily-fetch.yml")
+        self.assertIn("timeout 420 python daily/fetch_data.py", wf)
+        self.assertNotIn("timeout 600 python daily/fetch_data.py", wf)
+        self.assertIn("E283：单次 600→420s", wf)
+
+    def test_fingerprint_bind_recent_days_scope(self):
+        src = self._read("daily/inception_fingerprint_bind.py")
+        self.assertIn("DEFAULT_RECENT_DAYS = 30", src)
+        self.assertIn('ap.add_argument("--days"', src)
+        self.assertIn('cutoff <= inc <= "2026-12-15"', src)
+        self.assertIn("近 %d 天新发/未绑定范围内无候选，跳过 NLC165 索引拉取", src)
+        seg = src[src.index("    only = set("):src.index("    nh.pull_nlc165(0.05)")]
+        self.assertIn("if only:", seg, "--only 显式点名须绕过近 N 天时间窗")
+        self.assertIn("if not targets:", seg, "无候选须在拉索引前提前退出")
+        self.assertIn("return 0", seg)
+
+    def test_fingerprint_bind_early_exit_before_pull(self):
+        src = self._read("daily/inception_fingerprint_bind.py")
+        self.assertLess(src.index("if not targets:"), src.index("nh.pull_nlc165(0.05)"))
 
 
 if __name__ == "__main__":

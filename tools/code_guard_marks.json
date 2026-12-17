@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-17a40",
+  "version": "2026-12-17a41",
   "protected": {
     "index.html": [
       "mv-under",
@@ -1101,7 +1101,9 @@
     "daily/nav_holdings_t1.py": [
       "def pull_nlc165(",
       "def _nlc165_cache_read(",
-      "NLC165_CACHE_TTL = 3600",
+      "NLC165_CACHE_TTL = 7200",
+      "E283：唯一源审计空候选秒过",
+      "无未绑定候选，跳过 NLC165 索引拉取",
       "NLC165 索引缓存命中",
       "def lookup_nlc(",
       "def apply_point(",
@@ -1267,7 +1269,8 @@
       "timeout 900 python daily/nav_holdings_t1.py --all",
       "timeout 360 python daily/nav_gap_autofix.py",
       "--cw-max 8 --cw-gap 2",
-      "timeout 600 python daily/fetch_data.py",
+      "timeout 420 python daily/fetch_data.py",
+      "E283：单次 600→420s",
       "单页容错已在脚本内治本",
       "for i in 1 2; do",
       "SMTP_HOST: ${{ secrets.SMTP_HOST }}",
@@ -1956,7 +1959,8 @@
       "## E245 playwright --with-deps 触发 Ubuntu 26.04 微软仓库 403 致 CI 失败",
       "## E280（2026-12-17）：daily-fetch 95min 瘦身三刀（T-2 降预算 / NLC165 共享缓存 / 理财网熔断）",
       "## E281（2026-12-17）：全站下拉筛选卡顿/无法筛选根治 + 新品哨兵缓存戳不升",
-      "## E282（2026-12-17）：低净值误判现金类拒收 + T+2 角标消失 + 建议与评分不一致 + 筛选提速"
+      "## E282（2026-12-17）：低净值误判现金类拒收 + T+2 角标消失 + 建议与评分不一致 + 筛选提速",
+      "## E283（2026-12-17）：基准轮再瘦身（审计空候选秒过 + 缓存 TTL 2h + 指纹补绑缩范围 + #13 超时 420s）"
     ],
     "daily/heal_data.py": [
       "CI 数据自愈：清除数据文件中的 git 冲突标记",
@@ -2244,7 +2248,8 @@
       "## 29. nlc164_fallback 返回值解包修复",
       "## 44. NLC165 索引共享缓存 + T-2/理财网熔断（E280，2026-12-17）",
       "## 45. 全站下拉筛选卡顿/无法筛选根治 + 新品哨兵缓存戳（E281，2026-12-17）",
-      "## 46. 单日万份护栏修正 + T+2 披露角标 + 筛选提速 + 建议按综合评分（E282，2026-12-17）"
+      "## 46. 单日万份护栏修正 + T+2 披露角标 + 筛选提速 + 建议按综合评分（E282，2026-12-17）",
+      "## 47. 基准轮再瘦身（E283，2026-12-17）"
     ],
     "daily/nav_selfheal.py": [
       "E207",
@@ -2318,7 +2323,10 @@
       "class E265EveningFallbackTests",
       "E280RuntimeOptimizationTests",
       "E280FetchDataChinawealthCircuitBreakerTests",
-      "E282PerfNavAdviceTests"
+      "E282PerfNavAdviceTests",
+      "E283RuntimeOptimizationTests",
+      "test_audit_source_empty_candidates_skips_nlc165",
+      "test_fingerprint_bind_recent_days_scope"
     ],
     "daily/manual_nav_overrides.json": [
       "E210 官方截图人工核实净值覆盖表",
@@ -2385,7 +2393,11 @@
       "DAY_TOL = 5e-5",
       "second_diff",
       "uniq_ecd",
-      "solo"
+      "solo",
+      "E283",
+      "DEFAULT_RECENT_DAYS = 30",
+      "--days",
+      "近 %d 天新发/未绑定范围内无候选，跳过 NLC165 索引拉取"
     ],
     "daily/notice_ecd.py": [
       "E236",
