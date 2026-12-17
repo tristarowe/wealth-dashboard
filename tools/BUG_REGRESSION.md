@@ -1462,3 +1462,14 @@
   4. `newprod-watch.yml`：不再 `bump_asset_stamp.py || true`，失败记录 `BUMP_FAILED=1`、继续提交数据并在结尾 `exit 1` 显式报错。
 - **验证**：Playwright 实测（1400×900 + 390×844 移动端）：dashboard.js 仅 1 次请求、float-head 3 个（移动端 5 个）、`#hold-date-sel/#hold-data-sel/#hold-date-lab` 各唯一；净值日期触发器再点开→关正常；浮动表头克隆数据下拉点选后原 select 与克隆 select 双向同步；产品库净值日期筛选 20→6 行、成立期弹层正常、无 JS 报错；旧缓存模拟（首次返回旧版本脚本）自动 `_npv` 重载一次后单实例。回归 189→197（`E281FilterDropdownFixTests` 8 条）全过；守卫 a38→a39；缓存戳 `20261217d/e`→`20261217f`。
 - **勿回退**：① index `NP_BUILD` 与 dashboard `__NP_LAYOUT_VERSION` 必须一致且 bump 必须校验；② 版本不匹配不得同页二次加载脚本；③ 浮动表头克隆不得保留内部 id，筛选控件必须代理到原 select；④ 捕获关闭白名单必须含 `.csel-wrap`；⑤ workflow 不得吞 `bump_asset_stamp.py` 失败。
+
+## E282（2026-12-17）：低净值误判现金类拒收 + T+2 角标消失 + 建议与评分不一致 + 筛选提速
+
+- **背景**：用户反馈「按钮筛选的速度能否再快一些，仍感觉有顿感」；图1 中银稳富 7 天/14 天净值已到 16 号，质疑「单日万份异常还有意义吗？它设定的意义是什么？为什么披露周期是 t+2 的产品角标消失了？」；图2 建议卡写「占用资金却最多」有误，要求参考收益汇总的评分给建议。
+- **单日万份异常的意义**：防串份额/错配（净值日期对错份额档位或源端串行时净值会异常跳变）。现金管理类单位净值恒 1.0、收益以万份收益结转，±5 有意义；净值型（尤其低净值/新成立产品）收益结转日/首日计息 +5~+8 属正常，用 ±5 硬拒收是口径错误。
+- **根因①**：`daily/nav_holdings_t1.py` 的 `implied_jump_limit()` 把 `nav <= LOW_NAV_BOUNDARY(1.005)` 也当现金类返回 ±5，导致中银稳富7天9号 `Z7001026002195`（1.001124，推算 +6.14）、7天7号 `Z7001026001785`（+6.11）、14天25号 `Z7001026001505`（1.004655，+5.38）在 `nlc164_fallback` 被拒「单日万份异常」，停在 12-15。修复：删除 `LOW_NAV_BOUNDARY` 判断，仅 `cash_nav` 在册现金类 ±5，其余净值型统一 ±10.5；E197 +11.78 仍被拦。
+- **根因②**：E208 清空 `DISCLOSURE_LAG_OVERRIDE` 并移除自动推断后，没有任何通道恢复「已核实为 T+2 披露节奏」的角标。修复双通道：① `DISCLOSURE_LAG_OVERRIDE` 登记中银稳富固收增强90天05 `Z7001026001309`、180天13 `Z7001026001302` = 2；② `daily/nav_gap_autofix.py` 新增 `workday_gap()`，把 `report["sourceLag"]`（全渠道已核验仍无更新、跳过 `cwPending`）按工作日差 ≥2 写入 `lib_items`/`data_byid` 的 `disclosureLag` 字段，已到 T-1 或已修复则清除；③ `disclosureLagOf()` 双通道读取，`latestDate >= expectedT1Date()` 自动隐藏。
+- **根因③**：`renderSumAdvice()` 旧逻辑按年化选最低并硬写「占用资金却最多」，与实际占用金额不符且与收益汇总评分脱节。修复：复用 `computeProfitBase()`（同口径 `scoreFor + peerAvg30`），按综合评分升序选最低（同分按占用金额降序，缺评分排最后），文案展示「综合评分 X 分（评级）」；仅 `topMv` 成立才说「占用资金最多」。
+- **根因④（筛选顿感）**：标签测宽每次新建 canvas+重复 `getComputedStyle`；弹层定位每次读 `offsetWidth/offsetHeight` 强制回流；单选先重渲染再关弹层；盈亏汇总切净值日期重跑 `summaryRows/scoreFor/renderMetrics`；产品表列显隐遍历全表写 inline style。修复：共享离屏 canvas + 字体缓存；弹层缓存尺寸 + `translate3d`（CSS `left:0;top:0;will-change:transform`）；先 `closeSelPop()` 再 `commit()`；滚动/resize/筛选 rAF 合帧 + `{capture:true,passive:true}`；`profitBaseCache` 基础行缓存 + `syncDateFilterUi` + `skipMetrics`；`applyProductCols()` 纯 class 切换（CSS `#prod-table.only-ann/only-p10k/no-p10k`）；`prodDispName` 缓存；按钮加 `touch-action:manipulation`。
+- **验证**：`node --check assets/dashboard.js` 通过；回归 197→205（`E282PerfNavAdviceTests` 8 条）全过；守卫 a39→a40；缓存戳 `20261217g`→`20261217h`；Playwright 本地实测筛选响应/角标/建议文案/列显隐/0 JS 报错；推送后触发 daily-fetch 补中银 3 只到 12-16。
+- **勿回退**：① 现金类只认 `cash_nav` 在册，严禁用净值阈值判现金类；② `disclosureLag` 只由已核验 `sourceLag`（非 cwPending）或人工登记写入，到 T-1 必须隐藏；③ 建议卡必须走 `scoreFor`，不得写死占用最多；④ 缓存戳三处一致 `20261217h`。
