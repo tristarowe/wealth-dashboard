@@ -1,6 +1,6 @@
 window.REPORT_DATA = {
-  "asOf": "2026-12-17",
-  "fetchedAt": "2026-12-17 22:12",
+  "asOf": "2026-12-18",
+  "fetchedAt": "2026-12-18 03:07",
   "products": [
     {
       "id": "p2150",
@@ -10,7 +10,7 @@ window.REPORT_DATA = {
       "regCode": "Z7000926002150",
       "shareCode": "5811226799",
       "inception": "2026-10-29",
-      "latestDate": "2026-12-16",
+      "latestDate": "2026-12-17",
       "officialAnnual": null,
       "officialAsOf": null,
       "dates": [
@@ -48,7 +48,8 @@ window.REPORT_DATA = {
         "2026-12-11",
         "2026-12-14",
         "2026-12-15",
-        "2026-12-16"
+        "2026-12-16",
+        "2026-12-17"
       ],
       "nav": [
         1.0,
@@ -85,7 +86,8 @@ window.REPORT_DATA = {
         1.004,
         1.0041,
         1.0041,
-        1.0041
+        1.0041,
+        1.0042
       ],
       "per10k": [
         null,
@@ -122,7 +124,8 @@ window.REPORT_DATA = {
         9.0,
         1.0,
         0.0,
-        0.0
+        0.0,
+        1.0
       ],
       "sourceName": "交银理财官网"
     },
@@ -1021,7 +1024,7 @@ window.REPORT_DATA = {
       "regCode": "Z7002626002218",
       "shareCode": "AF266423B",
       "inception": "2026-08-25",
-      "latestDate": "2026-12-16",
+      "latestDate": "2026-12-17",
       "officialAnnual": null,
       "officialAsOf": null,
       "dates": [
@@ -1101,7 +1104,8 @@ window.REPORT_DATA = {
         "2026-12-11",
         "2026-12-14",
         "2026-12-15",
-        "2026-12-16"
+        "2026-12-16",
+        "2026-12-17"
       ],
       "nav": [
         1.0001,
@@ -1180,6 +1184,7 @@ window.REPORT_DATA = {
         1.0107,
         1.0108,
         1.0108,
+        1.0109,
         1.0109
       ],
       "per10k": [
@@ -1259,7 +1264,8 @@ window.REPORT_DATA = {
         1.0,
         1.0,
         0.0,
-        1.0
+        1.0,
+        0.0
       ],
       "sourceName": "中国理财网",
       "latestNav": 1.0106
@@ -1512,7 +1518,7 @@ window.REPORT_DATA = {
         0.0,
         0.0
       ],
-      "sourceName": "库内存量",
+      "sourceName": "中国理财网",
       "latestNav": 1.002
     }
   ]

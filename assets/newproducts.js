@@ -1,10 +1,10 @@
 window.NEW_PRODUCTS = {
-  "asOf": "2026-12-17",
-  "fetchedAt": "2026-12-18 00:12",
+  "asOf": "2026-12-18",
+  "fetchedAt": "2026-12-18 03:18",
   "source": "六大行及股份制银行新品公告 · 销售文件要素表",
   "window": {
-    "start": "2026-12-17",
-    "end": "2026-12-25"
+    "start": "2026-12-18",
+    "end": "2026-12-28"
   },
   "institutions": [
     "建设银行"
@@ -54,23 +54,6 @@ window.NEW_PRODUCTS = {
       "raiseStart": "2026-12-16",
       "raiseEnd": "2026-12-22",
       "establish": "2026-12-23",
-      "quotaWan": null,
-      "risk": "R2",
-      "riskRaw": "",
-      "mode": "开放式",
-      "saleChannel": "建设银行",
-      "source": "建行官网新品公告·销售文件要素表"
-    },
-    {
-      "name": "交银理财稳享慧选日开51号（180天持有期）理财产品",
-      "issuer": "交银理财有限责任公司",
-      "short": "稳享慧选日开51号",
-      "regCode": "Z7000926002539",
-      "noticeCode": "",
-      "noticeTitle": "交银理财稳享慧选日开51号（180天持有期）理财产品风险揭示书和说明书",
-      "raiseStart": "2026-12-17",
-      "raiseEnd": "2026-12-17",
-      "establish": "2026-12-18",
       "quotaWan": null,
       "risk": "R2",
       "riskRaw": "",
@@ -288,23 +271,6 @@ window.NEW_PRODUCTS = {
           "source": "建行官网新品公告·销售文件要素表"
         },
         {
-          "name": "交银理财稳享慧选日开51号（180天持有期）理财产品",
-          "issuer": "交银理财有限责任公司",
-          "short": "稳享慧选日开51号",
-          "regCode": "Z7000926002539",
-          "noticeCode": "",
-          "noticeTitle": "交银理财稳享慧选日开51号（180天持有期）理财产品风险揭示书和说明书",
-          "raiseStart": "2026-12-17",
-          "raiseEnd": "2026-12-17",
-          "establish": "2026-12-18",
-          "quotaWan": null,
-          "risk": "R2",
-          "riskRaw": "",
-          "mode": "开放式",
-          "saleChannel": "建设银行",
-          "source": "建行官网新品公告·销售文件要素表"
-        },
-        {
           "name": "招银理财招睿增瑞180天持有期12号增强型固收类理财计划",
           "issuer": "招银理财有限责任公司",
           "short": "招睿增瑞180天持有期12号增强型固收类理财计划",
@@ -461,10 +427,10 @@ window.NEW_PRODUCTS = {
     }
   ],
   "stats": {
-    "notices": 119,
-    "candidates": 35,
-    "kept": 13,
-    "dropped": 16,
+    "notices": 113,
+    "candidates": 31,
+    "kept": 12,
+    "dropped": 18,
     "failed": 0,
     "quotaRejected": 0
   }
