@@ -1718,5 +1718,73 @@ class E265EveningFallbackTests(unittest.TestCase):
         self.assertIn("--test-evening", self._src("tools/cloud_clock.py"))
 
 
+class E269WorkflowConfigGuardTests(unittest.TestCase):
+    """E269：workflow 配置合法性硬校验——根治 E266 非法 queue 致全站停摆。
+
+    E266 把 concurrency.queue 改成非法数字 3 + 清单标记同恶，致三条 workflow 解析
+    422、次晨无抓取无推送。防线：硬编码 GitHub 官方合法值（single/max），不依赖清单。
+    """
+
+    def _src(self, rel):
+        return (ROOT / rel).read_text(encoding="utf-8")
+
+    def setUp(self):
+        sys.path.insert(0, str(ROOT / "tools"))
+        import check_workflow_config as c
+        self.c = c
+
+    def test_E269_checker_exists_and_runs(self):
+        p = ROOT / "tools" / "check_workflow_config.py"
+        self.assertTrue(p.exists(), "缺少 workflow 配置硬校验脚本")
+        problems = self.c.check()
+        self.assertEqual(problems, [], "当前配置应合法：%s" % problems)
+
+    def test_E269_legal_values_hardcoded(self):
+        """合法集合必须硬编码 single/max，且绝不接受数字 3（E266 的非法值）。"""
+        self.assertEqual(self.c.LEGAL_QUEUE, {"single", "max"})
+        self.assertNotIn("3", self.c.LEGAL_QUEUE)
+        self.assertNotIn(3, self.c.LEGAL_QUEUE)
+
+    def test_E269_queue_value_parser(self):
+        self.assertEqual(self.c._queue_value("  queue: 3"), ("3", True))
+        self.assertEqual(self.c._queue_value("  queue: max"), ("max", True))
+        self.assertEqual(self.c._queue_value("  queue: 'single'  # note"), ("single", True))
+        self.assertEqual(self.c._queue_value("  group: nav-data"), (None, False))
+
+    def test_E269_illegal_numeric_queue_is_rejected(self):
+        """E266 原式 queue: 3 必须被判非法——这是本次事故的直接根因。"""
+        self.assertNotIn("3", self.c.LEGAL_QUEUE)
+        val, found = self.c._queue_value("      queue: 3")
+        self.assertTrue(found)
+        self.assertNotIn(val, self.c.LEGAL_QUEUE, "数字 queue 必须不在合法集合")
+
+    def test_E269_max_cancel_true_conflict(self):
+        self.assertTrue(self.c._has_max_with_cancel_true("queue: max\ncancel-in-progress: true"))
+        self.assertFalse(self.c._has_max_with_cancel_true("queue: max\ncancel-in-progress: false"))
+        self.assertFalse(self.c._has_max_with_cancel_true("queue: 3\ncancel-in-progress: true"))
+
+    def test_E269_core_workflows_are_max_and_grouped(self):
+        """四条 workflow 当前必须 queue=max、分组正确（三条 nav-data + 新品独立组）。"""
+        expect = {
+            "daily-fetch.yml": "nav-data",
+            "nav-ccb.yml": "nav-data",
+            "nav-rotate.yml": "nav-data",
+            "newprod-watch.yml": "newprod-watch",
+        }
+        for wf, group in expect.items():
+            text = self._src(".github/workflows/%s" % wf)
+            self.assertIn("group: %s" % group, text, "%s 分组错误" % wf)
+            val, found = self.c._queue_value(text[text.find("concurrency:"):text.find("jobs:")])
+            self.assertTrue(found, "%s 缺 queue" % wf)
+            self.assertEqual(val, "max", "%s queue 必须为 max" % wf)
+
+    def test_E269_guard_wired_into_prepush_and_bugcheck(self):
+        """硬校验必须接入本地 pre-push 与每日排查（两道强制门禁）。"""
+        self.assertIn("check_workflow_config.py", self._src(".githooks/pre_push_guard.py"))
+        bc = self._src("daily/cloud_bugcheck.py")
+        self.assertIn("def check_workflow_config", bc)
+        self.assertIn("check_workflow_config()", bc[bc.find("def run_checks"):])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

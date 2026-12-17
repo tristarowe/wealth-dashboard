@@ -59,6 +59,18 @@ def main():
         return 0
 
     problems = []
+    # E269：workflow 配置合法性硬校验（独立于清单标记）。
+    # E266 事故：把 concurrency.queue 从合法的 max 改成非法数字 3，并把清单标记
+    # 一起改坏 → 标记守卫失效、三条 workflow 解析 422、次晨全站无抓取无推送。
+    # 这道校验硬编码 GitHub 官方合法值（single/max），不读清单，专治「同恶」。
+    wf_check = os.path.join(root, "tools", "check_workflow_config.py")
+    if os.path.exists(wf_check):
+        r = subprocess.run((sys.executable, wf_check), cwd=root,
+                           capture_output=True, text=True, encoding="utf-8",
+                           errors="replace")
+        if r.returncode != 0:
+            tail = ((r.stdout or "") + (r.stderr or "")).strip()
+            problems.append("E269 workflow 配置硬校验未通过：%s" % tail[:600])
     # E207：推送前先跑一遍净值链路防回归单元测试。它不联网、只验证 E191–E206
     # 的口径不变量；任何回退都在本地被拦住，不等 CI/用户发现。
     test_script = os.path.join(root, "tools", "test_nav_hardening.py")

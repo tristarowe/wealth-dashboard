@@ -281,6 +281,27 @@ def check_guards():
     return True
 
 
+def check_workflow_config():
+    """E269：workflow 配置合法性硬校验，独立于 code_guard_marks.json。
+
+    E266 把三条 workflow 的 queue 改成非法数字 3 并把清单标记一起改坏，
+    标记守卫（check_guards）信任被同恶的清单故未报警 → 次晨全站无抓取无推送。
+    本检查直接跑硬编码 GitHub 官方语法（queue 仅 single/max）的独立脚本，
+    清单被改坏也能抓出，构成不受同恶影响的第二道防线。
+    """
+    script = ROOT / "tools" / "check_workflow_config.py"
+    if not script.exists():
+        add("workflow配置守卫", "FAIL", "缺少 tools/check_workflow_config.py")
+        return False
+    rc, out, err = run_script("tools/check_workflow_config.py")
+    if rc == 0:
+        add("workflow配置守卫", "OK", (out.splitlines()[-1] if out else "queue 均为 max")[:150])
+        return True
+    detail = " | ".join([ln.strip() for ln in (out + err).splitlines() if ln.strip()][:6])
+    add("workflow配置守卫", "FAIL", "非法 workflow 配置：%s" % detail[:400])
+    return False
+
+
 def run_script(rel, extra=None):
     cmd = [PY, str(ROOT / rel)] + (extra or [])
     cp = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600)
@@ -678,6 +699,7 @@ def run_checks():
     token = github_token()
     check_ci(token)
     check_guards()
+    check_workflow_config()   # E269：独立于清单的 workflow 语法硬校验（防同恶）
     check_ann()
     check_data()
     check_freshness()
