@@ -2465,7 +2465,11 @@ class E281FilterDropdownFixTests(unittest.TestCase):
         import bump_asset_stamp as b
         src = (ROOT / "daily" / "bump_asset_stamp.py").read_text(encoding="utf-8")
         self.assertIn("版本戳不一致", src, "bump 必须校验两处版本戳一致")
-        staged = b.bump("20261217f", "20261217g", dry_run=True)
+        m = re.search(r"var NP_BUILD = '(20\d{6}[a-z])'", (ROOT / "index.html").read_text(encoding="utf-8"))
+        self.assertTrue(m, "index.html 必须存在 NP_BUILD 版本戳")
+        old = m.group(1)
+        new = old[:-1] + chr(ord(old[-1]) + 1)
+        staged = b.bump(old, new, dry_run=True)
         self.assertIn("index.html", staged)
         self.assertIn("assets/dashboard.js", staged)
         self.assertIn("tools/code_guard_marks.json", staged)
