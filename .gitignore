@@ -4,6 +4,9 @@ __pycache__/
 # 新品抓取临时缓存与备份
 daily/.np_cache/
 daily/.np_fetch_out/
+# E280：NLC165 全量索引共享缓存（每轮运行时生成，不进版本库）
+daily/.nlc165_cache.json
+daily/.nlc165_cache.json.tmp
 *.bak.*
 # 本地内部说明（不推公开仓库）
 同步操作说明.md

@@ -660,8 +660,8 @@ class E214WorkflowGuardTests(unittest.TestCase):
 
     def test_gap_autofix_step_has_timeout(self):
         df = self._wf("daily-fetch.yml")
-        self.assertIn("timeout 600 python daily/nav_gap_autofix.py", df,
-                      "T-2查漏步骤(理财网限频+ECD反查)必须带 timeout，防挤占推送时间")
+        self.assertIn("timeout 360 python daily/nav_gap_autofix.py", df,
+                      "T-2查漏步骤(理财网限频+ECD反查)必须带 timeout，防挤占推送时间（E280 600→360）")
 
     def test_fetch_data_step_has_timeout(self):
         df = self._wf("daily-fetch.yml")
@@ -2251,6 +2251,167 @@ class E277ShortNameStyleWordTests(unittest.TestCase):
         self.assertEqual(js_words, py_words)
         self.assertIn("固收稳益", js_words)
         self.assertIn("固收稳益", py_words)
+
+
+class E280RuntimeOptimizationTests(unittest.TestCase):
+    """E280（2026-12-17）：daily-fetch 95min 瘦身三刀——T-2 降预算、NLC165 共享缓存、
+    #13 理财网熔断。每项都加防回退断言。
+    """
+
+    def _wf(self):
+        return (ROOT / ".github" / "workflows" / "daily-fetch.yml").read_text(encoding="utf-8")
+
+    def test_workflow_gap_autofix_single_360_budget8(self):
+        df = self._wf()
+        self.assertIn("timeout 360 python daily/nav_gap_autofix.py --gap 0.15 --psbc-pages 60 "
+                      "--cw-max 8 --cw-gap 2", df,
+                      "E280：T-2 查漏降为单次 360s + 理财网预算 8 只/间隔 2s")
+        self.assertNotIn("--cw-max 30 --cw-gap 5", df)
+        self.assertNotIn("timeout 600 python daily/nav_gap_autofix.py", df)
+        seg = df[df.index("T-2 自动查漏补缺"):df.index("抓取净值并更新数据")]
+        self.assertNotIn("for i in 1 2", seg, "T-2 不再重试两次（E280 单次 360s）")
+
+    def test_nlc165_cache_roundtrip_and_reuse(self):
+        with tempfile.TemporaryDirectory() as td:
+            old_cache, old_env = nh.NLC165_CACHE, os.environ.get("NLC165_CACHE")
+            nh.NLC165_CACHE = os.path.join(td, "cache.json")
+            os.environ.pop("NLC165_CACHE", None)
+            try:
+                health = {"source": "NLC165", "healthy": True,
+                          "rows": nh.MIN_NLC165_ROWS + 1, "pages": 267}
+                nh.NLC_PER10K_BY_ECD = {"E1": ("2026-12-16", 0.5)}
+                nh.NLC165_MKT_BY_ECD = {"E1": "0EW"}
+                nh.NLC165_INST_BY_ECD = {"E1": "光大理财"}
+                nh._nlc165_cache_write(
+                    health,
+                    {"某产品": ("2026-12-16", 1.01)},
+                    {"E1": ("2026-12-16", 1.01)},
+                    {"某产品": {"E1"}},
+                    {"某产品": {"E1"}},
+                )
+                obj = nh._nlc165_cache_read()
+                self.assertIsNotNone(obj, "健康缓存写入后应可读取")
+                # 模拟后续步骤：清空模块全局再还原
+                nh.NLC_PER10K_BY_ECD, nh.NLC165_MKT_BY_ECD = {}, {}
+                nh.NLC165_INST_BY_ECD = {}
+                nh.NLC_ECD_BY_NAMEKEY, nh.NLC_ECD_BY_IDENTITY = {}, {}
+                by_name, by_ecd = nh._nlc165_cache_apply(obj)
+                self.assertEqual(by_name["某产品"], ("2026-12-16", 1.01))
+                self.assertEqual(by_ecd["E1"], ("2026-12-16", 1.01))
+                self.assertEqual(nh.NLC_PER10K_BY_ECD["E1"], ("2026-12-16", 0.5))
+                self.assertEqual(nh.NLC165_MKT_BY_ECD["E1"], "0EW")
+                self.assertEqual(nh.NLC_ECD_BY_NAMEKEY["某产品"], {"E1"})
+                self.assertTrue(nh.NLC165_HEALTH["healthy"])
+                # pull_nlc165 命中缓存后绝不联网
+                def boom(*a, **k):
+                    raise AssertionError("缓存命中不应再拉 NLC165 全量页")
+                old_fetch, old_health = nh.fetch_nlc165_page, nh.write_source_health
+                nh.fetch_nlc165_page = boom
+                nh.write_source_health = lambda h: None
+                try:
+                    _bn, be = nh.pull_nlc165(0.0)
+                finally:
+                    nh.fetch_nlc165_page, nh.write_source_health = old_fetch, old_health
+                self.assertEqual(be["E1"], ("2026-12-16", 1.01))
+            finally:
+                nh.NLC165_CACHE = old_cache
+                if old_env is None:
+                    os.environ.pop("NLC165_CACHE", None)
+                else:
+                    os.environ["NLC165_CACHE"] = old_env
+
+    def test_nlc165_cache_rejects_stale_day_or_unhealthy(self):
+        import time as _time
+        with tempfile.TemporaryDirectory() as td:
+            old_cache = nh.NLC165_CACHE
+            nh.NLC165_CACHE = os.path.join(td, "cache.json")
+            try:
+                health = {"source": "NLC165", "healthy": True,
+                          "rows": nh.MIN_NLC165_ROWS + 1}
+                nh.NLC_PER10K_BY_ECD, nh.NLC165_MKT_BY_ECD, nh.NLC165_INST_BY_ECD = {}, {}, {}
+                nh._nlc165_cache_write(health, {}, {"E1": ("2026-12-16", 1.0)}, {}, {})
+                self.assertIsNotNone(nh._nlc165_cache_read())
+                stale = _time.time() - nh.NLC165_CACHE_TTL - 10
+                os.utime(nh.NLC165_CACHE, (stale, stale))
+                self.assertIsNone(nh._nlc165_cache_read(), "超过 TTL 必须回源重拉")
+                nh._nlc165_cache_write({"healthy": False, "rows": 0}, {}, {}, {}, {})
+                self.assertIsNone(nh._nlc165_cache_read(), "不健康缓存不得复用")
+            finally:
+                nh.NLC165_CACHE = old_cache
+
+    def test_nlc165_cache_written_only_when_healthy(self):
+        with tempfile.TemporaryDirectory() as td:
+            old_cache, old_health = nh.NLC165_CACHE, nh.write_source_health
+            old_fetch, old_prof_save = nh.fetch_nlc165_page, nh.save_source_profile
+            old_env = os.environ.get("NLC165_CACHE")
+            nh.NLC165_CACHE = os.path.join(td, "cache.json")
+            nh.write_source_health = lambda h: None
+            nh.save_source_profile = lambda p: None
+            os.environ["NLC165_CACHE"] = "0"
+            try:
+                nh.fetch_nlc165_page = lambda page, size, tries=3: (None, "HTTP 503")
+                nh.pull_nlc165(0.0)
+                self.assertFalse(os.path.exists(nh.NLC165_CACHE), "抓取失败不得写缓存")
+            finally:
+                nh.NLC165_CACHE = old_cache
+                nh.write_source_health = old_health
+                nh.fetch_nlc165_page = old_fetch
+                nh.save_source_profile = old_prof_save
+                if old_env is None:
+                    os.environ.pop("NLC165_CACHE", None)
+                else:
+                    os.environ["NLC165_CACHE"] = old_env
+
+
+class E280FetchDataChinawealthCircuitBreakerTests(unittest.TestCase):
+    """E280：#13 fetch_data 理财网人机验证后立即熔断本轮，不再 3 次重试+退避拖到 990s。"""
+
+    def _fd(self):
+        import importlib
+        import fetch_data as fd
+        importlib.reload(fd)
+        return fd
+
+    def test_captcha_blocks_retry_and_skips_remaining(self):
+        from unittest import mock
+        fd = self._fd()
+        calls = []
+
+        def fake_fetch(adapter, params, start, end):
+            calls.append(adapter)
+            raise RuntimeError("触发网站人机验证：同一 IP 的查询次数过多。")
+
+        prod = {"id": "p2218", "regCode": "Z7001000000001", "shareCode": "",
+                "inception": "2026-01-01"}
+        with mock.patch.object(fd.sources, "fetch", side_effect=fake_fetch), \
+                mock.patch.object(fd.time, "sleep", lambda *_: None):
+            self.assertEqual(fd.fetch_product(prod, {}, "2026-12-17"), [])
+            self.assertEqual(calls, ["chinawealth"], "人机验证不重试，只撞 1 次")
+            self.assertTrue(fd._CW_BLOCKED)
+            fd.fetch_product(prod, {}, "2026-12-17")
+            self.assertEqual(calls, ["chinawealth"], "熔断后剩余产品不再请求理财网")
+
+    def test_non_captcha_retries_once(self):
+        from unittest import mock
+        fd = self._fd()
+        calls = []
+
+        def fake_fetch(adapter, params, start, end):
+            calls.append(adapter)
+            raise RuntimeError("HTTP 503")
+
+        prod = {"id": "p2218", "regCode": "Z7001000000001", "shareCode": "",
+                "inception": "2026-01-01"}
+        with mock.patch.object(fd.sources, "fetch", side_effect=fake_fetch), \
+                mock.patch.object(fd.time, "sleep", lambda *_: None):
+            fd.fetch_product(prod, {}, "2026-12-17")
+        self.assertEqual(calls, ["chinawealth", "chinawealth"], "非验证失败最多重试 2 次")
+        self.assertFalse(fd._CW_BLOCKED)
+
+    def test_chinawealth_subprocess_timeout_capped(self):
+        src = (ROOT / "daily" / "sources" / "chinawealth.py").read_text(encoding="utf-8")
+        self.assertIn("timeout=90", src, "E280：理财网子进程上限 240→90s")
+        self.assertNotIn("timeout=240", src)
 
 
 if __name__ == "__main__":

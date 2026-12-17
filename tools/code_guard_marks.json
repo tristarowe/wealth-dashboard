@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-17a37",
+  "version": "2026-12-17a38",
   "protected": {
     "index.html": [
       "mv-under",
@@ -1085,6 +1085,9 @@
     ],
     "daily/nav_holdings_t1.py": [
       "def pull_nlc165(",
+      "def _nlc165_cache_read(",
+      "NLC165_CACHE_TTL = 3600",
+      "NLC165 索引缓存命中",
       "def lookup_nlc(",
       "def apply_point(",
       "ap.add_argument(\"--all\"",
@@ -1245,7 +1248,8 @@
       "git add -u",
       "timeout 600 python daily/nav_official.py",
       "timeout 900 python daily/nav_holdings_t1.py --all",
-      "timeout 600 python daily/nav_gap_autofix.py",
+      "timeout 360 python daily/nav_gap_autofix.py",
+      "--cw-max 8 --cw-gap 2",
       "timeout 600 python daily/fetch_data.py",
       "单页容错已在脚本内治本",
       "for i in 1 2; do",
@@ -1932,7 +1936,8 @@
       "## E233 排查报告改走邮件推送、取消微信那条",
       "## E234 Outlook.com 邮箱改走 Microsoft Graph OAuth2",
       "## E235 一键配置 SMTP Secrets 脚本",
-      "## E245 playwright --with-deps 触发 Ubuntu 26.04 微软仓库 403 致 CI 失败"
+      "## E245 playwright --with-deps 触发 Ubuntu 26.04 微软仓库 403 致 CI 失败",
+      "## E280（2026-12-17）：daily-fetch 95min 瘦身三刀（T-2 降预算 / NLC165 共享缓存 / 理财网熔断）"
     ],
     "daily/heal_data.py": [
       "CI 数据自愈：清除数据文件中的 git 冲突标记",
@@ -2212,7 +2217,8 @@
       "## 26. 展示名「持有期 + 期号」顺序（E226，2026-12-15）",
       "## 27. 产品库全量 ECD 必绑审计（E227，2026-12-15）",
       "## 28. 成立日+历史指纹法锁定多份额 ECD",
-      "## 29. nlc164_fallback 返回值解包修复"
+      "## 29. nlc164_fallback 返回值解包修复",
+      "## 44. NLC165 索引共享缓存 + T-2/理财网熔断（E280，2026-12-17）"
     ],
     "daily/nav_selfheal.py": [
       "E207",
@@ -2282,7 +2288,9 @@
       "test_E262_cloud_clock_has_six_jobs",
       "test_E262_hourly_watchdog_dispatches_nav_ccb",
       "class E264NightFailureTests",
-      "class E265EveningFallbackTests"
+      "class E265EveningFallbackTests",
+      "E280RuntimeOptimizationTests",
+      "E280FetchDataChinawealthCircuitBreakerTests"
     ],
     "daily/manual_nav_overrides.json": [
       "E210 官方截图人工核实净值覆盖表",

@@ -22,6 +22,9 @@ CN = timezone(timedelta(hours=8))
 # 默认来源名不能误标成「中国理财网」（曾把库内日期错误归因到理财网）。改为中性标签；
 # 只有本轮真正从理财网取到该日期时才由下方 sources.label 标「中国理财网」。
 FALLBACK = "库内存量"
+# E280（2026-12-17）：中国理财网触发人机验证后本轮熔断——12-17 早间 2 只无官源产品
+# 各 3 次重试+退避把 #13 拖到 990s（正常 220s）。验证类失败重试无意义，直接跳过剩余兜底。
+_CW_BLOCKED = False
 
 
 def load_data():
@@ -42,7 +45,9 @@ def fetch_product(product, config, today):
 
     官方源已覆盖成立日时跳过中国理财网，降低触发人机验证的概率；
     官方源全部失败或历史不完整时才启用兜底。
+    E280：理财网重试 3→2、退避 5/10→3s；触发人机验证直接熔断本轮剩余产品。
     """
+    global _CW_BLOCKED
     chain = list(config.get(product["id"], []))
     fetched = []
     for src in chain:
@@ -69,9 +74,12 @@ def fetch_product(product, config, today):
         need_fallback = earliest > product["inception"]
     if not need_fallback:
         return fetched
+    if _CW_BLOCKED:
+        print("  [跳过] 中国理财网：本轮已触发人机验证，不再重复请求")
+        return fetched
 
     params = {"regCode": product["regCode"], "shareCode": product.get("shareCode") or ""}
-    for attempt in range(1, 4):
+    for attempt in range(1, 3):
         try:
             rows = sources.fetch("chinawealth", params, "2000-01-01", today)
             if rows:
@@ -82,10 +90,16 @@ def fetch_product(product, config, today):
                 print("  [源空] 中国理财网")
             break
         except Exception as exc:
-            if attempt < 3:
-                time.sleep(5 * attempt)
+            msg = str(exc)
+            if "人机验证" in msg or "触发网站" in msg or "Captcha" in msg:
+                _CW_BLOCKED = True
+                print("  [源失败] 中国理财网触发人机验证，本轮剩余产品跳过兜底：%s"
+                      % msg[:160], flush=True)
+                break
+            if attempt < 2:
+                time.sleep(3)
                 continue
-            print("  [源失败] 中国理财网：%s" % str(exc)[:200])
+            print("  [源失败] 中国理财网：%s" % msg[:200])
     return fetched
 
 

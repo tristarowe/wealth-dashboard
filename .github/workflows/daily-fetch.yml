@@ -270,17 +270,14 @@ jobs:
           NAV_NO_COMMIT: "1"
         run: |
           ok=0
-          # 2026-12-15 E216：重试 3→2，避免 600s×3 挤占推送预算。
-          for i in 1 2; do
-            # 2026-12-15 E214：查漏含理财网限频查询(--cw-gap 5)+唯一ECD并发反查，
-            # 源端卡住时曾挂 19min+（12-15 现场），挤占后续提交/推送时间。加 600s 上限。
-            if timeout 600 python daily/nav_gap_autofix.py --gap 0.15 --psbc-pages 60 --cw-max 30 --cw-gap 5; then
-              ok=1; break
-            fi
-            if [ "$i" -lt 2 ]; then sleep $((15 * i)); python daily/heal_data.py || true; fi
-          done
+          # 2026-12-17 E280：实测 #12 曾 1203s（timeout 600×2 全打满）。改为单次 360s：
+          # 理财网兜底预算 30→8 只、间隔 5→2s（只给无官网 adapter 的光大 6 只留额度），
+          # NLC165 复用共享索引缓存（nav_holdings_t1.pull_nlc165），不再重复拉 267 页。
+          if timeout 360 python daily/nav_gap_autofix.py --gap 0.15 --psbc-pages 60 --cw-max 8 --cw-gap 2; then
+            ok=1
+          fi
           if [ "$ok" != "1" ]; then
-            echo "::warning::E203 自动查漏补缺两次均失败，继续后续步骤（数据可能滞后）" >&2
+            echo "::warning::E203 自动查漏补缺失败，继续后续步骤（数据可能滞后）" >&2
             echo "NAV_GAP_AUTOFIX_FAILED=1" >> "$GITHUB_ENV"
           fi
           # 打印需人工复核清单，便于日志/排查报告汇总

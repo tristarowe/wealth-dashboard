@@ -16,7 +16,9 @@ def _fetch_rows(reg_code, share_code):
         if share_code:
             cmd += ["--share", share_code]
         cmd += ["--format", "json", "--out", str(out)]
-        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=240,
+        # E280（2026-12-17）：单产品子进程上限 240→90s（正常 ~15-20s），避免源端卡死时
+        # fetch_data 重试把 #13 拖到 990s；调用方另有重试/熔断。
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=90,
                               encoding="utf-8", errors="replace")
         if proc.returncode != 0 or not out.exists():
             raise RuntimeError((proc.stderr or proc.stdout or "抓取失败").strip()[-300:])

@@ -1440,3 +1440,10 @@
 - **修复**：两处风格词表同步加 `固收稳益`（紧跟固收稳利、在兜底「固收」之前，保证整体删除）；系列名「安盈象」保留不误删。
 - **验证**：回归 175→179（E277ShortNameStyleWordTests 4 条：去固收稳益 / 系列名保留 / 其他风格词不破坏 / 两处词表逐字一致）全过；实测三只信银简称 信银安盈象日开48号、信银安盈象七天271号、信银慧盈象六个月165号；实出图字号 2 列定案 36px、E274 共用表头与 E275/E276 排序不变。
 - **勿回退**：两处风格词表必须逐字一致（E147）；「固收稳益」必须整体去除而非只去「固收」留「稳益」；系列名（安盈象/慧盈象/阳光金等）不得误删。
+
+## E280（2026-12-17）：daily-fetch 95min 瘦身三刀（T-2 降预算 / NLC165 共享缓存 / 理财网熔断）
+- **背景**：实测 GitHub API run 49948992449 总时长 95.0min。主耗时：#10 净值攻坚 481s、#11 唯一源审计 379s、#12 T-2 查漏 1203s（`for i in 1 2` × `timeout 600` 全打满，前两轮 1215/1215s）、#13 抓取净值 990s（正常 220s）、#14 建信系 1079s、#22 指纹补绑 300s、#23 终检 550s。
+- **根因**：① T-2 查漏 `--cw-max 30 --cw-gap 5` 对披露滞后机构白撞理财网 + 2 次 600s 重试；② NLC165 全量索引（267 页≈3-4min/次）在 #10/#11/#12/#14/#22/#23 六步各拉一遍；③ `fetch_data.py` 理财网遇人机验证仍重试 3 次+退避 5/10s，且 `sources/chinawealth.py` 子进程 timeout 240s。
+- **修复**：① `daily-fetch.yml` T-2 改单次 `timeout 360` + `--cw-max 8 --cw-gap 2`（只给无官网 adapter 的光大 6 只留额度，保留理财网兜底）；② `nav_holdings_t1.py` 新增 `NLC165_CACHE=daily/.nlc165_cache.json`、`NLC165_CACHE_TTL=3600`、`_nlc165_cache_read()/_apply()/_write()`，`pull_nlc165(gap, use_cache=True)` 命中 60min/当日/healthy/rows 达标缓存直接返回并还原全部索引全局，抓取失败不写缓存，`NLC165_CACHE=0` 可禁用，`.gitignore` 忽略缓存文件；③ `fetch_data.py` 新增 `_CW_BLOCKED`，遇「人机验证/触发网站/Captcha」立即熔断本轮剩余产品、普通失败重试 3→2、退避 5/10→3s；`sources/chinawealth.py` 子进程 timeout 240→90s。
+- **验证**：py_compile OK；回归 182→189（E280RuntimeOptimizationTests 4 条 + E280FetchDataChinawealthCircuitBreakerTests 3 条，覆盖 workflow 单次360/预算8/2、缓存读写还原与命中不联网、过期/不健康拒绝、失败不写缓存、人机验证熔断、普通失败重试2次、子进程90s）全过；守卫 a37→a38（daily-fetch 标记更新 + 新增缓存/测试/文档标记）；pre-push guard 退出 0；预计 95min→~55min。
+- **勿回退**：① 光大 6 只（已绑 ECD 无官网 adapter）仍依赖理财网，不可删 cw 兜底，只可降预算；② 缓存必须同时校验 60min TTL + 当日 + healthy + rows 下限，缺一即回源；③ 人机验证类失败必须直接熔断，禁止恢复重试/长退避；④ T-2 不得恢复 2 次×600s 打满；⑤ 缓存文件不进版本库（.gitignore）。

@@ -488,3 +488,11 @@ ecd_registry.json 唯一源注册表  >  reg_alias.json 别名  >  ccb_map.json 
 - **不影响覆盖面**：晚轮（FAST_PUSH 非 true）与 09:00 之后的外部 dispatch 仍照常查理财网；非滞后机构早间也照查。回归测试 state 无 `early_session` 键时 `.get()` 取 None（falsy），行为与既有一致。
 - **来源标注**：`fetch_data.py` 默认来源名 `FALLBACK` 由「中国理财网」改「库内存量」——本轮无任何源给出「最新日期」时该点其实来自库内，不再误归因理财网。
 - **勿回退**：① 早间跳过组必须含中银/交银/中邮/光大/民生；② 非早间轮不得跳（覆盖面靠晚轮兜）；③ `FALLBACK` 不得改回「中国理财网」；④ 新接入理财子 adapter 仍须同步 `SITE_ORG_PREFIXES`（E250）。
+
+## 44. NLC165 索引共享缓存 + T-2/理财网熔断（E280，2026-12-17）
+
+- **背景**：daily-fetch 实测 95.0min（run 49948992449），主耗时：`#12 T-2 查漏` 1203s（`timeout 600`×2 全打满）、`#13 抓取净值` 990s（正常 220s）、`#14 建信系` 1079s；根因=NLC165 全量索引（267 页≈3-4min/次）在 #10/#11/#12/#14/#22/#23 六步各拉一遍；T-2 用 `--cw-max 30 --cw-gap 5` 白撞理财网；`fetch_data.py` 对理财网人机验证仍 3 次重试+退避（5/10s）+子进程 240s 超时。
+- **① T-2 降预算**：`daily-fetch.yml` 的 T-2 步骤由「`for i in 1 2` × `timeout 600`」改**单次 `timeout 360`**，参数 `--cw-max 8 --cw-gap 2`（只给无官网 adapter 的光大 6 只留额度，不删理财网兜底）。
+- **② NLC165 共享索引缓存**：`nav_holdings_t1.py` 新增 `NLC165_CACHE=daily/.nlc165_cache.json`、`NLC165_CACHE_TTL=3600`、`_nlc165_cache_read()/_apply()/_write()`；`pull_nlc165(gap, use_cache=True)` 默认优先读缓存（需 mtime≤60min、`date`=当日、`health.healthy` 且 `rows≥MIN_NLC165_ROWS`），命中后还原 `by_name/by_ecd/per10k/mkt/inst/ecd_by_name/ecd_by_ident/NLC165_HEALTH` 并写健康文件，跳过 267 页抓取；抓取失败不写缓存；`NLC165_CACHE=0` 可禁用。缓存文件已加入 `.gitignore`（不进版本库）。
+- **③ 理财网熔断**：`fetch_data.py` 新增 `_CW_BLOCKED`，`fetch_product()` 遇「人机验证/触发网站/Captcha」立即熔断本轮剩余产品（不重试、不再 sleep），普通失败重试 3→2、退避 5/10→3s；`sources/chinawealth.py` 子进程 `timeout 240→90`。
+- **勿回退**：① 光大 6 只（已绑 ECD 但无官网 adapter）仍依赖理财网，不可删 cw 兜底，只可降预算；② 缓存必须同时校验 60min TTL + 当日 + healthy + rows 下限，缺一即回源；③ 人机验证类失败必须直接熔断，禁止恢复重试/长退避；④ T-2 不得恢复 2 次×600s 打满。

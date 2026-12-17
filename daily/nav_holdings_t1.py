@@ -63,6 +63,11 @@ MANUAL_NAV_OVERRIDES = os.path.join(HERE, "manual_nav_overrides.json")
 # 本脚本每次读取；探测失败时按 fallback_sizes 自动降级重试。
 SOURCE_PROFILE = os.path.join(HERE, "source_profile.json")
 SOURCE_HEALTH_JSON = os.path.join(HERE, "nav_source_health.json")
+# 2026-12-17 E280：NLC165 全量索引共享缓存（267 页≈3-4min/次）。同一轮 daily-fetch 内
+# #10/#11/#12/#14/#22/#23 六步都要索引，原先各拉一遍重复耗 10min+；改为首次健康抓取
+# 落盘，60 分钟内、当日且 healthy 的后续调用直接复用，过期/跨日/不健康自动回源重拉。
+NLC165_CACHE = os.path.join(HERE, ".nlc165_cache.json")
+NLC165_CACHE_TTL = 3600
 CN = timezone(timedelta(hours=8))
 
 DESKTOP_UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -821,7 +826,66 @@ def fetch_nlc165_page(page, size, tries=3):
     return None, last
 
 
-def pull_nlc165(gap):
+def _nlc165_cache_read():
+    """E280：读取 NLC165 共享索引缓存；过期/跨日/不健康/损坏一律返回 None。"""
+    try:
+        age = time.time() - os.path.getmtime(NLC165_CACHE)
+        if age < 0 or age > NLC165_CACHE_TTL:
+            return None
+        with open(NLC165_CACHE, encoding="utf-8") as f:
+            obj = json.load(f)
+    except Exception:
+        return None
+    if not isinstance(obj, dict):
+        return None
+    if obj.get("date") != datetime.now(CN).strftime("%Y-%m-%d"):
+        return None
+    h = obj.get("health") or {}
+    if not h.get("healthy") or int(h.get("rows") or 0) < MIN_NLC165_ROWS:
+        return None
+    obj["_age"] = age
+    return obj
+
+
+def _nlc165_cache_apply(obj):
+    """E280：把缓存对象还原成 (by_name, by_ecd) 并填充模块级索引全局。"""
+    global NLC_PER10K_BY_ECD, NLC165_HEALTH, NLC_ECD_BY_NAMEKEY, NLC_ECD_BY_IDENTITY
+    global NLC165_MKT_BY_ECD, NLC165_INST_BY_ECD
+    by_name = {k: tuple(v) for k, v in (obj.get("by_name") or {}).items()}
+    by_ecd = {k: tuple(v) for k, v in (obj.get("by_ecd") or {}).items()}
+    NLC_PER10K_BY_ECD = {k: tuple(v) for k, v in (obj.get("per10k") or {}).items()}
+    NLC165_MKT_BY_ECD = dict(obj.get("mkt_by_ecd") or {})
+    NLC165_INST_BY_ECD = dict(obj.get("inst_by_ecd") or {})
+    NLC_ECD_BY_NAMEKEY = {k: set(v) for k, v in (obj.get("ecd_by_name") or {}).items()}
+    NLC_ECD_BY_IDENTITY = {k: set(v) for k, v in (obj.get("ecd_by_ident") or {}).items()}
+    NLC165_HEALTH = dict(obj.get("health") or {})
+    return by_name, by_ecd
+
+
+def _nlc165_cache_write(health, by_name, by_ecd, ecd_by_name, ecd_by_ident):
+    """E280：健康抓取成功后落盘共享索引缓存；写入失败静默不影响主流程。"""
+    try:
+        obj = {
+            "date": datetime.now(CN).strftime("%Y-%m-%d"),
+            "savedAt": datetime.now(CN).strftime("%Y-%m-%d %H:%M:%S"),
+            "health": health,
+            "by_name": {k: list(v) for k, v in by_name.items()},
+            "by_ecd": {k: list(v) for k, v in by_ecd.items()},
+            "per10k": {k: list(v) for k, v in NLC_PER10K_BY_ECD.items()},
+            "mkt_by_ecd": NLC165_MKT_BY_ECD,
+            "inst_by_ecd": NLC165_INST_BY_ECD,
+            "ecd_by_name": {k: sorted(v) for k, v in ecd_by_name.items()},
+            "ecd_by_ident": {k: sorted(v) for k, v in ecd_by_ident.items()},
+        }
+        tmp = NLC165_CACHE + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(obj, f, ensure_ascii=False, separators=(",", ":"))
+        os.replace(tmp, NLC165_CACHE)
+    except Exception as exc:
+        print("  NLC165 索引缓存写入失败（忽略）：%s" % str(exc)[:120], flush=True)
+
+
+def pull_nlc165(gap, use_cache=True):
     """返回 (by_name, by_ecd) 两个索引，只保留有效净值点。
 
     by_name: {name_key: (date, nav)}   —— 名称匹配兜底
@@ -831,9 +895,19 @@ def pull_nlc165(gap):
 
     E207：页大小来自 source_profile.json；任何页返回错误页/SUCCESS=false/非 JSON/
     空首 Page 都判失败并换更小页大小重试，全档失败时 healthy=False，调用方必须非零退出。
+    E280：默认优先读当日健康的共享缓存（NLC165_CACHE），未命中再全量抓取并回写；
+    NLC165_CACHE=0 可禁用缓存（测试/排障）。
     """
     global NLC_PER10K_BY_ECD, NLC165_HEALTH, NLC_ECD_BY_NAMEKEY, NLC_ECD_BY_IDENTITY
     global NLC165_MKT_BY_ECD, NLC165_INST_BY_ECD
+    if use_cache and os.environ.get("NLC165_CACHE", "1") != "0":
+        cached = _nlc165_cache_read()
+        if cached is not None:
+            by_name, by_ecd = _nlc165_cache_apply(cached)
+            print("  NLC165 索引缓存命中（%.1f 分钟前写入，%d 条 ECD），跳过全量抓取"
+                  % (cached.get("_age", 0) / 60.0, len(by_ecd)), flush=True)
+            write_source_health(NLC165_HEALTH)
+            return by_name, by_ecd
     NLC_PER10K_BY_ECD = {}
     NLC_ECD_BY_NAMEKEY = {}
     NLC_ECD_BY_IDENTITY = {}
@@ -966,6 +1040,9 @@ def pull_nlc165(gap):
     NLC_ECD_BY_IDENTITY = final_ecd_ident
     NLC165_HEALTH = health
     write_source_health(health)
+    if health.get("healthy"):
+        _nlc165_cache_write(health, final_by_name, final_by_ecd,
+                            final_ecd_name, final_ecd_ident)
     return final_by_name, final_by_ecd
 
 
