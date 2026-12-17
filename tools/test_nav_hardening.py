@@ -2036,5 +2036,68 @@ class E274WideLaneSplitTests(unittest.TestCase):
         self.assertEqual(len(heads2), 2)
         self.assertTrue(all("span" not in h for h in heads2))
 
+class E275SortByHoldThenIssueTests(unittest.TestCase):
+    """E275（2026-12-17，用户规则）：产品按持有期升序、同持有期按期号升序。"""
+
+    @staticmethod
+    def _import_x():
+        import sys as _sys
+        _sys.path.insert(0, str(ROOT / "daily"))
+        import importlib
+        import xhs_note as X
+        importlib.reload(X)
+        return X
+
+    def _p(self, name):
+        return {"name": name, "short": name, "raiseStart": "2026-12-21"}
+
+    def test_hold_period_parsing(self):
+        X = self._import_x()
+        cases = {
+            "安盈象稳益日开48号": 0,
+            "稳利七天持有期271号": 7,
+            "贝淳添元14天持有期3期": 14,
+            "贝淳金元90天持有期2期": 90,
+            "慧盈象固收增利六个月持有期165号": 180,
+            "贝淳28期": None,
+        }
+        for name, want in cases.items():
+            self.assertEqual(X.hold_period_days(self._p(name)), want, name)
+
+    def test_explicit_days_beat_daykai_keyword(self):
+        """日开系列名但带明确持有期天数时按天数排，不被误判为 0。"""
+        X = self._import_x()
+        self.assertEqual(X.hold_period_days(self._p("稳享慧选日开45号（90天持有期）")), 90)
+        self.assertEqual(X.hold_period_days(self._p("阳光金天天购61号（90天最低持有）")), 90)
+
+    def test_sort_hold_then_issue(self):
+        """持有期升序；同持有期按期号升序；无法解析持有期排最末。"""
+        X = self._import_x()
+        prods = [self._p(n) for n in [
+            "贝淳28期", "慧盈六个月165号", "添元14天3期",
+            "稳益日开48号", "金元90天2期", "稳利七天271号", "贝淳27期"]]
+        got = [p["name"] for p in sorted(prods, key=X.sort_key_hold_then_issue)]
+        self.assertEqual(got, [
+            "稳益日开48号",       # 0 天
+            "稳利七天271号",      # 7 天
+            "添元14天3期",        # 14 天
+            "金元90天2期",        # 90 天
+            "慧盈六个月165号",    # 180 天
+            "贝淳27期", "贝淳28期"])  # 无持有期，期号升序
+
+    def test_same_hold_period_sorted_by_issue(self):
+        """同为日开(0天)时按期号升序：48 在 50 前。"""
+        X = self._import_x()
+        prods = [self._p("日开50号"), self._p("日开48号")]
+        got = [p["name"] for p in sorted(prods, key=X.sort_key_hold_then_issue)]
+        self.assertEqual(got, ["日开48号", "日开50号"])
+
+    def test_load_products_uses_new_sort(self):
+        """load_products 必须走新排序键，不再按募集日+名称。"""
+        xs = (ROOT / "daily" / "xhs_note.py").read_text(encoding='utf-8')
+        self.assertIn("out.sort(key=lambda x: sort_key_hold_then_issue(x))", xs)
+        self.assertNotIn('out.sort(key=lambda x: (x["raiseStart"] or "9999", x["name"]))', xs)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

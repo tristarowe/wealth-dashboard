@@ -121,6 +121,62 @@ def load_freshest_payload():
     return None
 
 
+# E275（2026-12-17，用户规则）：产品排序=持有期升序、同持有期按期号升序。
+# 持有期口径对齐 make_data_pdf 产品库「持有期」：N天 / 中文数字天 / N个月(×30) / 日开(判0)。
+_CN_NUM = {"零": 0, "一": 1, "二": 2, "两": 2, "三": 3, "四": 4, "五": 5,
+           "六": 6, "七": 7, "八": 8, "九": 9, "十": 10}
+
+
+def _cn_to_int(s):
+    """中文数字串→整数（支持到「十/十一/十四/二十/三十/六个月」这种量级）。"""
+    s = (s or "").strip()
+    if s.isdigit():
+        return int(s)
+    if "十" in s:
+        a, _, b = s.partition("十")
+        tens = _CN_NUM.get(a, 1) if a else 1
+        ones = _CN_NUM.get(b, 0) if b else 0
+        return tens * 10 + ones
+    if len(s) == 1 and s in _CN_NUM:
+        return _CN_NUM[s]
+    return None
+
+
+def hold_period_days(p):
+    """持有期换算成天数用于排序：日开=0；N天=N；N个月=N×30；解析不出=None（排末尾）。"""
+    name = str(p.get("name") or p.get("short") or "")
+    # 先取明确天数（对齐 make_data_pdf「优先取 N 天」口径）：
+    # 「日开45号（90天持有期）」这类日开是系列名、真实持有期 90 天，不能被误判成 0。
+    m = re.search(r"(\d+|[零一二两三四五六七八九十]+)\s*天", name)
+    if m:
+        v = _cn_to_int(m.group(1))
+        if v is not None:
+            return v
+    # N 个月 / 中文数字个月（六个月=180）
+    m = re.search(r"(\d+|[零一二两三四五六七八九十]+)\s*个?月", name)
+    if m:
+        v = _cn_to_int(m.group(1))
+        if v is not None:
+            return v * 30
+    # 无明确天数再判日开类（现金管理、日日开、天天购）→ 0（最短）
+    if re.search(r"日开|日日开|天天[利盈购]|天添|每日开放|现金管理类?", name):
+        return 0
+    return None
+
+
+def issue_number(p):
+    """期号/号数：取名称末尾「N号」「N期」的数字；无则极大值（排后）。"""
+    name = str(p.get("name") or p.get("short") or "")
+    hits = re.findall(r"(\d+)\s*[号期]", name)
+    return int(hits[-1]) if hits else 10 ** 9
+
+
+def sort_key_hold_then_issue(p):
+    """E275：持有期升序（None 排末尾），同持有期按期号升序，末级名称保证稳定。"""
+    d = hold_period_days(p)
+    return (d is None, d if d is not None else 0, issue_number(p), p.get("name") or "")
+
+
 def load_products(today):
     """返回 [{name, issuer, short, raiseStart, establish, risk, quotaWan, riskRaw, mode}]，只保留未成立新品。
     today 为基准日（YYYY-MM-DD）：正常取当天；--asof 供本地验证/补跑用指定日期。"""
@@ -149,8 +205,8 @@ def load_products(today):
             "mode": p.get("mode") or "",
             "quotaWan": p.get("quotaWan"),
         })
-    # 按募集起始日、名称排序，保证每天顺序稳定
-    out.sort(key=lambda x: (x["raiseStart"] or "9999", x["name"]))
+    # E275（2026-12-17，用户规则）：按持有期升序、同持有期按期号升序（募集日为末级稳定项）
+    out.sort(key=lambda x: sort_key_hold_then_issue(x))
     return out
 
 
