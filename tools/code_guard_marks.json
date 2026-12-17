@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-17a30",
+  "version": "2026-12-17a31",
   "protected": {
     "index.html": [
       "mv-under",
@@ -1512,6 +1512,8 @@
     ],
     "daily/xhs_note.py": [
       "E144，半自动：生成图+文案，人工在小红书 App 发布",
+      "E272（2026-12-17，用户规则）",
+      "now_bj.hour < 9",
       "def prod_name(p)",
       "def is_night_run()",
       "def compose_note(",
@@ -1561,8 +1563,6 @@
       "hi - lo <= 0.02",
       "f'<div class=\"lane-hd{\" today\" if is_today else \"\"}\" style=\"grid-column:{li + 1};grid-row:1\">'",
       "ap.add_argument(\"--keep-today\"",
-      "keep_today = args.keep_today or (base_date == today_str() and now_bj.hour < 18)",
-      "E171：今日泳道只在「当天收工后」",
       "E217 布局对齐",
       "f'<span class=\"kv\"><span class=\"k\">募集</span><span class=\"v\">",
       ".lane-hd .hd-top{display:flex;flex-wrap:wrap",
@@ -2206,6 +2206,7 @@
     ],
     "tools/test_nav_hardening.py": [
       "E207",
+      "E272NineAmDropTodayTests",
       "test_dangerous_page_size_is_sanitized",
       "ChinawealthFallbackTests",
       "test_regular_source_miss_uses_chinawealth",

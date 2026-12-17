@@ -646,17 +646,18 @@ def main():
         print("无未成立新品，跳过小红书图文生成", file=sys.stderr)
         return 0
 
-    # E171：今日泳道只在「当天收工后」（18:00 起）才剔除——早间 9 点前今日新品正是当天 9:00
-    # 抢购的主角，9 点后当天图文也仍要说明「今天有哪些」；只有傍晚补跑的旧图才把今日列剥掉，
-    # 否则早间推送只剩未来一列（12-10 实测只剩 12.14 单列，用户反馈「怎么只有一列泳道」）。
+    # E272（2026-12-17，用户规则）：微信 9 点后推送的建行新品图一律剔除当日泳道、不含今日新品。
+    # 故默认阈值由 E171 的「18:00 前保留」收紧为「9:00 前保留」——早间主轮（daily-fetch.yml
+    # 约 08:05 跑、hour<9）仍保留今日新品（当天 9:00 抢购主角），9 点起的任何生成默认都剔除今日。
+    # 历史 E171：曾只在 18:00 后剔除，导致 9 点后的哨兵/补跑仍带今日新品，用户明确要求改为 9 点。
     now_bj = datetime.now(BJ_TZ)
     # E253：--drop-today 强制剔除当日泳道（非早间哨兵轮次）；与 --keep-today 冲突时以剔除为准。
-    keep_today = args.keep_today or (base_date == today_str() and now_bj.hour < 18)
+    keep_today = args.keep_today or (base_date == today_str() and now_bj.hour < 9)
     if args.drop_today:
         keep_today = False
     future = [p for p in products if (p.get("raiseStart") or "") > base_date]
     if keep_today:
-        print("保留今日泳道（当天 18:00 前 / --keep-today）", file=sys.stderr)
+        print("保留今日泳道（当天 9:00 前 / --keep-today）", file=sys.stderr)
     elif future:
         if args.drop_today:
             print("E253 剔除当日泳道：非早间哨兵轮次，当日新品早间已推不再重复", file=sys.stderr)

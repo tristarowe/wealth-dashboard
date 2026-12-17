@@ -1395,3 +1395,11 @@
 - **验证**：py_compile OK；回归 148→155（新增 E271 7 条：job 存在/cron=06:00/dispatch bugcheck-cloud/payload 仅 ref/入口/SOP 标记/守卫登记）；SOP 同步校验 + workflow 配置硬校验均 OK；`--test-bugcheck` 真实 dispatch 实测 **HTTP 204**（目标 workflow 可被唤起）。
 - **勿回退**：① payload **只能 `{"ref":"main"}`**——bugcheck-cloud 的 workflow_dispatch 无 inputs，传多余 inputs 会 422（E263）；② 该闹钟触发的是**邮件报告**，与收益长图/新品预告微信推送互不影响，不得改成会推微信的 workflow；③ 重复 dispatch 由 concurrency group `bugcheck-cloud` 串行 + cloud_bugcheck 的 push_once `bugcheck` 当日闸门去重（一天一封），勿摘闸门；④ 网页 job 时区必须 Asia/Shanghai，`0 6` 才是北京 06:00；⑤ 新增/改 job 后必须同步 `每日任务SOP时间轴.html` 的 data-bjt 标记（E270）。
 - **运维待办（用户操作）**：cron-job.org 网页实体 job 需按 `外部时钟排查邮件闹钟配置说明_E271.html` 新建并启用（本会话无浏览器/无 cron-job.org 凭据，无法代建）；建后 TEST RUN 见 204、开失败通知；代码侧配置与验证已全部就绪。
+
+## E272（2026-12-17）：微信 9 点后推送的建行新品图须剔除当日泳道（默认阈值 18:00→9:00）
+- **用户规则**：「记住以后微信超过 9 点推送的建行新品，都需要剔除当日泳道新品，即不含今日新品。请重新出图发我」。另圈选 SOP 图「核心切口」段反馈「有溢出」。
+- **根因/缺口**：E253 已让哨兵轮次传 `--drop-today` 剔除今日，但 `xhs_note.py` 的**默认阈值仍是 E171 老口径 `now_bj.hour < 18`**（18 点前保留今日泳道）。这意味着 9 点后任何未显式带 `--drop-today` 的生成/补跑仍会把今日新品带进图，与用户规则冲突——靠调用方记传参不可靠。另 SOP 图 `.insight` 段无 min-width 约束，极端窄面板下有 flex 子项溢出风险（全宽度扫描未复现，做防御性修复）。
+- **修复**：① `daily/xhs_note.py` 默认阈值由 `hour < 18` 收紧为 `hour < 9`——早间主轮（daily-fetch.yml 约 08:05、hour<9、默认参数）仍保留今日新品（当天 9:00 抢购主角），9 点起任何生成默认剔除今日；`--drop-today` 强制剔除、`--keep-today` 显式保留均保留。② SOP 图 `.insight` 文字 div 加 `min-width:0;overflow-wrap:anywhere` 防溢出。③ 新增 `E272NineAmDropTodayTests` 3 条回归断言 9 点阈值/不回退 18 点/早间主轮不受影响。
+- **验证**：py_compile OK；回归 155→158（E272 3 条）全过；`--force --drop-today --no-upload` 实出图——标题「4 只预售」、正文仅【12.21 周一】4 只未来新品、无今日 12.17 泳道（标题里 12.17 是发布日非泳道），视觉确认字号舒展（E173 定案）且攻略完整（E258）；守卫清单 a30→a31（E272 标记命中）。
+- **编号说明**：E271 已被另一轮（排查邮件闹钟 CJC-BUGCHECK-DAILY）占用，本修复顺延为 **E272**，勿改名回 E271 造成重复。
+- **勿回退**：① 默认保留今日泳道阈值必须是 `now_bj.hour < 9`，**严禁回退 `hour < 18`**（否则 9 点后推送复发带今日新品）；② 早间主轮 daily-fetch.yml 必须继续用**无参** `python daily/xhs_note.py`（不带 --drop-today/--keep-today），靠 hour<9 保留今日抢购主角；③ `--drop-today` 强制剔除仍保留，与 9 点默认叠加；④ E171 老口径（18 点剔除）已作废，勿据其注释改回。

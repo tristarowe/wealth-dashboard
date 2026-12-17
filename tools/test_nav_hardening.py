@@ -1883,13 +1883,13 @@ class E271BugcheckAlarmTests(unittest.TestCase):
         self.assertIn('data-bjt="06:00"', marks["protected"]["每日任务SOP时间轴.html"])
 
 
-class E271NineAmDropTodayTests(unittest.TestCase):
-    """E271（2026-12-17）：微信 9 点后推送的建行新品图一律剔除当日泳道。"""
+class E272NineAmDropTodayTests(unittest.TestCase):
+    """E272（2026-12-17）：微信 9 点后推送的建行新品图一律剔除当日泳道。"""
 
     def test_default_threshold_is_9am(self):
         """默认保留今日泳道阈值必须是 hour<9（原 E171 的 hour<18 已收紧）。"""
         xs = (ROOT / "daily" / "xhs_note.py").read_text(encoding="utf-8")
-        self.assertIn("E271", xs)
+        self.assertIn("E272", xs)
         main = xs[xs.index("def main("):]
         # 关键不变量：默认阈值 9 点，不能再回退到 18
         self.assertIn("now_bj.hour < 9", main)
