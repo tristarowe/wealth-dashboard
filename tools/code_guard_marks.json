@@ -1513,7 +1513,9 @@
     "daily/xhs_note.py": [
       "E144，半自动：生成图+文案，人工在小红书 App 发布",
       "E273（2026-12-17，用户反馈「没按最新新品数据出图」）",
-      "E274（2026-12-17，用户「信银一组、贝莱德一组 / 单列>5自动拆2组，表头不动」）",
+      "E274（2026-12-17，用户「表头不用分列成 2 组，共用一个即可」）",
+      "col_css = f\"grid-column:{li + 1}\"",
+      "head_info[_i] = (_j - _i,",
       "LANE_SPLIT_THRESHOLD = 5",
       "def split_wide_lanes",
       "def load_freshest_payload",
@@ -1567,7 +1569,7 @@
       "lane_cls = 'lanes compact' if tight else 'lanes'",
       "best_doc, best_scale = None, lo",
       "hi - lo <= 0.02",
-      "f'<div class=\"lane-hd{\" today\" if is_today else \"\"}\" style=\"grid-column:{li + 1};grid-row:1\">'",
+      "f'style=\"{col_css};grid-row:1\">'",
       "ap.add_argument(\"--keep-today\"",
       "E217 布局对齐",
       "f'<span class=\"kv\"><span class=\"k\">募集</span><span class=\"v\">",
@@ -2211,6 +2213,7 @@
       "E207"
     ],
     "tools/test_nav_hardening.py": [
+      "test_shared_single_header_across_split_columns",
       "E274WideLaneSplitTests",
       "E207",
       "E273FreshDataGuardTests",

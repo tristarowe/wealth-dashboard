@@ -2016,5 +2016,25 @@ class E274WideLaneSplitTests(unittest.TestCase):
         self.assertEqual(X.issuer_short("信银理财有限责任公司"), "信银理财")
         self.assertEqual(X.issuer_short("贝莱德建信理财有限责任公司"), "贝莱德建信理财")
 
+    def test_shared_single_header_across_split_columns(self):
+        """用户「表头不用分列成2组，共用一个即可」：拆出的两列只画 1 个表头、
+        grid-column 跨 2 列、计数=该日合计（3+4=7），卡片仍分列。"""
+        X = self._import_x()
+        xy = [self._p(X, f"信银{i}", "信银理财有限责任公司") for i in range(3)]
+        bl = [self._p(X, f"贝淳{i}", "贝莱德建信理财有限责任公司") for i in range(4)]
+        lanes = X.split_wide_lanes([("2026-12-21", bl + xy)])
+        doc = X.render_html_page(lanes, "12月21日 周一", 7, today="")
+        import re as _re
+        heads = _re.findall(r'<div class="lane-hd[^"]*" style="([^"]*)"', doc)
+        self.assertEqual(len(heads), 1)  # 只有一个表头
+        self.assertIn("grid-column:1 / span 2", heads[0])  # 横跨两列
+        self.assertIn(">7 只<", doc)  # 计数=该日合计，非单列 3/4
+        # 普通未拆分泳道仍各画各的表头、无 span
+        doc2 = X.render_html_page([("2026-12-21", bl[:2]), ("2026-12-22", xy[:2])],
+                                  "12月21日 周一", 4, today="")
+        heads2 = _re.findall(r'<div class="lane-hd[^"]*" style="([^"]*)"', doc2)
+        self.assertEqual(len(heads2), 2)
+        self.assertTrue(all("span" not in h for h in heads2))
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

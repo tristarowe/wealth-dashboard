@@ -514,14 +514,30 @@ def render_html_page(lane_rows, date_cn, total_count, today="", scale_override=N
     heads, cards = [], []
     ci = 0
     max_rows = 1
+    # E274（2026-12-17，用户「表头不用分列成 2 组，共用一个即可」）：
+    # 相邻同日期泳道（宽泳道拆出的多列）只画一个表头，grid-column 横跨这些列，
+    # 计数显示该日合计只数；卡片仍各归各列。未拆分的普通泳道行为完全不变。
+    head_info = {}
+    _i = 0
+    while _i < len(lane_rows):
+        _d = lane_rows[_i][0]
+        _j = _i + 1
+        while _j < len(lane_rows) and lane_rows[_j][0] == _d:
+            _j += 1
+        head_info[_i] = (_j - _i, sum(len(lane_rows[_k][1]) for _k in range(_i, _j)))
+        _i = _j
     for li, (day, items) in enumerate(lane_rows):
-        is_today = bool(today) and day == today
-        tag = '<span class="today-tag">今日</span>' if is_today else ""
-        heads.append(
-            f'<div class="lane-hd{" today" if is_today else ""}" style="grid-column:{li + 1};grid-row:1">'
-            f'<div class="hd-top">{html.escape(lane_day_label(day))}{tag}</div>'
-            f'<div class="cnt">{len(items)} 只</div></div>'
-        )
+        if li in head_info:
+            span, shown_count = head_info[li]
+            is_today = bool(today) and day == today
+            tag = '<span class="today-tag">今日</span>' if is_today else ""
+            col_css = f"grid-column:{li + 1}" + (f" / span {span}" if span > 1 else "")
+            heads.append(
+                f'<div class="lane-hd{" today" if is_today else ""}" '
+                f'style="{col_css};grid-row:1">'
+                f'<div class="hd-top">{html.escape(lane_day_label(day))}{tag}</div>'
+                f'<div class="cnt">{shown_count} 只</div></div>'
+            )
         for ri, p in enumerate(items):
             c = colors[ci % len(colors)]
             ci += 1
