@@ -144,22 +144,26 @@ def _cn_to_int(s):
 
 def hold_period_days(p):
     """持有期换算成天数用于排序：日开=0；N天=N；N个月=N×30；解析不出=None（排末尾）。"""
+    # E276（2026-12-17 用户反馈）：贝淳27/28期 name 无持有期字样，但 noticeTitle 写「每日开放」，
+    # 属日开（持有期最短=0），此前只看 name→判 None 排末尾是错的。改为 name + noticeTitle 合并判断。
     name = str(p.get("name") or p.get("short") or "")
+    notice = str(p.get("noticeTitle") or "")
+    text = name + " " + notice
     # 先取明确天数（对齐 make_data_pdf「优先取 N 天」口径）：
     # 「日开45号（90天持有期）」这类日开是系列名、真实持有期 90 天，不能被误判成 0。
-    m = re.search(r"(\d+|[零一二两三四五六七八九十]+)\s*天", name)
+    m = re.search(r"(\d+|[零一二两三四五六七八九十]+)\s*天", text)
     if m:
         v = _cn_to_int(m.group(1))
         if v is not None:
             return v
     # N 个月 / 中文数字个月（六个月=180）
-    m = re.search(r"(\d+|[零一二两三四五六七八九十]+)\s*个?月", name)
+    m = re.search(r"(\d+|[零一二两三四五六七八九十]+)\s*个?月", text)
     if m:
         v = _cn_to_int(m.group(1))
         if v is not None:
             return v * 30
-    # 无明确天数再判日开类（现金管理、日日开、天天购）→ 0（最短）
-    if re.search(r"日开|日日开|天天[利盈购]|天添|每日开放|现金管理类?", name):
+    # 无明确天数再判日开类（含 noticeTitle 的「每日开放」）→ 0（最短）
+    if re.search(r"日开|日日开|每日开放|天天[利盈购]|天添|现金管理类?", text):
         return 0
     return None
 
@@ -196,6 +200,7 @@ def load_products(today):
         out.append({
             "name": p.get("name") or "",
             "short": p.get("short") or p.get("name") or "",
+            "noticeTitle": p.get("noticeTitle") or "",  # E276：持有期解析需读公告标题（如「每日开放」=日开）
             "issuer": p.get("issuer") or "",
             "raiseStart": p.get("raiseStart") or "",
             "raiseEnd": p.get("raiseEnd") or "",

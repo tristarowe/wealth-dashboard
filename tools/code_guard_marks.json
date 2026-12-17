@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-17a34",
+  "version": "2026-12-17a35",
   "protected": {
     "index.html": [
       "mv-under",
@@ -1511,6 +1511,10 @@
       "未识别 pid：{missing}"
     ],
     "daily/xhs_note.py": [
+      "E276（2026-12-17 用户反馈）：贝淳27/28期 name 无持有期字样，但 noticeTitle 写「每日开放」",
+      "text = name + \" \" + notice",
+      "notice = str(p.get(\"noticeTitle\") or \"\")",
+      "\"noticeTitle\": p.get(\"noticeTitle\") or \"\"",
       "E275（2026-12-17，用户规则）：产品排序=持有期升序、同持有期按期号升序",
       "out.sort(key=lambda x: sort_key_hold_then_issue(x))",
       "def sort_key_hold_then_issue",
@@ -2218,6 +2222,7 @@
       "E207"
     ],
     "tools/test_nav_hardening.py": [
+      "E276NoticeTitleHoldPeriodTests",
       "E275SortByHoldThenIssueTests",
       "test_shared_single_header_across_split_columns",
       "E274WideLaneSplitTests",

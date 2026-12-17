@@ -2099,5 +2099,51 @@ class E275SortByHoldThenIssueTests(unittest.TestCase):
         self.assertNotIn('out.sort(key=lambda x: (x["raiseStart"] or "9999", x["name"]))', xs)
 
 
+class E276NoticeTitleHoldPeriodTests(unittest.TestCase):
+    """E276（2026-12-17，用户反馈）：name 无持有期时从 noticeTitle 解析（如「每日开放」=日开=0）。"""
+
+    @staticmethod
+    def _import_x():
+        import sys as _sys
+        _sys.path.insert(0, str(ROOT / "daily"))
+        import importlib
+        import xhs_note as X
+        importlib.reload(X)
+        return X
+
+    def test_daily_open_from_notice_title(self):
+        """贝淳27/28期：name 无持有期，noticeTitle 含「每日开放」→ 0（最短）。"""
+        X = self._import_x()
+        p = {"name": "贝莱德建信理财贝淳固定收益类理财产品27期", "short": "贝淳27期",
+             "noticeTitle": "贝莱德建信理财贝淳固定收益类理财产品27期（每日开放）风险揭示书与产品说明书"}
+        self.assertEqual(X.hold_period_days(p), 0)
+
+    def test_notice_title_days_preferred_over_unknown(self):
+        """noticeTitle 有明确天数时也能取到（如标题里写 90天持有期）。"""
+        X = self._import_x()
+        p = {"name": "某理财1号", "short": "某1号", "noticeTitle": "某理财1号（90天持有期）说明书"}
+        self.assertEqual(X.hold_period_days(p), 90)
+
+    def test_baichun_2728_sorted_as_daykai(self):
+        """实测产品库：27/28期(日开0)排在 48号(日开0)前、期号升序，且都在 7天产品前。"""
+        X = self._import_x()
+        prods = X.load_products("2026-12-17")
+        future = [p for p in prods if (p.get("raiseStart") or "") > "2026-12-17"]
+        days = [X.hold_period_days(p) for p in future]
+        self.assertEqual(days, sorted(days))  # 全局持有期升序
+        names = [p["short"] for p in future]
+        # 日开组（0天）内按期号：27 < 28 < 48
+        daykai = [p for p in future if X.hold_period_days(p) == 0]
+        self.assertEqual([p["short"] for p in daykai], ["贝淳27期", "贝淳28期", "安盈象固收稳益日开48号"])
+        self.assertTrue(all("noticeTitle" in p for p in prods))  # 字段必须带入
+
+    def test_load_products_keeps_notice_title(self):
+        """load_products 必须把 noticeTitle 带入，否则持有期解析读不到每日开放。"""
+        xs = (ROOT / "daily" / "xhs_note.py").read_text(encoding='utf-8')
+        self.assertIn('"noticeTitle": p.get("noticeTitle") or ""', xs)
+        self.assertIn('notice = str(p.get("noticeTitle") or "")', xs)
+        self.assertIn('text = name + " " + notice', xs)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
