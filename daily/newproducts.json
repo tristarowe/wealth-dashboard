@@ -1,6 +1,6 @@
 {
   "asOf": "2026-12-17",
-  "fetchedAt": "2026-12-17 14:44",
+  "fetchedAt": "2026-12-17 16:48",
   "source": "六大行及股份制银行新品公告 · 销售文件要素表",
   "window": {
     "start": "2026-12-17",
@@ -213,6 +213,23 @@
       "mode": "开放式",
       "saleChannel": "建设银行",
       "source": "建行官网新品公告·销售文件要素表"
+    },
+    {
+      "name": "招银理财招睿丰和7天持有期15号固定收益类理财计划",
+      "issuer": "招银理财有限责任公司",
+      "short": "招睿丰和7天持有期15号理财计划",
+      "regCode": "Z7001626001377",
+      "noticeCode": "",
+      "noticeTitle": "招银理财招睿丰和7天持有期15号固定收益类理财计划风险揭示书-产品说明书",
+      "raiseStart": "2026-12-24",
+      "raiseEnd": "2026-12-28",
+      "establish": "2026-12-29",
+      "quotaWan": null,
+      "risk": "R2",
+      "riskRaw": "PR2 中低风险",
+      "mode": "",
+      "saleChannel": "建设银行",
+      "source": "建行官网新品公告·销售文件要素表"
     }
   ],
   "lanes": [
@@ -422,14 +439,31 @@
           "mode": "开放式",
           "saleChannel": "建设银行",
           "source": "建行官网新品公告·销售文件要素表"
+        },
+        {
+          "name": "招银理财招睿丰和7天持有期15号固定收益类理财计划",
+          "issuer": "招银理财有限责任公司",
+          "short": "招睿丰和7天持有期15号理财计划",
+          "regCode": "Z7001626001377",
+          "noticeCode": "",
+          "noticeTitle": "招银理财招睿丰和7天持有期15号固定收益类理财计划风险揭示书-产品说明书",
+          "raiseStart": "2026-12-24",
+          "raiseEnd": "2026-12-28",
+          "establish": "2026-12-29",
+          "quotaWan": null,
+          "risk": "R2",
+          "riskRaw": "PR2 中低风险",
+          "mode": "",
+          "saleChannel": "建设银行",
+          "source": "建行官网新品公告·销售文件要素表"
         }
       ]
     }
   ],
   "stats": {
-    "notices": 117,
-    "candidates": 34,
-    "kept": 12,
+    "notices": 119,
+    "candidates": 35,
+    "kept": 13,
     "dropped": 16,
     "failed": 0,
     "quotaRejected": 0
