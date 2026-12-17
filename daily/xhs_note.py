@@ -76,23 +76,55 @@ def today_str():
     return datetime.now(BJ_TZ).strftime("%Y-%m-%d")
 
 
+def _parse_payload_text(text, is_js=False):
+    """把新品数据文件文本解析成 payload；JS 底稿为 `var X = {...};` 形式。"""
+    try:
+        if is_js:
+            return json.loads(text[text.index("=") + 1:].strip().rstrip(";"))
+        return json.loads(text)
+    except (ValueError, IndexError):
+        return None
+
+
+def _head_payload(path, is_js=False):
+    """读 git HEAD 中该文件的内容（本地补跑时工作区可能被回退成旧快照）。
+    非 git 仓库 / HEAD 无该文件 / git 不可用一律返回 None，绝不阻断出图。"""
+    import subprocess
+    try:
+        rel = path.relative_to(ROOT).as_posix()
+        r = subprocess.run(["git", "-C", str(ROOT), "show", f"HEAD:{rel}"],
+                           capture_output=True, text=True, timeout=10)
+        if r.returncode == 0 and r.stdout.strip():
+            return _parse_payload_text(r.stdout, is_js)
+    except Exception:
+        pass
+    return None
+
+
+def load_freshest_payload():
+    """E273（2026-12-17，用户反馈「没按最新新品数据出图」）：数据取
+    「本地工作区 vs git HEAD」中 fetchedAt 更新者，防本地文件被回退成旧快照。
+    根因：12-17 本地补跑时 daily/newproducts.json 被回退成 03:42 旧版（9 只缺信银 3 只），
+    云端 HEAD 已是 10:34（12 只），直接读本地就出了缺新品的旧图。
+    两种场景都正确：① CI 抓取后本地新于 HEAD → 取本地（早间主轮不受影响）；
+    ② 本地工作区被回退、HEAD 更新 → 取 HEAD（防止旧图）。仅内存选新，不改磁盘文件。"""
+    for path, is_js in ((NP_JSON, False), (NP_JS, True)):
+        local = None
+        if path.exists():
+            local = _parse_payload_text(path.read_text(encoding="utf-8"), is_js)
+        head = _head_payload(path, is_js)
+        ts_l = (local or {}).get("fetchedAt") or ""
+        ts_h = (head or {}).get("fetchedAt") or ""
+        chosen = head if ts_h > ts_l else local
+        if chosen and chosen.get("items"):
+            return chosen
+    return None
+
+
 def load_products(today):
     """返回 [{name, issuer, short, raiseStart, establish, risk, quotaWan, riskRaw, mode}]，只保留未成立新品。
     today 为基准日（YYYY-MM-DD）：正常取当天；--asof 供本地验证/补跑用指定日期。"""
-    payload = None
-    if NP_JSON.exists():
-        try:
-            payload = json.loads(NP_JSON.read_text(encoding="utf-8"))
-        except ValueError:
-            payload = None
-    if not payload or not payload.get("items"):
-        # 兜底：前端底稿
-        if NP_JS.exists():
-            text = NP_JS.read_text(encoding="utf-8")
-            try:
-                payload = json.loads(text[text.index("=") + 1:].strip().rstrip(";"))
-            except ValueError:
-                payload = None
+    payload = load_freshest_payload()  # E273：本地/HEAD 取 fetchedAt 新者，防旧快照出旧图
     items = (payload or {}).get("items") or []
     # E151：与网页新品预告窗口同源，窗口外产品（如 12-09 混入的 12-21 募集三只）不进图文。
     # 底稿 window.end 由 fetch_newproducts.add_workdays(today, 6) 生成。

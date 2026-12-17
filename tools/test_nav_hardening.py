@@ -1531,12 +1531,17 @@ class E236NoticeEcdTests(unittest.TestCase):
         # ④ W1 舒展档 CSS 必须保留（步骤 25px / 行距 1.44 / 间距 9）
         self.assertIn("font-size:25px;color:var(--ink);line-height:1.44;margin-bottom:9px", src)
         # ⑤ 实测：2列×4 卡片，只压卡片+攻略舒展 也能装进 1440，且攻略字号=25px
+        # E273：固定构造 2 泳道×2 卡片，消除对实时数据数量的依赖
+        # （此前用实时数据，当某泳道涨到 7 只时单列溢出，与本测试「2列×4卡片」前提无关）。
         base = "2026-12-16"
         prods = X.load_products(base)
         future = [p for p in prods if (p.get("raiseStart") or "") > base]
-        lanes = X.group_lanes(future)
-        if lanes and max(len(it) for _, it in lanes) >= 2:
-            doc = X.render_html_page(lanes, "12月16日 周三", len(future), today=base,
+        lanes_all = X.group_lanes(future)
+        # 取前 2 个泳道、每泳道 2 只，构造稳定的 2×2 场景
+        lanes = [(day, items[:2]) for day, items in lanes_all[:2]]
+        sample = [p for _, items in lanes for p in items]
+        if len(lanes) == 2 and len(sample) == 4:
+            doc = X.render_html_page(lanes, "12月16日 周三", len(sample), today=base,
                                      scale_override=2.0, force_compact=True, compact_guide=False)
             self.assertLessEqual(X.measure_bottom(doc), 1440)
             self.assertIn("class=\"guide\"", doc)  # 攻略是舒展档，非 guide compact
@@ -1911,6 +1916,52 @@ class E272NineAmDropTodayTests(unittest.TestCase):
         self.assertIn("python daily/xhs_note.py || true", wf)
         self.assertNotIn("python daily/xhs_note.py --drop-today", wf)
         self.assertNotIn("python daily/xhs_note.py --keep-today", wf)
+
+
+class E273FreshDataGuardTests(unittest.TestCase):
+    """E273（2026-12-17）：出图数据取『本地 vs git HEAD』中 fetchedAt 更新者，防本地旧快照出旧图。"""
+
+    def test_freshest_payload_exists_and_used(self):
+        """load_products 必须走 load_freshest_payload，不再直接读 NP_JSON。"""
+        xs = (ROOT / "daily" / "xhs_note.py").read_text(encoding="utf-8")
+        self.assertIn("def load_freshest_payload", xs)
+        self.assertIn("payload = load_freshest_payload()", xs)
+        self.assertIn("本地工作区被回退、HEAD 更新 → 取 HEAD", xs)
+
+    def test_head_compare_uses_fetched_at(self):
+        """比较基准必须是 fetchedAt 字符串，HEAD 更新时取 HEAD。"""
+        xs = (ROOT / "daily" / "xhs_note.py").read_text(encoding="utf-8")
+        self.assertIn('ts_h = (head or {}).get("fetchedAt") or ""', xs)
+        self.assertIn("chosen = head if ts_h > ts_l else local", xs)
+        # git show 读 HEAD 且失败不阻断
+        self.assertIn('"show", f"HEAD:{rel}"', xs)
+        self.assertIn("except Exception:", xs)
+
+    def test_guard_picks_head_when_local_stale(self):
+        """实测：本地写回旧快照（fetchedAt 更早）时，守卫返回 HEAD 的新数据（含信银新品）。"""
+        import sys as _sys
+        _sys.path.insert(0, str(ROOT / "daily"))
+        import importlib
+        import xhs_note as X
+        importlib.reload(X)
+        import json as _json
+        import subprocess as _sp
+        import tempfile
+        head = _json.loads(_sp.run(["git", "-C", str(ROOT), "show", "HEAD:daily/newproducts.json"],
+                                   capture_output=True, text=True).stdout)
+        if not head.get("items"):
+            self.skipTest("HEAD 无新品数据")
+        old = dict(head)
+        old["fetchedAt"] = "2000-01-01 00:00"  # 人为造旧快照
+        old["items"] = head["items"][:1]
+        backup = X.NP_JSON.read_text(encoding="utf-8")
+        try:
+            X.NP_JSON.write_text(_json.dumps(old, ensure_ascii=False), encoding="utf-8")
+            got = X.load_freshest_payload()
+            self.assertEqual(got.get("fetchedAt"), head.get("fetchedAt"))
+            self.assertGreaterEqual(len(got.get("items", [])), len(head["items"]))
+        finally:
+            X.NP_JSON.write_text(backup, encoding="utf-8")
 
 
 if __name__ == "__main__":
