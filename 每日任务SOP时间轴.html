@@ -3,255 +3,335 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>每日任务 SOP 时间轴</title>
+<title>每日任务 SOP 时间轴 · 泳道图版</title>
 <style>
   :root{
-    --bg:#f5f7fa; --card:#ffffff; --line:#e3e8ef;
-    --ink:#1f2d3d; --sub:#62748e; --muted:#93a1b5;
-    --nav:#2878af; --nav-bg:#eaf3fa;
+    --navy:#1f3a93; --navy2:#2a4bb0; --ink:#1f2d3d; --sub:#62748e; --muted:#93a1b5;
+    --line:#e3e8ef; --bg:#eef2f8; --card:#fff;
+    --trigger:#64748b; --trigger-bg:#eef1f5;
+    --net:#2878af; --net-bg:#eaf3fa;
     --new:#8b5cf6; --new-bg:#f2ecfd;
+    --nav:#2e9e6b; --nav-bg:#e8f6ef;
     --watch:#e8823a; --watch-bg:#fdf1e6;
-    --check:#2e9e6b; --check-bg:#e8f6ef;
-    --night:#64748b; --night-bg:#eef1f5;
+    --deliver:#d92d20; --deliver-bg:#fdecea;
+    --guard:#0891b2; --guard-bg:#e6f7fb;
+    --wait:#dc2626; --wait-bg:#fff1f1;
+    --confirm:#ea580c; --confirm-bg:#fff7ed;
   }
   *{box-sizing:border-box}
   body{margin:0;background:var(--bg);color:var(--ink);
-       font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
-       line-height:1.55;padding:16px;-webkit-text-size-adjust:100%}
-  .wrap{max-width:920px;margin:0 auto}
-  header{background:linear-gradient(135deg,#2878af,#1f5f8f);color:#fff;border-radius:14px;padding:20px 22px;margin-bottom:16px}
-  header h1{margin:0 0 6px;font-size:21px}
-  header p{margin:4px 0;font-size:13px;opacity:.92}
-  .notice{background:#fff8e6;border:1px solid #f0d98a;color:#7a5b12;border-radius:10px;padding:10px 14px;font-size:13px;margin-bottom:16px}
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    line-height:1.45;padding:14px;-webkit-text-size-adjust:100%}
+  .page{max-width:1180px;margin:0 auto;background:var(--card);border-radius:14px;overflow:hidden;box-shadow:0 6px 24px rgba(31,58,147,.08)}
+
+  /* 顶部系列条 */
+  .topbar{background:linear-gradient(135deg,var(--navy),var(--navy2));color:#fff;text-align:center;
+    font-size:12px;letter-spacing:2px;padding:9px;font-weight:700}
+
+  /* 标题 */
+  .hero{display:flex;align-items:center;gap:14px;padding:18px 20px 12px}
+  .badge{background:linear-gradient(135deg,#2f6fe4,var(--navy));color:#fff;font-size:30px;font-weight:800;
+    border-radius:12px;padding:10px 16px;line-height:1;box-shadow:0 4px 12px rgba(47,111,228,.3)}
+  .hero h1{margin:0;font-size:25px;color:var(--navy);letter-spacing:.5px}
+  .hero .sub{font-size:13px;color:var(--sub);margin-top:3px}
+
+  /* 核心切口 */
+  .insight{display:flex;gap:10px;margin:0 20px 14px;background:#f5f9ff;border:1px solid #d7e6fa;
+    border-radius:10px;padding:11px 14px;font-size:13px;color:#33507a}
+  .insight .ico{font-size:20px;line-height:1.2}
+  .insight b{color:var(--navy)}
+
+  /* 图标题条 */
+  .chart-title{background:linear-gradient(135deg,var(--navy),var(--navy2));color:#fff;text-align:center;
+    font-size:15px;font-weight:700;padding:10px;margin:0 20px 10px;border-radius:8px}
+
+  /* 维护提示 */
+  .notice{margin:0 20px 8px;background:#fff8e6;border:1px solid #f0d98a;color:#7a5b12;
+    border-radius:9px;padding:9px 12px;font-size:12px}
   .notice b{color:#8a5a00}
-  .legend{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
-  .lg{display:flex;align-items:center;gap:6px;background:var(--card);border:1px solid var(--line);border-radius:20px;padding:6px 12px;font-size:12px;color:var(--sub)}
-  .dot{width:9px;height:9px;border-radius:50%;display:inline-block}
-  .chains{display:grid;grid-template-columns:1fr;gap:10px;margin-bottom:20px}
-  @media(min-width:680px){.chains{grid-template-columns:1fr 1fr}}
-  .chain{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--nav);border-radius:10px;padding:12px 14px;font-size:13px}
-  .chain.new{border-left-color:var(--new)} .chain.watch{border-left-color:var(--watch)} .chain.night{border-left-color:var(--night)}
-  .chain h3{margin:0 0 5px;font-size:14px}
-  .chain span{color:var(--sub)}
-  h2.sec{font-size:15px;margin:24px 0 10px;padding-left:10px;border-left:3px solid var(--nav);color:var(--ink)}
-  h2.sec.new{border-color:var(--new)} h2.sec.watch{border-color:var(--watch)} h2.sec.night{border-color:var(--night)}
-  .tl{position:relative;padding-left:26px}
-  .tl:before{content:"";position:absolute;left:7px;top:4px;bottom:4px;width:2px;background:var(--line)}
-  .evt{position:relative;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:11px 14px;margin-bottom:10px}
-  .evt:before{content:"";position:absolute;left:-23px;top:16px;width:11px;height:11px;border-radius:50%;background:var(--muted);border:2px solid var(--card);box-shadow:0 0 0 2px var(--line)}
-  .evt.net:before{background:var(--nav)} .evt.new:before{background:var(--new)}
-  .evt.watch:before{background:var(--watch)} .evt.check:before{background:var(--check)} .evt.night:before{background:var(--night)}
-  .evt-top{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:3px}
-  .time{font-variant-numeric:tabular-nums;font-weight:700;font-size:15px;color:var(--ink);min-width:52px}
-  .tag{font-size:11px;border-radius:5px;padding:2px 7px;font-weight:600}
-  .tag.gh{background:#eef1f5;color:#55637a} .tag.ext{background:var(--nav-bg);color:var(--nav)}
-  .tag.wd{background:var(--watch-bg);color:var(--watch)}
-  .title{font-size:14px;font-weight:600;margin:2px 0}
-  .meta{font-size:12px;color:var(--sub)}
-  .flow{font-size:12px;color:var(--nav);margin-top:4px}
-  .flow.new{color:var(--new)} .flow.watch{color:var(--watch)}
-  .dur{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
-  footer{margin-top:24px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;font-size:12px;color:var(--sub)}
-  footer b{color:var(--ink)}
-  code{background:#eef1f5;border-radius:4px;padding:1px 5px;font-size:11px}
+  code{background:#eef1f5;border-radius:4px;padding:1px 5px;font-size:11px;color:#334}
+  .hint{text-align:center;color:var(--muted);font-size:11px;margin:6px 0}
+
+  /* 泳道图 */
+  .chart-wrap{margin:0 20px 16px;overflow-x:auto;border:1px solid var(--line);border-radius:10px}
+  .swim-grid{display:grid;grid-template-columns:112px repeat(6,160px);min-width:1072px;width:max-content}
+  .swim-grid > div{border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:7px}
+  .corner,.phase{background:#eef3fb;font-weight:700;color:var(--navy);text-align:center;
+    position:sticky;top:0;z-index:3;font-size:12px}
+  .corner{position:sticky;left:0;z-index:5;display:flex;align-items:center;justify-content:center}
+  .phase b{display:block;font-size:10px;color:#5b6f92;font-weight:600;margin-top:2px;font-variant-numeric:tabular-nums}
+  .lane{position:sticky;left:0;z-index:2;background:#f7f9fc;text-align:center;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:12px}
+  .lane .lic{font-size:19px;line-height:1}
+  .lane b{font-size:12px}
+  .lane small{font-size:9px;color:var(--muted);line-height:1.2}
+  .lane.trigger{background:var(--trigger-bg);color:var(--trigger)}
+  .lane.net{background:var(--net-bg);color:var(--net)}
+  .lane.new{background:var(--new-bg);color:var(--new)}
+  .lane.nav{background:var(--nav-bg);color:var(--nav)}
+  .lane.watch{background:var(--watch-bg);color:var(--watch)}
+  .lane.deliver{background:var(--deliver-bg);color:var(--deliver)}
+  .lane.guard{background:var(--guard-bg);color:var(--guard)}
+
+  .cell{background:#fff;vertical-align:top}
+  .node{font-size:11px;border-radius:7px;padding:5px 7px;margin:0 0 5px;border:1px solid;line-height:1.35}
+  .node:last-child{margin-bottom:0}
+  .node .n{font-weight:700;font-size:10px;opacity:.7;display:block;margin-bottom:1px}
+  .node .t{font-variant-numeric:tabular-nums;font-weight:800;margin-right:4px}
+  .node.net{background:var(--net-bg);border-color:#b9d8ee;color:#1c5d8a}
+  .node.new{background:var(--new-bg);border-color:#d8c7f7;color:#6d3fd0}
+  .node.nav{background:var(--nav-bg);border-color:#bfe6d2;color:#1f7a52}
+  .node.watch{background:var(--watch-bg);border-color:#f6d2ae;color:#b3611f}
+  .node.deliver{background:var(--deliver-bg);border-color:#f6c4bd;color:#b42318}
+  .node.guard{background:var(--guard-bg);border-color:#bde7f0;color:#0e7490}
+  .node.trigger{background:var(--trigger-bg);border-color:#d6deea;color:#52637a}
+  /* 特殊卡点 */
+  .node.wait{border:1.5px dashed var(--wait);background:var(--wait-bg);color:#991b1b;font-weight:600}
+  .node.confirm{border:1.5px dashed var(--confirm);background:var(--confirm-bg);color:#9a3412;font-weight:600}
+  .node.star{border-left:4px solid #f5b301}
+  .flowmark{color:var(--navy);font-size:10px;font-weight:700;margin-top:1px;opacity:.8}
+  .diamond{margin:2px auto 4px;text-align:center}
+  .diamond svg{display:block;margin:0 auto}
+
+  /* 底部两栏 */
+  .bottom{display:grid;grid-template-columns:1fr;gap:12px;padding:0 20px 16px}
+  @media(min-width:760px){.bottom{grid-template-columns:1.35fr 1fr}}
+  .panel{border:1px solid var(--line);border-radius:10px;padding:13px 14px;background:#fbfcfe}
+  .panel h3{margin:0 0 10px;font-size:14px;color:var(--navy);display:flex;align-items:center;gap:6px}
+  .apps{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .app{background:#fff;border:1px solid var(--line);border-radius:9px;padding:10px 8px;text-align:center}
+  .app .ai{font-size:22px;line-height:1.1}
+  .app b{display:block;font-size:12px;margin:5px 0 3px;color:var(--ink)}
+  .app span{font-size:10px;color:var(--sub);line-height:1.35;display:block}
+  .memo{list-style:none;margin:0;padding:0}
+  .memo li{display:flex;gap:9px;align-items:flex-start;margin-bottom:9px;font-size:12px;color:#3b4c66}
+  .memo li:last-child{margin-bottom:0}
+  .memo .mi{flex:0 0 22px;height:22px;border-radius:50%;background:var(--navy);color:#fff;
+    font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center}
+  .memo b{color:var(--navy)}
+
+  .footbar{background:linear-gradient(135deg,var(--navy),var(--navy2));color:#fff;text-align:center;
+    font-size:13px;font-weight:700;letter-spacing:1px;padding:11px}
+
+  /* 读图要点 */
+  .read{margin:0 20px 16px;background:#f7f9fc;border:1px solid var(--line);border-radius:10px;
+    padding:12px 14px;font-size:12px;color:var(--sub)}
+  .read b{color:var(--ink)}
 </style>
 </head>
 <body>
-<div class="wrap">
+<div class="page">
 
-<header>
-  <h1>每日任务 SOP 时间轴</h1>
-  <p>币种看板 · 净值抓取 / 新品哨兵 / 看门狗 / 排查 全天节奏</p>
-  <p>时间均为<b>北京时间</b>。GitHub 定时用 UTC，图上已换算；cron 是"挂号"，排队后真正开跑叫"落地"。</p>
-</header>
+  <div class="topbar">📊 精益运维系列</div>
 
-<div class="notice">
-  ⚠️ <b>维护规则：</b>凡改动任何调度（cron、外部时钟、看门狗窗口、workflow 步骤/时长），<b>必须同步更新本图</b>。
-  已加自动校验 <code>tools/check_sop_sync.py</code>：推送前 + 每日排查会比对配置与本图，遗漏即拦下。
-</div>
+  <div class="hero">
+    <div class="badge">03</div>
+    <div>
+      <h1>泳道图 (Swimlane)</h1>
+      <div class="sub">全天任务卡点一眼看清 · 每日任务 SOP 时间轴（泳道版）</div>
+    </div>
+  </div>
 
-<div class="legend">
-  <span class="lg"><i class="dot" style="background:var(--nav)"></i>净值 / 数据</span>
-  <span class="lg"><i class="dot" style="background:var(--new)"></i>新品哨兵</span>
-  <span class="lg"><i class="dot" style="background:var(--watch)"></i>看门狗</span>
-  <span class="lg"><i class="dot" style="background:var(--check)"></i>排查 / 补推</span>
-  <span class="lg"><i class="dot" style="background:var(--night)"></i>晚轮 / 周任务</span>
-  <span class="lg"><span class="tag gh">GitHub</span>原生定时(UTC)</span>
-  <span class="lg"><span class="tag ext">外部</span>cron-job.org(北京)</span>
-</div>
+  <div class="insight">
+    <div class="ico">🎯</div>
+    <div><b>核心切口：</b>按角色划分泳道，看清任务如何在「定时器 → 抓取 → 看门狗 → 交付」之间流转，
+      在哪一步<b>等待落地</b>、在哪一步做<b>判断分支</b>、由谁<b>兜底交接</b>。</div>
+  </div>
 
-<div class="chains">
-  <div class="chain"><h3>① 早间主链（数据 + 推送）</h3>
-    <span>07:30 GitHub 挂号 → 排队约 08:05 落地，或 08:05 外部时钟直接投 → <b>daily-fetch 早间极速模式</b>先出收益图并推送（约 08:26–08:46）→ 09:00 外部时钟兜底跑全量加固 → 09:00 排查。</span></div>
-  <div class="chain watch"><h3>② 小时轮（补抓 + 看门狗）</h3>
-    <span>每小时 :35 外部时钟投 nav-ccb → :37 落地，建信双源补抓（26 只）→ 末尾挂两个看门狗：早间漏跑补 daily-fetch、新品三时段漏跑补 newprod-watch。</span></div>
-  <div class="chain new"><h3>③ 新品三时段</h3>
-    <span>11:00 / 14:30 / 17:30 GitHub 挂号（落地约 +30 分），外部时钟 11:10 / 14:40 / 17:40 直接投。两线择先；看门狗按窗口起点识别去重，<b>有新增才推「建行新品」</b>，无新增静默。</span></div>
-  <div class="chain night"><h3>④ 晚轮（只更数据不推送）</h3>
-    <span>21:50 GitHub cron + 21:55 外部时钟兜底 → daily-fetch（skip_push=true）。夜间静默，只把当天净值补齐，不发微信。</span></div>
-</div>
+  <div class="chart-title">理财看板每日任务泳道图（北京时间）</div>
 
-<h2 class="sec">常驻 · 每小时</h2>
-<div class="tl">
-  <article class="evt net" data-bjt="每小时:07">
-    <div class="evt-top"><span class="time">每小时 :07</span><span class="tag gh">GitHub</span><span class="dur">≤15min</span></div>
-    <div class="title">nav-rotate · 轮换补抓</div>
-    <div class="meta">cron <code>7 * * * *</code>(UTC) · 持仓产品优先，补 10 只空净值</div>
-  </article>
-  <article class="evt net" data-bjt="每小时:37">
-    <div class="evt-top"><span class="time">每小时 :37</span><span class="tag gh">GitHub</span><span class="dur">≤20min</span></div>
-    <div class="title">nav-ccb · 建信双源补抓 + 看门狗</div>
-    <div class="meta">cron <code>37 * * * *</code>(UTC) · <code>--budget 480</code> 建信净值补最落后 26 只；末尾 always() 跑 morning_watchdog + newprod_watchdog</div>
-    <div class="flow">← 外部时钟每小时 :35 也投本任务，落地约 :37，两条叠加互为兜底</div>
-  </article>
-  <article class="evt watch" data-bjt="每小时:35">
-    <div class="evt-top"><span class="time">每小时 :35</span><span class="tag ext">外部</span></div>
-    <div class="title">CJC-WATCHDOG-HOURLY · 小时看门狗触发</div>
-    <div class="meta">cron-job.org <code>35 * * * *</code>(北京) · dispatch nav-ccb.yml（limit=26）· 故意错开 GitHub 原生 :37</div>
-  </article>
-</div>
+  <div class="notice">
+    ⚠️ <b>维护规则：</b>凡改动任何调度（cron、外部时钟、看门狗窗口、workflow 步骤/时长），<b>必须同步更新本图</b>。
+    自动校验 <code>tools/check_sop_sync.py</code> 在推送前 + 每日排查比对配置与本图，遗漏即拦下。
+  </div>
+  <div class="hint">👈 左右滑动查看完整泳道 👉</div>
 
-<h2 class="sec">早间主链 · 07:30–10:30</h2>
-<div class="tl">
-  <article class="evt net" data-bjt="07:30">
-    <div class="evt-top"><span class="time">07:30</span><span class="tag gh">GitHub</span></div>
-    <div class="title">daily-fetch · 早间主任务挂号</div>
-    <div class="meta">cron <code>30 23 * * *</code>(UTC 昨 23:30) · 排队 35–45 分钟后落地约 08:05–08:15（前一日汇总）</div>
-  </article>
-  <article class="evt watch" data-bjt="07:30-11:59">
-    <div class="evt-top"><span class="time">07:30–11:59</span><span class="tag wd">看门狗窗口</span></div>
-    <div class="title">morning_watchdog · 早间漏跑补发窗口</div>
-    <div class="meta">查当天 07:00 后有无 daily-fetch run、09:00 后有无 bugcheck run；无则补 dispatch。补跑带 wait_for_nav=true → 若落点早于 08:00 内部等到点再抓，防源端未披露抓空</div>
-  </article>
-  <article class="evt net" data-bjt="08:05">
-    <div class="evt-top"><span class="time">08:05</span><span class="tag ext">外部</span><span class="dur">≤120min</span></div>
-    <div class="title">CJC-MORNING-1 · 早间净值主触发 ★</div>
-    <div class="meta">cron-job.org <code>05 08 * * *</code>(北京) · dispatch daily-fetch → 早间极速模式：跳过纯加固，先出收益长图 + 新品预告</div>
-    <div class="flow">→ 约 08:26–08:46 微信推送当日收益</div>
-  </article>
-  <article class="evt net" data-bjt="08:15">
-    <div class="evt-top"><span class="time">08:15</span><span class="tag gh">GitHub</span></div>
-    <div class="title">daily-fetch · 备份挂号</div>
-    <div class="meta">cron <code>15 0 * * *</code>(UTC) · 只补当日 T-1</div>
-  </article>
-  <article class="evt net" data-bjt="08:35">
-    <div class="evt-top"><span class="time">08:35</span><span class="tag gh">GitHub</span></div>
-    <div class="title">daily-fetch · 第三错峰挂号</div>
-    <div class="meta">cron <code>35 0 * * *</code>(UTC) · GitHub 侧冗余</div>
-  </article>
-  <article class="evt check" data-bjt="08:40">
-    <div class="evt-top"><span class="time">08:40</span><span class="tag gh">GitHub</span><span class="dur">≤5min</span></div>
-    <div class="title">fetch-watchdog · 早间看门狗①</div>
-    <div class="meta">cron <code>40 0 * * *</code>(UTC)</div>
-  </article>
-  <article class="evt check" data-bjt="08:50">
-    <div class="evt-top"><span class="time">08:50</span><span class="tag gh">GitHub</span><span class="dur">≤10min</span></div>
-    <div class="title">bugcheck-retry · 推送前兜底补推</div>
-    <div class="meta">cron <code>50 0 * * *</code>(UTC)</div>
-  </article>
-  <article class="evt net" data-bjt="09:00">
-    <div class="evt-top"><span class="time">09:00</span><span class="tag ext">外部</span><span class="dur">≤120min</span></div>
-    <div class="title">CJC-MORNING-2 · 早间兜底（全量加固）★</div>
-    <div class="meta">cron-job.org <code>00 09 * * *</code>(北京) · dispatch daily-fetch → 补跑审计/查漏/建信系刷新等纯加固步骤</div>
-  </article>
-  <article class="evt check" data-bjt="09:00-check">
-    <div class="evt-top"><span class="time">09:00</span><span class="tag gh">GitHub</span><span class="dur">≤20min</span></div>
-    <div class="title">bugcheck-cloud · 每日排查</div>
-    <div class="meta">cron <code>0 1 * * *</code>(UTC) · 清单守卫 + workflow 配置硬校验(E269) + SOP 同步校验 + 净值查漏报告</div>
-  </article>
-  <article class="evt check" data-bjt="09:30">
-    <div class="evt-top"><span class="time">09:30</span><span class="tag gh">GitHub</span><span class="dur">≤5min</span></div>
-    <div class="title">fetch-watchdog · 早间看门狗②</div>
-    <div class="meta">cron <code>30 1 * * *</code>(UTC)</div>
-  </article>
-  <article class="evt check" data-bjt="10:30">
-    <div class="evt-top"><span class="time">10:30</span><span class="tag gh">GitHub</span><span class="dur">≤5min</span></div>
-    <div class="title">fetch-watchdog · 早间看门狗③</div>
-    <div class="meta">cron <code>30 2 * * *</code>(UTC)</div>
-  </article>
-</div>
+  <div class="chart-wrap">
+    <div class="swim-grid">
 
-<h2 class="sec new">新品三时段 · 11:00–19:00</h2>
-<div class="tl">
-  <article class="evt new" data-bjt="11:00">
-    <div class="evt-top"><span class="time">11:00</span><span class="tag gh">GitHub</span></div>
-    <div class="title">newprod-watch · 上午时段挂号</div>
-    <div class="meta">cron <code>0 3 * * *</code>(UTC) · 排队后落地约 11:30</div>
-  </article>
-  <article class="evt watch" data-bjt="11:05-13:00">
-    <div class="evt-top"><span class="time">11:05–13:00</span><span class="tag wd">看门狗窗口</span></div>
-    <div class="title">newprod_watchdog · 上午窗口</div>
-    <div class="meta">判定起点 = 挂号 +5min；查本时段有无 newprod-watch run，无则补</div>
-  </article>
-  <article class="evt new" data-bjt="11:10">
-    <div class="evt-top"><span class="time">11:10</span><span class="tag ext">外部</span><span class="dur">≤45min</span></div>
-    <div class="title">CJC-NEWPROD-1 · 新品哨兵上午 ★</div>
-    <div class="meta">cron-job.org <code>10 11 * * *</code>(北京) · 落在看门狗起点 11:05 之后 → 看门狗见已有 run 自动跳过，避免重复抓</div>
-    <div class="flow new">→ 指纹基线比对，有新增才推「建行新品」，无则静默</div>
-  </article>
-  <article class="evt new" data-bjt="14:30">
-    <div class="evt-top"><span class="time">14:30</span><span class="tag gh">GitHub</span></div>
-    <div class="title">newprod-watch · 午后时段挂号</div>
-    <div class="meta">cron <code>30 6 * * *</code>(UTC) · 落地约 15:00</div>
-  </article>
-  <article class="evt watch" data-bjt="14:35-16:00">
-    <div class="evt-top"><span class="time">14:35–16:00</span><span class="tag wd">看门狗窗口</span></div>
-    <div class="title">newprod_watchdog · 午后窗口</div>
-    <div class="meta">判定起点 14:35；窗口跨 2 小时，让 :37 小时轮每时段覆盖两次</div>
-  </article>
-  <article class="evt new" data-bjt="14:40">
-    <div class="evt-top"><span class="time">14:40</span><span class="tag ext">外部</span><span class="dur">≤45min</span></div>
-    <div class="title">CJC-NEWPROD-2 · 新品哨兵午后 ★</div>
-    <div class="meta">cron-job.org <code>40 14 * * *</code>(北京)</div>
-  </article>
-  <article class="evt new" data-bjt="17:30">
-    <div class="evt-top"><span class="time">17:30</span><span class="tag gh">GitHub</span></div>
-    <div class="title">newprod-watch · 傍晚时段挂号</div>
-    <div class="meta">cron <code>30 9 * * *</code>(UTC) · 落地约 18:00 · 根治 12-16 17:30 未落地</div>
-  </article>
-  <article class="evt watch" data-bjt="17:35-19:00">
-    <div class="evt-top"><span class="time">17:35–19:00</span><span class="tag wd">看门狗窗口</span></div>
-    <div class="title">newprod_watchdog · 傍晚窗口</div>
-    <div class="meta">判定起点 17:35；:37 小时轮覆盖 17:37 + 18:37 两次</div>
-  </article>
-  <article class="evt new" data-bjt="17:40">
-    <div class="evt-top"><span class="time">17:40</span><span class="tag ext">外部</span><span class="dur">≤45min</span></div>
-    <div class="title">CJC-NEWPROD-3 · 新品哨兵傍晚 ★</div>
-    <div class="meta">cron-job.org <code>40 17 * * *</code>(北京)</div>
-  </article>
-</div>
+      <!-- 表头 -->
+      <div class="corner">角色 / 阶段</div>
+      <div class="phase">① 早间主链<b>07:30–10:30</b></div>
+      <div class="phase">② 上午<b>11:00–13:00</b></div>
+      <div class="phase">③ 午后<b>14:30–16:00</b></div>
+      <div class="phase">④ 傍晚<b>17:30–19:00</b></div>
+      <div class="phase">⑤ 夜间<b>21:50 起</b></div>
+      <div class="phase">⑥ 常驻 / 每周<b>每小时 · 周日</b></div>
 
-<h2 class="sec night">晚轮 · 21:50–21:55</h2>
-<div class="tl">
-  <article class="evt night" data-bjt="21:50">
-    <div class="evt-top"><span class="time">21:50</span><span class="tag gh">GitHub</span><span class="dur">≤120min</span></div>
-    <div class="title">daily-fetch · 晚轮（只更数据）</div>
-    <div class="meta">cron <code>50 13 * * *</code>(UTC) · skip_push=true，夜间静默只补当日净值，不改推送标记</div>
-  </article>
-  <article class="evt night" data-bjt="21:55">
-    <div class="evt-top"><span class="time">21:55</span><span class="tag ext">外部</span><span class="dur">≤120min</span></div>
-    <div class="title">CJC-EVENING · 晚轮兜底 ★</div>
-    <div class="meta">cron-job.org <code>55 21 * * *</code>(北京) · dispatch daily-fetch（skip_push=true），兜底 21:50 单点</div>
-  </article>
-</div>
+      <!-- 触发层 -->
+      <div class="lane trigger"><span class="lic">⏰</span><b>触发层</b><small>GitHub定时<br>外部时钟</small></div>
+      <div class="cell">
+        <div class="node trigger" data-bjt="07:30"><span class="n">GitHub 挂号</span><span class="t">07:30</span>daily-fetch（UTC 昨23:30）</div>
+        <div class="node trigger star" data-bjt="08:05"><span class="n">外部主投 ★</span><span class="t">08:05</span>CJC-MORNING-1</div>
+        <div class="node trigger" data-bjt="08:15"><span class="n">备份挂号</span><span class="t">08:15</span>daily-fetch</div>
+        <div class="node trigger" data-bjt="08:35"><span class="n">第三错峰</span><span class="t">08:35</span>daily-fetch</div>
+      </div>
+      <div class="cell">
+        <div class="node trigger" data-bjt="11:00"><span class="n">GitHub 挂号</span><span class="t">11:00</span>newprod-watch</div>
+        <div class="node trigger star" data-bjt="11:10"><span class="n">外部投 ★</span><span class="t">11:10</span>CJC-NEWPROD-1</div>
+      </div>
+      <div class="cell">
+        <div class="node trigger" data-bjt="14:30"><span class="n">GitHub 挂号</span><span class="t">14:30</span>newprod-watch</div>
+        <div class="node trigger star" data-bjt="14:40"><span class="n">外部投 ★</span><span class="t">14:40</span>CJC-NEWPROD-2</div>
+      </div>
+      <div class="cell">
+        <div class="node trigger" data-bjt="17:30"><span class="n">GitHub 挂号</span><span class="t">17:30</span>newprod-watch</div>
+        <div class="node trigger star" data-bjt="17:40"><span class="n">外部投 ★</span><span class="t">17:40</span>CJC-NEWPROD-3</div>
+      </div>
+      <div class="cell">
+        <div class="node trigger" data-bjt="21:50"><span class="n">GitHub</span><span class="t">21:50</span>daily-fetch</div>
+        <div class="node trigger star" data-bjt="21:55"><span class="n">外部兜底 ★</span><span class="t">21:55</span>CJC-EVENING</div>
+      </div>
+      <div class="cell">
+        <div class="node trigger"><span class="t">:07</span>nav-rotate 挂号</div>
+        <div class="node trigger"><span class="t">:35</span>看门狗挂号</div>
+        <div class="node trigger"><span class="t">:37</span>nav-ccb 挂号</div>
+        <div class="node trigger" data-bjt="03:00"><span class="t">03:00</span>每周扩展（周日）</div>
+      </div>
 
-<h2 class="sec night">每周</h2>
-<div class="tl">
-  <article class="evt night" data-bjt="03:00">
-    <div class="evt-top"><span class="time">周日 03:00</span><span class="tag gh">GitHub</span><span class="dur">≤40min</span></div>
-    <div class="title">weekly-expand · 每周扩展</div>
-    <div class="meta">cron <code>0 19 * * 6</code>(UTC 周六 19:00 = 北京周日 03:00)</div>
-  </article>
-</div>
+      <!-- 净值主链 -->
+      <div class="lane net"><span class="lic">🔵</span><b>净值主链</b><small>daily-fetch</small></div>
+      <div class="cell" data-bjt="07:30-land">
+        <div class="node wait"><span class="n">等待落地</span>挂号后排队 35–45 分钟才真跑</div>
+        <div class="node net" data-bjt="08:05-main"><span class="n">极速模式</span>先出收益图 + 新品预告</div>
+        <div class="node net"><span class="flowmark">↓</span></div>
+      </div>
+      <div class="cell"></div>
+      <div class="cell"></div>
+      <div class="cell"></div>
+      <div class="cell" data-bjt="21:50-data">
+        <div class="node net"><span class="n">晚轮</span>skip_push=true<br>只补当日净值，不发微信</div>
+      </div>
+      <div class="cell"></div>
 
-<footer>
-  <b>读图要点：</b>① GitHub cron 是 UTC，图上时间已换算为北京；分钟数 UTC 与北京一致，仅小时 +8。
-  ② "挂号"是定时任务到点占位，"落地"是排队后真正开跑——早间排队约 35–45 分钟。
-  ③ 每个关键任务都有 <b>GitHub 原生 + 外部时钟 + 看门狗</b> 三重兜底，任一层掉了由下一层补。
-  ④ queue 只能 <code>max</code>/<code>single</code>，禁用数字（E269）。
-  <br><br><b>改动同步：</b>调整任何 cron / 外部 job / 看门狗窗口 / 步骤时长后，运行
-  <code>python tools/check_sop_sync.py</code> 应返回 0；若报错说明本图漏更新，按提示补齐时间点再推送。
-</footer>
+      <!-- 新品哨兵 -->
+      <div class="lane new"><span class="lic">🟣</span><b>新品哨兵</b><small>newprod-watch</small></div>
+      <div class="cell"></div>
+      <div class="cell" data-bjt="11:10-new">
+        <div class="node new star"><span class="n">抓新品公告</span>三时段扫描</div>
+        <div class="node confirm"><span class="n">责任确认</span>指纹基线比对（防重复抓）</div>
+        <div class="diamond">
+          <svg width="132" height="92" viewBox="0 0 132 92" aria-label="有新增?">
+            <polygon points="66,4 128,46 66,88 4,46" fill="#fff7ed" stroke="#ea580c" stroke-width="2"/>
+            <text x="66" y="42" text-anchor="middle" font-size="12" font-weight="700" fill="#9a3412">有新增？</text>
+            <text x="66" y="58" text-anchor="middle" font-size="9" fill="#9a3412">是→推送 / 否→静默</text>
+          </svg>
+        </div>
+      </div>
+      <div class="cell" data-bjt="14:40-new">
+        <div class="node new star"><span class="n">抓新品公告</span>同上流程</div>
+        <div class="node confirm"><span class="n">责任确认</span>指纹基线比对</div>
+        <div class="node new"><span class="flowmark">◇ 有新增？→ 推 / 静默</span></div>
+      </div>
+      <div class="cell" data-bjt="17:40-new">
+        <div class="node new star"><span class="n">抓新品公告</span>同上流程</div>
+        <div class="node confirm"><span class="n">责任确认</span>指纹基线比对</div>
+        <div class="node new"><span class="flowmark">◇ 有新增？→ 推 / 静默</span></div>
+      </div>
+      <div class="cell"></div>
+      <div class="cell"></div>
+
+      <!-- 净值补抓 -->
+      <div class="lane nav"><span class="lic">🟢</span><b>净值补抓</b><small>nav-ccb / rotate</small></div>
+      <div class="cell"></div>
+      <div class="cell"></div>
+      <div class="cell"></div>
+      <div class="cell"></div>
+      <div class="cell"></div>
+      <div class="cell">
+        <div class="node nav" data-bjt="每小时:07"><span class="t">:07</span>轮换补抓 10 只空净值</div>
+        <div class="node nav" data-bjt="每小时:37"><span class="t">:37</span>建信双源补抓 26 只<br><code>--budget 480</code></div>
+      </div>
+
+      <!-- 看门狗 -->
+      <div class="lane watch"><span class="lic">🟠</span><b>看门狗</b><small>漏跑补发</small></div>
+      <div class="cell" data-bjt="07:30-11:59">
+        <div class="node watch"><span class="n">早间窗口</span>07:30–11:59<br>漏跑补 daily-fetch</div>
+      </div>
+      <div class="cell" data-bjt="11:05-13:00">
+        <div class="node watch"><span class="n">上午窗口</span>11:05–13:00<br>漏跑补新品</div>
+      </div>
+      <div class="cell" data-bjt="14:35-16:00">
+        <div class="node watch"><span class="n">午后窗口</span>14:35–16:00<br>跨 2 小时双覆盖</div>
+      </div>
+      <div class="cell" data-bjt="17:35-19:00">
+        <div class="node watch"><span class="n">傍晚窗口</span>17:35–19:00<br>覆盖 17:37 + 18:37</div>
+      </div>
+      <div class="cell"></div>
+      <div class="cell" data-bjt="每小时:35">
+        <div class="node watch"><span class="t">:35</span>外部时钟投 nav-ccb<br>故意错开原生 :37</div>
+      </div>
+
+      <!-- 交付层 -->
+      <div class="lane deliver"><span class="lic">🔴</span><b>交付层</b><small>推送 / 发布</small></div>
+      <div class="cell" data-bjt="08:26-08:46">
+        <div class="node deliver star"><span class="n">微信推送 ★</span>当日收益图<br>约 08:26–08:46</div>
+        <div class="node deliver"><span class="flowmark">↑ 结果反馈给用户</span></div>
+      </div>
+      <div class="cell" data-bjt="11:10-push">
+        <div class="node deliver"><span class="n">有新增才推</span>「建行新品」</div>
+      </div>
+      <div class="cell" data-bjt="14:40-push">
+        <div class="node deliver"><span class="n">有新增才推</span>「建行新品」</div>
+      </div>
+      <div class="cell" data-bjt="17:40-push">
+        <div class="node deliver"><span class="n">有新增才推</span>「建行新品」</div>
+      </div>
+      <div class="cell"></div>
+      <div class="cell" data-bjt="每小时:37-pub">
+        <div class="node deliver"><span class="n">页面发布</span>双站同步<br>GitHub Pages + 预览站</div>
+      </div>
+
+      <!-- 排查守卫 -->
+      <div class="lane guard"><span class="lic">⚪</span><b>排查守卫</b><small>校验 / 加固</small></div>
+      <div class="cell">
+        <div class="node guard" data-bjt="08:40">08:40 fetch-watchdog①</div>
+        <div class="node guard" data-bjt="08:50">08:50 推送前补推</div>
+        <div class="node guard" data-bjt="09:00-check">09:00 每日排查<br>bugcheck-cloud</div>
+        <div class="node guard" data-bjt="09:30">09:30 watchdog②</div>
+        <div class="node guard" data-bjt="10:30">10:30 watchdog③</div>
+      </div>
+      <div class="cell"></div>
+      <div class="cell"></div>
+      <div class="cell"></div>
+      <div class="cell"></div>
+      <div class="cell">
+        <div class="node confirm"><span class="n">硬校验</span>E269 workflow 配置<br>E270 SOP 同步</div>
+        <div class="node guard"><span class="flowmark">← 推送前 + 每日排查</span></div>
+      </div>
+
+    </div>
+  </div>
+
+  <div class="bottom">
+    <div class="panel">
+      <h3>🗂️ 典型应用场景</h3>
+      <div class="apps">
+        <div class="app"><div class="ai">🌅</div><b>早间主链</b><span>四重兜底，准点出收益图并推送</span></div>
+        <div class="app"><div class="ai">🆕</div><b>新品哨兵</b><span>三时段扫描，指纹比对后有新增才推</span></div>
+        <div class="app"><div class="ai">🛡️</div><b>异常闭环</b><span>漏跑看门狗补，配置硬校验防复发</span></div>
+      </div>
+    </div>
+    <div class="panel">
+      <h3>🧠 记忆要点</h3>
+      <ul class="memo">
+        <li><span class="mi">1</span><div><b>按角色分泳道</b>——谁触发、谁抓取、谁兜底、谁交付，一眼看清。</div></li>
+        <li><span class="mi">2</span><div><b>标出卡点与判断</b>——等待落地（排队）、责任确认（指纹比对）、有新增？（分支）。</div></li>
+        <li><span class="mi">3</span><div><b>理清兜底链</b>——GitHub 定时 + 外部时钟 + 看门狗，任一层掉了下一层补。</div></li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="read">
+    <b>读图要点：</b>① 横向是时间段、纵向是角色泳道；节点右上编号③表示流程顺序。
+    ② <b>挂号 ≠ 落地</b>：定时任务到点只是占位，排队几十分钟后才真跑（红虚线「等待落地」）。
+    ③ 橙虚线是<b>责任确认</b>（指纹比对 / 硬校验），菱形是<b>判断分支</b>（有新增？→ 推 / 静默）。
+    ④ queue 只能 <code>max</code>/<code>single</code>，禁用数字（E269）。
+    <br><br><b>改动同步：</b>调整任何 cron / 外部 job / 看门狗窗口 / 步骤时长后，运行
+    <code>python tools/check_sop_sync.py</code> 应返回 0；报错即本图漏更新，按提示补齐时间点再推送。
+  </div>
+
+  <div class="footbar">📖 财富看板 · 运维实战笔记</div>
 
 </div>
 </body>
