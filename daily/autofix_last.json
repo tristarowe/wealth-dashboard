@@ -1,0 +1,20 @@
+{
+  "date": "2026-12-17",
+  "at": "2026-12-17 14:53",
+  "fixed": [
+    "index.html 的 'privacy.js?v=20261217c' 更新为源码真实字面 \"privacy.js?v=20261217d';\"",
+    "index.html 的 \"var NP_BUILD = '20261217c'\" 更新为源码真实字面 \"var NP_BUILD = '20261217d';\""
+  ],
+  "unfixed": [
+    "index.html 缺标记 'v=20261217c'（候选不唯一或无法证明，不自动修）",
+    "index.html 标记 'v=20261217c' 次数 0<1（代码重复风险，不自动修）",
+    "index.html 缺标记 'auth.js?v=20261217c'（候选不唯一或无法证明，不自动修）",
+    "index.html 标记 'auth.js?v=20261217c' 次数 0<1（代码重复风险，不自动修）",
+    "index.html 标记 'privacy.js?v=20261217c' 次数 0<1（代码重复风险，不自动修）",
+    "index.html 标记 \"var NP_BUILD = '20261217c'\" 次数 0<1（代码重复风险，不自动修）",
+    "index.html 缺标记 '数据说明.pdf?v=20261217c'（候选不唯一或无法证明，不自动修）",
+    "index.html 标记 '数据说明.pdf?v=20261217c' 次数 0<1（代码重复风险，不自动修）",
+    "index.html 缺标记 './assets/data.js?v=20261217c'（候选不唯一或无法证明，不自动修）",
+    "index.html 标记 './assets/data.js?v=20261217c' 次数 0<1（代码重复风险，不自动修）"
+  ]
+}
