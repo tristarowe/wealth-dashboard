@@ -1786,5 +1786,48 @@ class E269WorkflowConfigGuardTests(unittest.TestCase):
         self.assertIn("check_workflow_config()", bc[bc.find("def run_checks"):])
 
 
+class E270SopSyncTests(unittest.TestCase):
+    """E270：SOP 时间轴同步校验——防"改了调度忘更新图"。"""
+
+    def setUp(self):
+        sys.path.insert(0, str(ROOT / "tools"))
+        import check_sop_sync as c
+        self.c = c
+
+    def _src(self, rel):
+        return (ROOT / rel).read_text(encoding="utf-8")
+
+    def test_E270_sop_html_exists(self):
+        self.assertTrue((ROOT / "每日任务SOP时间轴.html").exists(), "缺少 SOP 时间轴图")
+
+    def test_E270_checker_exists(self):
+        self.assertTrue((ROOT / "tools" / "check_sop_sync.py").exists())
+
+    def test_E270_current_sop_in_sync(self):
+        """当前配置与图必须同步一致。"""
+        self.assertEqual(self.c.check(), [], "当前 SOP 应同步：%s" % self.c.check())
+
+    def test_E270_utc_to_bjt_conversion(self):
+        """UTC→北京换算：小时+8、分钟不变、跨天取模。"""
+        self.assertEqual(self.c.utc_cron_to_bjt("30", "23"), "07:30")
+        self.assertEqual(self.c.utc_cron_to_bjt("0", "3"), "11:00")
+        self.assertEqual(self.c.utc_cron_to_bjt("50", "13"), "21:50")
+        self.assertEqual(self.c.utc_cron_to_bjt("0", "19"), "03:00")
+
+    def test_E270_detects_missing_time(self):
+        """图里缺一个配置时间点应被检出。"""
+        text = self._src("每日任务SOP时间轴.html")
+        self.assertIn('data-bjt="08:05"', text)
+        self.assertIn('data-bjt="21:55"', text)
+        self.assertIn('data-bjt="11:10"', text)
+
+    def test_E270_wired_into_prepush_and_bugcheck(self):
+        """校验必须接入两道门禁。"""
+        self.assertIn("check_sop_sync.py", self._src(".githooks/pre_push_guard.py"))
+        bc = self._src("daily/cloud_bugcheck.py")
+        self.assertIn("def check_sop_sync", bc)
+        self.assertIn("check_sop_sync()", bc[bc.find("def run_checks"):])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

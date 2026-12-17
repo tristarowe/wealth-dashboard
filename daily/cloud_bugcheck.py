@@ -302,6 +302,27 @@ def check_workflow_config():
     return False
 
 
+def check_sop_sync():
+    """E270：SOP 时间轴与调度配置同步校验。
+
+    用户要求调度若有改动必须同步更新 SOP 图。本检查从 workflow cron、
+    外部时钟 JOBS、看门狗窗口抽取时间点，与 SOP 图的 data-bjt 标记比对；
+    改了调度忘更新图即 FAIL，与 pre-push 守卫构成双道防线。
+    """
+    script = ROOT / "tools" / "check_sop_sync.py"
+    sop = ROOT / "每日任务SOP时间轴.html"
+    if not script.exists() or not sop.exists():
+        add("SOP同步守卫", "FAIL", "缺少 check_sop_sync.py 或 SOP 时间轴 HTML")
+        return False
+    rc, out, err = run_script("tools/check_sop_sync.py")
+    if rc == 0:
+        add("SOP同步守卫", "OK", (out.splitlines()[-1] if out else "SOP 同步一致")[:150])
+        return True
+    detail = " | ".join([ln.strip() for ln in (out + err).splitlines() if ln.strip()][:6])
+    add("SOP同步守卫", "FAIL", "SOP 图未同步：%s" % detail[:400])
+    return False
+
+
 def run_script(rel, extra=None):
     cmd = [PY, str(ROOT / rel)] + (extra or [])
     cp = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600)
@@ -700,6 +721,7 @@ def run_checks():
     check_ci(token)
     check_guards()
     check_workflow_config()   # E269：独立于清单的 workflow 语法硬校验（防同恶）
+    check_sop_sync()          # E270：SOP 时间轴与调度配置同步校验（防改调度忘更新图）
     check_ann()
     check_data()
     check_freshness()

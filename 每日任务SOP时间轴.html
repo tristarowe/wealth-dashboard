@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>每日任务 SOP 时间轴</title>
+<style>
+  :root{
+    --bg:#f5f7fa; --card:#ffffff; --line:#e3e8ef;
+    --ink:#1f2d3d; --sub:#62748e; --muted:#93a1b5;
+    --nav:#2878af; --nav-bg:#eaf3fa;
+    --new:#8b5cf6; --new-bg:#f2ecfd;
+    --watch:#e8823a; --watch-bg:#fdf1e6;
+    --check:#2e9e6b; --check-bg:#e8f6ef;
+    --night:#64748b; --night-bg:#eef1f5;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+       font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+       line-height:1.55;padding:16px;-webkit-text-size-adjust:100%}
+  .wrap{max-width:920px;margin:0 auto}
+  header{background:linear-gradient(135deg,#2878af,#1f5f8f);color:#fff;border-radius:14px;padding:20px 22px;margin-bottom:16px}
+  header h1{margin:0 0 6px;font-size:21px}
+  header p{margin:4px 0;font-size:13px;opacity:.92}
+  .notice{background:#fff8e6;border:1px solid #f0d98a;color:#7a5b12;border-radius:10px;padding:10px 14px;font-size:13px;margin-bottom:16px}
+  .notice b{color:#8a5a00}
+  .legend{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
+  .lg{display:flex;align-items:center;gap:6px;background:var(--card);border:1px solid var(--line);border-radius:20px;padding:6px 12px;font-size:12px;color:var(--sub)}
+  .dot{width:9px;height:9px;border-radius:50%;display:inline-block}
+  .chains{display:grid;grid-template-columns:1fr;gap:10px;margin-bottom:20px}
+  @media(min-width:680px){.chains{grid-template-columns:1fr 1fr}}
+  .chain{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--nav);border-radius:10px;padding:12px 14px;font-size:13px}
+  .chain.new{border-left-color:var(--new)} .chain.watch{border-left-color:var(--watch)} .chain.night{border-left-color:var(--night)}
+  .chain h3{margin:0 0 5px;font-size:14px}
+  .chain span{color:var(--sub)}
+  h2.sec{font-size:15px;margin:24px 0 10px;padding-left:10px;border-left:3px solid var(--nav);color:var(--ink)}
+  h2.sec.new{border-color:var(--new)} h2.sec.watch{border-color:var(--watch)} h2.sec.night{border-color:var(--night)}
+  .tl{position:relative;padding-left:26px}
+  .tl:before{content:"";position:absolute;left:7px;top:4px;bottom:4px;width:2px;background:var(--line)}
+  .evt{position:relative;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:11px 14px;margin-bottom:10px}
+  .evt:before{content:"";position:absolute;left:-23px;top:16px;width:11px;height:11px;border-radius:50%;background:var(--muted);border:2px solid var(--card);box-shadow:0 0 0 2px var(--line)}
+  .evt.net:before{background:var(--nav)} .evt.new:before{background:var(--new)}
+  .evt.watch:before{background:var(--watch)} .evt.check:before{background:var(--check)} .evt.night:before{background:var(--night)}
+  .evt-top{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:3px}
+  .time{font-variant-numeric:tabular-nums;font-weight:700;font-size:15px;color:var(--ink);min-width:52px}
+  .tag{font-size:11px;border-radius:5px;padding:2px 7px;font-weight:600}
+  .tag.gh{background:#eef1f5;color:#55637a} .tag.ext{background:var(--nav-bg);color:var(--nav)}
+  .tag.wd{background:var(--watch-bg);color:var(--watch)}
+  .title{font-size:14px;font-weight:600;margin:2px 0}
+  .meta{font-size:12px;color:var(--sub)}
+  .flow{font-size:12px;color:var(--nav);margin-top:4px}
+  .flow.new{color:var(--new)} .flow.watch{color:var(--watch)}
+  .dur{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+  footer{margin-top:24px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;font-size:12px;color:var(--sub)}
+  footer b{color:var(--ink)}
+  code{background:#eef1f5;border-radius:4px;padding:1px 5px;font-size:11px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1>每日任务 SOP 时间轴</h1>
+  <p>币种看板 · 净值抓取 / 新品哨兵 / 看门狗 / 排查 全天节奏</p>
+  <p>时间均为<b>北京时间</b>。GitHub 定时用 UTC，图上已换算；cron 是"挂号"，排队后真正开跑叫"落地"。</p>
+</header>
+
+<div class="notice">
+  ⚠️ <b>维护规则：</b>凡改动任何调度（cron、外部时钟、看门狗窗口、workflow 步骤/时长），<b>必须同步更新本图</b>。
+  已加自动校验 <code>tools/check_sop_sync.py</code>：推送前 + 每日排查会比对配置与本图，遗漏即拦下。
+</div>
+
+<div class="legend">
+  <span class="lg"><i class="dot" style="background:var(--nav)"></i>净值 / 数据</span>
+  <span class="lg"><i class="dot" style="background:var(--new)"></i>新品哨兵</span>
+  <span class="lg"><i class="dot" style="background:var(--watch)"></i>看门狗</span>
+  <span class="lg"><i class="dot" style="background:var(--check)"></i>排查 / 补推</span>
+  <span class="lg"><i class="dot" style="background:var(--night)"></i>晚轮 / 周任务</span>
+  <span class="lg"><span class="tag gh">GitHub</span>原生定时(UTC)</span>
+  <span class="lg"><span class="tag ext">外部</span>cron-job.org(北京)</span>
+</div>
+
+<div class="chains">
+  <div class="chain"><h3>① 早间主链（数据 + 推送）</h3>
+    <span>07:30 GitHub 挂号 → 排队约 08:05 落地，或 08:05 外部时钟直接投 → <b>daily-fetch 早间极速模式</b>先出收益图并推送（约 08:26–08:46）→ 09:00 外部时钟兜底跑全量加固 → 09:00 排查。</span></div>
+  <div class="chain watch"><h3>② 小时轮（补抓 + 看门狗）</h3>
+    <span>每小时 :35 外部时钟投 nav-ccb → :37 落地，建信双源补抓（26 只）→ 末尾挂两个看门狗：早间漏跑补 daily-fetch、新品三时段漏跑补 newprod-watch。</span></div>
+  <div class="chain new"><h3>③ 新品三时段</h3>
+    <span>11:00 / 14:30 / 17:30 GitHub 挂号（落地约 +30 分），外部时钟 11:10 / 14:40 / 17:40 直接投。两线择先；看门狗按窗口起点识别去重，<b>有新增才推「建行新品」</b>，无新增静默。</span></div>
+  <div class="chain night"><h3>④ 晚轮（只更数据不推送）</h3>
+    <span>21:50 GitHub cron + 21:55 外部时钟兜底 → daily-fetch（skip_push=true）。夜间静默，只把当天净值补齐，不发微信。</span></div>
+</div>
+
+<h2 class="sec">常驻 · 每小时</h2>
+<div class="tl">
+  <article class="evt net" data-bjt="每小时:07">
+    <div class="evt-top"><span class="time">每小时 :07</span><span class="tag gh">GitHub</span><span class="dur">≤15min</span></div>
+    <div class="title">nav-rotate · 轮换补抓</div>
+    <div class="meta">cron <code>7 * * * *</code>(UTC) · 持仓产品优先，补 10 只空净值</div>
+  </article>
+  <article class="evt net" data-bjt="每小时:37">
+    <div class="evt-top"><span class="time">每小时 :37</span><span class="tag gh">GitHub</span><span class="dur">≤20min</span></div>
+    <div class="title">nav-ccb · 建信双源补抓 + 看门狗</div>
+    <div class="meta">cron <code>37 * * * *</code>(UTC) · <code>--budget 480</code> 建信净值补最落后 26 只；末尾 always() 跑 morning_watchdog + newprod_watchdog</div>
+    <div class="flow">← 外部时钟每小时 :35 也投本任务，落地约 :37，两条叠加互为兜底</div>
+  </article>
+  <article class="evt watch" data-bjt="每小时:35">
+    <div class="evt-top"><span class="time">每小时 :35</span><span class="tag ext">外部</span></div>
+    <div class="title">CJC-WATCHDOG-HOURLY · 小时看门狗触发</div>
+    <div class="meta">cron-job.org <code>35 * * * *</code>(北京) · dispatch nav-ccb.yml（limit=26）· 故意错开 GitHub 原生 :37</div>
+  </article>
+</div>
+
+<h2 class="sec">早间主链 · 07:30–10:30</h2>
+<div class="tl">
+  <article class="evt net" data-bjt="07:30">
+    <div class="evt-top"><span class="time">07:30</span><span class="tag gh">GitHub</span></div>
+    <div class="title">daily-fetch · 早间主任务挂号</div>
+    <div class="meta">cron <code>30 23 * * *</code>(UTC 昨 23:30) · 排队 35–45 分钟后落地约 08:05–08:15（前一日汇总）</div>
+  </article>
+  <article class="evt watch" data-bjt="07:30-11:59">
+    <div class="evt-top"><span class="time">07:30–11:59</span><span class="tag wd">看门狗窗口</span></div>
+    <div class="title">morning_watchdog · 早间漏跑补发窗口</div>
+    <div class="meta">查当天 07:00 后有无 daily-fetch run、09:00 后有无 bugcheck run；无则补 dispatch。补跑带 wait_for_nav=true → 若落点早于 08:00 内部等到点再抓，防源端未披露抓空</div>
+  </article>
+  <article class="evt net" data-bjt="08:05">
+    <div class="evt-top"><span class="time">08:05</span><span class="tag ext">外部</span><span class="dur">≤120min</span></div>
+    <div class="title">CJC-MORNING-1 · 早间净值主触发 ★</div>
+    <div class="meta">cron-job.org <code>05 08 * * *</code>(北京) · dispatch daily-fetch → 早间极速模式：跳过纯加固，先出收益长图 + 新品预告</div>
+    <div class="flow">→ 约 08:26–08:46 微信推送当日收益</div>
+  </article>
+  <article class="evt net" data-bjt="08:15">
+    <div class="evt-top"><span class="time">08:15</span><span class="tag gh">GitHub</span></div>
+    <div class="title">daily-fetch · 备份挂号</div>
+    <div class="meta">cron <code>15 0 * * *</code>(UTC) · 只补当日 T-1</div>
+  </article>
+  <article class="evt net" data-bjt="08:35">
+    <div class="evt-top"><span class="time">08:35</span><span class="tag gh">GitHub</span></div>
+    <div class="title">daily-fetch · 第三错峰挂号</div>
+    <div class="meta">cron <code>35 0 * * *</code>(UTC) · GitHub 侧冗余</div>
+  </article>
+  <article class="evt check" data-bjt="08:40">
+    <div class="evt-top"><span class="time">08:40</span><span class="tag gh">GitHub</span><span class="dur">≤5min</span></div>
+    <div class="title">fetch-watchdog · 早间看门狗①</div>
+    <div class="meta">cron <code>40 0 * * *</code>(UTC)</div>
+  </article>
+  <article class="evt check" data-bjt="08:50">
+    <div class="evt-top"><span class="time">08:50</span><span class="tag gh">GitHub</span><span class="dur">≤10min</span></div>
+    <div class="title">bugcheck-retry · 推送前兜底补推</div>
+    <div class="meta">cron <code>50 0 * * *</code>(UTC)</div>
+  </article>
+  <article class="evt net" data-bjt="09:00">
+    <div class="evt-top"><span class="time">09:00</span><span class="tag ext">外部</span><span class="dur">≤120min</span></div>
+    <div class="title">CJC-MORNING-2 · 早间兜底（全量加固）★</div>
+    <div class="meta">cron-job.org <code>00 09 * * *</code>(北京) · dispatch daily-fetch → 补跑审计/查漏/建信系刷新等纯加固步骤</div>
+  </article>
+  <article class="evt check" data-bjt="09:00-check">
+    <div class="evt-top"><span class="time">09:00</span><span class="tag gh">GitHub</span><span class="dur">≤20min</span></div>
+    <div class="title">bugcheck-cloud · 每日排查</div>
+    <div class="meta">cron <code>0 1 * * *</code>(UTC) · 清单守卫 + workflow 配置硬校验(E269) + SOP 同步校验 + 净值查漏报告</div>
+  </article>
+  <article class="evt check" data-bjt="09:30">
+    <div class="evt-top"><span class="time">09:30</span><span class="tag gh">GitHub</span><span class="dur">≤5min</span></div>
+    <div class="title">fetch-watchdog · 早间看门狗②</div>
+    <div class="meta">cron <code>30 1 * * *</code>(UTC)</div>
+  </article>
+  <article class="evt check" data-bjt="10:30">
+    <div class="evt-top"><span class="time">10:30</span><span class="tag gh">GitHub</span><span class="dur">≤5min</span></div>
+    <div class="title">fetch-watchdog · 早间看门狗③</div>
+    <div class="meta">cron <code>30 2 * * *</code>(UTC)</div>
+  </article>
+</div>
+
+<h2 class="sec new">新品三时段 · 11:00–19:00</h2>
+<div class="tl">
+  <article class="evt new" data-bjt="11:00">
+    <div class="evt-top"><span class="time">11:00</span><span class="tag gh">GitHub</span></div>
+    <div class="title">newprod-watch · 上午时段挂号</div>
+    <div class="meta">cron <code>0 3 * * *</code>(UTC) · 排队后落地约 11:30</div>
+  </article>
+  <article class="evt watch" data-bjt="11:05-13:00">
+    <div class="evt-top"><span class="time">11:05–13:00</span><span class="tag wd">看门狗窗口</span></div>
+    <div class="title">newprod_watchdog · 上午窗口</div>
+    <div class="meta">判定起点 = 挂号 +5min；查本时段有无 newprod-watch run，无则补</div>
+  </article>
+  <article class="evt new" data-bjt="11:10">
+    <div class="evt-top"><span class="time">11:10</span><span class="tag ext">外部</span><span class="dur">≤45min</span></div>
+    <div class="title">CJC-NEWPROD-1 · 新品哨兵上午 ★</div>
+    <div class="meta">cron-job.org <code>10 11 * * *</code>(北京) · 落在看门狗起点 11:05 之后 → 看门狗见已有 run 自动跳过，避免重复抓</div>
+    <div class="flow new">→ 指纹基线比对，有新增才推「建行新品」，无则静默</div>
+  </article>
+  <article class="evt new" data-bjt="14:30">
+    <div class="evt-top"><span class="time">14:30</span><span class="tag gh">GitHub</span></div>
+    <div class="title">newprod-watch · 午后时段挂号</div>
+    <div class="meta">cron <code>30 6 * * *</code>(UTC) · 落地约 15:00</div>
+  </article>
+  <article class="evt watch" data-bjt="14:35-16:00">
+    <div class="evt-top"><span class="time">14:35–16:00</span><span class="tag wd">看门狗窗口</span></div>
+    <div class="title">newprod_watchdog · 午后窗口</div>
+    <div class="meta">判定起点 14:35；窗口跨 2 小时，让 :37 小时轮每时段覆盖两次</div>
+  </article>
+  <article class="evt new" data-bjt="14:40">
+    <div class="evt-top"><span class="time">14:40</span><span class="tag ext">外部</span><span class="dur">≤45min</span></div>
+    <div class="title">CJC-NEWPROD-2 · 新品哨兵午后 ★</div>
+    <div class="meta">cron-job.org <code>40 14 * * *</code>(北京)</div>
+  </article>
+  <article class="evt new" data-bjt="17:30">
+    <div class="evt-top"><span class="time">17:30</span><span class="tag gh">GitHub</span></div>
+    <div class="title">newprod-watch · 傍晚时段挂号</div>
+    <div class="meta">cron <code>30 9 * * *</code>(UTC) · 落地约 18:00 · 根治 12-16 17:30 未落地</div>
+  </article>
+  <article class="evt watch" data-bjt="17:35-19:00">
+    <div class="evt-top"><span class="time">17:35–19:00</span><span class="tag wd">看门狗窗口</span></div>
+    <div class="title">newprod_watchdog · 傍晚窗口</div>
+    <div class="meta">判定起点 17:35；:37 小时轮覆盖 17:37 + 18:37 两次</div>
+  </article>
+  <article class="evt new" data-bjt="17:40">
+    <div class="evt-top"><span class="time">17:40</span><span class="tag ext">外部</span><span class="dur">≤45min</span></div>
+    <div class="title">CJC-NEWPROD-3 · 新品哨兵傍晚 ★</div>
+    <div class="meta">cron-job.org <code>40 17 * * *</code>(北京)</div>
+  </article>
+</div>
+
+<h2 class="sec night">晚轮 · 21:50–21:55</h2>
+<div class="tl">
+  <article class="evt night" data-bjt="21:50">
+    <div class="evt-top"><span class="time">21:50</span><span class="tag gh">GitHub</span><span class="dur">≤120min</span></div>
+    <div class="title">daily-fetch · 晚轮（只更数据）</div>
+    <div class="meta">cron <code>50 13 * * *</code>(UTC) · skip_push=true，夜间静默只补当日净值，不改推送标记</div>
+  </article>
+  <article class="evt night" data-bjt="21:55">
+    <div class="evt-top"><span class="time">21:55</span><span class="tag ext">外部</span><span class="dur">≤120min</span></div>
+    <div class="title">CJC-EVENING · 晚轮兜底 ★</div>
+    <div class="meta">cron-job.org <code>55 21 * * *</code>(北京) · dispatch daily-fetch（skip_push=true），兜底 21:50 单点</div>
+  </article>
+</div>
+
+<h2 class="sec night">每周</h2>
+<div class="tl">
+  <article class="evt night" data-bjt="03:00">
+    <div class="evt-top"><span class="time">周日 03:00</span><span class="tag gh">GitHub</span><span class="dur">≤40min</span></div>
+    <div class="title">weekly-expand · 每周扩展</div>
+    <div class="meta">cron <code>0 19 * * 6</code>(UTC 周六 19:00 = 北京周日 03:00)</div>
+  </article>
+</div>
+
+<footer>
+  <b>读图要点：</b>① GitHub cron 是 UTC，图上时间已换算为北京；分钟数 UTC 与北京一致，仅小时 +8。
+  ② "挂号"是定时任务到点占位，"落地"是排队后真正开跑——早间排队约 35–45 分钟。
+  ③ 每个关键任务都有 <b>GitHub 原生 + 外部时钟 + 看门狗</b> 三重兜底，任一层掉了由下一层补。
+  ④ queue 只能 <code>max</code>/<code>single</code>，禁用数字（E269）。
+  <br><br><b>改动同步：</b>调整任何 cron / 外部 job / 看门狗窗口 / 步骤时长后，运行
+  <code>python tools/check_sop_sync.py</code> 应返回 0；若报错说明本图漏更新，按提示补齐时间点再推送。
+</footer>
+
+</div>
+</body>
+</html>

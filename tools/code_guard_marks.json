@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-17a28",
+  "version": "2026-12-17a29",
   "protected": {
     "index.html": [
       "mv-under",
@@ -1271,7 +1271,9 @@
       "def load_marks",
       "E207",
       "E269",
-      "check_workflow_config.py"
+      "E270",
+      "check_workflow_config.py",
+      "check_sop_sync.py"
     ],
     "tools/check_workflow_config.py": [
       "E269",
@@ -1280,6 +1282,21 @@
       "max",
       "def check",
       "def _queue_value"
+    ],
+    "tools/check_sop_sync.py": [
+      "E270",
+      "def check",
+      "def extract_workflow_times",
+      "def extract_cloud_clock_times",
+      "def extract_watchdog_windows",
+      "def utc_cron_to_bjt",
+      "data-bjt"
+    ],
+    "每日任务SOP时间轴.html": [
+      "每日任务 SOP 时间轴",
+      "data-bjt=\"08:05\"",
+      "data-bjt=\"21:55\"",
+      "维护规则"
     ],
     ".githooks/pre-push": [
       "core.hooksPath"
@@ -1732,8 +1749,11 @@
       "def check_ci",
       "def check_guards",
       "E269",
+      "E270",
       "def check_workflow_config",
       "check_workflow_config()",
+      "def check_sop_sync",
+      "check_sop_sync()",
       "def check_pw_smoke",
       "def build_report",
       "GITHUB_TOKEN",

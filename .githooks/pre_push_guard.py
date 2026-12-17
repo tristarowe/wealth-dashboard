@@ -71,6 +71,16 @@ def main():
         if r.returncode != 0:
             tail = ((r.stdout or "") + (r.stderr or "")).strip()
             problems.append("E269 workflow 配置硬校验未通过：%s" % tail[:600])
+    # E270：SOP 时间轴同步校验。用户要求调度若有改动必须同步更新 SOP 图，
+    # 这道校验从配置源码抽取时间点与图比对，防"改了 cron 忘了更新图"。
+    sop_check = os.path.join(root, "tools", "check_sop_sync.py")
+    if os.path.exists(sop_check):
+        r = subprocess.run((sys.executable, sop_check), cwd=root,
+                           capture_output=True, text=True, encoding="utf-8",
+                           errors="replace")
+        if r.returncode != 0:
+            tail = ((r.stdout or "") + (r.stderr or "")).strip()
+            problems.append("E270 SOP 时间轴未同步更新：%s" % tail[:600])
     # E207：推送前先跑一遍净值链路防回归单元测试。它不联网、只验证 E191–E206
     # 的口径不变量；任何回退都在本地被拦住，不等 CI/用户发现。
     test_script = os.path.join(root, "tools", "test_nav_hardening.py")
