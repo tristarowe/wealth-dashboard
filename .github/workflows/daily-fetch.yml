@@ -73,11 +73,12 @@ concurrency:
   # nav-ccb（每小时 :37）/ nav-rotate（每小时 :07）与本 workflow 共用 nav-data 组，
   # 早间兜底 run 若处于 pending，会被整点小时任务顶掉（12-06 08:08 那次即被 cancelled）。
   # queue:max 允许同组最多 100 个 pending 排队而不互相取消，兜底才真正生效。
-  # 2026-12-17 E266：max 导致单长任务（夜间轮实测 120min）期间 pending 无限堆积，
-  # 看门狗/兜底全饿死（当日 21:50 后积了 5 个 pending 全部排队等 1 个 in_progress）。
-  # 改为有限值 3：同组最多 3 个 pending，超出的最旧者被取消，队列不再无限膨胀；
-  # 兜底仍有 3 个槽位，不会退回 queue:single 那种被整点任务立刻顶掉的情形。
-  queue: 3
+  # 2026-12-17 E268：E266 曾把 queue 改成数字 3 试图限制 pending 堆积，但 GitHub 的
+  # concurrency.queue 只接受 single / max 两个字符串值，其余一律在工作流解析阶段被拒
+  # （422 Invalid Argument - Unexpected value '3'），致 daily-fetch / nav-ccb / nav-rotate
+  # 三条工作流全部失效：早间 cron-job.org 两次 dispatch 均 422，当日抓取未跑、无微信推送。
+  # 现恢复为合法值 max 解除 422；E266 的长任务 pending 堆积问题改由任务时长/超时治理。
+  queue: max
   cancel-in-progress: false
 
 jobs:

@@ -23,8 +23,9 @@ concurrency:
   group: nav-data
   # 2026-12-08 E135：与 daily-fetch / nav-ccb 同改 queue:max。本 workflow 每小时 :07 触发，
   # 默认 queue:single 会取消同组已有的 pending run（早间 daily-fetch 兜底会被顶掉）。
-  # 2026-12-17 E266：随 nav-data 组统一由 max 改有限值 3，杜绝长任务期间 pending 无限堆积。
-  queue: 3
+  # 2026-12-17 E268：E266 的 queue 数字 3 非法（GitHub 仅接受 single / max），致本工作流
+  # 解析 422、小时看门狗失效。恢复为合法值 max。
+  queue: max
   cancel-in-progress: false
 
 jobs:
