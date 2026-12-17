@@ -16,12 +16,17 @@
   var THUMB_DOWN = '<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">' +
     '<g transform="translate(0,16) scale(1,-1)">' + THUMB_PATH + '</g></svg>';
 
-  /* 披露节奏红色角标（+N）：净值日 T 的净值为何晚于 T+1 披露，按登记编码人工核定后登记到这里，
-     优先级高于自动推断。格式：'登记编码': N（工作日）。未登记的产品走 disclosureLagOf 的自动推断。
+  /* 披露节奏红色角标（+N）：净值日 T 的净值为何晚于 T+1 披露。
+     E208 移除「按落后天数自动推断」以免把漏抓/源头滞后误标成 +2；E282 起恢复为双通道：
+       ① 人工核实登记（本表，优先级最高）；
+       ② 后端查漏报告把「全渠道已核验仍无更新」的 SOURCE_LAG 结论写入产品字段 disclosureLag，
+          前端只认这个字段——漏抓/未核验的产品不会被误标。
      口径与 PDF 一致：+N 表示净值披露节奏（T 日净值于 T+N 工作日披露），与份额确认 T+1/T+2 无关；
      周频/停止更新的产品不标注。 */
   var DISCLOSURE_LAG_OVERRIDE = {
-    /* 例：'Z7001926001090': 2  // 中邮鸿锦7天45号：说明书约定 T+2 披露 */
+    /* E282（2026-12-17）：用户核实——中银稳富固收增强 90天/180天 为 T+2 披露节奏 */
+    'Z7001026001309': 2,   // 稳富固收增强90天持有期05
+    'Z7001026001302': 2    // 稳富固收增强180天持有期13
   };
 
   /* 份额确认节奏（工作日）：默认 T+1，只有说明书明确 T+2 的产品才偏移。
@@ -442,21 +447,33 @@
   }
 
   /* 产品披露节奏 lag（工作日）：+2 表示净值日 T 的净值在 T+2 工作日才披露。
-     E208（2026-12-14）修复：取消「净值日距 asOf 恰好 2 工作日就自动标 +2」的推断。
-     该推断把「净值漏抓停在 T-2」误标成「正常 T+2 披露节奏」，反过来掩盖漏抓——
-     本次 9 只持仓停 12-10 带 +2，其中 3 只理财网实有 12-11（确属漏抓），却因角标
-     看上去像正常 T+2，导致问题被拖延。角标只能表达「已核实的产品披露节奏」，
-     不能用来猜测/粉饰数据新鲜度；数据是否到 T-1 由抓取链路与查漏报告负责。
-     ① 仅对当前持仓产品标识（heldProductOf），不限模块；非持仓/已清仓不标。
-     ② 只有登记编码在 DISCLOSURE_LAG_OVERRIDE（人工逐只核实说明书后登记）才标 +N。
-     ③ 未登记一律不标（返回 0），不再用 workdayGap 自动推断。
-     如需恢复自动标注，必须同时解决「漏抓 vs 真 T+2」的可判定性（例如后端查漏报告
-     把 SOURCE_LAG 结论写进产品字段，前端据此标），否则勿回退。 */
+     E208（2026-12-14）取消「净值日距 asOf 恰好 2 工作日就自动标 +2」的盲目推断
+     （曾把漏抓停在 T-2 误标成正常 T+2）；E208（2026-12-14）修复后清空了登记表。
+     E282（2026-12-17）恢复为双通道：
+     ① 仅对当前持仓产品标识（heldProductOf），非持仓/已清仓不标；
+     ② 人工核实登记 DISCLOSURE_LAG_OVERRIDE，或后端查漏报告已核验 SOURCE_LAG
+        后写入产品字段 disclosureLag——漏抓/未核验的产品不会带这个字段；
+     ③ 若产品净值日已达到「今日的上一工作日（T-1）」，说明已更新到最新，角标自动隐藏。 */
+  function expectedT1Date() {
+    var d = new Date();
+    d.setHours(0, 0, 0, 0);
+    d = new Date(d.getTime() - DAY);
+    while (d.getDay() === 0 || d.getDay() === 6) d = new Date(d.getTime() - DAY);
+    return isoDate(d);
+  }
   function disclosureLagOf(p) {
     var hp = heldProductOf(p);
     if (!hp) return 0;
     var reg = hp.regCode || '';
-    return DISCLOSURE_LAG_OVERRIDE[reg] || 0;
+    var lag = DISCLOSURE_LAG_OVERRIDE[reg] || 0;
+    if (!lag) {
+      var fieldLag = Number((p && p.disclosureLag) || (hp && hp.disclosureLag) || 0) || 0;
+      if (fieldLag >= 2) lag = fieldLag;
+    }
+    if (!(lag >= 2)) return 0;
+    var latest = (p && p.latestDate) || hp.latestDate || '';
+    if (latest && latest >= expectedT1Date()) return 0;
+    return lag;
   }
 
   /* 净值日期单元格的红色 +N 角标 HTML（N=2 时显示 +2）。无 lag 返回空串。 */
@@ -1868,6 +1885,36 @@
      但那些 class 的规则早已不覆盖 .pwin/.awin，导致选了年化仍显示万收。
      这里缓存一份已排序行 + 极值，切换时直接复用，既即时生效又不触发重活。 */
   var profitRowsCache = null;
+  /* E282：盈亏汇总基础行缓存——所选产品、评分（peerAvg30）、净值日期选项只在数据/选择变化时重算；
+     仅切换「净值日期」筛选时直接复用，不再重跑 summaryRows / scoreFor */
+  var profitBaseCache = null;
+
+  function computeProfitBase() {
+    if (profitBaseCache) return profitBaseCache;
+    /* 与「交易汇总」联动：同样列出汇总中的全部产品（含当日清仓、在途申购），并按顶部多选过滤 */
+    var allModels = MODEL.concat(LIB_MODEL);
+    var models = summaryRows().map(function (r) {
+      var id = r.product.id;
+      for (var i = 0; i < allModels.length; i++) {
+        if (allModels[i].product.id === id) return allModels[i];
+      }
+      return null;
+    }).filter(function (x) { return !!x && selectedIds.indexOf(x.product.id) !== -1; });
+
+    /* 净值日期筛选：选项来自当前所选产品的真实披露日，单选，选一个就只看该日披露的产品 */
+    var dateOpts = [];
+    models.forEach(function (x) {
+      var dd0 = (x.m && x.m.latestDate) || '';
+      if (dd0 && dateOpts.indexOf(dd0) === -1) dateOpts.push(dd0);
+    });
+    dateOpts.sort().reverse();
+    var peerAvg30 = peerAvg30Of(models);
+    var rows = models.map(function (item) {
+      return { item: item, score: scoreFor(item.m, item.product, peerAvg30) };
+    });
+    profitBaseCache = { rows: rows, dateOpts: dateOpts };
+    return profitBaseCache;
+  }
 
   function sortProfitRows(rows) {
     if (!profitState.key) return;
@@ -1888,33 +1935,16 @@
     var tbody = document.getElementById('hold-body');
     if (!tbody) return;
 
-    /* 与「交易汇总」联动：同样列出汇总中的全部产品（含当日清仓、在途申购），并按顶部多选过滤 */
-    var allModels = MODEL.concat(LIB_MODEL);
-    var models = summaryRows().map(function (r) {
-      var id = r.product.id;
-      for (var i = 0; i < allModels.length; i++) {
-        if (allModels[i].product.id === id) return allModels[i];
-      }
-      return null;
-    }).filter(function (x) { return !!x && selectedIds.indexOf(x.product.id) !== -1; });
-
-    /* 净值日期筛选：选项来自当前所选产品的真实披露日，单选，选一个就只看该日披露的产品 */
-    var dateOpts = [];
-    models.forEach(function (x) {
-      var dd0 = (x.m && x.m.latestDate) || '';
-      if (dd0 && dateOpts.indexOf(dd0) === -1) dateOpts.push(dd0);
-    });
-    dateOpts.sort().reverse();
-    populateDateFilter(dateOpts);
+    var base = computeProfitBase();
+    populateDateFilter(base.dateOpts);
+    var rows = base.rows;
     if (profitDateSel.length) {
-      models = models.filter(function (x) {
-        return profitDateSel.indexOf((x.m && x.m.latestDate) || '') !== -1;
+      rows = rows.filter(function (row) {
+        return profitDateSel.indexOf((row.item.m && row.item.m.latestDate) || '') !== -1;
       });
+    } else {
+      rows = rows.slice();
     }
-    var peerAvg30 = peerAvg30Of(models);
-    var rows = models.map(function (item) {
-      return { item: item, score: scoreFor(item.m, item.product, peerAvg30) };
-    });
 
     sortProfitRows(rows);
 
@@ -2043,10 +2073,11 @@
   }
 
   /* 完整重绘：重算行数据（含净值日期筛选/评分/排序）→ 画表 → 刷新指标卡 */
-  function renderProfitTable() {
+  /* E282：opts.skipMetrics=true 时跳过顶部指标卡（净值日期筛选只影响表格，指标卡与日期无关） */
+  function renderProfitTable(opts) {
     computeProfitRows();
     paintProfitRows();
-    renderMetrics();
+    if (!opts || !opts.skipMetrics) renderMetrics();
   }
 
   function bindProfitSort() {
@@ -2105,21 +2136,11 @@
     return dateSelEl;
   }
 
-  function populateDateFilter(dates) {
+  /* 仅同步净值日期筛选的选中态/表头文字/浮动表头克隆（不重建 option），供即时反馈使用 */
+  function syncDateFilterUi(keep) {
     var s = dateSelRef();
     if (!s) return;
-    var keep = profitDateSel[0] || '';
-    if (keep && dates.indexOf(keep) === -1) { keep = ''; profitDateSel = []; }
-    /* 选项集合没变就不重建 DOM，避免移动端下拉被反复重绘 */
-    var sig = dates.join('|');
-    if (s.getAttribute('data-sig') !== sig) {
-      var html = '<option value="">净值日期</option>';
-      dates.forEach(function (d) {
-        html += '<option value="' + d + '">' + mmdd(d) + '</option>';
-      });
-      s.innerHTML = html;
-      s.setAttribute('data-sig', sig);
-    }
+    keep = keep || '';
     s.value = keep;
     s.classList.toggle('on', !!keep);
     /* 表头文字由 .th-btn 渲染（原生 select 已透明覆盖在上方），
@@ -2142,12 +2163,37 @@
     });
   }
 
+  function populateDateFilter(dates) {
+    var s = dateSelRef();
+    if (!s) return;
+    var keep = profitDateSel[0] || '';
+    if (keep && dates.indexOf(keep) === -1) { keep = ''; profitDateSel = []; }
+    /* 选项集合没变就不重建 DOM，避免移动端下拉被反复重绘 */
+    var sig = dates.join('|');
+    if (s.getAttribute('data-sig') !== sig) {
+      var html = '<option value="">净值日期</option>';
+      dates.forEach(function (d) {
+        html += '<option value="' + d + '">' + mmdd(d) + '</option>';
+      });
+      s.innerHTML = html;
+      s.setAttribute('data-sig', sig);
+    }
+    syncDateFilterUi(keep);
+  }
+
+  var dateFilterRaf = 0;
   function bindDateFilter() {
     var s = dateSelRef();
     if (!s) return;
     s.addEventListener('change', function () {
       profitDateSel = s.value ? [s.value] : [];
-      renderProfitTable();
+      /* E282：先同步表头选中态，表格绘制合入下一帧，避免点选瞬间主线程同时做样式与整表重绘 */
+      syncDateFilterUi(profitDateSel[0] || '');
+      if (dateFilterRaf) return;
+      dateFilterRaf = requestAnimationFrame(function () {
+        dateFilterRaf = 0;
+        renderProfitTable({ skipMetrics: true });
+      });
     });
     /* 点下拉只筛选，不触发整列排序 */
     s.addEventListener('mousedown', function (e) { e.stopPropagation(); });
@@ -3451,8 +3497,14 @@
       '<path d="M9 2.5h4.5V7M13 3L7 9"></path></svg></a>';
   }
 
+  /* E282：显示名缓存。清洗含多条正则，产品库筛选/排序每次重绘会对同一批产品反复调用，
+     按原始字段拼 key 缓存，减少筛选切换时的主线程耗时（筛选手感优化）。 */
+  var _dispNameMemo = Object.create(null);
   function prodDispName(p) {
     if (!p) return '—';
+    var _mk = String(p.short || '') + '\u0001' + String(p.name || '') + '\u0001' +
+      String(p.orgShort || '') + '\u0001' + String(p.org || '') + '\u0001' + String(p.issuer || '');
+    if (_dispNameMemo[_mk] !== undefined) return _dispNameMemo[_mk];
     var base = String(p.short || p.name || '—')
       .replace(/[（(][^）)]*[）)]/g, '')                 // 去所有括号修饰
       .replace(/[\u4e00-\u9fa5]{2,6}[·•\-－—]/, '')     // 去系列子名前缀（优盛·等）
@@ -3495,7 +3547,8 @@
       if (issue) base = issue[1] + termDays + '天' + issue[2] + issue[3];
       else base += termDays + '天';
     }
-    return base || '—';
+    _dispNameMemo[_mk] = base || '—';
+    return _dispNameMemo[_mk];
   }
 
   /* 产品库合并去重：同一登记编码（regCode）只保留一条，优先保留持仓产品（MODEL 在前）。
@@ -3705,15 +3758,9 @@
     var on = { per10k: prodUi.mPer10k, ann: prodUi.mAnn };
     tbl.classList.toggle('only-ann', on.ann && !on.per10k);
     tbl.classList.toggle('only-p10k', on.per10k && !on.ann);
-    tbl.querySelectorAll('.m-p10k').forEach(function (el) { el.style.display = on.per10k ? '' : 'none'; });
-    tbl.querySelectorAll('.m-ann').forEach(function (el) { el.style.display = on.ann ? '' : 'none'; });
+    /* E282：万收/年化显隐与隐藏列改由 CSS class 控制（#prod-table.only-ann .m-p10k 等），
+       不再每次筛选切换都遍历全表写几百个 inline style，减少重绘卡顿 */
     tbl.classList.toggle('no-p10k', !on.per10k);
-    tbl.querySelectorAll('[data-col="p10k"]').forEach(function (el) {
-      /* 不能用 display:none：表头少一格会让整行单元格错位、数值压到相邻列上 */
-      el.style.display = '';
-      el.style.visibility = on.per10k ? '' : 'hidden';
-      el.style.padding = on.per10k ? '' : '0';
-    });
     var p10kCol = document.getElementById('prod-p10k-col');
     if (p10kCol) p10kCol.style.width = on.per10k ? '6.1%' : '0';
   }
@@ -3773,6 +3820,9 @@
   var selPopSel = null;
   var selPopAnchor = null;
   var selPopAt = 0;
+  var selPopW = 0;            /* E282：弹层尺寸打开时量一次，滚动定位不再反复读 offsetWidth/Height 触发回流 */
+  var selPopH = 0;
+  var selPopRaf = 0;
   var incPop = null;          /* 产品库「成立期」年月融合月历弹层 */
   var incPopAnchor = null;
 
@@ -3782,28 +3832,35 @@
     selPop = null;
     selPopSel = null;
     selPopAnchor = null;
+    selPopW = 0;
+    selPopH = 0;
     incPop = null;
     incPopAnchor = null;
   }
 
-  /* 跟随锚点重新定位；锚点滚出视口时关闭 */
-  function placeSelPop() {
+  /* 跟随锚点重新定位；锚点滚出视口时关闭。
+     E282：改用 transform 定位（合成层移动，不触发布局），尺寸默认用打开时缓存值；
+     仅弹层内容尺寸变化（如搜索过滤）时传 true 重新量一次。 */
+  function placeSelPop(remeasure) {
     if (!selPop || !selPopSel) return;
     var anchor = selPopAnchor || selPopSel;
     var r = anchor.getBoundingClientRect();
     var vh = window.innerHeight;
     if (r.bottom < 0 || r.top > vh) { closeSelPop(); return; }
     var vw = window.innerWidth;
-    var pw = selPop.offsetWidth;
-    var ph = selPop.offsetHeight;
+    if (remeasure || !selPopW || !selPopH) {
+      selPopW = selPop.offsetWidth;
+      selPopH = selPop.offsetHeight;
+    }
+    var pw = selPopW;
+    var ph = selPopH;
     /* 紧凑单列弹层（表头筛选）水平居中对齐锚点，多选筛选仍左对齐 */
     var left = selPop.classList.contains('single') ? (r.left + r.width / 2 - pw / 2) : r.left;
     left = Math.max(8, Math.min(left, vw - pw - 8));
     var top = r.bottom + 6;
     if (top + ph > vh - 8) top = r.top - ph - 6;
     top = Math.max(8, Math.min(top, vh - ph - 8));
-    selPop.style.left = left + 'px';
-    selPop.style.top = top + 'px';
+    selPop.style.transform = 'translate3d(' + Math.round(left) + 'px,' + Math.round(top) + 'px,0)';
   }
 
   /* 读取多选下拉的选中值数组；「全部」项（value 为空/both）单独语义由调用方处理 */
@@ -3878,7 +3935,7 @@
           var hitOk = !kw || j === 0 || row.textContent.toLowerCase().indexOf(kw) !== -1;
           row.style.display = hitOk ? '' : 'none';
         });
-        placeSelPop();
+        placeSelPop(true);
       });
       pop.appendChild(selQ);
     }
@@ -3896,8 +3953,9 @@
           e.stopPropagation();
           Array.prototype.forEach.call(sel.options, function (o) { o.selected = false; });
           opt.selected = true;
-          commit();
+          /* E282：先收起弹层再派发 change，避免筛选重渲染时弹层仍挂在页面上参与样式计算 */
           closeSelPop();
+          commit();
         });
         pop.appendChild(one);
         return;
@@ -3927,8 +3985,8 @@
           Array.prototype.forEach.call(sel.options, function (o) { o.selected = false; });
           opt.selected = true;
         }
-        commit();
         closeSelPop();
+        commit();
       });
 
       /* 点复选框：多选增减，弹层保持打开，与看板产品筛选一致 */
@@ -4128,6 +4186,30 @@
     });
   }
 
+  /* E282：筛选标签测宽共用离屏 canvas，并按「外壳 class + 视口宽」缓存字体串，
+     避免每次筛选变更都新建 canvas / 重复 getComputedStyle，减少主线程抖动 */
+  var _measureCtx = null;
+  var _measureFontRaw = '';
+  var _fontCache = typeof WeakMap === 'function' ? new WeakMap() : null;
+  function labelFont(label, wrap) {
+    var key = (wrap.className || '') + '|' + (window.innerWidth || 0);
+    var hit = _fontCache && _fontCache.get(label);
+    if (hit && hit.key === key) return hit.font;
+    var cs = getComputedStyle(label);
+    var font = (cs.fontWeight || '500') + ' ' + (cs.fontSize || '12px') + ' ' + (cs.fontFamily || '');
+    if (_fontCache) _fontCache.set(label, { key: key, font: font });
+    return font;
+  }
+  function measureCtx(font) {
+    if (!_measureCtx) {
+      var cv = document.createElement('canvas');
+      _measureCtx = cv.getContext ? cv.getContext('2d') : null;
+    }
+    if (!_measureCtx) return null;
+    if (font && _measureFontRaw !== font) { _measureCtx.font = font; _measureFontRaw = font; }
+    return _measureCtx;
+  }
+
   /* 下拉当前值：由自绘标签居中展示（原生 select 文本无法居中）；多选时显示「已选 N 项」 */
   function syncSelLabel(sel) {
     var wrap = sel && sel.parentNode;
@@ -4166,20 +4248,21 @@
     var label = wrap && wrap.querySelector ? wrap.querySelector('.sel-label') : null;
     if (!label || label.querySelector('.mcount')) return;
     var full = label.dataset.fullLabel || label.textContent || '';
-    var avail = (wrap.clientWidth || 0) - 2 - parseFloat(getComputedStyle(label).paddingLeft || 0)
-      - parseFloat(getComputedStyle(label).paddingRight || 0);
-    if (avail <= 0) { label.textContent = full; return; }
-    var cv = document.createElement('canvas');
-    var ctx = cv.getContext ? cv.getContext('2d') : null;
-    if (!ctx) return;
     var cs = getComputedStyle(label);
-    ctx.font = (cs.fontWeight || '500') + ' ' + (cs.fontSize || '12px') + ' ' + (cs.fontFamily || '');
-    if (ctx.measureText(full).width <= avail) { label.textContent = full; return; }
+    var avail = (wrap.clientWidth || 0) - 2 - parseFloat(cs.paddingLeft || 0)
+      - parseFloat(cs.paddingRight || 0);
+    if (avail <= 0) { if (label.textContent !== full) label.textContent = full; return; }
+    var ctx = measureCtx(labelFont(label, wrap));
+    if (!ctx) return;
+    if (ctx.measureText(full).width <= avail) { if (label.textContent !== full) label.textContent = full; return; }
     for (var n = full.length - 1; n > 1; n--) {
       var s = full.slice(0, n) + '…';
-      if (ctx.measureText(s).width <= avail) { label.textContent = s; return; }
+      if (ctx.measureText(s).width <= avail) {
+        if (label.textContent !== s) label.textContent = s;
+        return;
+      }
     }
-    label.textContent = '…';
+    if (label.textContent !== '…') label.textContent = '…';
   }
 
   /* 2026-12-03 E115：产品库筛选栏宽度口径
@@ -4192,16 +4275,16 @@
     if (!sel || !wrap || !wrap.classList || !wrap.classList.contains('sel-wrap')) return;
     var label = wrap.querySelector('.sel-label');
     if (!label) return;
-    var cv = document.createElement('canvas');
-    var ctx = cv.getContext ? cv.getContext('2d') : null;
+    var ctx = measureCtx(labelFont(label, wrap));
     if (!ctx) return;
-    var cs = getComputedStyle(label);
-    ctx.font = (cs.fontWeight || '500') + ' ' + (cs.fontSize || '12px') + ' ' + (cs.fontFamily || '');
     var text = label.dataset.fullLabel || label.textContent || '';
     var needW = ctx.measureText(text).width;
     /* 左右内距 6 + 17、边框 2，另留 4px 余量；不足 80px 时保持统一宽度 */
     var w = Math.ceil(needW) + 29;
-    wrap.style.setProperty('--fit-w', (w > 80 ? w : 80) + 'px');
+    var fitW = (w > 80 ? w : 80) + 'px';
+    if (wrap._fitW === fitW) return;
+    wrap._fitW = fitW;
+    wrap.style.setProperty('--fit-w', fitW);
   }
 
   function beautifyFilterSelects() {
@@ -4247,19 +4330,28 @@
     document.addEventListener('keydown', function (e) {
       if (e.key === 'Escape' || e.key === 'Esc') closeSelPop();
     });
+    /* E282：resize / scroll 用 rAF 合帧，滚动监听改 passive，避免高频回调叠加卡顿 */
+    var _resizeRaf = 0;
     window.addEventListener('resize', function () {
       closeSelPop();
-      Array.prototype.forEach.call(document.querySelectorAll('.filters select'), function (s) {
-        if (s.parentNode && s.parentNode.classList && s.parentNode.classList.contains('sel-wrap')) fitFilterLabel(s);
+      if (_resizeRaf) return;
+      _resizeRaf = requestAnimationFrame(function () {
+        _resizeRaf = 0;
+        Array.prototype.forEach.call(document.querySelectorAll('.filters select'), function (s) {
+          if (s.parentNode && s.parentNode.classList && s.parentNode.classList.contains('sel-wrap')) fitFilterLabel(s);
+        });
       });
     });
     window.addEventListener('scroll', function (e) {
-      if (!selPop) return;
+      if (!selPop || selPopRaf) return;
       /* 下拉列表自身滚动、以及打开瞬间由点击带入视口造成的滚动，都不关闭 */
       if (e.target === selPop || (e.target && e.target.nodeType === 1 && selPop.contains(e.target))) return;
       if (Date.now() - selPopAt < 400) return;
-      placeSelPop();
-    }, true);
+      selPopRaf = requestAnimationFrame(function () {
+        selPopRaf = 0;
+        if (selPop) placeSelPop();
+      });
+    }, { capture: true, passive: true });
   }
 
   /* ---------------- 产品库搜索：输入时弹出候选，点选即筛选 ---------------- */
@@ -4461,6 +4553,14 @@
   }
 
   var prodSearchTimer = null;
+  var prodRenderRaf = 0;
+  function scheduleProdRender() {
+    if (prodRenderRaf) return;
+    prodRenderRaf = requestAnimationFrame(function () {
+      prodRenderRaf = 0;
+      renderProductTable();
+    });
+  }
   function bindProductFilters() {
     var ids = ['sale-sel', 'org-sel', 'navdate-sel', 'risk-sel', 'term-sel', 'incep-sel', 'hold-sel', 'm-sel'];
     ids.forEach(function (id) {
@@ -4470,7 +4570,8 @@
         syncFilterState();
         prodUi.page = 1;
         if (id === 'm-sel') applyProductCols();
-        else renderProductTable();
+        /* E282：合帧绘制，连续勾选多项时只重建一次表格 */
+        else scheduleProdRender();
       });
     });
 
@@ -4502,6 +4603,7 @@
     if (resetBtn) resetBtn.addEventListener('click', function () {
       if (search) search.value = '';
       if (prodSearchTimer) { clearTimeout(prodSearchTimer); prodSearchTimer = null; }
+      if (prodRenderRaf) { cancelAnimationFrame(prodRenderRaf); prodRenderRaf = 0; }
       closeProdSug();
       ['sale-sel', 'org-sel', 'navdate-sel', 'risk-sel', 'term-sel', 'incep-sel', 'hold-sel', 'm-sel'].forEach(function (id) {
         var el = document.getElementById(id);
@@ -6067,16 +6169,24 @@
 
   /* 每日赎回建议 2026-12-03 E116（用户：「每天需要清仓/赎回一支，你的建议是什么，具体原因」）
      口径=汰弱 + 资金效率：只从「当下真能赎回」的持仓里选（可卖份额>0、非在途申购、
-     非清仓当日仍有份额者不重复），先按持仓年化从低到高（负收益最该减），同档再按
-     占用金额从大到小，让「低效又占钱」的那支排最前。
-     年化为 null 或短样本（计息<7天）不作为汰弱依据——短样本年化是线性折算，波动极大，
-     拿它当「表现最差」会误导；这类只作为金额候选，年化记为不可比。
-     文案动态拼装真实数字（产品短名/年化/持仓收益/持仓金额/持有天数/净值日），
+     非清仓当日仍有份额者不重复）。
+     E282（用户反馈：建议与收益汇总评分不一致、「占用资金最多」说法有误）：
+     改为与盈亏汇总同口径的综合评分（scoreFor + 同批所选产品 peerAvg30），按评分从低到高选，
+     同分再按占用金额从大到小；评分缺失的排最后，仅此时才按占用金额选。
+     文案只陈述真实数据：仅当选中者占用金额确实为可赎回候选里最大时才说「占用资金最多」。
      金额段统一 .sa-amt 交给隐私小眼睛打码；无可赎回持仓时不显示建议行。 */
   function renderSumAdvice(rows) {
     var box = document.getElementById('sum-advice');
     var txt = document.getElementById('sum-advice-txt');
     if (!box || !txt) return;
+    var scoreByPid = {};
+    try {
+      var base = computeProfitBase();
+      (base.rows || []).forEach(function (row) {
+        var pid = row.item && row.item.product && row.item.product.id;
+        if (pid) scoreByPid[pid] = row.score || null;
+      });
+    } catch (err) { /* 评分不可用时回退为按占用金额 */ }
     var cands = [];
     (rows || []).forEach(function (r) {
       var p = r.product;
@@ -6087,38 +6197,56 @@
       if (!(mv > 0)) return;
       var ann = (r.ann === null || r.ann === undefined || isNaN(r.ann)) ? null : Number(r.ann);
       var shortAnn = !!r.annShort || (r.accrualDays > 0 && r.accrualDays < SHORT_ANN_DAYS);
+      var sc = scoreByPid[p.id] || null;
+      var scoreVal = (sc && typeof sc.score === 'number' && isFinite(sc.score)) ? sc.score : null;
       cands.push({
         p: p, mv: mv, ann: ann, shortAnn: shortAnn, days: r.days,
-        hp: r.holdProfit, latestDate: r.latestDate, canSell: canSell
+        hp: r.holdProfit, latestDate: r.latestDate, canSell: canSell,
+        score: scoreVal, rating: scoreVal === null ? null : ratingOf(scoreVal)
       });
     });
     if (!cands.length) { box.classList.remove('on'); txt.innerHTML = ''; return; }
-    /* 可比的按年化升序，年化缺失/短样本排最后；同档按金额降序 */
+    /* 综合评分升序（最低分优先），无评分排最后；同分按占用金额降序 */
     cands.sort(function (a, b) {
-      var ao = (a.ann === null || a.shortAnn), bo = (b.ann === null || b.shortAnn);
-      if (ao !== bo) return ao ? 1 : -1;
-      if (!ao && a.ann !== b.ann) return a.ann - b.ann;
+      var an = (a.score === null), bn = (b.score === null);
+      if (an !== bn) return an ? 1 : -1;
+      if (!an && a.score !== b.score) return a.score - b.score;
       return b.mv - a.mv;
     });
+    var maxMv = 0;
+    cands.forEach(function (c) { if (c.mv > maxMv) maxMv = c.mv; });
     var pick = cands[0];
+    var topMv = pick.mv >= maxMv - 0.005;
     var nm = shortOf(pick.p.id) || prodDispName(pick.p) || pick.p.name || '该持仓';
     var annTxt = (pick.ann === null) ? '年化暂无' : (pick.shortAnn ? '年化 ' + fmtAnn(pick.ann) + '（短样本）' : '年化 ' + fmtAnn(pick.ann));
+    var scoreTxt = pick.score === null ? '综合评分暂无' :
+      '综合评分 ' + pick.score.toFixed(1) + ' 分（' + pick.rating.text + '）';
     var hpTxt = fmtSigned(pick.hp);
     var hpCls = colorBy(pick.hp);
     var mvTxt = fmtMoney(pick.mv);
     var dayTxt = (pick.days === null || pick.days === undefined || isNaN(pick.days)) ? '—' : String(pick.days);
     var dtTxt = pick.latestDate || '—';
     var why;
-    if (pick.ann !== null && !pick.shortAnn && pick.ann < 0) {
-      why = '持仓亏损且年化为负，是当下可赎回持仓里表现最弱的一支；先减它可止损并回笼资金';
-    } else if (pick.ann !== null && !pick.shortAnn) {
-      why = '年化在可赎回持仓中最低，占用资金却最多，先减它可把低效资金腾挪到更高收益的产品';
+    if (pick.score !== null) {
+      var negAnn = pick.ann !== null && !pick.shortAnn && pick.ann < 0;
+      if (negAnn) {
+        why = '持仓亏损且年化为负，综合评分 ' + pick.score.toFixed(1) + ' 分（' + pick.rating.text +
+          '）在可赎回持仓中最低；先减它可止损并回笼资金';
+      } else {
+        why = '综合评分 ' + pick.score.toFixed(1) + ' 分（' + pick.rating.text + '）在可赎回持仓中最低' +
+          (topMv ? '、占用资金也最多' : '') + '；先减它可把资金腾挪到评分更高的产品';
+      }
+    } else if (pick.ann !== null && !pick.shortAnn && pick.ann < 0) {
+      why = '综合评分暂不可用（区间数据不足），持仓亏损且年化为负；先减它可止损并回笼资金';
+    } else if (topMv) {
+      why = '综合评分暂不可用（区间数据不足），它是可自由赎回持仓中占用资金最多的一支，可作为优先腾挪的对象';
     } else {
-      why = '年化不可用（缺失或计息不足 ' + SHORT_ANN_DAYS + ' 天），但占用资金最多且可自由赎回，可作为优先腾挪的对象';
+      why = '综合评分暂不可用（区间数据不足），按占用资金从高到低排序，它可作为优先腾挪的对象';
     }
     /* E130 U4：动作标签前置（清仓/赎回语义由建议逻辑决定，此处恒为「赎回」），文案与数值口径不变。 */
     txt.innerHTML =
-      '今日若减一支，建议<span class="sa-act">赎回</span> <span class="sa-pick">' + nm + '</span>：' + annTxt +
+      '今日若减一支，建议<span class="sa-act">赎回</span> <span class="sa-pick">' + nm + '</span>：' + scoreTxt +
+      '、' + annTxt +
       '、持仓收益 <span class="sa-amt ' + hpCls + '">' + hpTxt + '</span> 元、占用 <span class="sa-amt">' + mvTxt +
       '</span> 元、已持有 <span class="sa-amt">' + dayTxt + '</span> 天（净值 ' + dtTxt + '）。' +
       '<div class="sa-reason">原因：' + why + '。</div>';
@@ -7045,6 +7173,7 @@
   window.__parseOcrFields = parseOcrFields;
 
   function renderAll(keepView) {
+    profitBaseCache = null;
     refreshAggregate();
     updatePickerLabel();
     renderPickerList();
@@ -7077,6 +7206,7 @@
   }
 
   function applySelection() {
+    profitBaseCache = null;
     refreshAggregate();
     updatePickerLabel();
     renderProfitTable();

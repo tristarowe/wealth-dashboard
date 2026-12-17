@@ -54,7 +54,7 @@ import json
 import os
 import sys
 import time
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -82,6 +82,28 @@ def target_info(now=None):
     t1 = _prev_workday(d)      # 应达成的最近工作日（T-1）
     t2 = _prev_workday(t1)     # T-2（停止在此即视为滞后候选）
     return d.isoformat(), t1.isoformat(), t2.isoformat()
+
+
+def workday_gap(latest, today_s):
+    """E282：最新净值日距今天的工作日数（用于前端 +N 披露节奏角标）。
+
+    例：latest=2026-12-15、today=2026-12-17 → 12-16、12-17 两个工作日 → 2（T+2）。
+    解析失败/未落后返回 0。
+    """
+    try:
+        d0 = date.fromisoformat(str(latest)[:10])
+        d1 = date.fromisoformat(str(today_s)[:10])
+    except (TypeError, ValueError):
+        return 0
+    if d1 <= d0:
+        return 0
+    n = 0
+    cur = d0
+    while cur < d1:
+        cur += timedelta(days=1)
+        if cur.weekday() < 5:
+            n += 1
+    return n
 
 
 def load_json_map(path, key="aliases"):
@@ -718,6 +740,40 @@ def main():
             if pending:
                 item["cwPending"] = True
             report["sourceLag"].append(item)
+
+    # E282（2026-12-17）：把「全渠道已核验仍无更新」的 SOURCE_LAG 结论写入产品字段
+    # disclosureLag（= 最新净值日距今天的工作日数，>=2 才标），供前端恢复 T+2/+N 红色角标。
+    # 只认后端核验通过的 sourceLag（跳过 cwPending 未查完的）；已补到 T-1 或已修复的产品
+    # 自动清除该字段，漏抓/未核验的产品不会被误标。
+    lag_by_pid = {}
+    for item in report["sourceLag"]:
+        if item.get("cwPending"):
+            continue
+        gap = workday_gap(item.get("latestDate"), today)
+        if gap >= 2:
+            lag_by_pid[item["id"]] = gap
+    for x in lib_items:
+        pid = x.get("id")
+        if not pid:
+            continue
+        want = lag_by_pid.get(pid)
+        targets = [x] + ([data_byid[pid]] if pid in data_byid and data_byid[pid] is not x else [])
+        for t in targets:
+            if want:
+                if t.get("disclosureLag") != want:
+                    if not a.dry_run:
+                        t["disclosureLag"] = want
+                        if t is x:
+                            changed_lib = True
+                        if t is data_byid.get(pid):
+                            changed_data = True
+            elif "disclosureLag" in t:
+                if not a.dry_run:
+                    t.pop("disclosureLag", None)
+                    if t is x:
+                        changed_lib = True
+                    if t is data_byid.get(pid):
+                        changed_data = True
 
     report["summary"] = {
         "lagCandidates": lag_cnt,

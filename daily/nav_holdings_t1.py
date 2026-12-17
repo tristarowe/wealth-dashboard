@@ -586,36 +586,29 @@ def load_ecd_excluded():
         return set()
 
 
-# E250：单日万份护栏按产品口径/净值积累程度分层。
-#   - 现金管理类（cash_nav 在册 / 单位净值恒1.0）：日收益天然 1~2 万份，沿用 ±5；
-#   - 低净值积累（库内 nav ≤ 1.005）：多为现金型/新成立的類现金产品，仍用 ±5，
-#     拦住 E197 稳富14天7号 1.000330→1.001508（+11.78 万份）这类异常结转；
-#   - 已积累净值（库内 nav > 1.005）：债券类净值型单日波动 0.05%~0.1%（5~10
-#     万份）属正常，放宽到 ±10.5，放行建信嘉鑫 -5.73 / 交银12专享 +8.00 /
-#     中邮36 +11（E224 历史先例），仍由 ±5% 量级 + 历史重叠在上游防串份额。
+# E250/E282：单日万份护栏按产品口径分层。
+#   - 现金管理类（cash_nav 在册，单位净值恒 1.0）：日收益天然 1~2 万份，沿用 ±5；
+#   - 其余净值型产品（含低净值/新成立产品）：单日万份收益受收益结转日/首日计息影响，
+#     +5~+8 属正常，统一 ±10.5；仍由上游 ±5% 量级 + 历史重叠防串份额。
+# E282（2026-12-17）：旧版把「单位净值 ≤ 1.005」误当现金类用 ±5，导致中银稳富
+# 7天9号/7天7号/14天25号（净值 1.001~1.005，推算单日万份 +6.14/+6.11/+5.38）
+# 被拒收停在 T-2。低净值 ≠ 现金类，现金类只认 cash_nav 注册表。
 CASH_IMPLIED_TOL = 5.0
 NETVALUE_IMPLIED_HARD = 10.5
-LOW_NAV_BOUNDARY = 1.005
 
 
 def implied_jump_limit(curnav, product=None):
-    """E250：按产品口径返回单日万份允许阈值。"""
+    """E250/E282：按产品口径返回单日万份允许阈值（仅 cash_nav 在册现金类 ±5，其余净值型 ±10.5）。"""
     reg = str((product or {}).get("regCode") or "")
     if reg and reg in load_cash_nav_registry():
-        return CASH_IMPLIED_TOL
-    try:
-        nav = float(curnav)
-    except (TypeError, ValueError):
-        return CASH_IMPLIED_TOL
-    if abs(nav - 1.0) < 1e-6 or nav <= LOW_NAV_BOUNDARY:
         return CASH_IMPLIED_TOL
     return NETVALUE_IMPLIED_HARD
 
 
 def implied_jump_ok(product, curnav, nav, tol=CASH_IMPLIED_TOL):
-    """E250：单日万份收益护栏分流，返回 (是否通过, 隐含万份)。
+    """E250/E282：单日万份收益护栏分流，返回 (是否通过, 隐含万份)。
 
-    现金型/低净值产品沿用 ±5；已积累净值的净值型放宽到 ±10.5。
+    现金类（cash_nav 在册）沿用 ±5；其余净值型统一放宽到 ±10.5。
     """
     if not curnav or nav is None:
         return True, 0.0
@@ -722,8 +715,8 @@ def nlc164_fallback(product, reg, bindings=None, start=None, end=None, ecd=None)
         return None, "募集期1.0占位"
     if curnav and (nav < curnav * 0.95 or nav > curnav * 1.05):
         return None, "量级异常%.4f vs %.4f" % (nav, curnav)
-    # E250：单日万份 ±5 只对现金管理类生效；净值型（如建信嘉鑫数字人民币专享
-    # 30天 -5.73 万份）属正常日波动，不再被现金口径护栏误杀。
+    # E250/E282：单日万份 ±5 只对 cash_nav 在册现金类生效；净值型（含低净值新产品，
+    # 如中银稳富 7 天/14 天 +6.14/+6.11/+5.38 万份）统一放宽到 ±10.5。
     ok, implied = implied_jump_ok(product, curnav, nav)
     if not ok:
         return None, "单日万份异常%+.2f" % implied

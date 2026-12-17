@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-17a39",
+  "version": "2026-12-17a40",
   "protected": {
     "index.html": [
       "mv-under",
@@ -546,7 +546,10 @@
       "id=\"trade-nav-label\"",
       "募集期认购（申购日早于产品成立日）按银行确认口径固定使用净值 1.000000",
       "./assets/data.js?v=20261217h",
-      "id=\"np-fetched\""
+      "id=\"np-fetched\"",
+      "E282",
+      "will-change:transform",
+      "#prod-table.no-p10k"
     ],
     "assets/dashboard.js": [
       "E277：补「固收稳益」",
@@ -1005,7 +1008,13 @@
       "fullName || m.name",
       "short: m.name",
       "E259：isNaN(Infinity)===false",
-      "E259：单张图渲染失败不能拖垮其余三张"
+      "E259：单张图渲染失败不能拖垮其余三张",
+      "E282",
+      "function computeProfitBase",
+      "function disclosureLagOf",
+      "_dispNameMemo",
+      "selPopW",
+      "综合评分"
     ],
     "assets/store.js": [
       "sbTombstones",
@@ -1158,7 +1167,9 @@
       "E220（2026-12-15）",
       "for pid, reg, _prod in holds",
       "E220（2026-12-15）：NLC164 单产品接口兜底",
-      "E250"
+      "E250",
+      "E282",
+      "return NETVALUE_IMPLIED_HARD"
     ],
     "daily/sync_nav_data.py": [],
     "daily/backfill_byname.py": [],
@@ -1944,7 +1955,8 @@
       "## E235 一键配置 SMTP Secrets 脚本",
       "## E245 playwright --with-deps 触发 Ubuntu 26.04 微软仓库 403 致 CI 失败",
       "## E280（2026-12-17）：daily-fetch 95min 瘦身三刀（T-2 降预算 / NLC165 共享缓存 / 理财网熔断）",
-      "## E281（2026-12-17）：全站下拉筛选卡顿/无法筛选根治 + 新品哨兵缓存戳不升"
+      "## E281（2026-12-17）：全站下拉筛选卡顿/无法筛选根治 + 新品哨兵缓存戳不升",
+      "## E282（2026-12-17）：低净值误判现金类拒收 + T+2 角标消失 + 建议与评分不一致 + 筛选提速"
     ],
     "daily/heal_data.py": [
       "CI 数据自愈：清除数据文件中的 git 冲突标记",
@@ -2204,7 +2216,10 @@
       "budget_seconds=45",
       "E229",
       "got = accept(fb, fsrc)",
-      "E250"
+      "E250",
+      "E282",
+      "def workday_gap",
+      "t[\"disclosureLag\"] = want"
     ],
     "daily/NAV_RULES.md": [
       "# 净值抓取与更新规则（唯一权威源）",
@@ -2228,7 +2243,8 @@
       "## 28. 成立日+历史指纹法锁定多份额 ECD",
       "## 29. nlc164_fallback 返回值解包修复",
       "## 44. NLC165 索引共享缓存 + T-2/理财网熔断（E280，2026-12-17）",
-      "## 45. 全站下拉筛选卡顿/无法筛选根治 + 新品哨兵缓存戳（E281，2026-12-17）"
+      "## 45. 全站下拉筛选卡顿/无法筛选根治 + 新品哨兵缓存戳（E281，2026-12-17）",
+      "## 46. 单日万份护栏修正 + T+2 披露角标 + 筛选提速 + 建议按综合评分（E282，2026-12-17）"
     ],
     "daily/nav_selfheal.py": [
       "E207",
@@ -2301,7 +2317,8 @@
       "class E264NightFailureTests",
       "class E265EveningFallbackTests",
       "E280RuntimeOptimizationTests",
-      "E280FetchDataChinawealthCircuitBreakerTests"
+      "E280FetchDataChinawealthCircuitBreakerTests",
+      "E282PerfNavAdviceTests"
     ],
     "daily/manual_nav_overrides.json": [
       "E210 官方截图人工核实净值覆盖表",

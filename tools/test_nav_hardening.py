@@ -1421,18 +1421,18 @@ class E236NoticeEcdTests(unittest.TestCase):
         jy = {"regCode": "Z7000926001674"}
         ok, imp = nh.implied_jump_ok(jy, 1.0091, 1.0099)
         self.assertTrue(ok, "交银12专享份额 +8.00 万份须放行（官方销售代码即ECD）")
-        # E197 稳富14天7号：1.000330→1.001508 = +11.78，低净值产品仍须拦
+        # E197 稳富14天7号：1.000330→1.001508 = +11.78，超过净值型 ±10.5 仍须拦
         ok, imp = nh.implied_jump_ok({"inception": "2026-01-01"}, 1.000330, 1.001508)
-        self.assertFalse(ok, "E197 异常结转 +11.78 仍须拦进 NEEDS_REVIEW")
+        self.assertFalse(ok, "E197 异常结转 +11.78（>10.5）仍须拦进 NEEDS_REVIEW")
         # validate_hit 同源：低净值 +11.78 拦、净值型 +8 放行
         okg, why = ng.validate_hit(jy, "2026-12-14", 1.0091, "2026-12-15", 1.0099, "交银理财官网")
         self.assertTrue(okg, "validate_hit 对净值型 +8 须放行：%s" % why)
         okl, whyl = ng.validate_hit({"inception": "2026-01-01"}, "2026-12-08", 1.000330,
                                     "2026-12-10", 1.001508, "建行官网ECD")
         self.assertFalse(okl, "validate_hit 对低净值 +11.78 须拦：%s" % whyl)
-        # 现金类 registry 产品：±5 不变
+        # 现金类 registry 产品：±5 不变；非在册低净值净值型 E282 起统一 ±10.5
         self.assertEqual(nh.implied_jump_limit(None, {"regCode": "Z7001026001175"}), 5.0)
-        self.assertEqual(nh.implied_jump_limit(1.0000001), 5.0)
+        self.assertEqual(nh.implied_jump_limit(1.0000001), 10.5)
 
     def test_E250_adapter_whitelist_and_share_lock(self):
         """查漏级联白名单含浦银/交银；登记编码精确锁销售代码优先于 MIN_HITS。"""
@@ -2456,10 +2456,13 @@ class E281FilterDropdownFixTests(unittest.TestCase):
 
     def test_populate_date_filter_syncs_clone(self):
         js = self._read("assets/dashboard.js")
-        seg = js[js.index("function populateDateFilter"):]
+        # E282：克隆层同步抽到 syncDateFilterUi，populateDateFilter 与 change 即时反馈共用
+        seg = js[js.index("function syncDateFilterUi"):]
         seg = seg[:seg.index("\n  }") + 4] if "\n  }" in seg else seg[:4000]
         self.assertIn(".hold-date-clone-sel", seg, "净值日期选项/选中值要同步到浮动表头克隆层")
         self.assertIn(".hold-date-clone-lab", seg, "净值日期表头文字要同步到克隆层")
+        pop = js[js.index("function populateDateFilter"):js.index("function populateDateFilter") + 900]
+        self.assertIn("syncDateFilterUi", pop)
 
     def test_bump_normalizes_version_pair(self):
         import bump_asset_stamp as b
@@ -2490,6 +2493,96 @@ class E281FilterDropdownFixTests(unittest.TestCase):
         js_marks = "\n".join(g["protected"]["assets/dashboard.js"])
         self.assertIn("var NP_BUILD = '%s';" % stamp, idx_marks)
         self.assertIn("window.__NP_LAYOUT_VERSION = '%s'" % stamp, js_marks)
+
+
+class E282PerfNavAdviceTests(unittest.TestCase):
+    """E282（2026-12-17）：筛选再提速 + 单日万份护栏低净值误判 + T+2 角标恢复 + 建议按综合评分。"""
+
+    def _read(self, rel):
+        return (ROOT / rel).read_text(encoding="utf-8")
+
+    def test_low_nav_netvalue_not_cash_tolerance(self):
+        """中银稳富低净值产品按净值型 ±10.5 放行；现金类在册仍 ±5。"""
+        boc7 = {"regCode": "Z7001026002195"}
+        ok, imp = nh.implied_jump_ok(boc7, 1.001124, 1.001738)
+        self.assertTrue(ok, "中银稳富7天9号 +6.14 应放行，不得再按现金类 ±5 拒收")
+        ok2, imp2 = nh.implied_jump_ok({"regCode": "Z7001026001505"}, 1.004655, 1.005193)
+        self.assertTrue(ok2, "中银稳富14天25号 +5.38 应放行")
+        self.assertEqual(nh.implied_jump_limit(1.001124, boc7), 10.5)
+        self.assertEqual(nh.implied_jump_limit(1.001124, {"regCode": "Z7001026001175"}), 5.0)
+        # E197 异常跳升 +11.78 超过 10.5 仍须拦
+        ok3, _ = nh.implied_jump_ok({"inception": "2026-01-01"}, 1.000330, 1.001508)
+        self.assertFalse(ok3, "超过 ±10.5 的异常跳升仍须拦")
+
+    def test_backend_writes_disclosure_lag_field(self):
+        """SOURCE_LAG（非 cwPending）写入 disclosureLag，补到 T-1 自动清除；跳过未查完项。"""
+        src = self._read("daily/nav_gap_autofix.py")
+        self.assertIn("def workday_gap", src)
+        self.assertEqual(ng.workday_gap("2026-12-15", "2026-12-17"), 2)
+        self.assertEqual(ng.workday_gap("2026-12-14", "2026-12-17"), 3)
+        self.assertEqual(ng.workday_gap("2026-12-16", "2026-12-17"), 1)
+        self.assertEqual(ng.workday_gap("", "2026-12-17"), 0)
+        self.assertIn('t["disclosureLag"] = want', src)
+        self.assertIn('t.pop("disclosureLag", None)', src)
+        seg = src[src.index("lag_by_pid = {}"):src.index('report["summary"] = {')]
+        self.assertIn('if item.get("cwPending"):', seg, "未查完的 cwPending 不得标 T+2")
+        self.assertIn("if gap >= 2:", seg)
+
+    def test_frontend_disclosure_lag_override_and_field(self):
+        """前端双通道：人工核实登记 + 后端 disclosureLag 字段，且最新已到 T-1 自动隐藏。"""
+        js = self._read("assets/dashboard.js")
+        self.assertIn("'Z7001026001309': 2", js)
+        self.assertIn("'Z7001026001302': 2", js)
+        self.assertIn("p.disclosureLag", js)
+        seg = js[js.index("function disclosureLagOf"):js.index("function disclosureLagOf") + 1200]
+        self.assertIn("expectedT1Date", seg)
+        self.assertIn("latest >= expectedT1Date()", seg, "已更新到 T-1 后角标须自动消失")
+
+    def test_advice_uses_profit_score_not_false_claim(self):
+        """建议卡按盈亏汇总综合评分选最低；仅当选占款确实最大时才说占用最多。"""
+        js = self._read("assets/dashboard.js")
+        seg = js[js.index("function renderSumAdvice"):js.index("function renderSumAdvice") + 4200]
+        self.assertIn("computeProfitBase", seg)
+        self.assertIn("综合评分", seg)
+        self.assertIn("ratingOf(", seg)
+        self.assertIn("topMv", seg)
+        self.assertNotIn("占用资金却最多", seg, "旧文案无论实际占比都写占用最多，已修正")
+
+    def test_filter_perf_optimizations_present(self):
+        """筛选性能：共享测宽 canvas、弹层缓存尺寸+transform 定位、rAF 合帧、基础行缓存。"""
+        js = self._read("assets/dashboard.js")
+        idx = self._read("index.html")
+        for mark in ("_measureCtx", "labelFont(", "selPopW", "translate3d(",
+                     "scheduleProdRender", "profitBaseCache", "skipMetrics"):
+            self.assertIn(mark, js, "缺少 E282 性能标记 %s" % mark)
+        self.assertIn("will-change:transform", idx)
+        self.assertIn("left:0;top:0;z-index:250", idx)
+        self.assertIn("#prod-table.no-p10k", idx)
+        self.assertIn("_fontCache", js)
+        self.assertIn("{ capture: true, passive: true }", js)
+
+    def test_prod_disp_name_memoized(self):
+        js = self._read("assets/dashboard.js")
+        seg = js[js.index("function prodDispName"):js.index("function prodDispName") + 4500]
+        self.assertIn("_dispNameMemo", seg)
+        self.assertIn("_dispNameMemo[_mk] = base", seg)
+
+    def test_date_filter_skips_metrics_and_uses_base_cache(self):
+        js = self._read("assets/dashboard.js")
+        seg = js[js.index("function bindDateFilter"):js.index("function bindDateFilter") + 1200]
+        self.assertIn("renderProfitTable({ skipMetrics: true })", seg)
+        self.assertIn("syncDateFilterUi", seg)
+        self.assertIn("requestAnimationFrame", seg)
+        seg2 = js[js.index("function renderAll"):js.index("function renderAll") + 600]
+        self.assertIn("profitBaseCache = null", seg2)
+        seg3 = js[js.index("function applySelection"):js.index("function applySelection") + 400]
+        self.assertIn("profitBaseCache = null", seg3)
+
+    def test_single_select_closes_pop_before_commit(self):
+        js = self._read("assets/dashboard.js")
+        seg = js[js.index("function openSelPop"):js.index("function openIncepPop")]
+        self.assertIn("closeSelPop();\n          commit();", seg)
+        self.assertIn("placeSelPop(true)", seg, "搜索过滤改变尺寸后须重新量一次")
 
 
 if __name__ == "__main__":

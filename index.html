@@ -249,6 +249,10 @@
   .prod-tbl .pname{font-weight:400;font-size:13px;line-height:1.35}
   .prod-tbl.only-ann .st i{font-size:13px;font-weight:700}
   .prod-tbl.only-p10k .st b{font-size:13px}
+  /* E282：万收/年化显隐与隐藏万收列由 class 控制，避免每次筛选切换遍历全表写 inline style */
+  #prod-table.only-ann .m-p10k{display:none}
+  #prod-table.only-p10k .m-ann{display:none}
+  #prod-table.no-p10k [data-col="p10k"]{visibility:hidden;padding:0 !important}
   /* 全站统一：正收益红色、负收益绿色；非收益数值（净值等）保持黑色 */
   .prod-tbl tbody td[data-col="p10k"]{font-weight:700}
   .prod-tbl .st b.m-p10k{font-weight:400}
@@ -467,7 +471,8 @@
   .filters .sel-wrap::after{content:'';position:absolute;right:9px;top:50%;width:5px;height:5px;margin-top:-3.5px;border-right:1.4px solid #8fa5b1;border-bottom:1.4px solid #8fa5b1;transform:rotate(45deg);pointer-events:none}
   .filters .sel-hit{position:absolute;inset:0;z-index:2;display:block;width:100%;height:100%;padding:0;border:0;background:transparent;cursor:pointer;font-size:0;color:transparent}
   /* overscroll-behavior:contain 阻止下拉列表滚到边界后把滚动「穿透」给整页（手机横屏滑搜索结果时整页跟着滑动） */
-  .sel-pop{position:fixed;z-index:250;min-width:132px;max-width:min(80vw,240px);max-height:264px;overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y;background:#fff;border:1px solid #dbe7ed;border-radius:10px;box-shadow:0 12px 28px rgba(28,58,80,.16);padding:4px}
+  /* E282：left/top 归零改由 transform:translate3d 定位（见 placeSelPop），移动端走合成层不触发布局 */
+  .sel-pop{position:fixed;left:0;top:0;z-index:250;will-change:transform;min-width:132px;max-width:min(80vw,240px);max-height:264px;overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y;background:#fff;border:1px solid #dbe7ed;border-radius:10px;box-shadow:0 12px 28px rgba(28,58,80,.16);padding:4px}
   /* 多选筛选弹层内的搜索框（选项 ≥8 时出现）：与列表同宽、细边、聚焦变蓝，去掉 iOS 原生搜索框外观 */
   .sel-pop .sel-q{display:block;width:auto;box-sizing:border-box;font-family:var(--font);font-size:12.5px;line-height:1.4;
     padding:5px 8px;margin:2px 2px 4px;border:1px solid var(--rule);border-radius:6px;background:#fff;color:var(--ink);
@@ -2039,6 +2044,7 @@
      弹层内部仍需 pan-y 滚动，故只作用于交互元素本身，不改 input/textarea 的文案选择行为。 */
   button,.btn,.tab,.jumpbar .j,.chip,.mini,.pager button,.sel-hit,.sel-opt,
   select,a,label,[role="button"]{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+  .csel-hit,.ms-sel-hit{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 
   /* ===== 2026-11-24 统一蓝色 + 操作按钮无填充（末尾覆盖历史散落色值）=====
      蓝色文字唯一色调 --blue，蓝色填充唯一色调 --blue-fill，蓝色描边唯一色调 --blue-line。
