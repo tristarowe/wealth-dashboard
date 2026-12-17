@@ -2145,5 +2145,50 @@ class E276NoticeTitleHoldPeriodTests(unittest.TestCase):
         self.assertIn('text = name + " " + notice', xs)
 
 
+class E277ShortNameStyleWordTests(unittest.TestCase):
+    """E277（2026-12-17，用户反馈）：简称风格词表漏「固收稳益」，48号未简称。"""
+
+    @staticmethod
+    def _import_x():
+        import sys as _sys
+        _sys.path.insert(0, str(ROOT / "daily"))
+        import importlib
+        import xhs_note as X
+        importlib.reload(X)
+        return X
+
+    def test_gushou_wenyi_stripped(self):
+        """信银安盈象固收稳益日开48号 → 信银安盈象日开48号（风格词整体去掉）。"""
+        X = self._import_x()
+        p = {"short": "安盈象固收稳益日开48号", "orgShort": "信银理财"}
+        self.assertEqual(X.short_label(p), "信银安盈象日开48号")
+        self.assertNotIn("固收稳益", X.short_label(p))
+
+    def test_series_name_kept(self):
+        """系列名（安盈象/慧盈象）不得被误删。"""
+        X = self._import_x()
+        self.assertIn("安盈象", X.short_label({"short": "安盈象固收稳益日开48号", "orgShort": "信银理财"}))
+        self.assertIn("慧盈象", X.short_label({"short": "慧盈象固收增利六个月165号", "orgShort": "信银理财"}))
+
+    def test_other_style_words_still_work(self):
+        """原有风格词（固收稳利/固收增利）仍生效，未被本次改动破坏。"""
+        X = self._import_x()
+        self.assertEqual(X.short_label({"short": "安盈象固收稳利七天271号", "orgShort": "信银理财"}),
+                         "信银安盈象七天271号")
+        self.assertEqual(X.short_label({"short": "慧盈象固收增利六个月165号", "orgShort": "信银理财"}),
+                         "信银慧盈象六个月165号")
+
+    def test_two_places_in_sync(self):
+        """E147：网页 prodDispName 与小红书 prod_name 风格词表必须逐字一致。"""
+        import re as _re
+        xs = (ROOT / "assets" / "dashboard.js").read_text(encoding='utf-8')
+        ps = (ROOT / "daily" / "xhs_note.py").read_text(encoding='utf-8')
+        js_words = _re.search(r'\.replace\(/(固收稳利[^/]*)/g', xs).group(1)
+        py_words = _re.search(r's = re\.sub\(r"(固收稳利[^"]*)"', ps).group(1)
+        self.assertEqual(js_words, py_words)
+        self.assertIn("固收稳益", js_words)
+        self.assertIn("固收稳益", py_words)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

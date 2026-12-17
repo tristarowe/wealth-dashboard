@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-17a35",
+  "version": "2026-12-17a36",
   "protected": {
     "index.html": [
       "mv-under",
@@ -546,6 +546,8 @@
       "id=\"np-fetched\""
     ],
     "assets/dashboard.js": [
+      "E277：补「固收稳益」",
+      "固收稳利|固收稳益|增利稳健|固收增利",
       "2026-11-26 第五轮（用户：「角标改放首行右侧」）",
       "PID_ALIAS",
       "allUniqueProducts",
@@ -750,7 +752,7 @@
       "2026-11-24 卡片改版：三行呈现",
       "'<div class=\"nhead\">' +",
       "class=\"kl kl-e\">成立",
-      "window.__NP_LAYOUT_VERSION = '20261217c'",
+      "window.__NP_LAYOUT_VERSION = '20261217e'",
       ".ptags 提到名称之前 —— 与产品库一致",
       "var selQ = null;",
       "days.length < 7",
@@ -1511,6 +1513,8 @@
       "未识别 pid：{missing}"
     ],
     "daily/xhs_note.py": [
+      "E277：补「固收稳益」",
+      "固收稳利|固收稳益|增利稳健|固收增利",
       "E276（2026-12-17 用户反馈）：贝淳27/28期 name 无持有期字样，但 noticeTitle 写「每日开放」",
       "text = name + \" \" + notice",
       "notice = str(p.get(\"noticeTitle\") or \"\")",
@@ -2222,6 +2226,7 @@
       "E207"
     ],
     "tools/test_nav_hardening.py": [
+      "E277ShortNameStyleWordTests",
       "E276NoticeTitleHoldPeriodTests",
       "E275SortByHoldThenIssueTests",
       "test_shared_single_header_across_split_columns",
