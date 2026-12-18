@@ -1,18 +1,6 @@
 {
   "rounds": [
     {
-      "at": "2026-12-16 21:42:55",
-      "date": "2026-12-16",
-      "runId": "49789143253",
-      "attempt": "1",
-      "event": "schedule",
-      "fastPush": false,
-      "failedSteps": [
-        "建信系净值刷新",
-        "T-2自动查漏补缺"
-      ]
-    },
-    {
       "at": "2026-12-16 23:21:42",
       "date": "2026-12-16",
       "runId": "49790472491",
@@ -140,8 +128,19 @@
       "event": "workflow_dispatch",
       "fastPush": false,
       "failedSteps": []
+    },
+    {
+      "at": "2026-12-19 03:26:05",
+      "date": "2026-12-19",
+      "runId": "50360684657",
+      "attempt": "1",
+      "event": "schedule",
+      "fastPush": false,
+      "failedSteps": [
+        "T-2自动查漏补缺"
+      ]
     }
   ],
-  "updatedAt": "2026-12-18 22:26:49",
+  "updatedAt": "2026-12-19 03:26:05",
   "note": "E251 抓取步骤级状态台账；由 daily-fetch 每轮末尾写入，cloud_bugcheck.check_fetch_steps 读取，供排查报告发现步骤级失败/超时。"
 }
