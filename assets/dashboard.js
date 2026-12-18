@@ -403,7 +403,8 @@
 
   /* 成立天数：真实成立日到今天（当日）的自然日数 */
   function listingDaysOf(p) {
-    if (!p || p.manual) return null;
+    /* E285：手工产品已回填真实成立日（inception），不再排除，成立天数与正式产品同口径 */
+    if (!p) return null;
     var start = inceptionDateOf(p);
     if (!start) return null;
     var d = dayDiff(parseDate(start), parseDate(isoDate(new Date())));
@@ -630,10 +631,7 @@
         return (v / p.nav[i - 1] - 1) * 365 * 100;
       });
       var mm = calc(p);
-      if (p.manual) {
-        /* 手工产品没有「成立日期」，不展示首条净值日冒充成立日 */
-        mm.inception = '';
-      }
+      /* E285：手工产品由抓取端回填真实成立日 inception，不再清空成立日/成立天数 */
       return { product: p, m: mm };
     });
     window.DASHBOARD_LIBRARY = LIB_MODEL;
@@ -734,7 +732,8 @@
       risk: m.risk || '',
       saleChannel: m.saleChannel || '',
       link: m.link || '',
-      inception: '',
+      /* E285：成立日由 fetch_manual 从官方源（理财网 prodSdate / 建行 ECD 反查）回填云端 data.inception */
+      inception: m.inception || '',
       raiseStart: '', raiseEnd: '',
       dates: dates,
       nav: navs,
@@ -8391,6 +8390,27 @@
         b.classList.toggle('on', b === rb);
       });
       if (PD.series && PD.points) withEcharts(function () { pdRenderCharts(PD.series, PD.points); });
+    }
+  });
+
+  /* E285：交易流水月份行悬停时，整月区域（月行 + 该月明细行）联动加亮 */
+  document.addEventListener('mouseover', function (e) {
+    var tr = e.target && e.target.closest ? e.target.closest('tr.flow-month') : null;
+    if (!tr) return;
+    var nx = tr.nextElementSibling;
+    while (nx && nx.classList && nx.classList.contains('flow-detail')) {
+      nx.classList.add('hover-group');
+      nx = nx.nextElementSibling;
+    }
+  });
+  document.addEventListener('mouseout', function (e) {
+    var tr = e.target && e.target.closest ? e.target.closest('tr.flow-month') : null;
+    if (!tr) return;
+    if (e.relatedTarget && tr.contains(e.relatedTarget)) return;
+    var nx = tr.nextElementSibling;
+    while (nx && nx.classList && nx.classList.contains('flow-detail')) {
+      nx.classList.remove('hover-group');
+      nx = nx.nextElementSibling;
     }
   });
 

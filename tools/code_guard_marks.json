@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-18a42",
+  "version": "2026-12-18a43",
   "protected": {
     "index.html": [
       "mv-under",
@@ -549,7 +549,13 @@
       "id=\"np-fetched\"",
       "E282",
       "will-change:transform",
-      "#prod-table.no-p10k"
+      "#prod-table.no-p10k",
+      "C2/E285",
+      "#hold-table tbody tr.ma.dual:hover > td",
+      "#hold-table tbody tr.ma.dual:has(+ tr.mb:hover) > td",
+      ".year-table tbody tr:hover > td",
+      "flow-detail.hover-group",
+      "E285"
     ],
     "assets/dashboard.js": [
       "E277：补「固收稳益」",
@@ -1014,7 +1020,11 @@
       "function disclosureLagOf",
       "_dispNameMemo",
       "selPopW",
-      "综合评分"
+      "综合评分",
+      "E285",
+      "inception: m.inception",
+      "E285：交易流水月份行悬停",
+      "hover-group"
     ],
     "assets/store.js": [
       "sbTombstones",
@@ -1068,7 +1078,14 @@
       "NLCZST",
       "Fnd_Nm",
       "data[\"fullName\"]",
-      "E246"
+      "E246",
+      "E285",
+      "def fetch_inception",
+      "def norm_date",
+      "def _cw_detail_retry",
+      "def _series_from_rows",
+      "prodSdate",
+      "data[\"inception\"]"
     ],
     "daily/make_data_pdf.py": [
       "年化口径辨析",

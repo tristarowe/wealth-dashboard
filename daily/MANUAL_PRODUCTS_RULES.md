@@ -16,8 +16,9 @@
 | `regCode` | 建行 ECD 或 Z7 登记编码（**唯一源钥匙**） | 用户录入 / 名称反查回填 | 决定抓取路径 |
 | `org` | 发行机构 | 用户录入 | 机构简称显示 |
 | `risk` / `saleChannel` / `link` | 风险等级 / 代销渠道 / 产品链接 | 用户录入 | 展示与跳转 |
+| `inception` | **真实成立日**（`YYYY-MM-DD`，如民生富竹14天17号 `2026-04-02`） | 抓取端自动回填（E285） | 成立日期、成立天数、收益区间起点 |
 | `nav` / `navDate` | 最新净值 / 净值日 | 抓取端每日写回 | 看板与收益计算 |
-| `history` | 净值序列 `[{date, nav}]`（近 15 个月） | 抓取端每日写回 | 区间收益、万收、年化 |
+| `history` | 净值序列 `[{date, nav}]`（**成立日起完整历史**，不截断） | 抓取端每日写回（E285） | 区间收益、万收、年化 |
 | `autoFetchedAt` | 最近一次自动抓取时间 | 抓取端写回 | 审计 |
 
 ---
@@ -62,7 +63,11 @@
 
 - 早间主链路 `daily-fetch.yml` → `fetch_data.py` → `fetch_manual.update_manual_products()`（E233）遍历云端全部 `kind=manual`。
 - 读取用 **service_role key**（`read_key()` 优先），因为 `newproducts` 表受 RLS 保护；anon key 裸读返回 0 行是**静默失败**。
-- 每只抓近 460 天净值、去重升序、保留最近 320 点，写回 `nav/navDate/history/autoFetchedAt/fullName`。
+- **E285 成立日自动回填**：`fetch_inception(reg, is_ecd, full_name)` 在抓取前解析真实成立日并写回 `data.inception`：
+  - Z7 登记编码 → 中国理财网 `get_detail(reg).prodBasicInfoVo.prodSdate`（`2026/04/02` → `2026-04-02`）；
+  - 建行 ECD → 用官方全称（NLCZST `Fnd_Nm`）在理财网反查 Z7，再取 `prodSdate`（实测 `FBAE32217A0000000` → `Z7007926000132` → `2026-04-02`）；
+  - 中国理财网 `get_detail` 带 3 次重试（`_cw_detail_retry`）；抓不到返回空串、下次重试，**绝不编造**。
+- **E285 成立日起完整历史**：`fetch_series` / `fetch_series_ecd` 按成立日 `inception` 过滤掉成立日前占位点（如建行 NLC164 募集期 1.0000 占位），**不再截断最近 320 点**、不再用固定 460 天窗口；写回 `nav/navDate/history/inception/autoFetchedAt/fullName`。
 - 单只失败只跳过、不影响整条流水线；日志格式「手工产品抓取完成：N/M」。
 - 新增产品**当天录入、次日早间**即随主链路自动更新；无需手动补抓。
 
@@ -77,7 +82,7 @@
 1. 每次以云端手工产品为准**整体重建**手工条目——新增/修改/删除都自动同步。
 2. 按 `id` 去重；若正式产品库已按 `regCode` 收录同款（正式数据更全），**不重复显示手工条目**。
 3. 把手工 id 记入 `PID_ALIAS` 别名表，让引用旧手工 id 的历史交易仍能联动到正式产品（`REG_CANONICAL` 归一化）。
-4. 手工产品 `inception` 为空，不展示成立日冒充；「持仓成立/持仓天数」按真实交易确认日起算。
+4. **E285**：手工产品 `inception` 由抓取端回填后，前端 `manualToProduct` 映射 `inception: m.inception`，`computeLibrary` 不再清空、`listingDaysOf` 不再排除 `p.manual` → 产品库/详情页正常展示成立日期与成立天数（与正式产品同口径）；未取到成立日时仍回退首净值日，不展示为空。
 
 ---
 
@@ -109,6 +114,7 @@
 4. 前端 `short` 不可覆盖为官方全称（否则表格名称被撑长、破坏全站简称规则）；搜索必须同时匹配 `short + name`。
 5. `per10k` 不可退回全 null（否则收益恒「—」）。
 6. `inspect-manual.yml` 必须用 `pip install -r daily/requirements.txt`，不可退回 `pip install requests`。
+7. 手工产品不可退回「不抓成立日 / 截断 history / 前端清空 inception / 排除 p.manual 成立天数」；`history` 必须自成立日起完整保留（E285）。
 
 ---
 
@@ -117,5 +123,6 @@
 1. 手工产品列表日志「N/M」全部成功，无「云端暂无手工产品」。
 2. 官方全称：民生富竹14天17号悬浮/详情页显示「民生理财富竹固收14天持有期17号理财产品」，表格仍显示「民生富竹14天17号」。
 3. 收益列：有 ≥2 净值点的手工产品「今日收益/今日万收」出数、非「—」。
-4. 回归：`python tools/test_nav_hardening.py` 全通过；守卫标记含 E246。
-5. 正式站缓存戳已 bump，`dashboard.js` 含 E246 逻辑。
+4. 成立日/成立天数：民生富竹14天17号详情页显示成立日 `2026-04-02`、成立天数正常出数；`history` 自 `2026-04-02` 起完整（含 12-17 净值）。
+5. 回归：`python tools/test_nav_hardening.py` 全通过；守卫标记含 E246/E285。
+6. 正式站缓存戳已 bump，`dashboard.js` 含 E246/E285 逻辑。

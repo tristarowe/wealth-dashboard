@@ -2770,11 +2770,79 @@ class E284Tests(unittest.TestCase):
     def test_docs_and_guard_version_synced(self):
         import json
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a42")
+        self.assertEqual(g["version"], "2026-12-18a43")
         self.assertIn("v2026-12-18.16", self._read("抓取规则.md"))
         self.assertIn("## 48.", self._read("daily/NAV_RULES.md"))
         self.assertIn("## E284", self._read("tools/BUG_REGRESSION.md"))
-        self.assertIn("151 条", self._read("历史Bug汇总与分析.md"))
+        self.assertIn("152 条", self._read("历史Bug汇总与分析.md"))
+
+
+class E285Tests(unittest.TestCase):
+    """E285：手工产品自动回填成立日并从成立日起抓完整历史；表格悬停加亮 + 持仓汇总去隔行底色。"""
+
+    @staticmethod
+    def _read(rel):
+        return (ROOT / rel).read_text(encoding="utf-8", errors="ignore")
+
+    def test_fetch_manual_inception_and_full_history(self):
+        sys.path.insert(0, str(ROOT / "daily"))
+        import fetch_manual as FM
+        src = self._read("daily/fetch_manual.py")
+        self.assertIn("E285", src)
+        self.assertIn("def fetch_inception", src)
+        self.assertIn("def norm_date", src)
+        self.assertIn("def _cw_detail_retry", src)
+        self.assertIn('data["inception"]', src)
+        self.assertNotIn("MAX_HISTORY =", src)
+        self.assertNotIn("[-MAX_HISTORY:]", src)
+        self.assertEqual(FM.norm_date("2026/04/02"), "2026-04-02")
+        self.assertEqual(FM.norm_date("2026-4-2"), "2026-04-02")
+        self.assertEqual(FM.norm_date(""), "")
+        # 成立日过滤：建行 NLC164 募集期 1.0000 占位点（成立日前）不进 history
+        rows = [
+            {"date": "2026-03-31", "nav": 1.0},
+            {"date": "2026-04-01", "nav": 1.0},
+            {"date": "2026-04-02", "nav": 1.0},
+            {"date": "2026-12-17", "nav": 1.0287},
+        ]
+        series = FM._series_from_rows(rows, "2026-04-02")
+        self.assertEqual([x["date"] for x in series], ["2026-04-02", "2026-12-17"])
+        self.assertEqual(len(FM._series_from_rows(rows, "")), 4)
+
+    def test_frontend_manual_inception_and_listing_days(self):
+        js = self._read("assets/dashboard.js")
+        seg = js[js.index("function manualToProduct"):js.index("function mergeManualProducts")]
+        self.assertIn("inception: m.inception", seg)
+        self.assertNotIn("inception: '',", seg)
+        comp = js[js.index("function computeLibrary"):js.index("window.DASHBOARD_LIBRARY = LIB_MODEL")]
+        self.assertNotIn("mm.inception = ''", comp)
+        ld = js[js.index("function listingDaysOf"):js.index("function mmdd")]
+        self.assertNotIn("p.manual", ld)
+
+    def test_hover_highlight_and_sum_table_no_zebra(self):
+        html = self._read("index.html")
+        css = html[html.index("C2/E285"):html.index("C3：吸顶表头")]
+        # 持仓汇总双数行底色已移除（规则中不再出现 #sum-table 隔行底色）
+        self.assertNotIn("#sum-table tbody > tr:nth-child(even) > td", css)
+        self.assertIn("#prod-table tbody > tr:nth-child(even)", css)
+        # 双行产品区域悬停联动
+        self.assertIn("#hold-table tbody tr.ma.dual:hover > td", css)
+        self.assertIn("#hold-table tbody tr.ma.dual:has(+ tr.mb:hover) > td", css)
+        self.assertIn(".year-table tbody tr:hover > td", css)
+        self.assertNotIn(".year-table tbody tr:hover td,.month-item:hover{background:transparent!important}", html)
+        js = self._read("assets/dashboard.js")
+        self.assertIn("flow-month", js[js.index("E285：交易流水月份行悬停"):])
+        self.assertIn("hover-group", js)
+
+    def test_docs_and_guard_synced_e285(self):
+        import json
+        g = json.loads(self._read("tools/code_guard_marks.json"))
+        self.assertEqual(g["version"], "2026-12-18a43")
+        self.assertIn("## E285", self._read("tools/BUG_REGRESSION.md"))
+        self.assertIn("152 条", self._read("历史Bug汇总与分析.md"))
+        rules = self._read("daily/MANUAL_PRODUCTS_RULES.md")
+        for kw in ("inception", "fetch_inception", "prodSdate", "E285", "勿回退"):
+            self.assertIn(kw, rules)
 
 
 if __name__ == "__main__":

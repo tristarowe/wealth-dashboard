@@ -2249,7 +2249,7 @@
      原 outline/inset box-shadow 会被 position:relative 的年化数据条 .rate-cell 盖住，
      手机竖屏看起来像数据条溢出蓝框；改用 ::after 覆盖层画框（z-index 高于数据条），
      框线完整闭合、数据条不再压线，无填充、无左侧粗竖条。 */
-  .year-table tbody tr:hover td,.month-item:hover{background:transparent!important}
+  .month-item:hover{background:transparent!important}
   .year-table tr.on td{background:transparent!important;position:relative;box-shadow:none!important}
   .year-table tr.on td::after{content:'';position:absolute;inset:0;z-index:2;pointer-events:none;
     border-top:1px solid var(--blue);border-bottom:1px solid var(--blue)}
@@ -2475,12 +2475,21 @@
   .metrics > .metric:first-child{position:relative;background:#fff8f7;border-color:#f0d9d4}
   .metrics > .metric:first-child::before{content:'';position:absolute;left:0;right:0;top:0;height:3px;
     background:var(--up);border-radius:11px 11px 0 0}
-  /* C2：数据表行层次——悬停行淡蓝底（最高优先）+ 单行结构表极淡隔行 + 行分隔线略加强。
-     排除 .mb 年化子行 / .ma 主行 / flow 月-明细行，避免双行产品错位；排除已有底色的 score/income 列。 */
-  .card table tbody > tr:not(.mb):not(.ma):not(.flow-month):not(.flow-detail):hover > td{background:#eaf3f9}
-  #sum-table tbody > tr:nth-child(even) > td:not(.score-col):not(.income-col),
+  /* C2/E285：数据表行层次——悬停任意数据行/区域自动淡蓝底加亮；仅产品库保留极淡隔行。
+     E285：① 持仓汇总（#sum-table）去除双数行底色填充；② 盈亏明细双行产品（.ma.dual 主行 + .mb 子行）
+     悬停任一行时整块区域联动加亮；③ 取消 .ma/.mb/flow 行排除，流水明细/年度表行同样支持悬停。 */
+  .card table tbody > tr:hover > td,
+  #hold-table tbody tr.ma.dual:hover > td,
+  #hold-table tbody tr.ma.dual:hover + tr.mb > td,
+  #hold-table tbody tr.ma.dual:has(+ tr.mb:hover) > td,
+  #hold-table tbody tr.mb:hover > td,
+  .year-table tbody tr:hover > td{background:#eaf3f9}
+  #hold-table tbody tr:hover > td.score-col,
+  #hold-table tbody tr.ma.dual:has(+ tr.mb:hover) > td.score-col{background:#dcecf5}
+  #hold-table tbody tr:hover > td.income-col,
+  #hold-table tbody tr.ma.dual:has(+ tr.mb:hover) > td.income-col{background:#eaf3f9}
+  .card table tbody > tr.flow-detail.hover-group > td{background:#eaf3f9}
   #prod-table tbody > tr:nth-child(even) > td:not(.score-col):not(.income-col){background:#fafcfd}
-  #sum-table tbody > tr:nth-child(even):hover > td,#prod-table tbody > tr:nth-child(even):hover > td{background:#eaf3f9}
   .card table tbody td{border-bottom-color:#e6ecf0}
   /* C3：吸顶表头分界强化 + 当前排序列蓝色强调（红涨绿跌配色不参与表头） */
   .tbl-scroll > table thead th{box-shadow:inset 0 -2px 0 var(--rule)}

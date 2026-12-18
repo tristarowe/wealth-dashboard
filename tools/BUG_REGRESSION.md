@@ -1495,3 +1495,14 @@
 - **验证**：`python tools/test_nav_hardening.py`（210→227 全过）、`python tools/check_workflow_config.py`、`python tools/check_sop_sync.py`、`python daily/nav_sites.py --only-reg Z7001926001090 --dry-run`、`python daily/nav_gap_autofix.py --dry-run --cw-max 0` 均通过；守卫 a41→a42。
 - **勿回退**：① 默认不得再调用中国理财网（`--allow-cw`/`--cw-max >0` 仅手动应急）；② 早间守卫必须循环到 ≥08:00:00；③ 不得恢复 `bj.hour == 8` 自动极速；④ 07:58 外部主投 payload 必须 `wait_for_nav=true`；⑤ 看门狗窗口起点 08:10、判定阈值仍 07:00；⑥ 小时任务 07:45–08:40 必须让路且看门狗无条件执行；⑦ 白天已推送必须 gate 秒退、晚轮永远执行；⑧ NLC165 并发默认 4 且 `NLC165_WORKERS=1` 可回退串行；⑨ 回归 227 条与守卫 a42 不得减少。
 - **运维待办**：在 cron-job.org 把 `CJC-MORNING-1` 改为 07:58 + body 加 `"wait_for_nav":"true"`，保存后刷新复核并 TEST RUN 确认 204。
+
+## E285（2026-12-18）：手工产品自动回填成立日并抓完整历史 + 表格悬停加亮 + 持仓汇总去隔行底色
+
+- **背景**：用户反馈「实现光标停留在某行或区域时，该行或区域会自动加亮。持仓汇总双数行去除底色填充。民生富竹14天17号的数据不完整，没有成立天数/成立日期等，看来手工登记的产品，不能和其他一样，自动抓取成立日起的数据，请优化并调整这个问题。」
+- **根因①（手工产品无成立日）**：手工产品存 `newproducts` 表 `key=manual:<id>`、`data.kind=manual`，`inception` 从未抓取/回填；前端 `manualToProduct` 写死 `inception: ''`、`computeLibrary` 强制清空 `mm.inception=''`、`listingDaysOf` 排除 `p.manual`，导致成立日期/成立天数永远为空。
+- **根因②（历史不完整）**：`fetch_manual.py` 仅取固定 460 天窗口且 `MAX_HISTORY=320` 截断；建行 NLC164 宽区间含募集期 1.0000 占位点（富竹17号 03-31/04-01），而前端 `inceptionDateOf` 会把成立日回退到首个净值点。
+- **修复（后端 `daily/fetch_manual.py`）**：① 新增 `norm_date`/`_cw_detail_retry`（3 次重试，重建 client+init_license）/`fetch_inception`：ECD 用全称反查中国理财网 Z7 编码取 `prodBasicInfoVo.prodSdate`，Z7 直接 `get_detail`，统一规范为 `YYYY-MM-DD` 写入 `data["inception"]`；② 新增 `_series_from_rows(rows, inception)` 按成立日过滤掉 `< inception` 的募集期占位点；③ `fetch_series`/`fetch_series_ecd` 接收 `inception`，建行 ECD 宽区间自 2015-01-01 拉全量，删除 `MAX_HISTORY` 截断，完整 history 自成立日起；④ `update_one` 提前补全 `fullName`（ECD 反查成立日需要）→ 回填 `inception`（已有沿用）→ 按 `inception` 过滤并写回完整 `history`；取不到成立日打印「! 未取到成立日，下次抓取重试」。
+- **修复（前端 `assets/dashboard.js`）**：`manualToProduct` 映射 `inception: m.inception || ''`；`computeLibrary` 删除手工清空成立日块；`listingDaysOf` 不再排除 `p.manual`（成立天数与正式产品同口径）；新增交易流水月份整月区域联动悬停 JS（`tr.flow-month` → 后续 `tr.flow-detail` 加/移除 `hover-group`）。
+- **修复（前端 `index.html`）**：① C2 悬停规则扩展：普通表 `tbody > tr:hover > td`、盈亏明细双行产品 `tr.ma.dual` 主行与 `tr.mb` 子行双向联动（`:hover` + `:has(+ tr.mb:hover)` + `tr.mb:hover`，评分/收益列单独浅蓝）、年度表 `.year-table tbody tr:hover > td` 放开加亮、流水 `tr.flow-detail.hover-group > td` 联动；② 删除 `#sum-table` 双数行隔行底色（`#fafcfd`），仅 `#prod-table` 保留；③ 删除年度表 hover `background:transparent!important` 覆盖，仅保留 `.month-item`。
+- **验证**：`python -m py_compile daily/fetch_manual.py tools/test_nav_hardening.py` 通过；回归 227→231（`E285Tests` 4 条）全过；守卫 a42→a43；`python daily/bump_asset_stamp.py` 缓存戳 `20261218d`→新戳；`daily/MANUAL_PRODUCTS_RULES.md` 同步。
+- **勿回退**：① 手工产品 `inception` 必须由 `fetch_inception` 从官源回填（理财网 `prodSdate` / ECD 全称反查 Z7），不得写死空串；② `history` 必须按 `inception` 过滤掉成立日前占位点并保留完整不截断，不得恢复 `MAX_HISTORY`；③ 前端不得再清空/排除手工产品成立日与成立天数；④ 持仓汇总 `#sum-table` 不得恢复双数行底色；⑤ 双行产品悬停必须主/子行联动加亮；⑥ 回归 231 条与守卫 a43 不得减少。

@@ -556,3 +556,16 @@ ecd_registry.json 唯一源注册表  >  reg_alias.json 别名  >  ccb_map.json 
 - **修复（D 撤极速轮）**：自动极速逻辑已由 A2 删除；`force_fast` 保留作手动应急；CJC-MORNING-1/2 均走全天加固，09:00 若已推送由 A7 闸门秒退；文档/守卫/测试/SOP 时间轴图同步。
 - **勿回退**：① 默认不得再调用中国理财网（`--allow-cw`/`--cw-max >0` 仅手动应急）；② 早间守卫必须循环到 ≥08:00:00；③ 不得恢复 `bj.hour == 8` 自动极速；④ 07:58 外部主投 payload 必须 `wait_for_nav=true`；⑤ 看门狗窗口起点 08:10、判定阈值仍 07:00；⑥ 小时任务早间 07:45–08:40 必须让路且看门狗无条件执行；⑦ 白天已推送必须由 gate 秒退、晚轮永远执行；⑧ NLC165 并发默认 4 且 `NLC165_WORKERS=1` 可回退串行；⑨ 回归 227 条（E284 17 条）与守卫 a42 不得减少。
 - **运维同步（需人工）**：在 cron-job.org 把 `CJC-MORNING-1` 时间改为 07:58，Request body 加 `"wait_for_nav":"true"`（`{"ref":"main","inputs":{"skip_push":"false","wait_for_nav":"true"}}`），保存后刷新复核并 TEST RUN 确认 204。
+
+## 49. 手工产品自动回填成立日并从成立日起抓完整历史（E285，2026-12-18）
+
+- **背景**：用户反馈民生富竹14天17号（手工登记产品）数据不完整，无成立日期/成立天数，要求手工产品与正式产品一样自动抓取成立日起的数据；同时要求表格行/区域悬停自动加亮、持仓汇总双数行去除底色。
+- **根因**：① 手工产品存 `newproducts` 表 `key=manual:<id>`、`data.kind=manual`，`inception` 从未抓取/回填；前端 `manualToProduct` 写死 `inception: ''`、`computeLibrary` 强制清空 `mm.inception=''`、`listingDaysOf` 排除 `p.manual`；② `fetch_manual.py` 固定 460 天窗口 + `MAX_HISTORY=320` 截断，建行 NLC164 宽区间含成立日前 1.0000 占位点（富竹17号 03-31/04-01），前端 `inceptionDateOf` 会把成立日回退到首个净值点。
+- **修复（`daily/fetch_manual.py`，仅手动/离线工具，不进每日热路径）**：
+  1. 新增 `norm_date`（`2026/04/02`→`2026-04-02`）、`_cw_detail_retry(reg, tries=3)`（重建 ChinaWealthClient+init_license，遇验证失败/限频重试）、`fetch_inception(reg, is_ecd, full_name)`：ECD 先补全 `fullName`→`resolve_reg_by_name` 反查理财网 Z7 编码→`get_detail` 取 `prodBasicInfoVo.prodSdate`；Z7 直接 `get_detail`；取不到返回空。
+  2. 新增 `_series_from_rows(rows, inception="")`：按日期去重排序，若有 `inception` 过滤掉 `< inception` 的占位点。
+  3. `fetch_series`/`fetch_series_ecd` 接收 `inception`；ECD 分支自 `2015-01-01` 拉全量（`REC_IN_PAGE=1000` 单页）；删除 `MAX_HISTORY=320` 与截断，写回完整 `history`。
+  4. `update_one`：提前计算 `is_ecd` 并补全 `fullName`（E246）→ 解析已有 `inception` 否则 `fetch_inception` 回填 `data["inception"]` → 抓序列传入 `inception` 过滤 → 写回 `data["history"] = series`。取不到成立日打印「! 未取到成立日，下次抓取重试」。
+- **修复（前端）**：`assets/dashboard.js` `manualToProduct` 映射 `inception: m.inception || ''`、`computeLibrary` 删除清空块、`listingDaysOf` 不再排除 `p.manual`；新增交易流水月份行整月区域联动悬停 `hover-group`。`index.html` 扩展悬停加亮（普通表、盈亏双行产品 `tr.ma.dual`/`tr.mb` 双向联动、年度表、流水），删除 `#sum-table` 双数行隔行底色，仅 `#prod-table` 保留。
+- **验证口径**：民生富竹14天17号（建行 ECD `FBAE32217A0000000`）全称反查 Z7 `Z7007926000132` → `prodSdate=2026/04/02` → `inception=2026-04-02`；NLC164 宽区间最早 2026-03-31 为募集期占位点，过滤后 `history` 自 2026-04-02 起且含 2026-12-17，前端正常显示成立日期/成立天数。
+- **勿回退**：① 手工产品 `inception` 必须由 `fetch_inception` 从官源回填，不得写死空串；② `history` 必须按 `inception` 过滤占位点并完整不截断，不得恢复 `MAX_HISTORY`；③ 前端不得再清空/排除手工产品成立日与成立天数；④ `#sum-table` 不得恢复双数行底色；⑤ 双行产品悬停必须主/子行联动；⑥ 回归 231 条（E285 4 条）与守卫 a43 不得减少。

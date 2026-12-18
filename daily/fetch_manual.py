@@ -1,8 +1,9 @@
-"""手工添加产品：（仅手动/离线，不进每日热路径；E284）每日自动补抓最新净值（含近期历史），写回 Supabase。
+"""手工添加产品：（仅手动/离线，不进每日热路径；E284）每日自动补抓最新净值（含成立日起完整历史），写回 Supabase。
 
 - 只处理 newproducts 表中 kind=manual 的记录；
 - 必须填写登记编码（regCode）才能抓取，未填写则跳过；
 - 净值来源：中国理财网（与主数据同一适配器，按份额自动匹配）；
+- E285：自动回填真实成立日 inception，并从成立日起抓取完整历史（不再截断 320 点、不再固定 460 天窗口）；
 - 单只产品失败只跳过，不影响整条流水线。
 """
 import json
@@ -21,7 +22,6 @@ if str(HERE) not in sys.path:
 import sources  # noqa: E402
 from pull_cloud import supabase_config, read_key  # noqa: E402
 
-MAX_HISTORY = 320  # 保留最近约 15 个月的净值点
 REG_RE = re.compile(r"^[A-Za-z0-9]{6,}$")
 # E242：建行 ECD 格式——用户手工添加时把 ECD 填进了 regCode 字段（如民生富竹14天17号
 # 「FBAE32217A0000000」）。ECD 不是 Z7 登记编码，不能走中国理财网；必须走建行 NLC164。
@@ -73,30 +73,85 @@ def load_manual():
     return url, key, np_table, out
 
 
-def fetch_series(reg, today):
-    rows = sources.fetch("chinawealth", {"regCode": reg}, "2000-01-01", today) or []
+def _series_from_rows(rows, inception=""):
+    """E285：去重升序，返回自成立日起的完整净值序列（不再截断 MAX_HISTORY）。
+    inception 非空时过滤掉成立日前的占位点（如建行 NLC164 募集期 1.0000 占位）。"""
     dedup = {}
-    for r in rows:
+    for r in rows or []:
         if r.get("date") and r.get("nav") is not None:
             dedup[r["date"]] = float(r["nav"])
-    return [{"date": d, "nav": dedup[d]} for d in sorted(dedup)][-MAX_HISTORY:]
+    out = [{"date": d, "nav": dedup[d]} for d in sorted(dedup)]
+    if inception:
+        out = [x for x in out if x["date"] >= inception]
+    return out
 
 
-def fetch_series_ecd(ecd, today):
-    """E242：手工产品填了建行 ECD（存进 regCode 字段）时，走建行 NLC164 抓历史净值。
+def fetch_series(reg, today, inception=""):
+    rows = sources.fetch("chinawealth", {"regCode": reg}, "2000-01-01", today) or []
+    return _series_from_rows(rows, inception)
+
+
+def fetch_series_ecd(ecd, today, inception="", mkt=ECD_MKT_DEFAULT):
+    """E242/E285：手工产品填了建行 ECD（存进 regCode 字段）时，走建行 NLC164 抓历史净值。
 
     与 ecd_registry 主线同源（sources.ccb.fetch，mkt/sale 由注册表口径，民生系列实测 0MS/005）。
-    取近 15 个月窗口（NLC164 按日期降序返回），去重后按日期升序，只保留有效净值。
+    E285：从宽起点（2015-01-01）抓取完整历史，按成立日 inception 过滤掉募集期占位点，不截断。
     """
-    from datetime import timedelta
-    start = (datetime.strptime(today, "%Y-%m-%d") - timedelta(days=460)).strftime("%Y-%m-%d")
-    rows = sources.fetch("ccb", {"ecd": ecd, "mkt": ECD_MKT_DEFAULT, "sale": ECD_SALE_DEFAULT},
-                         start, today) or []
-    dedup = {}
-    for r in rows:
-        if r.get("date") and r.get("nav") is not None:
-            dedup[r["date"]] = float(r["nav"])
-    return [{"date": d, "nav": dedup[d]} for d in sorted(dedup)][-MAX_HISTORY:]
+    rows = sources.fetch("ccb", {"ecd": ecd, "mkt": mkt, "sale": ECD_SALE_DEFAULT},
+                         "2015-01-01", today) or []
+    return _series_from_rows(rows, inception)
+
+
+def norm_date(s):
+    """把 2026/04/02、2026-4-2 等统一成 YYYY-MM-DD；无法识别返回空串。"""
+    m = re.match(r"^\s*(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})", str(s or ""))
+    if not m:
+        return ""
+    return "%04d-%02d-%02d" % (int(m.group(1)), int(m.group(2)), int(m.group(3)))
+
+
+def _cw_detail_retry(reg, tries=3):
+    """E285：中国理财网 get_detail 带重试（限频/验证失败时重试，避免成立日/全称永久缺失）。"""
+    import time
+    for attempt in range(tries):
+        try:
+            import chinawealth_nv as CN
+            client = CN.ChinaWealthClient()
+            client.init_license()
+            detail = client.get_detail(reg) or {}
+            basic = detail.get("prodBasicInfoVo") or {}
+            if basic.get("prodName") or basic.get("prodSdate"):
+                return basic
+        except Exception as exc:  # noqa: BLE001
+            print("  ! 理财网详情抓取失败(%d/%d)：%s" % (attempt + 1, tries, str(exc)[:100]))
+        if attempt + 1 < tries:
+            time.sleep(1.5)
+    return {}
+
+
+def fetch_inception(reg, is_ecd, full_name=""):
+    """E285：自动回填真实成立日（官方源，绝不编造）。
+
+    - Z7 登记编码 → 中国理财网 get_detail(reg).prodBasicInfoVo.prodSdate；
+    - 建行 ECD → 先用官方全称（NLCZST Fnd_Nm）在理财网反查 Z7，再取 prodSdate；
+    - 实测：FBAE32217A0000000（民生富竹14天17号）→ Z7007926000132 → 2026/04/02 → 2026-04-02。
+    抓不到返回空串，下次抓取再试。
+    """
+    if is_ecd:
+        full = (full_name or "").strip() or fetch_full_name(reg, True)
+        if not full:
+            return ""
+        z7 = resolve_reg_by_name(full)
+        if not z7:
+            print("  ! ECD 反查 Z7 失败，暂无法获取成立日：%s" % full)
+            return ""
+        basic = _cw_detail_retry(z7)
+    else:
+        basic = _cw_detail_retry(reg)
+    inc = norm_date((basic or {}).get("prodSdate"))
+    if inc:
+        print("  -> 理财网官方成立日：%s" % inc)
+    return inc
 
 
 def fetch_full_name(reg, is_ecd):
@@ -135,12 +190,8 @@ def fetch_full_name(reg, is_ecd):
             print("  ! 建行全称抓取失败：%s" % str(exc)[:120])
             return ""
     try:
-        import chinawealth_nv as CN
-        client = CN.ChinaWealthClient()
-        client.init_license()
-        detail = client.get_detail(reg) or {}
-        basic = detail.get("prodBasicInfoVo") or {}
-        full = str(basic.get("prodName") or "").strip()
+        basic = _cw_detail_retry(reg)
+        full = str((basic or {}).get("prodName") or "").strip()
         if full:
             print("  -> 理财网官方全称：%s" % full)
         return full
@@ -182,28 +233,46 @@ def update_one(url, key, np_table, row_key, data, today):
             print("  跳过（名称反查无结果）：%s" % name)
             return False
 
+    is_ecd = bool(ECD_RE.match(reg))
+    # E246：补全官方全称（用户手填 name 多为简称）。只在尚未写回时抓一次，
+    # 之后随 data 整体写回云端，前端悬浮 title / 详情页「产品全称」栏展示。
+    # E285：提前到成立日解析之前，ECD 产品需用官方全称反查 Z7 才能取到成立日。
+    if not data.get("fullName"):
+        full = fetch_full_name(reg, is_ecd)
+        if full:
+            data["fullName"] = full
+
+    # E285：自动回填真实成立日（官方源：中国理财网 prodSdate），已存在则沿用
+    inception = norm_date(data.get("inception") or "")
+    if not inception:
+        try:
+            inception = fetch_inception(reg, is_ecd, data.get("fullName") or "")
+        except Exception as exc:  # noqa: BLE001
+            print("  ! 成立日解析失败（跳过回填）：%s" % str(exc)[:120])
+            inception = ""
+    if inception:
+        data["inception"] = inception
+    else:
+        print("  ! 未取到成立日，下次抓取重试：%s" % name)
+
     try:
         # E242：regCode 字段实际填的是建行 ECD（如民生富竹14天17号 FBAE32217A0000000）
         # → 走建行 NLC164；否则按 Z7 登记编码走中国理财网。
-        if ECD_RE.match(reg):
+        if is_ecd:
             print("  识别为建行 ECD，走 NLC164：%s" % reg)
-            series = fetch_series_ecd(reg, today)
+            series = fetch_series_ecd(reg, today, inception)
             if not series:
                 # 民生系列 mkt=0MS；其它机构（中银等）可能是 0Y3，逐一尝试
                 for mkt in ("0Y3", "0Y1"):
                     try:
-                        from datetime import timedelta
-                        start = (datetime.strptime(today, "%Y-%m-%d") - timedelta(days=460)).strftime("%Y-%m-%d")
-                        rows = sources.fetch("ccb", {"ecd": reg, "mkt": mkt, "sale": ECD_SALE_DEFAULT}, start, today) or []
-                        dd = {r["date"]: float(r["nav"]) for r in rows if r.get("date") and r.get("nav") is not None}
-                        if dd:
-                            series = [{"date": d, "nav": dd[d]} for d in sorted(dd)][-MAX_HISTORY:]
+                        series = fetch_series_ecd(reg, today, inception, mkt=mkt)
+                        if series:
                             print("  -> mkt=%s 命中" % mkt)
                             break
                     except Exception:
                         pass
         else:
-            series = fetch_series(reg, today)
+            series = fetch_series(reg, today, inception)
     except Exception as exc:  # noqa: BLE001
         print("  跳过（抓取失败）：%s %s" % (name, str(exc)[:160]))
         return False
@@ -215,15 +284,9 @@ def update_one(url, key, np_table, row_key, data, today):
     changed = data.get("navDate") != latest["date"] or float(data.get("nav") or 0) != latest["nav"]
     data["nav"] = latest["nav"]
     data["navDate"] = latest["date"]
+    # E285：history 写回成立日起完整序列（不再截断 320 点）
     data["history"] = series
     data["autoFetchedAt"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-
-    # E246：补全官方全称（用户手填 name 多为简称）。只在尚未写回时抓一次，
-    # 之后随 data 整体写回云端，前端悬浮 title / 详情页「产品全称」栏展示。
-    if not data.get("fullName"):
-        full = fetch_full_name(reg, bool(ECD_RE.match(reg)))
-        if full:
-            data["fullName"] = full
 
     try:
         resp = requests.patch(
