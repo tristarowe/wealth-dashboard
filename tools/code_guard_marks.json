@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-18a52",
+  "version": "2026-12-18a53",
   "protected": {
     "index.html": [
       "mv-under",
@@ -2453,7 +2453,8 @@
       "E291Tests",
       "E292Tests",
       "E293Tests",
-      "E294Tests"
+      "E294Tests",
+      "E295Tests"
     ],
     "daily/manual_nav_overrides.json": [
       "E210 官方截图人工核实净值覆盖表",
@@ -2560,7 +2561,12 @@
       "group: newprod-watch",
       "# E245：Ubuntu 26.04 的 MS 仓库签名失效(403)，--with-deps 触发 apt 更新会让 job 失败；",
       "BUMP_FAILED=1",
-      "if [ \"$BUMP_FAILED\" = \"1\" ]; then exit 1; fi"
+      "if [ \"$BUMP_FAILED\" = \"1\" ]; then exit 1; fi",
+      "E295",
+      "newprod_watchdog.py --slot-check",
+      "newprod_watchdog.py --slot-mark",
+      "daily/newprod_slot_done.json",
+      "force:"
     ],
     "daily/newprod_watch.py": [
       "E237",
@@ -2593,7 +2599,12 @@
     "daily/newprod_watchdog.py": [
       "E260 新品哨兵调度加固看门狗",
       "SLOTS = [",
-      "WF = \"newprod-watch.yml\""
+      "WF = \"newprod-watch.yml\"",
+      "E295",
+      "def slot_key(",
+      "--slot-check",
+      "--slot-mark",
+      "newprod_slot_done.json"
     ],
     "daily/fetch_data.py": [
       "--allow-cw",

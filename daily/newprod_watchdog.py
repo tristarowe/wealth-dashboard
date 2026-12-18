@@ -30,6 +30,8 @@
   python daily/newprod_watchdog.py            # 正常运行（GitHub Actions 内）
   python daily/newprod_watchdog.py --dry-run  # 只打印判定，不 dispatch（本地核验）
   python daily/newprod_watchdog.py --force    # 忽略「已有 run」去重（排障用）
+  python daily/newprod_watchdog.py --slot-check   # E295 时段幂等闸门（newprod-watch.yml 开头调用）
+  python daily/newprod_watchdog.py --slot-mark YYYY-MM-DD#时段名  # E295 标记该时段已完成
 环境变量：GITHUB_TOKEN（CI 注入，需 actions: write；本地回退读 .git/git-credentials）。
 """
 import json
@@ -107,6 +109,57 @@ def current_slot(now):
     return None
 
 
+STATE_PATH = os.path.join(ROOT, "daily", "newprod_slot_done.json")
+
+
+def slot_key(now=None):
+    """E295：当前北京时段幂等键 YYYY-MM-DD#时段名；不在任何时段返回空串。"""
+    now = now or datetime.now(BJ)
+    idx = current_slot(now)
+    if idx is None:
+        return ""
+    return "%s#%s" % (now.strftime("%Y-%m-%d"), SLOTS[idx][0])
+
+
+def load_slot_done():
+    try:
+        with open(STATE_PATH, encoding="utf-8") as f:
+            data = json.load(f)
+        if isinstance(data, dict) and isinstance(data.get("done"), dict):
+            return data
+    except Exception:
+        pass
+    return {"done": {}}
+
+
+def is_slot_done(key):
+    if not key or "#" not in key:
+        return False
+    date, name = key.split("#", 1)
+    return name in (load_slot_done().get("done") or {}).get(date, [])
+
+
+def mark_slot_done(key):
+    """E295：标记某时段已完成（只保留最近 7 天），同时间段第二次触发直接退出。"""
+    if not key or "#" not in key:
+        return False
+    date, name = key.split("#", 1)
+    state = load_slot_done()
+    done = state.setdefault("done", {})
+    arr = done.setdefault(date, [])
+    if name not in arr:
+        arr.append(name)
+    for old in sorted(done.keys())[:-7]:
+        done.pop(old, None)
+    state["updated"] = datetime.now(BJ).strftime("%Y-%m-%d %H:%M:%S")
+    tmp = STATE_PATH + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(state, f, ensure_ascii=False, indent=2)
+        f.write("\n")
+    os.replace(tmp, STATE_PATH)
+    return True
+
+
 def check_slot(idx, now, dry, force):
     name, sh, sm, eh, desc = SLOTS[idx]
     threshold = now.replace(hour=sh, minute=sm, second=0, microsecond=0).astimezone(timezone.utc)
@@ -131,6 +184,23 @@ def check_slot(idx, now, dry, force):
 
 
 def main():
+    if "--slot-check" in sys.argv:
+        key = slot_key()
+        done = is_slot_done(key)
+        skip = "true" if done else "false"
+        print("E295 时段闸门：slot_key=%s done=%s skip=%s" % (key or "(不在时段)", done, skip))
+        out = os.environ.get("GITHUB_OUTPUT")
+        if out:
+            with open(out, "a", encoding="utf-8") as f:
+                f.write("skip=%s\nslot_key=%s\n" % (skip, key))
+        return 0
+    if "--slot-mark" in sys.argv:
+        i = sys.argv.index("--slot-mark")
+        key = (sys.argv[i + 1] if len(sys.argv) > i + 1 and not sys.argv[i + 1].startswith("--")
+               else slot_key())
+        ok = mark_slot_done(key)
+        print("E295 标记时段完成：slot_key=%s ok=%s" % (key or "(空)", ok))
+        return 0 if ok else 1
     dry = "--dry-run" in sys.argv
     force = "--force" in sys.argv
     now = datetime.now(BJ)

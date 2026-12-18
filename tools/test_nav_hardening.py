@@ -3476,5 +3476,104 @@ class E294Tests(unittest.TestCase):
         self.assertIn("v2026-12-18.26", hist)
 
 
+class E295Tests(unittest.TestCase):
+    """E295：newprod-watch 时段幂等闸门——同一时段（外部 :10/:40 与 GitHub cron
+    延迟落地）第二次触发直接退出；首次失败不标记以便下一触发重试。"""
+
+    @staticmethod
+    def _read(rel):
+        return (ROOT / rel).read_text(encoding="utf-8")
+
+    def test_slot_key_maps_both_triggers_to_same_slot(self):
+        import sys
+        from datetime import datetime
+        sys.path.insert(0, str(ROOT / "daily"))
+        import newprod_watchdog as W
+        for h, m, exp in [(11, 10, "2026-12-18#上午"), (11, 40, "2026-12-18#上午"),
+                          (14, 40, "2026-12-18#午后"), (15, 5, "2026-12-18#午后"),
+                          (17, 40, "2026-12-18#傍晚"), (18, 5, "2026-12-18#傍晚")]:
+            self.assertEqual(W.slot_key(datetime(2026, 12, 18, h, m)), exp,
+                             "触发 %02d:%02d 应落到 %s" % (h, m, exp))
+        self.assertEqual(W.slot_key(datetime(2026, 12, 18, 13, 30)), "")
+        self.assertEqual(W.slot_key(datetime(2026, 12, 18, 20, 0)), "")
+
+    def test_slot_done_roundtrip_isolated_and_pruned(self):
+        import sys, json, tempfile, os
+        sys.path.insert(0, str(ROOT / "daily"))
+        import newprod_watchdog as W
+        orig = W.STATE_PATH
+        tmp = os.path.join(tempfile.mkdtemp(), "slot_done.json")
+        try:
+            W.STATE_PATH = tmp
+            self.assertFalse(W.is_slot_done("2026-12-18#上午"))
+            self.assertTrue(W.mark_slot_done("2026-12-18#上午"))
+            self.assertTrue(W.is_slot_done("2026-12-18#上午"))
+            self.assertFalse(W.is_slot_done("2026-12-18#午后"), "同一天其他时段不受影响")
+            self.assertFalse(W.is_slot_done("2026-12-19#上午"), "次日同时段不受影响")
+            for d in ["2026-12-10", "2026-12-11", "2026-12-12", "2026-12-13",
+                      "2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17"]:
+                W.mark_slot_done(d + "#上午")
+            state = json.loads(open(tmp, encoding="utf-8").read())
+            self.assertLessEqual(len(state["done"]), 7)
+            self.assertIn("2026-12-18", state["done"])
+            self.assertNotIn("2026-12-10", state["done"])
+            self.assertFalse(W.mark_slot_done(""), "空 key 不得写入")
+        finally:
+            W.STATE_PATH = orig
+
+    def test_workflow_gate_early_exit_and_retry_safety(self):
+        wf = self._read(".github/workflows/newprod-watch.yml")
+        gate = wf.find("id: gate")
+        install = wf.find("name: 安装依赖")
+        fetch = wf.find("id: fetch")
+        self.assertGreater(gate, 0)
+        self.assertLess(gate, install, "闸门必须在装依赖/抓取之前")
+        self.assertLess(gate, fetch)
+        self.assertIn("newprod_watchdog.py --slot-check", wf)
+        self.assertIn("newprod_watchdog.py --slot-mark", wf)
+        self.assertIn("force:", wf)
+        self.assertGreaterEqual(wf.count("if: steps.gate.outputs.skip != 'true'"), 6,
+                                "装依赖/抓取/登记/哨兵/提交等步骤都要受闸门控制")
+        self.assertIn("rc=$?", wf)
+        self.assertIn("fetch_ok=false", wf)
+        self.assertIn("send_failed=1", wf)
+        self.assertIn("night=1", wf)
+        marker = wf.split("标记本时段已完成", 1)[1].split("- name:", 1)[0]
+        for cond in ["steps.fetch.outputs.fetch_ok == 'true'",
+                     "steps.watch.outputs.send_failed != 'true'",
+                     "steps.watch.outputs.night != 'true'",
+                     "steps.gate.outputs.slot_key != ''",
+                     "inputs.init_baseline != 'true'"]:
+            self.assertIn(cond, marker)
+        self.assertIn("daily/newprod_slot_done.json", wf)
+
+    def test_gate_cli_does_not_need_token_and_writes_output(self):
+        src = self._read("daily/newprod_watchdog.py")
+        check_seg = src.split('if "--slot-check" in sys.argv:', 1)[1].split('if "--slot-mark" in sys.argv:', 1)[0]
+        self.assertIn("GITHUB_OUTPUT", check_seg)
+        self.assertIn("slot_key=", check_seg)
+        self.assertNotIn("token()", check_seg, "闸门检查不应依赖 GitHub token")
+
+    def test_docs_and_guard_synced_e295(self):
+        import json
+        g = json.loads(self._read("tools/code_guard_marks.json"))
+        self.assertRegex(g["version"], r"^2026-12-18a(5[3-9]|[6-9][0-9]|[1-9][0-9]{2,})$")
+        wf_marks = g["protected"][".github/workflows/newprod-watch.yml"]
+        for m in ["E295", "newprod_watchdog.py --slot-check",
+                  "newprod_watchdog.py --slot-mark", "daily/newprod_slot_done.json"]:
+            self.assertIn(m, wf_marks)
+        for m in ["E295", "def slot_key(", "--slot-check", "--slot-mark", "newprod_slot_done.json"]:
+            self.assertIn(m, g["protected"]["daily/newprod_watchdog.py"])
+        self.assertIn("E295Tests", g["protected"]["tools/test_nav_hardening.py"])
+        self.assertIn("## E295", self._read("tools/BUG_REGRESSION.md"))
+        rules = self._read("抓取规则.md")
+        self.assertIn("v2026-12-18.27", rules)
+        self.assertIn("E295", rules)
+        hist = self._read("历史Bug汇总与分析.md")
+        self.assertIn("v2026-12-18.27", hist)
+        self.assertIn("E295", hist)
+        self.assertRegex(hist, r"\*\*[0-9]+ 条全过\*\*")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

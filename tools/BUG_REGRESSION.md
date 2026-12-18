@@ -1627,3 +1627,15 @@
   3. 新增 `[E294 计时]` 日志：NLC165 全量、中邮列表（页数与耗时）、NLC164 并发预取只数/workers/耗时、持仓循环、全库扩展，便于后续 CI 日志直接定位耗时。
 - **验证**：本地 `python daily/nav_holdings_t1.py --dry-run --all --gap 0.15 --psbc-pages 60`：NLC165 全量 41.3s、中邮 491 只 27.0s、NLC164 并发预取 131 只（workers=6）4.2s、持仓循环 19 只 0.0s、全库扩展 6.5s，`DRY-RUN：将更新 0 只`（库内已到 12-17，口径未变）；T-1 覆盖 16/19 与改前一致。单测 mock 10 条×0.2s 并发 5 workers 实测 0.52s（串行需 2s）。`test_nav_hardening.py` 265→270 条全过；守卫 a51→a52。预计 CI 净值攻坚从 10~13.7min 压到约 3~5min（NLC165 ~1min + 中邮 ~1min + 预取 ~0.5~1.5min + 全库收尾 ~0.5min），回到 9min 内。
 - **勿回退**：① 不得把 `prefetch_nlc164_fallbacks` 改回串行；② 不得删除持仓/全库两处 `nlc164_prefetched.get(` 复用或移除 `nlc164_fallback` 兜底；③ `sources/ccb.py` 不得改回全局单 Session；④ 不得改变 NLC164 校验口径；⑤ 回归 270 条（E294 5 条）、守卫 a52 不得减少。本轮按用户要求落地。
+
+## E295（2026-12-18）：newprod-watch 时段幂等闸门（同日同时段重复触发直接退出）
+
+- **用户诉求**：用户选中「newprod-watch 一日 6 次重复抓取」优化方案评论「有什么风险吗，没风险的话按你的建议优化」。
+- **背景**：新品三时段每段被两个闹钟各叫一次——外部时钟 CJC-NEWPROD-1/2/3（11:10/14:40/17:40 dispatch）与 GitHub 原生 cron（11:00/14:30/17:30 挂号、延迟 35–45 分钟落地），同一时段跑两遍完整流程（装依赖 + Playwright Chromium + 抓 200 条，每遍 2.5–3 分钟），一日 6 次；哨兵基线 `newprod_seen.json` 只防重复推送，不省重复抓取。
+- **修复**：
+  1. `daily/newprod_watchdog.py` 新增时段幂等键与状态读写：`slot_key()`（复用 `SLOTS`/`current_slot`，键=`YYYY-MM-DD#时段名`，不在窗口返回空串）、`is_slot_done()`、`mark_slot_done()`（写 `daily/newprod_slot_done.json`，只保留最近 7 天）；CLI `--slot-check` 输出 `skip`/`slot_key` 到 `GITHUB_OUTPUT`（不依赖 GitHub token），`--slot-mark <key>` 标记完成；
+  2. `.github/workflows/newprod-watch.yml` 在 checkout 后、装依赖前新增 `id: gate` 步骤：同一时段已有完成标记则 `skip=true`，后续 setup-python/装依赖/抓取/ECD 登记/哨兵/提交全部 `if: steps.gate.outputs.skip != 'true'` 直接跳过；新增 `force` 输入（手动强制绕过），`init_baseline/dry_run/force` 手动模式绕过闸门且不标记；
+  3. 失败重试安全：抓取步骤记录退出码 `fetch_ok`（失败不阻断本轮但 `fetch_ok=false`），哨兵步骤识别 `send_failed=1` / `night=1`；「标记本时段已完成」步骤仅在 `fetch_ok == 'true'` 且 `send_failed != 'true'` 且 `night != 'true'` 且 `slot_key != ''` 且非 `init_baseline` 时执行；提交步骤把 `daily/newprod_slot_done.json` 一并提交（push 失败则标记未上远端，下次触发重跑，天然幂等安全）。
+- **风险与边界**：同一时段首次触发后、第二次触发前新发布的公告，不再由第二次触发补抓，顺延到下一时段（约 3 小时后）——只延迟不丢失，推送与去重口径不变；首次抓取/哨兵失败不写标记，第二次触发仍会重试；手动 `force=true` 可强制重跑。
+- **验证**：回归新增 `E295Tests` 5 条（触发落点 11:10/11:40→上午、14:40/15:05→午后、17:40/18:05→傍晚、窗口外空键；状态读写隔离与 7 天裁剪；workflow 闸门在装依赖前且昂贵步骤受控、标记条件完整；`--slot-check` 不依赖 token；文档/守卫同步），全量 270→275 条全过；守卫 a52→a53；`check_workflow_config.py`、`check_sop_sync.py` 通过。
+- **勿回退**：① 闸门必须在装依赖/抓取之前，否则省不了时间；② 昂贵步骤必须保留 `steps.gate.outputs.skip != 'true'`；③ 首次失败/发送失败/夜间/init/dry_run 不得标记完成；④ 提交步骤必须包含 `daily/newprod_slot_done.json`；⑤ 回归 275 条、守卫 a53 不得减少。
