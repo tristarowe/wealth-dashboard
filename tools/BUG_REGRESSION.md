@@ -1541,3 +1541,22 @@
   3. `daily/fetch_manual.py`：文件头定位改为「每日主链路：daily-fetch.yml → fetch_data.py 末尾调用 update_manual_products；E287 纳入抓取规则」；`抓取规则.md` 新增 §3.7 手工添加产品抓取规则（service_role 读取、ECD→NLC164 / Z7→理财网、官方全称、成立日 `prodSdate` 回填、完整 history 自成立日起、单只失败跳过、禁止针对单只人工改数据）；`daily/MANUAL_PRODUCTS_RULES.md` 与 `daily/NAV_RULES.md` §51 同步。
 - **验证**：`python tools/test_nav_hardening.py` 回归 235→239（`E287Tests` 4 条）；守卫 a44→a45；缓存戳 `20261218f`→新戳（并修正守卫清单中残留的旧戳引用）；`python tools/check_workflow_config.py`、`python tools/check_sop_sync.py` 通过。
 - **勿回退**：① 年度表不得恢复遮日均万收，今日万收/日均万收/区间万收任何位置不得打码；② `#prod-table` 不得恢复隔行底色；③ 手工产品必须在每日主链路自动更新，不得标回离线/仅手动，禁止针对单只手工产品人工改数据；④ 回归 239 条与守卫 a45 不得减少。
+
+## E288（2026-12-18）：三只 E286「不可绑」确认补绑 + 招银 B 份额自动剔除 + 全站简称规则
+
+- **背景**：用户对 E286「不可绑 3 只」逐条确认：「已确定是专享份额，可以绑定，数据需更新」（交银 133 号）；「已确定，可绑，数据需更新」（交银 127 号）；「记住B份额是私行专属，自动剔除B份额，选择A即可，记住这个规则」（招银 12 号）。另指出「交银稳享灵动慧利日开14天56」简称顺序与全称不一致，要求「末尾括号内的持有期无需强制归到期号之前，请按全称顺序排列即可，也不要将大写数字改为小写数字，全称是怎么样的就是怎么样的，请排查全站名称，并调整，记住此条简称规则」。
+- **补绑 3 只（`daily/ecd_registry.json` bindings 173→176，`updated=2026-12-18 12:40:00`）**：
+  1. `Z7000926001562` 交银稳享灵动慧利日开133号 → `JY581122665900000`（0Y88/005，专享份额，官网代码 5811226659，`why` 标注 E288）；`daily/nav_holdings_t1.py` `BOCOM_FUNDCODES` 5811226658→5811226659；建行 NLC164 拉 71 点（2026-09-02~12-17，成立日 2026-09-03），`daily/library.json`/`assets/library.js` 用专享份额历史替换普通份额：dates 2026-09-03~2026-12-17 共 70 点、nav 来自 `JY581122665900000`、per10k 重算、latestDate 2026-12-17、latestNav 1.0103、source 标注 E288 专享份额。
+  2. `Z7000926002487` 交银稳享灵动慧利日开127号 → `JY581122690200000`（0Y88/005，喜财优享份额，官网代码 5811226902，`BOCOM_FUNDCODES` 新增 5811226902）；成立日 2026-12-16，库内 dates `["2026-12-16"]`、nav `[1.0]`、per10k `[null]`、latestNav 1.0、source 标注 E288 喜财优享份额。
+  3. `Z7001626001421` 招睿增瑞180天持有期12号 → `ZY667429A00000000`（0ZY1/005，A 份额，`why` 标注 E288 B 份额私行专属剔除选 A）；成立日 2026-12-22 未到，保持 dates 为空不写募集期 1.0 占位。
+- **招银 B 份额自动剔除规则（长期）**：
+  - `daily/nav_holdings_t1.py` 新增 `_PRIVATE_SHARE_RE = re.compile(r"^ZY\d{6}B0+$")` 与 `is_private_share_ecd(ecd)`；`_nlc165_cache_apply` 过滤旧缓存 `by_ecd`/`NLC_PER10K_BY_ECD` 及索引中的 B 份额；`merge_page` 取到 `ecd` 后 `if ecd and is_private_share_ecd(ecd): continue` 整条跳过；
+  - `daily/ecd_patterns.json` 招银理财 `shares` 删除 `B`（保留 A/C/E/F/G/H）；
+  - `daily/inception_fingerprint_bind.py` `candidates()` 与 `daily/ecd_discover.py` `ecd_candidates()` 过滤 B 份额候选。
+- **全站简称规则（长期）**：`assets/dashboard.js` `prodDispName()` 与 `daily/xhs_note.py` `prod_name()` 两处同步（`short_label` 自动跟随）：
+  1. 持有期位置严格按全称原顺序：`termText` 保留原文；全称里持有期在期号之后（末尾括号持有期）→ 追加到期号后（`交银理财稳享灵动慧利日开56号（14天持有期）理财产品` → `交银稳享灵动慧利日开56号14天`）；在期号之前 → 仍插在期号前（`浦银理财月月鑫最短持有30天178号A` → `浦银月月鑫30天178号`，E226 保留）；
+  2. 全称数字写法原样保留：阿拉伯/中文/大写数字一律不互转（`（十四天持有期）` → `...56号十四天`；`七天持有期` 保持 `七天`，不写 7天/14天）；
+  3. 仅当简称尚无「X天」时从全称提取持有期原文补一次；
+  4. 全站审计：library 280 条中 39 条显示名变化（均为持有期位置/原文修正）、newproducts 12 条 0 变化、持仓 4 条 0 变化；目标 2227→`交银稳享灵动慧利日开56号14天`、2487→`交银稳享灵动慧利日开127号90天`、1562→`交银稳享灵动慧利日开133号7天`。
+- **验证**：`python tools/test_nav_hardening.py` 回归 239→243（`E288Tests` 4 条，同时 E226 断言更新为 E288 新逻辑、E286 旧「不可绑」断言反转为已确认绑定）；守卫 a45→a46；`python tools/check_workflow_config.py`、`python tools/check_sop_sync.py` 通过；`python daily/bump_asset_stamp.py` 升缓存戳。
+- **勿回退**：① 3 条 E288 绑定不得删除/改 ECD，133 号专享 5811226659、127 号喜财优享 5811226902 数据不得回退成普通份额；② 招银 B 份额必须全链路自动剔除（抓取/缓存/候选/发现），不得恢复 B 候选；③ 简称不得再把持有期强制归到期号前，不得改写全称数字写法（大写/中文数字不得转阿拉伯数字）；④ 回归 243 条与守卫 a46 不得减少。

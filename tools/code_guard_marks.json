@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-18a45",
+  "version": "2026-12-18a46",
   "protected": {
     "index.html": [
       "mv-under",
@@ -21,7 +21,7 @@
       "data-stamp",
       "B2/Q2：横屏全表由 11px 提到 11.5px",
       "Q1：手机年表/月表",
-      "v=20261218g",
+      "v=20261218h",
       "var _npvM =",
       "location.replace(location.pathname + location.search",
       ".hold-date-clone-sel",
@@ -305,7 +305,7 @@
       "公开底稿已脱敏",
       "T.items = T.items.filter(function (t) { return !!t.applyDate; })",
       "登录后可保存你的交易与手工产品数据",
-      "auth.js?v=20261218g",
+      "auth.js?v=20261218h",
       "退出后会清除本机交易缓存",
       "label.innerHTML = CHECK",
       "btn.title = '已登录（点击退出登录）'",
@@ -314,7 +314,7 @@
       "window.__GATE_BYPASS__",
       "id=\"gate-submit\"",
       "id=\"privacy-eye\"",
-      "privacy.js?v=20261218g';",
+      "privacy.js?v=20261218h';",
       "window.PRIVACY.maskClone",
       ".hero-title-row",
       "hideEls.forEach(function (el) { if (el) el.style.visibility = ''; });",
@@ -333,7 +333,7 @@
       "multiple size=\"1\"",
       ".ts-cell span{display:block}",
       ".ts-lane{width:176px",
-      "var NP_BUILD = '20261218g';",
+      "var NP_BUILD = '20261218h';",
       "window.__NP_LAYOUT_VERSION !== NP_BUILD",
       ".ts-cell{width:176px;flex:none;padding:6px 2px",
       "2026-11-24 三行版",
@@ -370,7 +370,7 @@
       "nth-child(n+2):nth-child(-n+6){text-align:right!important}",
       "2026-11-24 角标恢复填充/胶囊白底/金额三段对齐/数据说明并入产品库",
       "更新于 2026-11-26（含份额确认日 T+1/T+2 规则）",
-      "数据说明.pdf?v=20261218g",
+      "数据说明.pdf?v=20261218h",
       "mcell{display:inline-grid;grid-template-columns:minmax(0,1fr) auto auto;width:100%",
       "doc-attach-line{border-top:1px solid var(--rule);margin-bottom:12px}",
       "cloud-chip.on,.auth-chip.on{background:#fff!important;font-weight:500!important}",
@@ -544,7 +544,7 @@
       "产品详情_",
       "id=\"trade-nav-label\"",
       "募集期认购（申购日早于产品成立日）按银行确认口径固定使用净值 1.000000",
-      "./assets/data.js?v=20261218g",
+      "./assets/data.js?v=20261218h",
       "id=\"np-fetched\"",
       "E282",
       "will-change:transform",
@@ -765,7 +765,7 @@
       "2026-11-24 卡片改版：三行呈现",
       "'<div class=\"nhead\">' +",
       "class=\"kl kl-e\">成立",
-      "window.__NP_LAYOUT_VERSION = '20261218g'",
+      "window.__NP_LAYOUT_VERSION = '20261218h'",
       "e.target.closest('.csel-wrap')",
       "function bindFloatHeadControls",
       "hold-date-clone-lab",
@@ -976,9 +976,10 @@
       "天持有期",
       "E142 产品库名称持有期残留期字修复",
       "最短持有期|最低持有期|最短持有|最低持有|持有期",
-      "最短持有|最低持有)\\s*(\\d+)\\s*天",
-      "termDays",
-      "E141 持有期回填，E143 扩展写法覆盖",
+      "var m = fullName.match(/(?:最短持有|最低持有)?\\s*([0-9零一二三四五六七八九十百千万壹贰叁肆伍陆柒捌玖拾佰仟]+\\s*天)\\s*(?:持有期|最低持有|持有)?/);",
+      "var termText = m ? m[1] : ''",
+      "termAfterIssue",
+      "E141/E143 持有期回填；E288（2026-12-18 用户规则）修正",
       "E183 认购期净值按银行确认 1.000000",
       "var isSub = tType === '申购' && p.inception && applyDateVal && applyDateVal < p.inception",
       "if (isSub && Math.abs(nav - 1) > 1e-9)",
@@ -1002,7 +1003,11 @@
       "E208（2026-12-14）修复",
       "E226",
       "issue = base.match",
-      "termDays + '天' + issue[2]",
+      "var termText = m ? m[1] : ''",
+      "termAfterIssue",
+      "E288（2026-12-18 用户规则）修正",
+      "按全称原顺序",
+      "全称数字写法原样保留",
       "浦银月月鑫30天178号",
       "np-fetched",
       "E240",
@@ -1195,7 +1200,13 @@
       "E282",
       "return NETVALUE_IMPLIED_HARD",
       "NLC165_WORKERS",
-      "E284（2026-12-18）：先抓 page1 拿 TOTAL_PAGE"
+      "E284（2026-12-18）：先抓 page1 拿 TOTAL_PAGE",
+      "E288",
+      "def is_private_share_ecd",
+      "_PRIVATE_SHARE_RE",
+      "if ecd and is_private_share_ecd(ecd):",
+      "\"Z7000926001562\": \"5811226659\"",
+      "\"Z7000926002487\": \"5811226902\""
     ],
     "daily/sync_nav_data.py": [],
     "daily/backfill_byname.py": [],
@@ -1602,6 +1613,8 @@
       "E272（2026-12-17，用户规则）",
       "now_bj.hour < 9",
       "def prod_name(p)",
+      "E288（2026-12-18 用户规则，与 assets/dashboard.js prodDispName 同步）",
+      "term_after_issue",
       "def is_night_run()",
       "def compose_note(",
       "xhs_note.md",
@@ -2009,7 +2022,8 @@
       "## E282（2026-12-17）：低净值误判现金类拒收 + T+2 角标消失 + 建议与评分不一致 + 筛选提速",
       "## E283（2026-12-17）：基准轮再瘦身（审计空候选秒过 + 缓存 TTL 2h + 指纹补绑缩范围 + #13 超时 420s）",
       "## E286",
-      "## E287"
+      "## E287",
+      "## E288"
     ],
     "daily/heal_data.py": [
       "CI 数据自愈：清除数据文件中的 git 冲突标记",
@@ -2315,7 +2329,8 @@
       "## 46. 单日万份护栏修正 + T+2 披露角标 + 筛选提速 + 建议按综合评分（E282，2026-12-17）",
       "## 47. 基准轮再瘦身（E283，2026-12-17）",
       "## 50. 全库未绑定 ECD 产品补绑",
-      "## 51. 手工添加产品正式纳入抓取规则"
+      "## 51. 手工添加产品正式纳入抓取规则",
+      "## 52. 三只 E286「不可绑」确认补绑 + 招银 B 份额自动剔除 + 全站简称规则（E288，2026-12-18）"
     ],
     "daily/nav_selfheal.py": [
       "E207",
@@ -2394,7 +2409,8 @@
       "test_audit_source_empty_candidates_skips_nlc165",
       "test_fingerprint_bind_recent_days_scope",
       "E286Tests",
-      "E287Tests"
+      "E287Tests",
+      "E288Tests"
     ],
     "daily/manual_nav_overrides.json": [
       "E210 官方截图人工核实净值覆盖表",
@@ -2410,7 +2426,8 @@
       "\"信银理财\"",
       "ZYCYQWF7D",
       "ZY113371A00000000",
-      "AF267040B00000000"
+      "AF267040B00000000",
+      "E288"
     ],
     "daily/ecd_discover.py": [
       "def discover(",
@@ -2420,7 +2437,9 @@
       "--all-products",
       "max_candidates",
       "prefix_progress",
-      "islice"
+      "islice",
+      "E288",
+      "is_private_share_ecd"
     ],
     "daily/build_library.py": [
       "NP.sanitize_product_name"
@@ -2465,7 +2484,9 @@
       "E283",
       "DEFAULT_RECENT_DAYS = 30",
       "--days",
-      "近 %d 天新发/未绑定范围内无候选，跳过 NLC165 索引拉取"
+      "近 %d 天新发/未绑定范围内无候选，跳过 NLC165 索引拉取",
+      "E288",
+      "is_private_share_ecd"
     ],
     "daily/notice_ecd.py": [
       "E236",

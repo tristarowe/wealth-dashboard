@@ -1,7 +1,7 @@
 (function () {
   /* 版本标记：index.html 的 boot() 据此识别旧缓存脚本并强制以时间戳重载
      E138：产品数三处口径统一（顶部/持仓汇总/交易流水），缓存戳 20261216g */
-  window.__NP_LAYOUT_VERSION = '20261218g';
+  window.__NP_LAYOUT_VERSION = '20261218h';
   var DATA = window.REPORT_DATA;
   if (!DATA || !Array.isArray(DATA.products)) return;
 
@@ -3529,22 +3529,25 @@
       .trim();
     /* 若短名尚未带机构简称，则补上；已带则避免重复 */
     if (org && base.indexOf(org) !== 0) base = org + base;
-    /* E141 持有期回填，E143 扩展写法覆盖。2026-12-09：官网全名把持有期写在括号里时（如「交银理财稳享灵动慧利日开127号
-       （90天持有期）理财产品」「光大阳光金乐盈日开31号（180天最低持有）」），上面的去括号规则会连持有期一起删掉；
-       浦银「月月鑫最短持有30天178号A」这类天数写在主体、short 生成时被删。三种写法统一从 p.name 原文提取数值：
-       ① N天持有期/最低持有/持有  ② 最短持有/最低持有N天。仅当简称尚无「N天」时补——
-       招银「180天持有期11号」、贝莱德「60天持有期」主体自带天数不重复；信银中文「七天持有期」数值语义已在简称不补；
-       中邮「日开」型、浦银「最短持有期286号」无具体天数则不虚构。中文数字不补（口径：天数/月数即可）。 */
-    var m = String((p && p.name) || '').match(/(\d+)\s*天\s*(?:持有期|最低持有|持有)|(?:最短持有|最低持有)\s*(\d+)\s*天/);
-    var termDays = m && (m[1] || m[2]);
-    if (termDays && !/\d+\s*天/.test(base)) {
-      /* E226（2026-12-15）：持有期必须插在期号之前，不能追加到末尾。
-         旧写法「月月鑫最短持有30天178号A」→ short 去掉持有期后成「月月鑫178号」，
-         再把 30天 追加到末尾显示成「浦银月月鑫178号30天」（期数与持有期写反）。
-         统一插到尾部「N号/N期/第N期」之前：浦银月月鑫30天178号。 */
+    /* E141/E143 持有期回填；E288（2026-12-18 用户规则）修正：
+       ① 持有期位置严格按全称原顺序，不再强制归到期号之前：
+          全称「交银理财稳享灵动慧利日开56号（14天持有期）理财产品」
+          → 简称「交银稳享灵动慧利日开56号14天」（期号在前、持有期在后）；
+          全称「月月鑫最短持有30天178号A」持有期本就在期号前 → 仍为「浦银月月鑫30天178号」（E226 保留）。
+       ② 全称数字写法原样保留：阿拉伯数字/中文数字（含大写）一律不互转，
+          「七天持有期」简称保持「七天」，「（十四天持有期）」简称补「十四天」，不得改成「7天/14天」。
+       ③ 仅当简称尚无「X天」时，从全称提取持有期原文（保留数字写法）按全称顺序补一次。 */
+    var fullName = String((p && p.name) || '');
+    var m = fullName.match(/(?:最短持有|最低持有)?\s*([0-9零一二三四五六七八九十百千万壹贰叁肆伍陆柒捌玖拾佰仟]+\s*天)\s*(?:持有期|最低持有|持有)?/);
+    var termText = m ? m[1] : '';
+    if (termText && !/[0-9零一二三四五六七八九十百千万壹贰叁肆伍陆柒捌玖拾佰仟]+\s*天/.test(base)) {
       var issue = base.match(/^(.*?)(第?\d+\s*(?:号|期))([A-Za-z]?)$/);
-      if (issue) base = issue[1] + termDays + '天' + issue[2] + issue[3];
-      else base += termDays + '天';
+      var fullIssue = fullName.match(/第?\d+\s*(?:号|期)/);
+      /* 全称里持有期在期号之后（末尾括号持有期）→ 追加到期号之后；在期号之前 → 仍插到期号之前 */
+      var termAfterIssue = !fullIssue || fullName.indexOf(termText) > fullIssue.index;
+      if (issue && !termAfterIssue) base = issue[1] + termText + issue[2] + issue[3];
+      else if (issue) base = issue[1] + issue[2] + termText + issue[3];
+      else base += termText;
     }
     _dispNameMemo[_mk] = base || '—';
     return _dispNameMemo[_mk];

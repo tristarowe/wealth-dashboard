@@ -1006,13 +1006,18 @@ class E226DisplayNameOrderTests(unittest.TestCase):
 
     截图「浦银月月鑫178号30天 / 176号30天」实为持有期回填逻辑把 30天 追加到
     short（已删持有期）末尾。正确应为「浦银月月鑫30天178号」。
+    E288（2026-12-18 用户规则）：持有期位置按全称原顺序、数字写法原样保留，
+    本用例的「月月鑫最短持有30天178号」仍为持有期在前（浦银月月鑫30天178号）。
     """
 
     def test_term_days_inserted_before_issue_number(self):
         src = (ROOT / "assets" / "dashboard.js").read_text(encoding="utf-8")
         self.assertIn("E226", src)
         self.assertIn("issue = base.match", src)
-        self.assertIn("termDays + '天' + issue[2]", src)
+        self.assertIn("var termText = m ? m[1] : ''", src)
+        self.assertIn("termAfterIssue", src)
+        self.assertIn("按全称原顺序", src)
+        self.assertIn("全称数字写法原样保留", src)
 
     def test_affected_sample_documented(self):
         src = (ROOT / "assets" / "dashboard.js").read_text(encoding="utf-8")
@@ -2770,11 +2775,11 @@ class E284Tests(unittest.TestCase):
     def test_docs_and_guard_version_synced(self):
         import json
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a45")
+        self.assertEqual(g["version"], "2026-12-18a46")
         self.assertIn("v2026-12-18.16", self._read("抓取规则.md"))
         self.assertIn("## 48.", self._read("daily/NAV_RULES.md"))
         self.assertIn("## E284", self._read("tools/BUG_REGRESSION.md"))
-        self.assertIn("154 条", self._read("历史Bug汇总与分析.md"))
+        self.assertIn("155 条", self._read("历史Bug汇总与分析.md"))
 
 
 class E285Tests(unittest.TestCase):
@@ -2837,9 +2842,9 @@ class E285Tests(unittest.TestCase):
     def test_docs_and_guard_synced_e285(self):
         import json
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a45")
+        self.assertEqual(g["version"], "2026-12-18a46")
         self.assertIn("## E285", self._read("tools/BUG_REGRESSION.md"))
-        self.assertIn("154 条", self._read("历史Bug汇总与分析.md"))
+        self.assertIn("155 条", self._read("历史Bug汇总与分析.md"))
         rules = self._read("daily/MANUAL_PRODUCTS_RULES.md")
         for kw in ("inception", "fetch_inception", "prodSdate", "E285", "勿回退"):
             self.assertIn(kw, rules)
@@ -2873,15 +2878,12 @@ class E286Tests(unittest.TestCase):
             self.assertEqual(b[reg].get("sale"), "005")
             self.assertIn("E286", b[reg].get("why", ""))
 
-    def test_unbindable_not_wrongly_bound(self):
+    def test_previously_unbindable_confirmed_bound_e288(self):
         b = self._reg()["bindings"]
-        # 交银133号（普通5811226658）不得绑到建行专享份额5811226659
-        self.assertNotEqual((b.get("Z7000926001562") or {}).get("ecd"), "JY581122665900000")
-        # 交银127号（普通5811226901）不得绑到喜财优享份额5811226902
-        self.assertNotEqual((b.get("Z7000926002487") or {}).get("ecd"), "JY581122690200000")
-        # 招银12号 A/B 未区分前不得猜绑
-        ecd = (b.get("Z7001626001421") or {}).get("ecd")
-        self.assertNotIn(ecd, ("ZY667429A00000000", "ZY667429B00000000"))
+        # E288 用户确认：交银133号绑专享份额、127号绑喜财优享份额、招银12号选A剔除B
+        self.assertEqual((b.get("Z7000926001562") or {}).get("ecd"), "JY581122665900000")
+        self.assertEqual((b.get("Z7000926002487") or {}).get("ecd"), "JY581122690200000")
+        self.assertEqual((b.get("Z7001626001421") or {}).get("ecd"), "ZY667429A00000000")
 
     def test_bindings_integrity(self):
         b = self._reg()["bindings"]
@@ -2894,11 +2896,11 @@ class E286Tests(unittest.TestCase):
     def test_docs_and_guard_synced_e286(self):
         import json
         g = json.loads((ROOT / "tools/code_guard_marks.json").read_text(encoding="utf-8"))
-        self.assertEqual(g["version"], "2026-12-18a45")
+        self.assertEqual(g["version"], "2026-12-18a46")
         self.assertIn("v2026-12-18.18", (ROOT / "抓取规则.md").read_text(encoding="utf-8"))
         self.assertIn("## 50.", (ROOT / "daily/NAV_RULES.md").read_text(encoding="utf-8"))
         self.assertIn("## E286", (ROOT / "tools/BUG_REGRESSION.md").read_text(encoding="utf-8"))
-        self.assertIn("154 条", (ROOT / "历史Bug汇总与分析.md").read_text(encoding="utf-8"))
+        self.assertIn("155 条", (ROOT / "历史Bug汇总与分析.md").read_text(encoding="utf-8"))
 
 
 class E287Tests(unittest.TestCase):
@@ -2941,12 +2943,109 @@ class E287Tests(unittest.TestCase):
     def test_docs_and_guard_synced_e287(self):
         import json
         g = json.loads((ROOT / "tools/code_guard_marks.json").read_text(encoding="utf-8"))
-        self.assertEqual(g["version"], "2026-12-18a45")
+        self.assertEqual(g["version"], "2026-12-18a46")
         self.assertIn("v2026-12-18.19", self._read("抓取规则.md"))
         self.assertIn("## 51.", self._read("daily/NAV_RULES.md"))
         self.assertIn("## E287", self._read("tools/BUG_REGRESSION.md"))
-        self.assertIn("154 条", self._read("历史Bug汇总与分析.md"))
+        self.assertIn("155 条", self._read("历史Bug汇总与分析.md"))
         self.assertIn("E287Tests", g["protected"]["tools/test_nav_hardening.py"])
+
+
+class E288Tests(unittest.TestCase):
+    """E288：三只 E286 不可绑确认补绑 + 招银 B 份额私行专属自动剔除 + 全站简称规则（按全称顺序/不改写数字）。"""
+
+    @staticmethod
+    def _read(rel):
+        return (ROOT / rel).read_text(encoding="utf-8", errors="ignore")
+
+    def test_three_confirmed_bindings_and_data(self):
+        import json
+        reg = json.loads(self._read("daily/ecd_registry.json"))
+        b = reg["bindings"]
+        self.assertEqual(len(b), 176)
+        want = {
+            "Z7000926001562": ("JY581122665900000", "0Y88"),
+            "Z7000926002487": ("JY581122690200000", "0Y88"),
+            "Z7001626001421": ("ZY667429A00000000", "0ZY1"),
+        }
+        for r, (ecd, mkt) in want.items():
+            self.assertIn(r, b)
+            self.assertEqual(b[r].get("ecd"), ecd)
+            self.assertEqual(b[r].get("mkt"), mkt)
+            self.assertEqual(b[r].get("sale"), "005")
+            self.assertIn("E288", b[r].get("why", ""))
+        src = self._read("daily/nav_holdings_t1.py")
+        self.assertIn('"Z7000926001562": "5811226659"', src)
+        self.assertIn('"Z7000926002487": "5811226902"', src)
+        lib = json.loads(self._read("daily/library.json"))
+        by = {it.get("regCode"): it for it in lib.get("items", [])}
+        p133 = by.get("Z7000926001562") or {}
+        self.assertEqual(p133.get("latestDate"), "2026-12-17")
+        self.assertEqual(p133.get("latestNav"), 1.0103)
+        self.assertEqual(len(p133.get("dates") or []), 70)
+        self.assertIn("E288", p133.get("source", ""))
+        p127 = by.get("Z7000926002487") or {}
+        self.assertEqual(p127.get("dates"), ["2026-12-16"])
+        self.assertEqual(p127.get("latestNav"), 1.0)
+        self.assertIn("E288", p127.get("source", ""))
+        p12 = by.get("Z7001626001421") or {}
+        self.assertEqual(p12.get("dates"), [])
+
+    def test_ccb_private_share_b_excluded(self):
+        import json
+        sys.path.insert(0, str(ROOT / "daily"))
+        import nav_holdings_t1 as nh
+        self.assertTrue(nh.is_private_share_ecd("ZY667429B00000000"))
+        self.assertFalse(nh.is_private_share_ecd("ZY667429A00000000"))
+        self.assertFalse(nh.is_private_share_ecd("ZY132173E00000000"))
+        src = self._read("daily/nav_holdings_t1.py")
+        self.assertIn("def is_private_share_ecd", src)
+        self.assertIn("if ecd and is_private_share_ecd(ecd):", src)
+        pat = json.loads(self._read("daily/ecd_patterns.json"))
+        shares = pat["institutions"]["招银理财"]["shares"]
+        self.assertNotIn("B", shares)
+        self.assertIn("A", shares)
+        self.assertIn("is_private_share_ecd", self._read("daily/inception_fingerprint_bind.py"))
+        self.assertIn("is_private_share_ecd", self._read("daily/ecd_discover.py"))
+
+    def test_short_name_order_and_numerals_preserved(self):
+        sys.path.insert(0, str(ROOT / "daily"))
+        import xhs_note as X
+        cases = [
+            ({"short": "稳享灵动慧利日开56号",
+              "name": "交银理财稳享灵动慧利日开56号（14天持有期）理财产品",
+              "orgShort": "交银"},
+             "交银稳享灵动慧利日开56号14天"),
+            ({"short": "稳享灵动慧利日开56号",
+              "name": "交银理财稳享灵动慧利日开56号（十四天持有期）理财产品",
+              "orgShort": "交银"},
+             "交银稳享灵动慧利日开56号十四天"),
+            ({"short": "月月鑫178号",
+              "name": "浦银理财月月鑫最短持有30天178号A",
+              "orgShort": "浦银"},
+             "浦银月月鑫30天178号"),
+            ({"short": "安盈象固收稳利七天持有期269号",
+              "name": "信银理财安盈象固收稳利七天持有期269号理财产品",
+              "orgShort": "信银"},
+             "信银安盈象七天269号"),
+        ]
+        for p, want in cases:
+            self.assertEqual(X.prod_name(p), want)
+        js = self._read("assets/dashboard.js")
+        for kw in ("termAfterIssue", "全称数字写法原样保留", "按全称原顺序"):
+            self.assertIn(kw, js)
+        self.assertIn("E288（2026-12-18 用户规则，与 assets/dashboard.js prodDispName 同步）",
+                      self._read("daily/xhs_note.py"))
+
+    def test_docs_and_guard_synced_e288(self):
+        import json
+        g = json.loads(self._read("tools/code_guard_marks.json"))
+        self.assertEqual(g["version"], "2026-12-18a46")
+        self.assertIn("v2026-12-18.20", self._read("抓取规则.md"))
+        self.assertIn("## 52.", self._read("daily/NAV_RULES.md"))
+        self.assertIn("## E288", self._read("tools/BUG_REGRESSION.md"))
+        self.assertIn("155 条", self._read("历史Bug汇总与分析.md"))
+        self.assertIn("E288Tests", g["protected"]["tools/test_nav_hardening.py"])
 
 
 if __name__ == "__main__":

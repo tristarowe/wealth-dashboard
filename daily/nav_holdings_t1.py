@@ -234,6 +234,18 @@ def name_key(s):
     return out.replace("代销", "")
 
 
+_PRIVATE_SHARE_RE = re.compile(r"^ZY\d{6}B0+$")
+
+
+def is_private_share_ecd(ecd):
+    """E288（2026-12-18 用户规则）：招银理财 B 份额为私行专属，自动剔除，只保留 A 等公开份额。
+
+    招银 ECD 结构：ZY + 6 位流水 + 份额字母 + 8 位补零（如 ZY667429A00000000 / ZY667429B00000000）。
+    凡份额位为 B 一律视为私行专属，不进候选/索引/自动绑定，优先选同流水 A 份额。
+    """
+    return bool(_PRIVATE_SHARE_RE.match(str(ecd or "").strip()))
+
+
 # ---------------------------------------------------------------------------
 # 身份核归一（2026-11-23）：解决"名称对不上导致抓不到最新净值"。
 # 建行代销网 NLC165 的产品名写法与产品库名存在系统性差异：
@@ -847,12 +859,17 @@ def _nlc165_cache_apply(obj):
     global NLC_PER10K_BY_ECD, NLC165_HEALTH, NLC_ECD_BY_NAMEKEY, NLC_ECD_BY_IDENTITY
     global NLC165_MKT_BY_ECD, NLC165_INST_BY_ECD
     by_name = {k: tuple(v) for k, v in (obj.get("by_name") or {}).items()}
-    by_ecd = {k: tuple(v) for k, v in (obj.get("by_ecd") or {}).items()}
-    NLC_PER10K_BY_ECD = {k: tuple(v) for k, v in (obj.get("per10k") or {}).items()}
+    # E288：旧缓存可能含招银 B 份额，读取时同样自动剔除
+    by_ecd = {k: tuple(v) for k, v in (obj.get("by_ecd") or {}).items()
+              if not is_private_share_ecd(k)}
+    NLC_PER10K_BY_ECD = {k: tuple(v) for k, v in (obj.get("per10k") or {}).items()
+                         if not is_private_share_ecd(k)}
     NLC165_MKT_BY_ECD = dict(obj.get("mkt_by_ecd") or {})
     NLC165_INST_BY_ECD = dict(obj.get("inst_by_ecd") or {})
-    NLC_ECD_BY_NAMEKEY = {k: set(v) for k, v in (obj.get("ecd_by_name") or {}).items()}
-    NLC_ECD_BY_IDENTITY = {k: set(v) for k, v in (obj.get("ecd_by_ident") or {}).items()}
+    NLC_ECD_BY_NAMEKEY = {k: {z for z in v if not is_private_share_ecd(z)}
+                          for k, v in (obj.get("ecd_by_name") or {}).items()}
+    NLC_ECD_BY_IDENTITY = {k: {z for z in v if not is_private_share_ecd(z)}
+                           for k, v in (obj.get("ecd_by_ident") or {}).items()}
     NLC165_HEALTH = dict(obj.get("health") or {})
     return by_name, by_ecd
 
@@ -933,6 +950,9 @@ def pull_nlc165(gap, use_cache=True):
                 nav = fnum(x.get("Unit_Ast_NetVal"))
                 nm = name_key(x.get("Fnd_Nm"))
                 ecd = str(x.get("IvsmPd_ECD") or "").strip()
+                if ecd and is_private_share_ecd(ecd):
+                    # E288：招银 B 份额私行专属，整条剔除（含名称索引），避免误绑
+                    continue
                 if not nd or nav is None or nav <= 0 or nd > today:
                     continue
                 records += 1
@@ -1140,7 +1160,10 @@ BOCOM_FUNDCODES = {
     # E229（2026-12-15）全库ECD审计补：按产品全名+建行代销+官网净值逐位核锁定，官网已到 T-1
     "Z7000926002551": "5811226898",  # 稳享慧选日开45号（90天持有期），建行代销，1.0009；排除5811226423(180天/光大)
     "Z7000926002150": "5811226799",  # 稳享固收精选日日开19号，建行代销，官网12-14=1.0041
-    "Z7000926001562": "5811226658",  # 稳享灵动慧利日开133号（7天持有期）
+    # E288（2026-12-18 用户确认）：133号库内为建行专享份额 5811226659（原误用普通5811226658）；
+    # 127号为建行喜财优享份额 5811226902（原普通5811226901非建行代销）。
+    "Z7000926001562": "5811226659",  # 稳享灵动慧利日开133号（7天持有期，专享份额）
+    "Z7000926002487": "5811226902",  # 稳享灵动慧利日开127号（90天持有期，喜财优享份额）
     "Z7000926001560": "5811226608",  # 稳享灵动慧利日开132号（7天持有期）
     "Z7000926001674": "5811226579",  # 稳享固收精选日日开12号
     "Z7000926002184": "5811226809",  # 稳享慧选日开49号（180天持有期）

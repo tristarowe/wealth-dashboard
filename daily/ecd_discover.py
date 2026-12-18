@@ -117,14 +117,19 @@ def ecd_candidates(cfg, prefix):
             for tpl in cfg["templates"]:
                 for share in cfg.get("shares") or [""]:
                     try:
-                        yield tpl.format(prefix=prefix, serial=serial, share=share)
+                        ecd = tpl.format(prefix=prefix, serial=serial, share=share)
                     except (KeyError, IndexError):
                         continue
+                    # E288：招银 B 份额私行专属自动剔除
+                    if not nh.is_private_share_ecd(ecd):
+                        yield ecd
         else:
             try:
-                yield cfg["template"].format(prefix=prefix, serial=serial)
+                ecd = cfg["template"].format(prefix=prefix, serial=serial)
             except (KeyError, IndexError):
                 continue
+            if not nh.is_private_share_ecd(ecd):
+                yield ecd
 
 
 def product_no(text):
