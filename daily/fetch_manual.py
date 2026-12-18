@@ -1,4 +1,4 @@
-"""手工添加产品：（仅手动/离线，不进每日热路径；E284）每日自动补抓最新净值（含成立日起完整历史），写回 Supabase。
+"""手工添加产品：（每日主链路：daily-fetch.yml → fetch_data.py 末尾调用 update_manual_products；E287 纳入抓取规则）每日自动补抓最新净值（含成立日起完整历史），写回 Supabase。
 
 - 只处理 newproducts 表中 kind=manual 的记录；
 - 必须填写登记编码（regCode）才能抓取，未填写则跳过；

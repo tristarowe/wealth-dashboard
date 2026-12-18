@@ -17,7 +17,8 @@
 
   /* 需要打码的私密金额元素（选择器 -> 打码模式）
      仅个人资产：指标卡金额、持仓金额/收益/份额、今日收益、交易金额/份额、日历/年度/月度收益。
-     公开数值（净值 nav-col、万收 today-col/pwin、年化 awin、产品库 prod-table、评分、天数）不打码。 */
+     公开数值（净值 nav-col、万收 today-col/pwin、年化 awin、产品库 prod-table、评分、天数）不打码。
+     E287：今日万收 / 日均万收 / 区间万收均属公开行情，任何位置都不打码（年度表仅遮收益列）。 */
   var RULES = [
     // 顶部 6 张指标卡主值（金额，元）
     { sel: '#metric-today,#metric-yest,#metric-month,#metric-profit,#metric-cum,#metric-value', mode: 'html' },
@@ -33,7 +34,8 @@
     // 交易流水：月度汇总金额、确认份额、成交金额（第5、7列）
     { sel: '#flow-body .fm-meta,#flow-body tr.flow-detail td:nth-child(5),#flow-body tr.flow-detail td:nth-child(7)', mode: 'html' },
     // 盈亏日历：年度收益、月度收益、当月收益汇总
-    { sel: '#year-body td.r.num,#month-list .month-item .v,#cal-summary .lead b', mode: 'html' },
+    // 2026-12-18 E287：年度表第 2 列才是收益；第 3 列「日均万收」(.cnt) 为公开行情，不打码。
+    { sel: '#year-body td:nth-child(2),#month-list .month-item .v,#cal-summary .lead b', mode: 'html' },
     // 盈亏日历右侧「每日收益」格子：.cell .vrow .v 是当日收益金额（元）；日期、年化 % 保持可见
     { sel: '#cal .cell .v', mode: 'text' },
     // 趋势图区间日均收益（DOM 文本）

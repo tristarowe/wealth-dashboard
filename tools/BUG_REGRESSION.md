@@ -1527,3 +1527,17 @@
   3. `Z7001626001421` 招睿增瑞180天持有期12号：成立日 2026-12-22 未到、库内 0 点；建行 NLC164 同时存在 A/B 两个份额（`ZY667429A00000000`、`ZY667429B00000000`）且均为募集期 1.0 占位，**无法区分份额**；待成立后按历史净值指纹自动绑定。
 - **验证**：`python tools/test_nav_hardening.py` 回归 231→235（`E286Tests` 4 条）；守卫 a43→a44；`daily/ecd_registry.json` bindings 164→173；其余 104 只建信走 `ccb_map` 有效绑定无需重复登记。
 - **勿回退**：① 上述 9 条 ECD 绑定不得删除/改动；② 交银 133/127 不得绑到专享/喜财优享份额（会串份额）；③ 招银 12号 A/B 未区分前不得猜绑；④ 新绑定 ECD 必须保持 `mkt/sale/why` 字段完整；⑤ 回归 235 条与守卫 a44 不得减少。
+
+## E287（2026-12-18）：今日万收/日均万收不打码 + 产品库去隔行底色 + 手工产品正式纳入抓取规则
+
+- **背景**：用户反馈「今日万收/日均万收无需加密，请调整」（截图年度收益表日均万收被 `*****`）；并补充「产品库也同样去除隔行底色」「关于手工添加产品也需要计入抓取规则，不要再人工调整 bug」。
+- **根因**：
+  1. `assets/privacy.js` 年度表规则 `#year-body td.r.num` 同时命中收益列与日均万收列（`td.r.num.cnt`），把公开的日均万收一起打码。
+  2. E285 去隔行底色时保留了 `#prod-table tbody > tr:nth-child(even) > td:not(.score-col):not(.income-col){background:#fafcfd}`，产品库仍有双数行底色。
+  3. `daily/fetch_manual.py` 文件头仍写「仅手动/离线，不进每日热路径；E284」，与实际 `fetch_data.py` 每日调用 `update_manual_products()` 不符，且 `抓取规则.md` 无手工产品章节，导致手工产品像临时补丁。
+- **修复**：
+  1. `assets/privacy.js`：年度表选择器改 `#year-body td:nth-child(2)`，只遮收益列；注释明确今日万收/日均万收/区间万收均公开不打码。核对其他规则：指标卡 `#metric-avg/#metric-yavg/#metric-month-avg`、盈亏汇总 `today-col/pwin`、月度表 `.d`、产品详情前 4 卡、产品库均未被打码。
+  2. `index.html`：删除 `#prod-table` 双数行隔行底色规则；C2 注释更新为所有数据表统一无隔行、仅悬停加亮。
+  3. `daily/fetch_manual.py`：文件头定位改为「每日主链路：daily-fetch.yml → fetch_data.py 末尾调用 update_manual_products；E287 纳入抓取规则」；`抓取规则.md` 新增 §3.7 手工添加产品抓取规则（service_role 读取、ECD→NLC164 / Z7→理财网、官方全称、成立日 `prodSdate` 回填、完整 history 自成立日起、单只失败跳过、禁止针对单只人工改数据）；`daily/MANUAL_PRODUCTS_RULES.md` 与 `daily/NAV_RULES.md` §51 同步。
+- **验证**：`python tools/test_nav_hardening.py` 回归 235→239（`E287Tests` 4 条）；守卫 a44→a45；缓存戳 `20261218f`→新戳（并修正守卫清单中残留的旧戳引用）；`python tools/check_workflow_config.py`、`python tools/check_sop_sync.py` 通过。
+- **勿回退**：① 年度表不得恢复遮日均万收，今日万收/日均万收/区间万收任何位置不得打码；② `#prod-table` 不得恢复隔行底色；③ 手工产品必须在每日主链路自动更新，不得标回离线/仅手动，禁止针对单只手工产品人工改数据；④ 回归 239 条与守卫 a45 不得减少。

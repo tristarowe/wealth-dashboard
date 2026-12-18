@@ -2770,11 +2770,11 @@ class E284Tests(unittest.TestCase):
     def test_docs_and_guard_version_synced(self):
         import json
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a44")
+        self.assertEqual(g["version"], "2026-12-18a45")
         self.assertIn("v2026-12-18.16", self._read("抓取规则.md"))
         self.assertIn("## 48.", self._read("daily/NAV_RULES.md"))
         self.assertIn("## E284", self._read("tools/BUG_REGRESSION.md"))
-        self.assertIn("153 条", self._read("历史Bug汇总与分析.md"))
+        self.assertIn("154 条", self._read("历史Bug汇总与分析.md"))
 
 
 class E285Tests(unittest.TestCase):
@@ -2822,9 +2822,9 @@ class E285Tests(unittest.TestCase):
     def test_hover_highlight_and_sum_table_no_zebra(self):
         html = self._read("index.html")
         css = html[html.index("C2/E285"):html.index("C3：吸顶表头")]
-        # 持仓汇总双数行底色已移除（规则中不再出现 #sum-table 隔行底色）
+        # 持仓汇总双数行底色已移除（E285）；产品库双数行底色也已移除（E287）
         self.assertNotIn("#sum-table tbody > tr:nth-child(even) > td", css)
-        self.assertIn("#prod-table tbody > tr:nth-child(even)", css)
+        self.assertNotIn("#prod-table tbody > tr:nth-child(even)", css)
         # 双行产品区域悬停联动
         self.assertIn("#hold-table tbody tr.ma.dual:hover > td", css)
         self.assertIn("#hold-table tbody tr.ma.dual:has(+ tr.mb:hover) > td", css)
@@ -2837,9 +2837,9 @@ class E285Tests(unittest.TestCase):
     def test_docs_and_guard_synced_e285(self):
         import json
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a44")
+        self.assertEqual(g["version"], "2026-12-18a45")
         self.assertIn("## E285", self._read("tools/BUG_REGRESSION.md"))
-        self.assertIn("153 条", self._read("历史Bug汇总与分析.md"))
+        self.assertIn("154 条", self._read("历史Bug汇总与分析.md"))
         rules = self._read("daily/MANUAL_PRODUCTS_RULES.md")
         for kw in ("inception", "fetch_inception", "prodSdate", "E285", "勿回退"):
             self.assertIn(kw, rules)
@@ -2894,11 +2894,59 @@ class E286Tests(unittest.TestCase):
     def test_docs_and_guard_synced_e286(self):
         import json
         g = json.loads((ROOT / "tools/code_guard_marks.json").read_text(encoding="utf-8"))
-        self.assertEqual(g["version"], "2026-12-18a44")
+        self.assertEqual(g["version"], "2026-12-18a45")
         self.assertIn("v2026-12-18.18", (ROOT / "抓取规则.md").read_text(encoding="utf-8"))
         self.assertIn("## 50.", (ROOT / "daily/NAV_RULES.md").read_text(encoding="utf-8"))
         self.assertIn("## E286", (ROOT / "tools/BUG_REGRESSION.md").read_text(encoding="utf-8"))
-        self.assertIn("153 条", (ROOT / "历史Bug汇总与分析.md").read_text(encoding="utf-8"))
+        self.assertIn("154 条", (ROOT / "历史Bug汇总与分析.md").read_text(encoding="utf-8"))
+
+
+class E287Tests(unittest.TestCase):
+    def _read(self, rel):
+        return (ROOT / rel).read_text(encoding="utf-8")
+
+    def test_privacy_masks_income_not_wan_shou(self):
+        js = self._read("assets/privacy.js")
+        # 年度表只遮收益列（第 2 列），日均万收列（.cnt）不再被 td.r.num 误伤
+        self.assertIn("#year-body td:nth-child(2)", js)
+        self.assertNotIn("#year-body td.r.num", js)
+        self.assertIn("今日万收 / 日均万收 / 区间万收均属公开行情", js)
+        # 今日收益/持仓收益仍需打码；万收指标卡不得进入打码清单
+        self.assertIn("#hold-body tr:not(.mb) td:nth-child(5),#hold-body tr:not(.mb) td:nth-child(6)", js)
+        for sel in ("#metric-avg", "#metric-yavg", "#metric-month-avg"):
+            self.assertNotIn(sel, js)
+
+    def test_prod_table_no_zebra(self):
+        html = self._read("index.html")
+        self.assertNotIn("#prod-table tbody > tr:nth-child(even)", html)
+        self.assertNotIn("nth-child(even) > td:not(.score-col)", html)
+        self.assertIn("E287：产品库（#prod-table）同样去除双数行隔行底色", html)
+        # 悬停加亮（E285）不得回退
+        self.assertIn("E285", html)
+        self.assertIn("hover-group", html)
+
+    def test_manual_products_in_fetch_rules(self):
+        rules = self._read("抓取规则.md")
+        self.assertIn("### 3.7 手工添加产品抓取规则", rules)
+        self.assertIn("update_manual_products()", rules)
+        self.assertIn("禁止针对单只手工产品人工改数据", rules)
+        fm = self._read("daily/fetch_manual.py")
+        self.assertIn("每日主链路", fm)
+        self.assertIn("E287", fm)
+        self.assertNotIn("仅手动/离线，不进每日热路径", fm)
+        self.assertIn("update_manual_products", self._read("daily/fetch_data.py"))
+        self.assertIn("E287", self._read("daily/MANUAL_PRODUCTS_RULES.md"))
+        self.assertIn("## 51. 手工添加产品正式纳入抓取规则", self._read("daily/NAV_RULES.md"))
+
+    def test_docs_and_guard_synced_e287(self):
+        import json
+        g = json.loads((ROOT / "tools/code_guard_marks.json").read_text(encoding="utf-8"))
+        self.assertEqual(g["version"], "2026-12-18a45")
+        self.assertIn("v2026-12-18.19", self._read("抓取规则.md"))
+        self.assertIn("## 51.", self._read("daily/NAV_RULES.md"))
+        self.assertIn("## E287", self._read("tools/BUG_REGRESSION.md"))
+        self.assertIn("154 条", self._read("历史Bug汇总与分析.md"))
+        self.assertIn("E287Tests", g["protected"]["tools/test_nav_hardening.py"])
 
 
 if __name__ == "__main__":
