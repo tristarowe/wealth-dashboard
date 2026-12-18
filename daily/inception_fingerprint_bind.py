@@ -82,7 +82,7 @@ def candidates(x, pulled):
         for pos in letters:
             for suf in SHARE_SUFFIX:
                 out.add(ecd[:pos] + suf + ecd[pos + 1:])
-    # E288：招银 B 份额为私行专属，自动剔除，只选 A 等公开份额
+    # E288/E289：不限发行机构，所有发行机构 B 份额均为私行专属，自动剔除，只选 A 等公开份额
     return sorted(z for z in out if len(z) >= 12 and not nh.is_private_share_ecd(z))
 
 

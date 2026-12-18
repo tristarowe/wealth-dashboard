@@ -120,7 +120,7 @@ def ecd_candidates(cfg, prefix):
                         ecd = tpl.format(prefix=prefix, serial=serial, share=share)
                     except (KeyError, IndexError):
                         continue
-                    # E288：招银 B 份额私行专属自动剔除
+                    # E288/E289：不限发行机构，所有发行机构 B 份额私行专属自动剔除
                     if not nh.is_private_share_ecd(ecd):
                         yield ecd
         else:

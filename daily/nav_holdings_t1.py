@@ -234,16 +234,19 @@ def name_key(s):
     return out.replace("代销", "")
 
 
-_PRIVATE_SHARE_RE = re.compile(r"^ZY\d{6}B0+$")
+_PRIVATE_SHARE_RE = re.compile(r"B(?:0+|\d{1,2})?$")
 
 
 def is_private_share_ecd(ecd):
-    """E288（2026-12-18 用户规则）：招银理财 B 份额为私行专属，自动剔除，只保留 A 等公开份额。
+    """E288/E289（2026-12-18 用户规则）：不限发行机构，所有发行机构 B 份额均为私行专属，
+    自动剔除，只保留 A 等公开份额（优先 A）。
 
-    招银 ECD 结构：ZY + 6 位流水 + 份额字母 + 8 位补零（如 ZY667429A00000000 / ZY667429B00000000）。
-    凡份额位为 B 一律视为私行专属，不进候选/索引/自动绑定，优先选同流水 A 份额。
+    ECD 份额位通常在尾部补零前（如 ZY667429B00000000 / AF267040B00000000 /
+    GDEW10366B0000000 / ZYCYQWF7D28B00000），部分机构份额字母在末尾或末位数字前
+    （如 BKBY00GS26112011B / JX2018KF01000LB01）；统一按「B + 补零 / 至多两位尾数 / 结尾」
+    识别，不限于招银。
     """
-    return bool(_PRIVATE_SHARE_RE.match(str(ecd or "").strip()))
+    return bool(_PRIVATE_SHARE_RE.search(str(ecd or "").strip().upper()))
 
 
 # ---------------------------------------------------------------------------

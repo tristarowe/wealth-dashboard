@@ -1,7 +1,7 @@
 (function () {
   /* 版本标记：index.html 的 boot() 据此识别旧缓存脚本并强制以时间戳重载
      E138：产品数三处口径统一（顶部/持仓汇总/交易流水），缓存戳 20261216g */
-  window.__NP_LAYOUT_VERSION = '20261218h';
+  window.__NP_LAYOUT_VERSION = '20261218i';
   var DATA = window.REPORT_DATA;
   if (!DATA || !Array.isArray(DATA.products)) return;
 
@@ -3529,25 +3529,46 @@
       .trim();
     /* 若短名尚未带机构简称，则补上；已带则避免重复 */
     if (org && base.indexOf(org) !== 0) base = org + base;
-    /* E141/E143 持有期回填；E288（2026-12-18 用户规则）修正：
-       ① 持有期位置严格按全称原顺序，不再强制归到期号之前：
+    /* E141/E143 持有期回填；E288（2026-12-18 用户规则）修正；E289 重申：
+       简称结构不变 = 发行机构 + 品类 + 持有期（或期号）+ 期号（或持有期）。
+       ① 持有期与期号先后严格按全称原顺序（按全称原顺序，不再强制归到期号之前）：
           全称「交银理财稳享灵动慧利日开56号（14天持有期）理财产品」
           → 简称「交银稳享灵动慧利日开56号14天」（期号在前、持有期在后）；
           全称「月月鑫最短持有30天178号A」持有期本就在期号前 → 仍为「浦银月月鑫30天178号」（E226 保留）。
        ② 全称数字写法原样保留：阿拉伯数字/中文数字（含大写）一律不互转，
           「七天持有期」简称保持「七天」，「（十四天持有期）」简称补「十四天」，不得改成「7天/14天」。
-       ③ 仅当简称尚无「X天」时，从全称提取持有期原文（保留数字写法）按全称顺序补一次。 */
+       ③ 简称已有持有期时也按全称原文与顺序校正（全称是怎样的就是怎样的）；简称无持有期时补一次。
+       ④ 其余品类/系列清洗规则（E142/E147/E277 等）保持不变。 */
+    var TERM_RE = /[0-9零一二三四五六七八九十百千万壹贰叁肆伍陆柒捌玖拾佰仟]+\s*天/;
     var fullName = String((p && p.name) || '');
     var m = fullName.match(/(?:最短持有|最低持有)?\s*([0-9零一二三四五六七八九十百千万壹贰叁肆伍陆柒捌玖拾佰仟]+\s*天)\s*(?:持有期|最低持有|持有)?/);
-    var termText = m ? m[1] : '';
-    if (termText && !/[0-9零一二三四五六七八九十百千万壹贰叁肆伍陆柒捌玖拾佰仟]+\s*天/.test(base)) {
-      var issue = base.match(/^(.*?)(第?\d+\s*(?:号|期))([A-Za-z]?)$/);
+    var termText = m ? m[1].replace(/\s+/g, '') : '';
+    if (termText) {
       var fullIssue = fullName.match(/第?\d+\s*(?:号|期)/);
-      /* 全称里持有期在期号之后（末尾括号持有期）→ 追加到期号之后；在期号之前 → 仍插到期号之前 */
-      var termAfterIssue = !fullIssue || fullName.indexOf(termText) > fullIssue.index;
-      if (issue && !termAfterIssue) base = issue[1] + termText + issue[2] + issue[3];
-      else if (issue) base = issue[1] + issue[2] + termText + issue[3];
-      else base += termText;
+      /* 全称里持有期在期号之后（末尾括号持有期）→ 期号+持有期；在期号之前 → 持有期+期号 */
+      var termAfterIssue = !fullIssue || fullName.indexOf(m[1]) > fullIssue.index;
+      var baseTerm = base.match(TERM_RE);
+      if (baseTerm) {
+        var issue = base.match(/^(.*?)(第?\d+\s*(?:号|期))([A-Za-z]?)$/);
+        var baseTermAfterIssue = !!(issue && baseTerm.index >= issue[1].length + issue[2].length);
+        var orderWrong = !!(fullIssue && issue && baseTermAfterIssue !== termAfterIssue);
+        if (baseTerm[0].replace(/\s+/g, '') !== termText || orderWrong) {
+          if (!orderWrong) {
+            base = base.replace(TERM_RE, termText);
+          } else {
+            base = base.replace(TERM_RE, '');
+            issue = base.match(/^(.*?)(第?\d+\s*(?:号|期))([A-Za-z]?)$/);
+            if (issue && !termAfterIssue) base = issue[1] + termText + issue[2] + issue[3];
+            else if (issue) base = issue[1] + issue[2] + termText + issue[3];
+            else base += termText;
+          }
+        }
+      } else {
+        var issue = base.match(/^(.*?)(第?\d+\s*(?:号|期))([A-Za-z]?)$/);
+        if (issue && !termAfterIssue) base = issue[1] + termText + issue[2] + issue[3];
+        else if (issue) base = issue[1] + issue[2] + termText + issue[3];
+        else base += termText;
+      }
     }
     _dispNameMemo[_mk] = base || '—';
     return _dispNameMemo[_mk];

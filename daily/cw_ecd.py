@@ -106,9 +106,10 @@ def ecd_candidates(share):
     out = []
     for pads in range(0, 10):
         e = base + "0" * pads
-        if len(e) == ECD_LEN and e not in out:
+        # E289：不限发行机构，所有发行机构 B 份额私行专属自动剔除
+        if len(e) == ECD_LEN and e not in out and not nh.is_private_share_ecd(e):
             out.append(e)
-    if len(base) == ECD_LEN and base not in out:
+    if len(base) == ECD_LEN and base not in out and not nh.is_private_share_ecd(base):
         out.append(base)
     return out
 

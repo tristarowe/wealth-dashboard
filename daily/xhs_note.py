@@ -242,24 +242,44 @@ def prod_name(p):
     org = org_short(p.get("orgShort") or p.get("org") or p.get("issuer"))
     if org and not s.startswith(org):
         s = org + s
-    # E288（2026-12-18 用户规则，与 assets/dashboard.js prodDispName 同步）：
-    # ① 持有期位置严格按全称原顺序：末尾括号持有期追加到期号后（日开56号（14天持有期）→ 日开56号14天），
-    #    主体内持有期在期号前则仍插在期号前（月月鑫最短持有30天178号 → 月月鑫30天178号）；
+    # E288（2026-12-18 用户规则，与 assets/dashboard.js prodDispName 同步）；E289 重申：
+    # 简称结构不变 = 发行机构 + 品类 + 持有期（或期号）+ 期号（或持有期）。
+    # ① 持有期与期号先后按全称原顺序：末尾括号持有期→期号+持有期（日开56号（14天持有期）→ 日开56号14天），
+    #    主体内持有期在期号前→持有期+期号（月月鑫最短持有30天178号 → 月月鑫30天178号）；
     # ② 全称数字写法原样保留（阿拉伯/中文/大写数字不互转，七天不写7天、十四天不写14天）；
-    # ③ 仅当简称尚无「X天」时补一次。
+    # ③ 简称已有持有期时也按全称原文与顺序校正；简称无持有期时补一次；其余品类清洗规则不变。
+    term_re = re.compile(r"[0-9零一二三四五六七八九十百千万壹贰叁肆伍陆柒捌玖拾佰仟]+\s*天")
     full = str(p.get("name") or "")
     m = re.search(r"(?:最短持有|最低持有)?\s*([0-9零一二三四五六七八九十百千万壹贰叁肆伍陆柒捌玖拾佰仟]+\s*天)\s*(?:持有期|最低持有|持有)?", full)
-    term_text = m.group(1) if m else ""
-    if term_text and not re.search(r"[0-9零一二三四五六七八九十百千万壹贰叁肆伍陆柒捌玖拾佰仟]+\s*天", s):
-        issue = re.match(r"^(.*?)(第?\d+\s*(?:号|期))([A-Za-z]?)$", s)
+    term_text = re.sub(r"\s+", "", m.group(1)) if m else ""
+    if term_text:
         full_issue = re.search(r"第?\d+\s*(?:号|期)", full)
-        term_after_issue = (not full_issue) or (full.find(term_text) > full_issue.start())
-        if issue and not term_after_issue:
-            s = issue.group(1) + term_text + issue.group(2) + issue.group(3)
-        elif issue:
-            s = issue.group(1) + issue.group(2) + term_text + issue.group(3)
+        term_after_issue = (not full_issue) or (full.find(m.group(1)) > full_issue.start())
+        base_term = term_re.search(s)
+        if base_term:
+            issue = re.match(r"^(.*?)(第?\d+\s*(?:号|期))([A-Za-z]?)$", s)
+            base_term_after_issue = bool(issue and base_term.start() >= len(issue.group(1)) + len(issue.group(2)))
+            order_wrong = bool(full_issue and issue and base_term_after_issue != term_after_issue)
+            if re.sub(r"\s+", "", base_term.group(0)) != term_text or order_wrong:
+                if not order_wrong:
+                    s = term_re.sub(term_text, s, count=1)
+                else:
+                    s = term_re.sub("", s, count=1)
+                    issue = re.match(r"^(.*?)(第?\d+\s*(?:号|期))([A-Za-z]?)$", s)
+                    if issue and not term_after_issue:
+                        s = issue.group(1) + term_text + issue.group(2) + issue.group(3)
+                    elif issue:
+                        s = issue.group(1) + issue.group(2) + term_text + issue.group(3)
+                    else:
+                        s += term_text
         else:
-            s += term_text
+            issue = re.match(r"^(.*?)(第?\d+\s*(?:号|期))([A-Za-z]?)$", s)
+            if issue and not term_after_issue:
+                s = issue.group(1) + term_text + issue.group(2) + issue.group(3)
+            elif issue:
+                s = issue.group(1) + issue.group(2) + term_text + issue.group(3)
+            else:
+                s += term_text
     return s or "—"
 
 

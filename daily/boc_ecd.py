@@ -75,14 +75,17 @@ def shares_for(x, idx=None):
     key = nav_boc.norm_name(x.get("name") or x.get("short") or "")
     if not key:
         return []
-    exact = list(idx.get(key) or [])
+    # E289：不限发行机构，所有发行机构 B 份额私行专属自动剔除（份额代码末位 B）
+    exact = [(s, t) for s, _pid, t in (idx.get(key) or []) if not str(s or "").strip().upper().endswith("B")]
     if exact:
-        return [(s, t) for s, _pid, t in exact[:4]]
+        return exact[:4]
     # 宽松：互相包含（官网标题常带份额/期次后缀）
     cand = []
     for k, lst in idx.items():
         if key in k or k in key:
             for s, _pid, t in lst:
+                if str(s or "").strip().upper().endswith("B"):
+                    continue
                 cand.append((s, t))
         if len(cand) >= 8:
             break
@@ -97,9 +100,10 @@ def ecd_candidates(share):
     out = []
     for pads in range(0, 9):
         e = base + "0" * pads
-        if len(e) == ECD_LEN and e not in out:
+        # E289：不限发行机构，所有发行机构 B 份额私行专属自动剔除
+        if len(e) == ECD_LEN and e not in out and not nh.is_private_share_ecd(e):
             out.append(e)
-    if len(base) == ECD_LEN and base not in out:
+    if len(base) == ECD_LEN and base not in out and not nh.is_private_share_ecd(base):
         out.append(base)
     return out
 
