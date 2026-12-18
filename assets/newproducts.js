@@ -1,6 +1,6 @@
 window.NEW_PRODUCTS = {
   "asOf": "2026-12-18",
-  "fetchedAt": "2026-12-18 03:18",
+  "fetchedAt": "2026-12-18 08:30",
   "source": "六大行及股份制银行新品公告 · 销售文件要素表",
   "window": {
     "start": "2026-12-18",
