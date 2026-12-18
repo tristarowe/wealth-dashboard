@@ -234,19 +234,61 @@ def name_key(s):
     return out.replace("代销", "")
 
 
-_PRIVATE_SHARE_RE = re.compile(r"B(?:0+|\d{1,2})?$")
+# E292（2026-12-18）：私行份额判定由「按 B 字母」改为「按产品名真私行字样 + 私行 ECD 名单」。
+# E288/E289 把份额字母 B 一律当私行剔除，属以偏概全——实测建行全库：信银 230 个 B 份额
+# 0 个标私行（私行的是 D 份额）、招银 28 个 B 也 0 个；而华夏/建信私行精选的 B 才真是私行。
+# 份额字母是机构自定义的类别码，全国统一无意义，不能作为私行判据。
+_PRIVATE_WORDS = ("私行", "私享", "私人银行", "高净值")
+_PRIVATE_ECD_LIST = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                 "private_ecd_list.json")
+_PRIVATE_ECD_CACHE = None
 
 
-def is_private_share_ecd(ecd):
-    """E288/E289（2026-12-18 用户规则）：不限发行机构，所有发行机构 B 份额均为私行专属，
-    自动剔除，只保留 A 等公开份额（优先 A）。
+def _load_private_ecd_set():
+    """加载 daily/private_ecd_list.json 的私行 ECD 集合（进程内缓存一次）。"""
+    global _PRIVATE_ECD_CACHE
+    if _PRIVATE_ECD_CACHE is None:
+        s = set()
+        try:
+            with open(_PRIVATE_ECD_LIST, encoding="utf-8") as f:
+                obj = json.load(f)
+            s = {str(x).strip().upper() for x in (obj.get("ecds") or []) if x}
+        except Exception:
+            s = set()
+        _PRIVATE_ECD_CACHE = s
+    return _PRIVATE_ECD_CACHE
 
-    ECD 份额位通常在尾部补零前（如 ZY667429B00000000 / AF267040B00000000 /
-    GDEW10366B0000000 / ZYCYQWF7D28B00000），部分机构份额字母在末尾或末位数字前
-    （如 BKBY00GS26112011B / JX2018KF01000LB01）；统一按「B + 补零 / 至多两位尾数 / 结尾」
-    识别，不限于招银。
+
+def is_private_share_name(name):
+    """E292：产品名含真私行字样（私行/私享/私人银行/高净值）即判私行。
+
+    不匹配「房贷专享/代工优享/医护优享/机构专享/尊享」等渠道专享字样——
+    那些是销售渠道标识，不等于私人银行专属。
     """
-    return bool(_PRIVATE_SHARE_RE.search(str(ecd or "").strip().upper()))
+    s = str(name or "")
+    return any(w in s for w in _PRIVATE_WORDS)
+
+
+def is_private_share_ecd(ecd, name=None):
+    """E292（2026-12-18 用户定案）：私行份额判定从「按 B 字母」改为
+    「私行 ECD 名单 + 产品名真私行字样」。
+
+    判据（满足任一即为私行、应剔除）：
+      1) ecd 在 daily/private_ecd_list.json 名单里（源端名含私行字样的 ECD 固化）；
+      2) 传入 name 且含真私行字样（私行/私享/私人银行/高净值）——用于 merge_page
+         实时抓到新增私行份额时兜底。
+
+    不再按份额字母 B 判定：公开 B 份额（如信银 11 只名称=…理财产品的 B）必须保留。
+    兼容旧调用（只传 ecd）：此时仅靠名单判定。
+    """
+    e = str(ecd or "").strip().upper()
+    if not e:
+        return False
+    if e in _load_private_ecd_set():
+        return True
+    if name is not None and is_private_share_name(name):
+        return True
+    return False
 
 
 # ---------------------------------------------------------------------------
@@ -953,8 +995,9 @@ def pull_nlc165(gap, use_cache=True):
                 nav = fnum(x.get("Unit_Ast_NetVal"))
                 nm = name_key(x.get("Fnd_Nm"))
                 ecd = str(x.get("IvsmPd_ECD") or "").strip()
-                if ecd and is_private_share_ecd(ecd):
-                    # E288：招银 B 份额私行专属，整条剔除（含名称索引），避免误绑
+                if ecd and is_private_share_ecd(ecd, x.get("Fnd_Nm")):
+                    # E292：私行专属（私行 ECD 名单 或 源端名含私行字样）整条剔除，
+                    # 含名称索引，避免误绑。公开 B 份额不再被误删。
                     continue
                 if not nd or nav is None or nav <= 0 or nd > today:
                     continue

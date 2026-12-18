@@ -620,7 +620,9 @@ class E213EcdPatternTests(unittest.TestCase):
               "shares": ["A", "B"], "templates": ["{prefix}{serial:06d}{share}00000000"]}
         af_cands = set(ed.ecd_candidates(af, "AF"))
         self.assertIn("AF267040A00000000", af_cands)
-        self.assertNotIn("AF267040B00000000", af_cands)  # E289：所有机构 B 份额私行专属自动剔除
+        # E292：B 不再按字母一刀切——AF267040B 是公开份额（名称=…理财产品、不在私行名单），
+        # 保留为合法候选；真私行 ECD 由 is_private_share_ecd 名单判定拦截。
+        self.assertIn("AF267040B00000000", af_cands)
 
 
 class E214WorkflowGuardTests(unittest.TestCase):
@@ -1400,10 +1402,12 @@ class E236NoticeEcdTests(unittest.TestCase):
             self.assertIn(kw, rt)
 
     def test_E247_xhs_no_blank_line_below_name(self):
-        """小红书卡片名称区不应固定两行高（否则单行名称下方留空一行）。"""
+        """E247 曾取消紧凑版名称区固定两行高；E290（2026-12-18 用户规则）撤销：恢复两行高，单行产品下方留一行空白。"""
         src = (ROOT / "daily" / "xhs_note.py").read_text(encoding="utf-8")
         self.assertIn("E247", src)
-        self.assertIn("min-height:calc(var(--d-nm) * 1.35)", src)
+        self.assertIn("E290", src)
+        self.assertIn("min-height:calc(var(--d-nm) * 2.72)", src)
+        self.assertNotIn("min-height:calc(var(--d-nm) * 1.35)", src)
         self.assertNotIn("min-height:calc(var(--d-nm) * 2.3)", src)
 
     def test_E248_spdb_bocom_adapters(self):
@@ -2777,11 +2781,11 @@ class E284Tests(unittest.TestCase):
     def test_docs_and_guard_version_synced(self):
         import json
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a47")
+        self.assertEqual(g["version"], "2026-12-18a50")
         self.assertIn("v2026-12-18.16", self._read("抓取规则.md"))
         self.assertIn("## 48.", self._read("daily/NAV_RULES.md"))
         self.assertIn("## E284", self._read("tools/BUG_REGRESSION.md"))
-        self.assertIn("156 条", self._read("历史Bug汇总与分析.md"))
+        self.assertIn("159 条", self._read("历史Bug汇总与分析.md"))
 
 
 class E285Tests(unittest.TestCase):
@@ -2844,9 +2848,9 @@ class E285Tests(unittest.TestCase):
     def test_docs_and_guard_synced_e285(self):
         import json
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a47")
+        self.assertEqual(g["version"], "2026-12-18a50")
         self.assertIn("## E285", self._read("tools/BUG_REGRESSION.md"))
-        self.assertIn("156 条", self._read("历史Bug汇总与分析.md"))
+        self.assertIn("159 条", self._read("历史Bug汇总与分析.md"))
         rules = self._read("daily/MANUAL_PRODUCTS_RULES.md")
         for kw in ("inception", "fetch_inception", "prodSdate", "E285", "勿回退"):
             self.assertIn(kw, rules)
@@ -2898,11 +2902,11 @@ class E286Tests(unittest.TestCase):
     def test_docs_and_guard_synced_e286(self):
         import json
         g = json.loads((ROOT / "tools/code_guard_marks.json").read_text(encoding="utf-8"))
-        self.assertEqual(g["version"], "2026-12-18a47")
+        self.assertEqual(g["version"], "2026-12-18a50")
         self.assertIn("v2026-12-18.18", (ROOT / "抓取规则.md").read_text(encoding="utf-8"))
         self.assertIn("## 50.", (ROOT / "daily/NAV_RULES.md").read_text(encoding="utf-8"))
         self.assertIn("## E286", (ROOT / "tools/BUG_REGRESSION.md").read_text(encoding="utf-8"))
-        self.assertIn("156 条", (ROOT / "历史Bug汇总与分析.md").read_text(encoding="utf-8"))
+        self.assertIn("159 条", (ROOT / "历史Bug汇总与分析.md").read_text(encoding="utf-8"))
 
 
 class E287Tests(unittest.TestCase):
@@ -2945,11 +2949,11 @@ class E287Tests(unittest.TestCase):
     def test_docs_and_guard_synced_e287(self):
         import json
         g = json.loads((ROOT / "tools/code_guard_marks.json").read_text(encoding="utf-8"))
-        self.assertEqual(g["version"], "2026-12-18a47")
+        self.assertEqual(g["version"], "2026-12-18a50")
         self.assertIn("v2026-12-18.19", self._read("抓取规则.md"))
         self.assertIn("## 51.", self._read("daily/NAV_RULES.md"))
         self.assertIn("## E287", self._read("tools/BUG_REGRESSION.md"))
-        self.assertIn("156 条", self._read("历史Bug汇总与分析.md"))
+        self.assertIn("159 条", self._read("历史Bug汇总与分析.md"))
         self.assertIn("E287Tests", g["protected"]["tools/test_nav_hardening.py"])
 
 
@@ -2994,15 +2998,21 @@ class E288Tests(unittest.TestCase):
         self.assertEqual(p12.get("dates"), [])
 
     def test_ccb_private_share_b_excluded(self):
+        # E292：判定从「按 B 字母」改为「名单 + 名称私行字样」；E288 的旧 B 字母断言已作废。
         import json
         sys.path.insert(0, str(ROOT / "daily"))
         import nav_holdings_t1 as nh
-        self.assertTrue(nh.is_private_share_ecd("ZY667429B00000000"))
+        # 公开 B 份额不再误删（原 E288 期望 True，已纠正）
+        self.assertFalse(nh.is_private_share_ecd("ZY667429B00000000"))
         self.assertFalse(nh.is_private_share_ecd("ZY667429A00000000"))
         self.assertFalse(nh.is_private_share_ecd("ZY132173E00000000"))
+        # 名称兜底用「不在名单」的 ECD 测（名单内 ECD 无论名称都判私行）
+        self.assertTrue(nh.is_private_share_ecd("XX999999X00000000", "安盈象日开208号私行专享"))
+        self.assertFalse(nh.is_private_share_ecd("XX999999X00000000", "安盈象日开208号(房贷专享)"))
         src = self._read("daily/nav_holdings_t1.py")
         self.assertIn("def is_private_share_ecd", src)
-        self.assertIn("if ecd and is_private_share_ecd(ecd):", src)
+        self.assertIn("is_private_share_name", src)
+        self.assertIn("if ecd and is_private_share_ecd(ecd, x.get(\"Fnd_Nm\")):", src)
         pat = json.loads(self._read("daily/ecd_patterns.json"))
         shares = pat["institutions"]["招银理财"]["shares"]
         self.assertNotIn("B", shares)
@@ -3042,11 +3052,11 @@ class E288Tests(unittest.TestCase):
     def test_docs_and_guard_synced_e288(self):
         import json
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a47")
+        self.assertEqual(g["version"], "2026-12-18a50")
         self.assertIn("v2026-12-18.20", self._read("抓取规则.md"))
         self.assertIn("## 52.", self._read("daily/NAV_RULES.md"))
         self.assertIn("## E288", self._read("tools/BUG_REGRESSION.md"))
-        self.assertIn("156 条", self._read("历史Bug汇总与分析.md"))
+        self.assertIn("159 条", self._read("历史Bug汇总与分析.md"))
         self.assertIn("E288Tests", g["protected"]["tools/test_nav_hardening.py"])
 
 
@@ -3058,29 +3068,29 @@ class E289Tests(unittest.TestCase):
         return (ROOT / rel).read_text(encoding="utf-8", errors="ignore")
 
     def test_b_share_all_issuers_excluded(self):
+        # E292：B 字母一刀切作废，改名单 + 名称私行字样判定。
         import json
         sys.path.insert(0, str(ROOT / "daily"))
         import nav_holdings_t1 as nh
         import cw_ecd
         import boc_ecd
+        # 原「所有 B 都 True」的 9 个样本，现均为公开份额/不在私行名单 → False
         for e in ("ZY667429B00000000", "AF267040B00000000", "GDEW10366B0000000",
                   "ZYCYQWF7D28B00000", "2601XO054B0000000", "BKBY00GS26112011B",
                   "JX2018KF01000LB01", "NYJXLLGSZQ0102QB0", "ZYCYQWFZQ180D10B0"):
-            self.assertTrue(nh.is_private_share_ecd(e), e)
+            self.assertFalse(nh.is_private_share_ecd(e), e)
         for e in ("ZY667429A00000000", "JY581122665900000", "BKBC00GS260615009",
                   "GDEW10366D0000000", "ZYCYQWF7D28A00000"):
             self.assertFalse(nh.is_private_share_ecd(e), e)
         src = self._read("daily/nav_holdings_t1.py")
-        self.assertIn("B(?:0+|\\d{1,2})?$", src)
-        self.assertIn("不限发行机构", src)
+        self.assertIn("private_ecd_list.json", src)
+        self.assertIn("is_private_share_name", src)
+        self.assertNotIn("B(?:0+|\\d{1,2})?$", src)
         pat = json.loads(self._read("daily/ecd_patterns.json"))
-        for name, cfg in pat["institutions"].items():
-            self.assertNotIn("B", cfg.get("shares") or [], name)
         self.assertIn("A", pat["institutions"]["中银理财"]["shares"])
         self.assertIn("A", pat["institutions"]["信银理财"]["shares"])
-        self.assertEqual(cw_ecd.ecd_candidates("667429B"), [])
+        # 候选生成链路保留过滤调用（名单判定），B 候选不再因字母被直接砍掉
         self.assertIn("ZY667429A00000000", cw_ecd.ecd_candidates("667429A"))
-        self.assertEqual(boc_ecd.ecd_candidates("CYQWF7D28B"), [])
         self.assertIn("ZYCYQWF7D28A00000", boc_ecd.ecd_candidates("CYQWF7D28A"))
         for rel in ("daily/cw_ecd.py", "daily/boc_ecd.py", "daily/ecd_discover.py",
                     "daily/inception_fingerprint_bind.py"):
@@ -3127,16 +3137,191 @@ class E289Tests(unittest.TestCase):
     def test_docs_and_guard_synced_e289(self):
         import json
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a47")
+        self.assertEqual(g["version"], "2026-12-18a50")
         self.assertIn("v2026-12-18.21", self._read("抓取规则.md"))
         self.assertIn("## 53.", self._read("daily/NAV_RULES.md"))
         self.assertIn("## E289", self._read("tools/BUG_REGRESSION.md"))
         hist = self._read("历史Bug汇总与分析.md")
-        self.assertIn("156 条", hist)
-        self.assertIn("247 条全过", hist)
+        self.assertIn("159 条", hist)
+        self.assertIn("260 条全过", hist)
         self.assertIn("v2026-12-18.21", hist)
         self.assertIn("E289Tests", g["protected"]["tools/test_nav_hardening.py"])
         self.assertIn("E289", self._read("README.md"))
+
+
+class E290Tests(unittest.TestCase):
+    """E290：小红书泳道布局对齐（首行对齐、单行下方留一行空白、名称/日期水平线对齐）。"""
+
+    @staticmethod
+    def _read(rel):
+        return (ROOT / rel).read_text(encoding="utf-8", errors="ignore")
+
+    def test_card_top_aligned_flex_start(self):
+        src = self._read("daily/xhs_note.py")
+        self.assertIn("justify-content:flex-start", src)
+        self.assertIn("E290（2026-12-18 用户规则，长期泳道布局）", src)
+        self.assertNotIn("justify-content:center;gap:8px", src)
+
+    def test_name_area_fixed_two_lines_compact(self):
+        src = self._read("daily/xhs_note.py")
+        self.assertIn(".card .top{display:flex;align-items:flex-start;gap:6px;min-height:calc(var(--d-nm) * 2.72)}", src)
+        self.assertIn(".lanes.compact .card .top,.lanes.compact .card .nm{min-height:calc(var(--d-nm) * 2.72)}", src)
+        self.assertNotIn("min-height:calc(var(--d-nm) * 1.35)", src)
+        self.assertIn("单行产品下方留一行空白", src)
+
+    def test_meta_rows_aligned(self):
+        src = self._read("daily/xhs_note.py")
+        self.assertIn("display:flex;flex-direction:column;gap:1px}", src)
+        self.assertIn("E217 布局对齐", src)
+        self.assertIn("E290 补充：顶对齐 + 单行下方留一行空白", src)
+
+    def test_docs_and_guard_synced_e290(self):
+        import json
+        g = json.loads(self._read("tools/code_guard_marks.json"))
+        self.assertEqual(g["version"], "2026-12-18a50")
+        self.assertIn("v2026-12-18.22", self._read("抓取规则.md"))
+        self.assertIn("## 54. 小红书泳道布局对齐（E290，2026-12-18）", self._read("daily/NAV_RULES.md"))
+        self.assertIn("## E290", self._read("tools/BUG_REGRESSION.md"))
+        hist = self._read("历史Bug汇总与分析.md")
+        self.assertIn("159 条", hist)
+        self.assertIn("260 条全过", hist)
+        self.assertIn("v2026-12-18.22", hist)
+        self.assertIn("E290Tests", g["protected"]["tools/test_nav_hardening.py"])
+        self.assertIn("E290", self._read("README.md"))
+
+
+class E291Tests(unittest.TestCase):
+    """E291：小红书产品名称仅单字换行时压为单行呈现（名称区两行高与 E290 对齐保持）。"""
+
+    @staticmethod
+    def _read(rel):
+        return (ROOT / rel).read_text(encoding="utf-8", errors="ignore")
+
+    def test_orphan_single_char_compress_script(self):
+        src = self._read("daily/xhs_note.py")
+        self.assertIn("E291（2026-12-18 用户规则，长期）", src)
+        self.assertIn("FIT_ORPHAN_SCRIPT", src)
+        self.assertIn("lines.length !== 2", src)
+        self.assertIn("lines[1].trim().length !== 1", src)
+        self.assertIn("el.style.fontSize = cur + 'px'", src)
+        self.assertIn("Math.round(fs * 0.78)", src)
+
+    def test_orphan_script_injected_and_two_line_height_kept(self):
+        src = self._read("daily/xhs_note.py")
+        self.assertIn("{body}{FIT_ORPHAN_SCRIPT}", src)
+        self.assertIn("min-height:calc(var(--d-nm) * 2.72)", src)
+        self.assertIn("单行产品下方留一行空白", src)
+
+    def test_docs_synced_e291(self):
+        self.assertIn("v2026-12-18.23", self._read("抓取规则.md"))
+        self.assertIn("## 55. 小红书产品名称单字换行压单行（E291，2026-12-18）", self._read("daily/NAV_RULES.md"))
+        self.assertIn("## E291", self._read("tools/BUG_REGRESSION.md"))
+        hist = self._read("历史Bug汇总与分析.md")
+        self.assertIn("159 条", hist)
+        self.assertIn("260 条全过", hist)
+        self.assertIn("v2026-12-18.23", hist)
+        self.assertIn("E291", self._read("README.md"))
+
+    def test_guard_synced_e291(self):
+        import json
+        g = json.loads(self._read("tools/code_guard_marks.json"))
+        self.assertEqual(g["version"], "2026-12-18a50")
+        self.assertIn("E291Tests", g["protected"]["tools/test_nav_hardening.py"])
+        marks = g["protected"]["daily/xhs_note.py"]
+        self.assertIn("E291", marks)
+        self.assertIn("FIT_ORPHAN_SCRIPT", marks)
+        self.assertIn("压为单行呈现", marks)
+
+
+class E292Tests(unittest.TestCase):
+    """E292：私行份额判定从「按 B 字母」改为「私行 ECD 名单 + 产品名真私行字样」。
+
+    根因：E288/E289 把份额字母 B 一律当私行，实测建行全库——信银 230 个 B 中 0 个标私行
+    （私行是 D 份额）、招银 28 个 B 也 0 个，B 是机构自定义类别码、全国统一无意义。
+    """
+
+    @staticmethod
+    def _read(rel):
+        return (ROOT / rel).read_text(encoding="utf-8", errors="ignore")
+
+    def test_private_list_file_valid(self):
+        import json
+        obj = json.loads(self._read("daily/private_ecd_list.json"))
+        self.assertEqual(obj.get("count"), len(obj.get("ecds") or []))
+        self.assertGreater(len(obj.get("ecds") or []), 400)
+        for w in ("私行", "私享", "私人银行", "高净值"):
+            self.assertIn(w, obj.get("private_keywords") or [])
+        # 真私行样本在名单内
+        s = set(obj["ecds"])
+        for e in ("AF266994D00000000", "AF267053D00000000", "AM244141B00000000",
+                  "HXLCCZFB26111386B"):
+            self.assertIn(e, s)
+
+    def test_judgement_by_list_and_name(self):
+        import json, sys
+        sys.path.insert(0, str(ROOT / "daily"))
+        import nav_holdings_t1 as nh
+        # 名单内 → True（即使名字是公开写法）
+        self.assertTrue(nh.is_private_share_ecd("AF266994D00000000"))
+        self.assertTrue(nh.is_private_share_ecd("HXLCCZFB26111386B"))
+        # 公开 B 份额（信银 11 只那类）→ False
+        for e in ("AF266994B00000000", "AF267040B00000000", "AF265841B00000000",
+                  "AF266606B00000000", "ZY667429B00000000"):
+            self.assertFalse(nh.is_private_share_ecd(e))
+        # 名称兜底：真私行字样 → True；渠道专享字样不误伤
+        self.assertTrue(nh.is_private_share_ecd("XX999999X00000000", "某理财私行专享产品"))
+        self.assertTrue(nh.is_private_share_ecd("XX999999X00000000", "高净值客户优享产品"))
+        self.assertFalse(nh.is_private_share_ecd("XX999999X00000000", "某理财产品(房贷专享)"))
+        self.assertFalse(nh.is_private_share_ecd("XX999999X00000000", "某理财代工优享产品"))
+        self.assertTrue(nh.is_private_share_name("私享净鑫1号"))
+        self.assertFalse(nh.is_private_share_name("阳光金丰利154期机构专享"))
+
+    def test_no_bound_private_ecd_and_creation_chain(self):
+        import json
+        reg = json.loads(self._read("daily/ecd_registry.json"))
+        priv = set(json.loads(self._read("daily/private_ecd_list.json"))["ecds"])
+        bound_priv = [v.get("ecd") for v in reg["bindings"].values() if v.get("ecd") in priv]
+        self.assertEqual(bound_priv, [], "注册表不得绑定私行 ECD")
+        src = self._read("daily/nav_holdings_t1.py")
+        self.assertIn("def is_private_share_name", src)
+        self.assertIn("if ecd and is_private_share_ecd(ecd, x.get(\"Fnd_Nm\")):", src)
+        self.assertNotIn("_PRIVATE_SHARE_RE", src)
+        self.assertNotIn("不限发行机构", src)
+        # 缓存过滤与候选生成链路仍接入新判定
+        for rel in ("daily/cw_ecd.py", "daily/boc_ecd.py", "daily/ecd_discover.py",
+                    "daily/inception_fingerprint_bind.py"):
+            self.assertIn("is_private_share_ecd", self._read(rel))
+
+    def test_private_list_incremental_no_shrink(self):
+        import json, sys, tempfile, os
+        sys.path.insert(0, str(ROOT / "daily"))
+        import gen_private_ecd_list as g
+        old = json.loads(self._read("daily/private_ecd_list.json"))
+        # 关键防自指：E292 生效后缓存写入会过滤私行 ECD；空缓存重建不得让名单缩水
+        tmp = tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8")
+        json.dump({"ecd_by_name": {}}, tmp)
+        tmp.close()
+        try:
+            obj = g.build(tmp.name, existing=old["ecds"])
+            self.assertEqual(set(obj["ecds"]), set(old["ecds"]))
+            self.assertEqual(obj["count"], old["count"])
+        finally:
+            os.unlink(tmp.name)
+        gen_src = self._read("daily/gen_private_ecd_list.py")
+        self.assertIn("--replace", gen_src)
+        self.assertIn("existing", gen_src)
+
+    def test_docs_and_guard_synced_e292(self):
+        import json
+        g = json.loads(self._read("tools/code_guard_marks.json"))
+        self.assertEqual(g["version"], "2026-12-18a50")
+        self.assertIn("v2026-12-18.24", self._read("抓取规则.md"))
+        self.assertIn("## E292", self._read("tools/BUG_REGRESSION.md"))
+        hist = self._read("历史Bug汇总与分析.md")
+        self.assertIn("260 条全过", hist)
+        self.assertIn("v2026-12-18.24", hist)
+        self.assertIn("E292Tests", g["protected"]["tools/test_nav_hardening.py"])
+        self.assertIn("private_ecd_list.json", g["protected"]["daily/nav_holdings_t1.py"])
 
 
 if __name__ == "__main__":

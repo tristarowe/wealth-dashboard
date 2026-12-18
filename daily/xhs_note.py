@@ -485,10 +485,12 @@ body{position:relative;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJ
 .today-tag{display:inline-block;background:var(--tag-bg);color:var(--tag-ink);font-size:var(--d-tag);font-weight:900;
   border-radius:5px;padding:1px 8px;letter-spacing:1px;line-height:1.2}
 /* E175：柔和卡片——细边框白卡 + 左侧细色条，阴影极轻 */
+/* E290（2026-12-18 用户规则，长期泳道布局）：卡片内容顶对齐（flex-start）→ 换行/单行产品首行对齐；
+   名称区固定两行高 → 单行产品下方留一行空白，保证产品名称、募集/成立日期水平线跨列对齐。 */
 .card{min-width:0;height:100%;background:var(--card-bg);border:1px solid var(--card-bd);border-radius:12px;
-  padding:13px 12px;border-left:5px solid var(--c);display:flex;flex-direction:column;justify-content:center;gap:8px;
+  padding:13px 12px;border-left:5px solid var(--c);display:flex;flex-direction:column;justify-content:flex-start;gap:8px;
   box-shadow:0 2px 6px rgba(20,50,80,.04)}
-/* E217 布局对齐：名称区固定两行高 → 各卡名称底部齐平；meta 两行 flex，label 定宽 → 日期横纵对齐。 */
+/* E217 布局对齐：名称区固定两行高 → 各卡名称底部齐平；meta 两行 flex，label 定宽 → 日期横纵对齐。E290 补充：顶对齐 + 单行下方留一行空白。 */
 .card .top{display:flex;align-items:flex-start;gap:6px;min-height:calc(var(--d-nm) * 2.72)}
 /* E170：A 清爽卡片——字号按列宽等比放大（--d-* 由渲染时按 2列×2.0 等档位注入） */
 .card .nm{flex:1;min-width:0;min-height:calc(var(--d-nm) * 2.72);font-size:var(--d-nm);font-weight:800;
@@ -533,9 +535,10 @@ body{position:relative;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJ
    让 6 行卡片 + 抢购攻略在 1080×1440 内完整显示，不再裁掉攻略底部。字号仍走 --d-* 保持可读。 */
 .lanes.compact{padding:10px 12px;gap:8px 12px}
 .lanes.compact .card{padding:8px 10px;gap:5px}
-/* E247：名称区改自适应单行高（原 2.3 倍行高把单行产品名撑成两行，名称下方留空一行）。
-   .card 本身 justify-content:center 会把「名称+日期」整体垂直居中，各卡视觉齐平且不留空行。 */
-.lanes.compact .card .top,.lanes.compact .card .nm{min-height:calc(var(--d-nm) * 1.35)}
+/* E290（2026-12-18 用户规则，长期泳道布局，撤销 E247 紧凑单行高）：
+   紧凑版名称区同样固定两行高 → 单行产品下方留一行空白，换行/单行产品首行对齐，
+   产品名称与募集/成立日期水平线对齐（.card 已改为 flex-start 顶对齐）。 */
+.lanes.compact .card .top,.lanes.compact .card .nm{min-height:calc(var(--d-nm) * 2.72)}
 .compact~.wm-slot{min-height:34px}
 .guide.compact{padding:10px 12px;gap:6px}
 .guide.compact h3{font-size:31px}
@@ -588,6 +591,54 @@ def scale_for_lanes(n_lanes):
         return LANE_SCALE_REF
     base = LANE_SCALE_REF * (LANE_SCALE_REF_N / n) ** LANE_SCALE_POW
     return round(max(0.5, LANE_SCALE_WIDE * base), 2)
+
+
+# E291（2026-12-18 用户规则，长期）：产品名称若仅最后一个字换行，逐级缩小字号压为单行呈现；
+# 名称区固定两行高不变（单行下方仍留一行空白），不影响 E290 的名称/日期对齐。
+FIT_ORPHAN_SCRIPT = """<script>
+(function(){
+  function lineInfo(el){
+    var node = el.firstChild;
+    if(!node || node.nodeType !== 3) return null;
+    var text = node.nodeValue || '';
+    if(!text.trim()) return null;
+    var r = document.createRange();
+    var lines = [], curTop = null, curText = '';
+    for(var i=0;i<text.length;i++){
+      r.setStart(node, i); r.setEnd(node, i+1);
+      var rect = r.getBoundingClientRect();
+      if(!rect || (rect.width===0 && rect.height===0)){ curText += text[i]; continue; }
+      var top = Math.round(rect.top);
+      if(curTop === null || Math.abs(top - curTop) > 1){
+        if(curTop !== null) lines.push(curText);
+        curTop = top; curText = text[i];
+      } else { curText += text[i]; }
+    }
+    if(curTop !== null) lines.push(curText);
+    return lines;
+  }
+  function fitOrphanNames(){
+    var els = document.querySelectorAll('.card .nm');
+    for(var k=0;k<els.length;k++){
+      var el = els[k];
+      var lines = lineInfo(el);
+      if(!lines || lines.length !== 2) continue;
+      if(lines[1].trim().length !== 1) continue;
+      var fs = parseFloat(getComputedStyle(el).fontSize) || 0;
+      var min = Math.round(fs * 0.78);
+      var cur = Math.round(fs);
+      while(cur > min){
+        cur -= 1;
+        el.style.fontSize = cur + 'px';
+        var now = lineInfo(el);
+        if(now && now.length === 1) break;
+      }
+    }
+  }
+  if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', fitOrphanNames);
+  else fitOrphanNames();
+})();
+</script>"""
 
 
 def render_html_page(lane_rows, date_cn, total_count, today="", scale_override=None, force_compact=None, compact_guide=None):
@@ -693,7 +744,7 @@ def render_html_page(lane_rows, date_cn, total_count, today="", scale_override=N
         + f'<div class="{warn_cls}">理财非存款 · 投资须谨慎 · 以产品说明书为准</div>'
         + '<div class="xhs-sign">From 美美吃上了</div>'
     )
-    return f"<!doctype html><html><head><meta charset=utf-8><style>{CSS}{vars_css}</style></head><body>{body}</body></html>"
+    return f"<!doctype html><html><head><meta charset=utf-8><style>{CSS}{vars_css}</style></head><body>{body}{FIT_ORPHAN_SCRIPT}</body></html>"
 
 
 def measure_bottom(doc):
