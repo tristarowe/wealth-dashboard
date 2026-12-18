@@ -127,7 +127,7 @@ window.REPORT_DATA = {
         0.0,
         1.0
       ],
-      "sourceName": "中国理财网"
+      "sourceName": "交银理财官网"
     },
     {
       "id": "p0157",
