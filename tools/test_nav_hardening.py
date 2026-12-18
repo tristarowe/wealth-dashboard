@@ -3314,7 +3314,7 @@ class E292Tests(unittest.TestCase):
     def test_docs_and_guard_synced_e292(self):
         import json
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertIn(g["version"], ("2026-12-18a50", "2026-12-18a51"))
+        self.assertRegex(g["version"], r"^2026-12-18a(5[0-9]|[6-9][0-9]|[1-9][0-9]{2,})$")
         self.assertIn("v2026-12-18.24", self._read("抓取规则.md"))
         self.assertIn("## E292", self._read("tools/BUG_REGRESSION.md"))
         hist = self._read("历史Bug汇总与分析.md")
@@ -3364,13 +3364,116 @@ class E293Tests(unittest.TestCase):
     def test_docs_and_guard_synced_e293(self):
         import json
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a51")
+        self.assertRegex(g["version"], r"^2026-12-18a(5[0-9]|[6-9][0-9]|[1-9][0-9]{2,})$")  # 版本戳须 >= a51（E294 起 a52）
         self.assertIn("E293", g["protected"][".github/workflows/bugcheck-cloud.yml"])
         self.assertIn('cron: "0 22 * * *"', g["protected"][".github/workflows/bugcheck-cloud.yml"])
         self.assertIn("E293", g["protected"]["每日任务SOP时间轴.html"])
         self.assertIn("E293Tests", g["protected"]["tools/test_nav_hardening.py"])
         self.assertIn("## E293", self._read("tools/BUG_REGRESSION.md"))
         self.assertIn("v2026-12-18.25", self._read("抓取规则.md"))
+
+
+class E294Tests(unittest.TestCase):
+    """E294：净值攻坚耗时 8.0→13.7min(+71%)——主因是每轮 138 次 NLC164 单产品兜底
+    串行 HTTP（全库 123 + 持仓 10 + 现金类 5）；改为并发预取 + 线程本地 Session。"""
+
+    @staticmethod
+    def _read(rel):
+        return (ROOT / rel).read_text(encoding="utf-8")
+
+    def test_prefetch_runs_concurrently_and_isolates_errors(self):
+        import sys, time as _t
+        sys.path.insert(0, str(ROOT / "daily"))
+        import nav_holdings_t1 as nh
+
+        calls = []
+        orig = nh.nlc164_fallback
+
+        def fake_fb(product, reg, bindings=None, ecd=None):
+            calls.append(ecd)
+            if ecd == "E5":
+                raise RuntimeError("boom")
+            _t.sleep(0.2)
+            return (("2026-12-17", 1.0), "mock")
+
+        try:
+            nh.nlc164_fallback = fake_fb
+            jobs = [((str(i), "E%d" % i), {"latestDate": "2026-12-16"}, str(i), "E%d" % i)
+                    for i in range(10)]
+            t0 = _t.time()
+            out = nh.prefetch_nlc164_fallbacks(jobs, {}, workers=5)
+            dt = _t.time() - t0
+            self.assertEqual(len(calls), 10)
+            self.assertEqual(len(out), 10)
+            self.assertLess(dt, 0.9, "10 条×0.2s 串行需 2s，并发 5 应 <0.9s")
+            self.assertEqual(out[("0", "E0")][0], ("2026-12-17", 1.0))
+            self.assertIsNone(out[("5", "E5")][0], "单条异常必须隔离为未命中")
+            self.assertIn("NLC164预取异常", out[("5", "E5")][1])
+        finally:
+            nh.nlc164_fallback = orig
+
+    def test_workers_env_clamped(self):
+        import os, sys
+        sys.path.insert(0, str(ROOT / "daily"))
+        import nav_holdings_t1 as nh
+        old = os.environ.get("NLC164_WORKERS")
+        try:
+            os.environ["NLC164_WORKERS"] = "99"
+            self.assertEqual(nh.nlc164_prefetch_workers(), 8)
+            os.environ["NLC164_WORKERS"] = "0"
+            self.assertEqual(nh.nlc164_prefetch_workers(), 1)
+            os.environ["NLC164_WORKERS"] = "abc"
+            self.assertEqual(nh.nlc164_prefetch_workers(), 6)
+            os.environ.pop("NLC164_WORKERS", None)
+            self.assertEqual(nh.nlc164_prefetch_workers(), 6)
+        finally:
+            if old is None:
+                os.environ.pop("NLC164_WORKERS", None)
+            else:
+                os.environ["NLC164_WORKERS"] = old
+
+    def test_both_loops_reuse_prefetched_fallback(self):
+        src = self._read("daily/nav_holdings_t1.py")
+        self.assertIn("def prefetch_nlc164_fallbacks(", src)
+        self.assertGreaterEqual(src.count("nlc164_prefetched.get("), 2,
+                                "持仓循环与全库循环都要优先复用并发预取结果")
+        self.assertIn("NLC164_WORKERS", src)
+        self.assertIn("[E294 计时]", src)
+        holds_seg = src.split("for pid, reg, _prod in holds")[-1].split("全库扩展扫描（--all）")[0]
+        self.assertIn("nlc164_fallback(", holds_seg, "E220 持仓 NLC164 兜底不得丢失")
+
+    def test_ccb_client_thread_local(self):
+        import sys, threading
+        sys.path.insert(0, str(ROOT / "daily"))
+        src = self._read("daily/sources/ccb.py")
+        self.assertIn("threading.local", src)
+        self.assertIn("def _get_client(", src)
+        from sources import ccb
+        got = {}
+
+        def grab(tag):
+            got[tag] = (ccb._get_client(), ccb._get_client())
+
+        t1 = threading.Thread(target=grab, args=("a",))
+        t2 = threading.Thread(target=grab, args=("b",))
+        t1.start(); t2.start(); t1.join(); t2.join()
+        self.assertIs(got["a"][0], got["a"][1], "同线程复用同一客户端")
+        self.assertIsNot(got["a"][0], got["b"][0], "不同线程必须各用独立 Session")
+
+    def test_docs_and_guard_synced_e294(self):
+        import json
+        g = json.loads(self._read("tools/code_guard_marks.json"))
+        self.assertRegex(g["version"], r"^2026-12-18a(5[2-9]|[6-9][0-9]|[1-9][0-9]{2,})$")
+        self.assertIn("E294", g["protected"]["daily/nav_holdings_t1.py"])
+        self.assertIn("prefetch_nlc164_fallbacks", g["protected"]["daily/nav_holdings_t1.py"])
+        self.assertIn("E294", g["protected"]["daily/sources/ccb.py"])
+        self.assertIn("E294Tests", g["protected"]["tools/test_nav_hardening.py"])
+        self.assertIn("## E294", self._read("tools/BUG_REGRESSION.md"))
+        self.assertIn("v2026-12-18.26", self._read("抓取规则.md"))
+        self.assertIn("## 57.", self._read("daily/NAV_RULES.md"))
+        hist = self._read("历史Bug汇总与分析.md")
+        self.assertRegex(hist, r"\*\*[0-9]+ 条全过\*\*")
+        self.assertIn("v2026-12-18.26", hist)
 
 
 if __name__ == "__main__":

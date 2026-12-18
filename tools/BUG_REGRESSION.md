@@ -1616,3 +1616,14 @@
 - **修复（`.github/workflows/bugcheck-cloud.yml`）**：在 `on.schedule` 新增 `cron: "0 22 * * *"`（UTC 22:00 = 北京 06:00）作为主轮，保留原 `cron: "0 1 * * *"`（北京 09:00）兜底；两轮靠 `has_sent_today("bugcheck")` 按日期去重——06:00 发了则 09:00 与 07:43 首轮静默跳过排查报告那条（收益长图/新品预告仍照常走微信），06:00 若遇 GitHub cron 丢事件则由 09:00 补跑，不重复、不断档。
 - **验证**：`check_sop_sync.py` 抽取到 workflow 时间点含 06:00 且 SOP 图 `data-bjt="06:00"` 已覆盖；`check_workflow_config.py` 四条 workflow concurrency 合法；回归新增 E293Tests 5 条。
 - **勿回退**：① 不得删除 06:00 主轮 cron 或改成 09:00 之后；② 必须保留 09:00 兜底轮；③ 两轮的去重依赖 `cloud_bugcheck.py` 与 `notify.py` 各自的 `has_sent_today("bugcheck")`，不得摘除；④ 回归 260→265 条、守卫 a51 不得减少。本轮按用户要求推进落地。
+
+## E294（2026-12-18）：净值攻坚耗时 8.0→13.7min(+71%) 优化——NLC164 兜底并发预取
+
+- **用户诉求**：「净值攻坚耗时反而涨了 71%，是什么原因，看看能不能压回 9 分钟以内。」
+- **证据**：12-18 10:38 主轮（run 50210940010）净值攻坚 824s，09:00 轮 672s，08:05 轮 603s（12-17 09:15 约 8.0min）。静态拆解（用 12-18 本地 NLC165 缓存 + 库/交易/绑定/别名/ccb_map 复算）：`--all` 每轮 NLC164 单产品兜底共 138 次——全库 123 只（`ecd not in nlc_by_ecd`，与库内 ecd 未入 NLC165 的产品数完全一致）+ 持仓 10 次（重复 reg 去重后 8 个唯一键）+ 现金类 5 次；全库 128 次中 112 次库内 `latestDate` 已到 T-1（12-17），持仓 10 次中 7 次已到 T-1，仍每次串行 HTTP。CI runner 访问建行单次约 1~4s、偶发 30s 超时，138 次串行即 8~10min，是耗时上涨主因；NLC165 267 页（4 并发）+ 中邮 60 页本地实测仅 41.3s + 27.0s。
+- **修复**：
+  1. `daily/sources/ccb.py`：全局 `_client` 改线程本地 `_local = threading.local()` + `_get_client()`，每线程独立 `_Client()`（Session/NHY000 会话），`fetch()` 用本线程客户端；避免并发共享 `requests.Session` 竞态；
+  2. `daily/nav_holdings_t1.py`：新增 `nlc164_prefetch_workers()`（`NLC164_WORKERS` 环境变量，默认 6，clamp 1~8）与 `prefetch_nlc164_fallbacks(jobs, bindings=None, workers=None)`（`ThreadPoolExecutor` 并发、按 `(reg, ecd)` 输出、单条异常隔离为 `(None, "NLC164预取异常:...")`）；`main()` 在 `pull_psbc` 之后、持仓循环之前构建 `fb_jobs`（持仓仅 NLC165 ECD/名称命中未达 T-1 的 + `--all` 全库 `ecd not in nlc_by_ecd` 的，按 `(reg, ecd)` 去重）一次性并发预取为 `nlc164_prefetched`；持仓循环与全库循环均改为 `nlc164_prefetched.get((str(reg), str(ecd))) or nlc164_fallback(...)`，未覆盖键回落原串行调用；NLC164 校验口径（`implied_jump_ok` ±5%/±10.5 万份、占位、只接受比库内新）与命中判定完全不变；
+  3. 新增 `[E294 计时]` 日志：NLC165 全量、中邮列表（页数与耗时）、NLC164 并发预取只数/workers/耗时、持仓循环、全库扩展，便于后续 CI 日志直接定位耗时。
+- **验证**：本地 `python daily/nav_holdings_t1.py --dry-run --all --gap 0.15 --psbc-pages 60`：NLC165 全量 41.3s、中邮 491 只 27.0s、NLC164 并发预取 131 只（workers=6）4.2s、持仓循环 19 只 0.0s、全库扩展 6.5s，`DRY-RUN：将更新 0 只`（库内已到 12-17，口径未变）；T-1 覆盖 16/19 与改前一致。单测 mock 10 条×0.2s 并发 5 workers 实测 0.52s（串行需 2s）。`test_nav_hardening.py` 265→270 条全过；守卫 a51→a52。预计 CI 净值攻坚从 10~13.7min 压到约 3~5min（NLC165 ~1min + 中邮 ~1min + 预取 ~0.5~1.5min + 全库收尾 ~0.5min），回到 9min 内。
+- **勿回退**：① 不得把 `prefetch_nlc164_fallbacks` 改回串行；② 不得删除持仓/全库两处 `nlc164_prefetched.get(` 复用或移除 `nlc164_fallback` 兜底；③ `sources/ccb.py` 不得改回全局单 Session；④ 不得改变 NLC164 校验口径；⑤ 回归 270 条（E294 5 条）、守卫 a52 不得减少。本轮按用户要求落地。

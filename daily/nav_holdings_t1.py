@@ -782,6 +782,50 @@ def nlc164_fallback(product, reg, bindings=None, start=None, end=None, ecd=None)
     return (d, nav), "建行NLC164单价(%s/%s)" % (mkt, sale)
 
 
+# E294（2026-12-18）：NLC164 单产品兜底并发预取。
+# 净值攻坚每轮要对「不在 NLC165 展示子集但已绑唯一源 ECD」的产品逐个调 NLC164：
+# 12-18 实测 138 次（全库 123 + 持仓 10 + 现金类 5），全部串行 HTTP，是耗时从
+# 8.0min 涨到 13.7min 的主因。改为先并发预取（线程本地 Session），结果按
+# (reg, ecd) 缓存给持仓/全库两个循环复用，不改变任何校验口径。
+def nlc164_prefetch_workers():
+    try:
+        n = int(os.environ.get("NLC164_WORKERS", "6") or 6)
+    except ValueError:
+        n = 6
+    return max(1, min(8, n))
+
+
+def prefetch_nlc164_fallbacks(jobs, bindings=None, workers=None):
+    """E294：并发预取 NLC164 兜底。
+
+    jobs: [(key, product, reg, ecd)]；返回 {key: (hit, src)}。
+    单条异常只影响该条（记为未命中），不影响其它并发任务。
+    """
+    out = {}
+    if not jobs:
+        return out
+    if workers is None:
+        workers = nlc164_prefetch_workers()
+
+    def _run(job):
+        key, product, reg, ecd = job
+        try:
+            return key, nlc164_fallback(product, str(reg), bindings, ecd=ecd)
+        except Exception as exc:
+            return key, (None, "NLC164预取异常:%s" % str(exc)[:80])
+
+    if workers <= 1 or len(jobs) <= 1:
+        for job in jobs:
+            k, r = _run(job)
+            out[k] = r
+        return out
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max_workers=min(workers, len(jobs))) as ex:
+        for k, r in ex.map(_run, jobs):
+            out[k] = r
+    return out
+
+
 def holding_regcodes():
     """交易记录里所有出现过的 pid → regCode（去重）"""
     tx, _ = load_js_var(TX_JS, "TRANSACTIONS")
@@ -1624,7 +1668,9 @@ def main():
         print("唯一源审计候选 %d 只（未绑定且已成立），开始审计..." % len(audit_cands), flush=True)
 
     print("抓取建行官网 NLC165 全量...", flush=True)
+    _t_phase = time.time()
     nlc_by_name, nlc_by_ecd = pull_nlc165(a.gap)
+    print("  [E294 计时] NLC165 全量 %.1fs" % (time.time() - _t_phase), flush=True)
     # E207 硬门禁：错误页/页大小变更/索引过少都必须非零退出，绝不允许「抓 0 条但退出 0」
     # 让 CI 误判成功、数据静默停在 T-2（E205 事故模式）。
     if not NLC165_HEALTH.get("healthy"):
@@ -1687,8 +1733,50 @@ def main():
     psbc = {}
     if a.psbc_pages:
         print("抓取中邮理财官网列表（%d 页）..." % a.psbc_pages, flush=True)
+        _t_phase = time.time()
         psbc = pull_psbc(a.gap, a.psbc_pages)
-        print("  中邮列表有效净值 %d 只" % len(psbc), flush=True)
+        print("  中邮列表有效净值 %d 只（[E294 计时] %.1fs）" %
+              (len(psbc), time.time() - _t_phase), flush=True)
+
+    # E294：先并发预取 NLC164 兜底（持仓 + 全库），把百余次串行 HTTP 压成并发；
+    # 两个循环里优先用预取结果，未覆盖到的键回落原串行调用（校验口径完全不变）。
+    _t_phase = time.time()
+    fb_jobs = []
+    fb_seen = set()
+    for pid, reg, _prod in holds:
+        prod = byid.get(pid)
+        if prod is None:
+            continue
+        ecd = ecd_reg.get(str(reg)) or (alias.get(str(reg)) or {}).get("ecd") or cmap.get(str(reg))
+        if not ecd:
+            continue
+        h_ecd = nlc_by_ecd.get(ecd)
+        h_nm = lookup_nlc(nlc_by_name, prod.get("name"))
+        if (h_ecd and h_ecd[0] >= (t1 or "9999")) or (h_nm and h_nm[0] >= (t1 or "9999")):
+            continue  # NLC165 已给到 T-1，无需兜底
+        key = (str(reg), str(ecd))
+        if key not in fb_seen:
+            fb_seen.add(key)
+            fb_jobs.append((key, prod, str(reg), str(ecd)))
+    if a.all:
+        hold_pids_pre = set(pid for pid, _, _ in holds)
+        for x in lib_items:
+            pid = x.get("id")
+            if not pid or pid in hold_pids_pre or pid in data_pids:
+                continue
+            reg = str(x.get("regCode") or "")
+            if reg in cash_nav:
+                continue
+            ecd = ecd_reg.get(reg) or (alias.get(reg) or {}).get("ecd") or cmap.get(reg)
+            if not ecd or ecd in nlc_by_ecd:
+                continue  # 命中 NLC165 ECD 的不会走 NLC164 兜底
+            key = (reg, str(ecd))
+            if key not in fb_seen:
+                fb_seen.add(key)
+                fb_jobs.append((key, x, reg, str(ecd)))
+    nlc164_prefetched = prefetch_nlc164_fallbacks(fb_jobs, ecd_bindings)
+    print("  [E294 计时] NLC164 兜底并发预取 %d 只（workers=%d）%.1fs" %
+          (len(fb_jobs), nlc164_prefetch_workers(), time.time() - _t_phase), flush=True)
 
     # 中国理财网兜底：按需加载（延迟 import，避免在 dry-run/无依赖环境失败）
     nav_bulk = None
@@ -1698,6 +1786,7 @@ def main():
     # 否则只有打底、没有其他净值更新时 save() 不会被调用，打底首点根本写不进文件，
     # 次日又重复打底。changed_data 上面已初始化为 False，这里只初始化汇总表。
     t1_report = []  # (pid, short, best_date, reached, src) 供末尾汇总
+    _t_phase = time.time()
     for pid, reg, _prod in holds:
         # 关键：必须取自主函数 load 的 byid，apply_point 的修改才会被 save 写回
         prod = byid.get(pid)
@@ -1738,7 +1827,8 @@ def main():
         # 建行 APP（NLC164）已披露 T-1；E219 只在 --all 全库循环接了 fallback，
         # 持仓循环漏接导致这批产品仍停 12-11。此处补齐，官网优先于理财网。
         if ecd and not any(c[0] >= (t1 or "9999") for c in candidates):
-            fb, fsrc = nlc164_fallback(prod, str(reg), ecd_bindings, ecd=ecd)
+            fb, fsrc = nlc164_prefetched.get((str(reg), str(ecd))) or nlc164_fallback(
+                prod, str(reg), ecd_bindings, ecd=ecd)
             if fb:
                 candidates.append((fb[0], fb[1], fsrc))
         # 路径 4：上面没取到 T-1 就补中国理财网主源（官网优先，理财网仅兜底）
@@ -1798,12 +1888,14 @@ def main():
         print("  %-18s %-28s %s -> %s  nav=%s  [%s]" %
               (pid, short, before[pid] or "-", date, nav, src), flush=True)
 
+    print("  [E294 计时] 持仓循环 %d 只 %.1fs" % (len(holds), time.time() - _t_phase), flush=True)
     # ---- 全库扩展（--all）：用同一份 NLC165 索引补非持仓产品的滞后净值 ----
     # 防护比持仓更严：只接受精确名称/ECD 命中（不用 contains 兜底，防"7号"错配"27号"），
     # 只接受真实且同量级的净值（NLC165 对现金类给 nav=1.0 占位，直接写入会污染 per10k）。
     all_changed = 0
     if a.all:
         print("\n=== 全库扩展扫描（--all）：非持仓产品 NLC165 精确匹配 ===", flush=True)
+        _t_phase = time.time()
         hold_pids = set(pid for pid, _, _ in holds)
         # 交银官网兜底：NLC165 未收录/持平的产品（如灵动慧利132/133号）官网已披露更新
         bocom_idx = pull_bocom_index(BOCOM_FUNDCODES.values())
@@ -1905,7 +1997,8 @@ def main():
             # 接口兜底。177号/286号等不在 NLC165 列表，但 NLC164 能取到完整序列；
             # 此前只把它用于现金类，导致这类产品被误判「源端取不到」。
             if hit is None and ecd:
-                fb, fsrc = nlc164_fallback(x, reg, ecd_bindings, ecd=ecd)
+                fb, fsrc = nlc164_prefetched.get((str(reg), str(ecd))) or nlc164_fallback(
+                    x, reg, ecd_bindings, ecd=ecd)
                 if fb:
                     hit = fb
                     src = fsrc
@@ -1953,7 +2046,8 @@ def main():
             print("  %-18s %-22s %s -> %s  nav=%s  [%s]" %
                   (pid, (x.get("short") or "")[:22], cur or "-", hit[0], nnav, src),
                   flush=True)
-        print("全库扩展：将更新 %d 只非持仓产品" % all_changed, flush=True)
+        print("全库扩展：将更新 %d 只非持仓产品（[E294 计时] %.1fs）" %
+              (all_changed, time.time() - _t_phase), flush=True)
         changed += all_changed
     else:
         print("\n（未启用 --all，跳过全库非持仓产品；加 --all 扩展）", flush=True)

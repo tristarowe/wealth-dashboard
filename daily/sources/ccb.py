@@ -1,4 +1,5 @@
 """建设银行代销理财产品净值（NLC164 接口，含建信理财与贝莱德建信）。"""
+import threading
 from datetime import datetime
 
 import requests
@@ -69,14 +70,22 @@ class _Client:
         return rows
 
 
-_client = None
+# E294（2026-12-18）：线程本地客户端。净值攻坚把 NLC164 单产品兜底改为并发预取后，
+# 每个线程独立 Session / NHY000 会话，避免多线程共享 requests.Session 的竞态。
+_local = threading.local()
+
+
+def _get_client():
+    c = getattr(_local, "client", None)
+    if c is None:
+        c = _Client()
+        _local.client = c
+    return c
 
 
 def fetch(params, start, end):
-    global _client
-    if _client is None:
-        _client = _Client()
-    rows = _client.history(
+    client = _get_client()
+    rows = client.history(
         params["ecd"], params["mkt"], params.get("sale", "005"), start, end
     )
     return [r for r in rows if start <= r["date"] <= end]

@@ -663,3 +663,14 @@ ecd_registry.json 唯一源注册表  >  reg_alias.json 别名  >  ccb_map.json 
 - **实现**：`nav_holdings_t1.is_private_share_ecd(ecd, name=None)` 改为名单命中或名称含私行字样才 True；新增 `is_private_share_name(name)`；`merge_page` 传 `Fnd_Nm` 实时兜底抓新增私行份额；缓存过滤 `_nlc165_cache_apply` 与候选生成（cw_ecd/boc_ecd/ecd_discover/inception_fingerprint_bind）继续调用新判定。
 - **结果**：11 只信银公开 B 份额（库内名=…理财产品/房贷专享）不再被误删；注册表 176 条绑定中真私行 ECD=0，无需改绑。
 - **勿回退**：不得恢复按 B 字母判定（`_PRIVATE_SHARE_RE`）、不得把渠道专享字样当私行、私行名单文件不得删；回归 260 条（E292 4 条）与守卫 a50 不得减少。
+
+## 57. 净值攻坚耗时优化：NLC164 兜底并发预取（E294，2026-12-18）
+
+- **现象**：净值攻坚（`daily-fetch.yml` 的 `timeout 900 python daily/nav_holdings_t1.py --all --gap 0.15 --psbc-pages 60`）12-17 09:15 约 8.0min → 12-18 10:38 约 13.7min（+71%）。
+- **根因**：`--all` 每轮对「不在 NLC165 展示子集、但已绑唯一源 ECD」的产品逐个**串行**调用 `nlc164_fallback`（NLC164 单产品 HTTP）。12-18 实测 138 次：全库 123 只（`ecd not in nlc_by_ecd`）+ 持仓 10 次（其中 7 次库内已到 T-1）+ 现金类 5 次；全库 112/128 已到 T-1 仍每轮重拉。CI 从美国 runner 串行访问建行单次约 1~4s、偶发 30s 超时，合计吃掉 8~10min，是耗时上涨主因（NLC165 全量、中邮 60 页、交银索引不是瓶颈）。
+- **修复**：
+  1. `daily/sources/ccb.py` 客户端改**线程本地**（`threading.local()` + `_get_client()`），每线程独立 Session / NHY000 会话，避免并发共享 `requests.Session` 竞态；
+  2. `daily/nav_holdings_t1.py` 新增 `nlc164_prefetch_workers()`（环境变量 `NLC164_WORKERS`，默认 6，范围 1~8）与 `prefetch_nlc164_fallbacks()`（`ThreadPoolExecutor` 并发，单条异常隔离为未命中）；`main()` 在持仓/全库循环前一次性预取（持仓仅 NLC165 未达 T-1 的 + 全库 `ecd not in nlc_by_ecd` 的，按 `(reg, ecd)` 去重缓存）；两个循环优先读 `nlc164_prefetched.get((reg, ecd))`，未覆盖键回落原串行 `nlc164_fallback`，校验口径（±5% 量级 / ±10.5 万份 / 占位 / 仅接受比库内新）完全不变；
+  3. 日志新增 `[E294 计时]` 分段耗时（NLC165 全量 / 中邮列表 / NLC164 并发预取 / 持仓循环 / 全库循环），后续 CI 日志可直接定位耗时。
+- **验证**：本地 dry-run `--dry-run --all --gap 0.15 --psbc-pages 60` 实测：NLC165 全量 41.3s、中邮 60 页 27.0s、NLC164 并发预取 131 只（workers=6）**4.2s**（串行需 40~80s 本地 / CI 数百秒）、持仓循环 0.0s、全库扩展 6.5s，DRY-RUN 更新 0 只（库内已到 12-17）口径无变化；单测 10 条×0.2s mock 并发 5 workers <0.9s（串行需 2s）；回归 265→270 条全过、守卫 a51→a52。
+- **勿回退**：不得把 `prefetch_nlc164_fallbacks` 改回串行、不得删除两个循环的 `nlc164_prefetched.get(` 复用、不得把 `sources/ccb.py` 改回全局单 Session、不得改变 NLC164 校验口径；回归 270 条（E294 5 条）与守卫 a52 不得减少。

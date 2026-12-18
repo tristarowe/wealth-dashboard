@@ -1213,7 +1213,16 @@
       "private_ecd_list.json",
       "def is_private_share_name",
       "if ecd and is_private_share_ecd(ecd, x.get(\"Fnd_Nm\")):",
-      "_PRIVATE_WORDS"
+      "_PRIVATE_WORDS",
+      "E294",
+      "prefetch_nlc164_fallbacks",
+      "NLC164_WORKERS",
+      "nlc164_prefetched.get("
+    ],
+    "daily/sources/ccb.py": [
+      "E294",
+      "threading.local",
+      "def _get_client("
     ],
     "daily/sync_nav_data.py": [],
     "daily/backfill_byname.py": [],
@@ -2443,7 +2452,8 @@
       "E290Tests",
       "E291Tests",
       "E292Tests",
-      "E293Tests"
+      "E293Tests",
+      "E294Tests"
     ],
     "daily/manual_nav_overrides.json": [
       "E210 官方截图人工核实净值覆盖表",
