@@ -118,6 +118,8 @@ def main():
                     help="优先补无净值的新品(empty)还是落后产品(lag)")
     ap.add_argument("--retry-days", type=int, default=3,
                     help="无净值产品抓空后多少天内不再重试，避免浪费限频额度")
+    ap.add_argument("--allow-cw", action="store_true",
+                    help="E284：手动启用中国理财网轮换（默认停用，仅应急）")
     a = ap.parse_args()
 
     # 中银官网接口免登录、不限频，先补中银，省下中国理财网的限频额度
@@ -126,6 +128,17 @@ def main():
         boc_ok = nav_boc.run(limit=20, delay=0.8)
     except Exception as exc:
         print("中银官网补抓跳过：%s" % str(exc)[:120], flush=True)
+
+    if not a.allow_cw:
+        print("E284：默认停用中国理财网轮换（--allow-cw 可手动应急），仅保留中银官网补抓", flush=True)
+        if boc_ok:
+            try:
+                import sync_nav_data
+                sync_nav_data.sync_files(write=True)
+            except Exception as exc:
+                print("data.js 净值同步跳过：%s" % str(exc)[:120], flush=True)
+            commit([promo.LIB_JS, promo.LIB_JSON], "data: 中银官网补抓净值")
+        return 0
 
     lib = promo.load_json(promo.LIB_JSON, {"items": []})
     items = lib.get("items") or []

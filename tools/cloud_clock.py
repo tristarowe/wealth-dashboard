@@ -71,7 +71,11 @@ API = "https://api.github.com/repos/%s/actions/workflows/%s" % (REPO, WF)
 CRON_URL = API + "/dispatches"
 API_BASE = "https://api.github.com/repos/%s/actions/workflows" % REPO
 
-# 早间净值载荷（E134/E135，保持原样）
+# 早间净值载荷（E134/E135）
+# E284（2026-12-18）：CJC-MORNING-1 提前到 07:58 并带 wait_for_nav=true——
+# 早于 08:00 挂号占位，daily-fetch 内部守卫循环到 ≥08:00:00 再抓；
+# 07:58 轮完成推送后，09:00 的 CJC-MORNING-2 会被 workflow 白天幂等闸门秒退。
+PAYLOAD_MORNING1 = {"ref": "main", "inputs": {"skip_push": "false", "wait_for_nav": "true"}}
 PAYLOAD = {"ref": "main", "inputs": {"skip_push": "false", "wait_for_nav": "false"}}
 # 新品哨兵载荷（E262）：正常监测、真推送；不要 init_baseline=true（会重建基线不推送）
 PAYLOAD_NEWPROD = {"ref": "main", "inputs": {"init_baseline": "false", "dry_run": "false"}}
@@ -89,11 +93,11 @@ PAYLOAD_BUGCHECK = {"ref": "main"}
 # 新品三时段 11:10/14:40/17:40 落在 E260 watchdog 窗口起点之后（11:05/14:35/17:35），
 # 让 watchdog 查到已有 run 而跳过；小时看门狗 :35 错开 GitHub 原生 nav-ccb 的 :37。
 JOBS = [
-    dict(name="CJC-MORNING-1", cron="05 08 * * *", bjt="08:05",
-         role="早间净值主触发（推送约 08:26–08:46，E134/E135 原有）",
-         wf=WF, payload=PAYLOAD),
+    dict(name="CJC-MORNING-1", cron="58 7 * * *", bjt="07:58",
+         role="早间净值主触发（07:58 挂号，wait_for_nav=true 等到 08:00 再抓；E284）",
+         wf=WF, payload=PAYLOAD_MORNING1),
     dict(name="CJC-MORNING-2", cron="00 09 * * *", bjt="09:00",
-         role="早间净值兜底（主 job 最坏 08:50 结束，留 10 分钟余量，E134/E135 原有）",
+         role="早间净值兜底（主轮已推送则被白天幂等闸门秒退；E284）",
          wf=WF, payload=PAYLOAD),
     dict(name="CJC-NEWPROD-1", cron="10 11 * * *", bjt="11:10",
          role="新品哨兵上午时段（覆盖上午发布；dispatch newprod-watch.yml，E262）",

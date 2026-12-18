@@ -1884,9 +1884,10 @@ class E270SopSyncTests(unittest.TestCase):
         self.assertEqual(self.c.utc_cron_to_bjt("0", "19"), "03:00")
 
     def test_E270_detects_missing_time(self):
-        """图里缺一个配置时间点应被检出。"""
+        """图里缺一个配置时间点应被检出（E284：外部主投改 07:58、看门狗窗口 08:10）。"""
         text = self._src("每日任务SOP时间轴.html")
-        self.assertIn('data-bjt="08:05"', text)
+        self.assertIn('data-bjt="07:58"', text)
+        self.assertIn('data-bjt="08:10-11:59"', text)
         self.assertIn('data-bjt="21:55"', text)
         self.assertIn('data-bjt="11:10"', text)
 
@@ -2264,9 +2265,9 @@ class E280RuntimeOptimizationTests(unittest.TestCase):
 
     def test_workflow_gap_autofix_single_360_budget8(self):
         df = self._wf()
-        self.assertIn("timeout 360 python daily/nav_gap_autofix.py --gap 0.15 --psbc-pages 60 "
-                      "--cw-max 8 --cw-gap 2", df,
-                      "E280：T-2 查漏降为单次 360s + 理财网预算 8 只/间隔 2s")
+        self.assertIn("timeout 360 python daily/nav_gap_autofix.py --gap 0.15 --psbc-pages 60", df,
+                      "E284：T-2 查漏单次 360s；理财网兜底默认关闭（--cw-max 默认 0）")
+        self.assertNotIn("--cw-max 8 --cw-gap 2", df)
         self.assertNotIn("--cw-max 30 --cw-gap 5", df)
         self.assertNotIn("timeout 600 python daily/nav_gap_autofix.py", df)
         seg = df[df.index("T-2 自动查漏补缺"):df.index("抓取净值并更新数据")]
@@ -2376,6 +2377,7 @@ class E280FetchDataChinawealthCircuitBreakerTests(unittest.TestCase):
     def test_captcha_blocks_retry_and_skips_remaining(self):
         from unittest import mock
         fd = self._fd()
+        fd._ALLOW_CW = True  # E284：默认关闭，这里显式开启以验证熔断逻辑仍有效
         calls = []
 
         def fake_fetch(adapter, params, start, end):
@@ -2395,6 +2397,7 @@ class E280FetchDataChinawealthCircuitBreakerTests(unittest.TestCase):
     def test_non_captcha_retries_once(self):
         from unittest import mock
         fd = self._fd()
+        fd._ALLOW_CW = True  # E284：默认关闭，这里显式开启以验证重试逻辑仍有效
         calls = []
 
         def fake_fetch(adapter, params, start, end):
@@ -2630,6 +2633,148 @@ class E283RuntimeOptimizationTests(unittest.TestCase):
     def test_fingerprint_bind_early_exit_before_pull(self):
         src = self._read("daily/inception_fingerprint_bind.py")
         self.assertLess(src.index("if not targets:"), src.index("nh.pull_nlc165(0.05)"))
+
+
+class E284Tests(unittest.TestCase):
+    """E284：停用中国理财网净值兜底 + 调度根治 + 基准轮瘦身并撤自动极速。"""
+
+    @staticmethod
+    def _read(rel):
+        return (ROOT / rel).read_text(encoding="utf-8", errors="ignore")
+
+    def test_fetch_data_allow_cw_default_off(self):
+        src = self._read("daily/fetch_data.py")
+        self.assertIn("_ALLOW_CW = False", src)
+        self.assertIn('"--allow-cw" in sys.argv', src)
+        self.assertIn("[E284] 中国理财网兜底已停用", src)
+        self.assertLess(src.index("if not _ALLOW_CW:"), src.index("if _CW_BLOCKED:"))
+
+    def test_sources_config_p2218_ccb(self):
+        import json
+        cfg = json.loads(self._read("daily/sources_config.json"))
+        chain = cfg.get("p2218") or []
+        self.assertEqual(chain[0]["adapter"], "ccb")
+        self.assertEqual(chain[0]["params"]["ecd"], "AF266423B00000000")
+        self.assertEqual(chain[0]["params"]["mkt"], "0YZX")
+        self.assertEqual(chain[0]["params"]["sale"], "005")
+        self.assertEqual(cfg.get("p1090"), [])
+        self.assertEqual(cfg["p2150"][0]["adapter"], "bocom")
+
+    def test_nav_rotate_allow_cw_default_off(self):
+        src = self._read("daily/nav_rotate.py")
+        self.assertIn("--allow-cw", src)
+        self.assertIn("E284：默认停用中国理财网轮换", src)
+        self.assertLess(src.index("if not a.allow_cw:"), src.index("lib = promo.load_json"))
+
+    def test_nav_gap_autofix_cw_max_default_zero(self):
+        src = self._read("daily/nav_gap_autofix.py")
+        self.assertIn("E284：中国理财网兜底默认关闭", src)
+        self.assertIn('"--cw-max", type=int, default=0', src)
+        self.assertNotIn('"--cw-max", type=int, default=30', src)
+        wf = self._read(".github/workflows/daily-fetch.yml")
+        self.assertNotIn("--cw-max 8 --cw-gap 2", wf)
+        self.assertIn("timeout 360 python daily/nav_gap_autofix.py --gap 0.15 --psbc-pages 60", wf)
+
+    def test_promote_newproducts_official_sources_only(self):
+        src = self._read("daily/promote_newproducts.py")
+        self.assertIn("def fetch_nav(reg, tries=3, product=None)", src)
+        self.assertNotIn("nav_bulk.fetch(reg)", src)
+        self.assertNotIn('sources.fetch("chinawealth"', src)
+        self.assertIn('sources.fetch("ccb"', src)
+        self.assertIn("E284：官方源优先抓净值", src)
+        seg = src[src.index("def meta_risk"):src.index("def meta_risk") + 260]
+        self.assertIn('return ""', seg)
+        self.assertNotIn("LAST_META", seg)
+
+    def test_promote_newproducts_fetch_order(self):
+        src = self._read("daily/promote_newproducts.py")
+        seg = src[src.index("def fetch_nav"):]
+        order = ["rows = _rows_from_sites(x)", "rows = _rows_from_ccb_chart(x)",
+                 "rows = _rows_from_boc(x)", "rows = _rows_from_ccb_ecd(reg, x)"]
+        pos = [seg.index(k) for k in order]
+        self.assertEqual(pos, sorted(pos), "官方源优先级：nav_sites→建信chart→中银→ccb ECD")
+
+    def test_workflow_guard_loop_no_truncation(self):
+        wf = self._read(".github/workflows/daily-fetch.yml")
+        self.assertIn("while True:", wf)
+        self.assertIn("min(30, remain)", wf)
+        self.assertNotIn("secs = int((target - now).total_seconds())", wf)
+
+    def test_workflow_no_auto_fast(self):
+        wf = self._read(".github/workflows/daily-fetch.yml")
+        self.assertNotIn("fast = 'true' if bj.hour == 8 else 'false'", wf)
+        self.assertIn("默认全天加固（E284 已撤自动极速）", wf)
+
+    def test_workflow_cron_pruned(self):
+        wf = self._read(".github/workflows/daily-fetch.yml")
+        self.assertNotIn('cron: "15 0 * * *"', wf)
+        self.assertNotIn('cron: "35 0 * * *"', wf)
+        self.assertIn('cron: "30 23 * * *"', wf)
+        self.assertIn('cron: "50 13 * * *"', wf)
+
+    def test_workflow_gate_job_idempotent(self):
+        wf = self._read(".github/workflows/daily-fetch.yml")
+        self.assertIn("gate:", wf)
+        self.assertIn("needs: gate", wf)
+        self.assertIn("if: needs.gate.outputs.skip != 'true'", wf)
+        self.assertIn("push_once.has_sent_today('income')", wf)
+        self.assertIn("6 <= bj.hour < 18", wf)
+
+    def test_cloud_clock_morning1_0758_wait_for_nav(self):
+        src = self._read("tools/cloud_clock.py")
+        self.assertIn('cron="58 7 * * *"', src)
+        self.assertIn('bjt="07:58"', src)
+        self.assertIn("PAYLOAD_MORNING1", src)
+        self.assertIn('"wait_for_nav": "true"', src)
+        self.assertIn('cron="00 09 * * *"', src)
+
+    def test_watchdog_window_0810_threshold_0700(self):
+        src = self._read("daily/morning_watchdog.py")
+        self.assertIn("WINDOW_START = 8", src)
+        self.assertIn("WINDOW_START_MIN = 10", src)
+        self.assertIn('("daily-fetch.yml", 7,', src)
+
+    def test_hourly_morning_yield_keeps_watchdogs(self):
+        for rel, n_if in ((".github/workflows/nav-rotate.yml", 1),
+                          (".github/workflows/nav-ccb.yml", 3)):
+            wf = self._read(rel)
+            self.assertIn("早间让路守卫（E284", wf)
+            self.assertEqual(wf.count("steps.guard.outputs.skip != 'true'"), n_if, rel)
+            self.assertIn("python daily/morning_watchdog.py || true", wf)
+        self.assertIn("python daily/newprod_watchdog.py || true",
+                      self._read(".github/workflows/nav-ccb.yml"))
+
+    def test_nlc165_concurrent_pull(self):
+        src = self._read("daily/nav_holdings_t1.py")
+        self.assertIn("ThreadPoolExecutor", src)
+        self.assertIn("NLC165_WORKERS", src)
+        self.assertIn("def merge_page(arr)", src)
+        self.assertIn("workers = max(1, min(8, workers))", src)
+        self.assertNotIn("while page <= 400 and page <= max_pages:", src)
+
+    def test_fetch_newproducts_incremental(self):
+        src = self._read("daily/fetch_newproducts.py")
+        self.assertIn("def load_existing_by_title", src)
+        self.assertIn("E284 增量", src)
+        self.assertIn("if t and t in old_idx:", src)
+        self.assertIn('"candidates": len(cand_all)', src)
+
+    def test_sop_html_synced_e284(self):
+        html = self._read("每日任务SOP时间轴.html")
+        self.assertIn('data-bjt="07:58"', html)
+        self.assertIn('data-bjt="08:10-11:59"', html)
+        self.assertIn('data-bjt="09:00"', html)
+        self.assertIn("E284（2026-12-18）", html)
+        self.assertNotIn('data-bjt="08:05"', html)
+
+    def test_docs_and_guard_version_synced(self):
+        import json
+        g = json.loads(self._read("tools/code_guard_marks.json"))
+        self.assertEqual(g["version"], "2026-12-18a42")
+        self.assertIn("v2026-12-18.16", self._read("抓取规则.md"))
+        self.assertIn("## 48.", self._read("daily/NAV_RULES.md"))
+        self.assertIn("## E284", self._read("tools/BUG_REGRESSION.md"))
+        self.assertIn("151 条", self._read("历史Bug汇总与分析.md"))
 
 
 if __name__ == "__main__":

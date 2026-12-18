@@ -7,8 +7,9 @@
 - 触发：募集起始日 + 1 天 <= 今天（T+1 即可入库，无需等成立日），且登记编码不在
         daily/library.json 中；无募集起始日的老数据回退用成立日 + 1 天。
         这样再版说明书/成立日滞后的产品也能及时入库，不再卡在「等成立」。
-- 净值：中国理财网按登记编码补抓；刚过 T+1 的通常尚无净值，先占位入库，
-        后续每日运行本脚本会自动为「净值不足 2 条」的记录补抓
+- 净值（E284）：官方源优先——理财子官网直连（nav_sites 7 家）→ 建信 chart（ECD）
+        → 中银官网 → 建行代销官方源（ccb adapter，ECD 已绑定）；不再调用中国理财网。
+        官源暂无数据返回 [] 占位入库，成立日 1.0 由 apply_inception_seeds 打底
 - 输出：daily/library.json 与 assets/library.js（结构与 build_library 一致）
 """
 import argparse
@@ -52,42 +53,118 @@ def load_json(path, default):
         return json.load(f) or default
 
 
-def fetch_nav(reg, tries=3):
-    """优先走「产品列表 + 净值列表」接口，详情接口在高频查询时会返回人机验证。"""
+_BOC_INDEX = None
+
+
+def _rows_from_sites(x):
+    """E284：按 orgShort 走理财子官网直连（农银/信银/兴银/民生/中邮/浦银/交银）。"""
     try:
-        import nav_bulk
-        rows, meta = nav_bulk.fetch(reg)
-        if rows or meta:
-            # 主档存在但无净值记录 = 尚未披露，不再回退详情接口（该接口限频更严）
-            return rows
-    except Exception as exc:
-        msg = str(exc)[:110]
-        print("  ! 列表接口抓取失败：%s" % msg, flush=True)
-        if "验证" in msg:
+        import nav_sites
+        org = str(x.get("orgShort") or x.get("org") or "")
+        site = next((s for s in nav_sites.SITES if org.startswith(s[0].rstrip("理财"))), None)
+        if not site:
             return []
-    for attempt in range(1, tries + 1):
+        cands, _nraw = site[1](x)
+        rows, _src, _note = nav_sites.pick_share(x, cands)
+        return [r for r in (rows or []) if r.get("date") and r.get("nav")]
+    except Exception as exc:
+        print("  ! 官网直连抓取失败：%s" % str(exc)[:110], flush=True)
+        return []
+
+
+def _rows_from_ccb_chart(x):
+    """E284：建信官网 chart（按已绑定 ECD 取历史序列）。"""
+    try:
+        import nav_holdings_t1 as nh
+        import nav_official
+        reg = str(x.get("regCode") or "")
+        ecd = nh.load_ecd_registry().get(reg) or (nh.load_ecd_bindings().get(reg) or {}).get("ecd") or ""
+        if not ecd:
+            return []
+        rows = nav_official.chart_rows(ecd, timeout=20)
+        return [r for r in rows if r.get("date") and r.get("nav")]
+    except Exception as exc:
+        print("  ! 建信官网 chart 抓取失败：%s" % str(exc)[:110], flush=True)
+        return []
+
+
+def _rows_from_boc(x):
+    """E284：中银官网（按登记编码校验份额）。"""
+    global _BOC_INDEX
+    try:
+        import nav_boc
+        if _BOC_INDEX is None:
+            _BOC_INDEX = nav_boc.fetch_index()
+        share, raw = nav_boc.resolve(x, _BOC_INDEX, 0.5)
+        if not share or not raw:
+            return []
+        return nav_boc.to_rows(raw)
+    except Exception as exc:
+        print("  ! 中银官网抓取失败：%s" % str(exc)[:110], flush=True)
+        return []
+
+
+def _rows_from_ccb_ecd(reg, product=None):
+    """E284：ECD 已绑定时走建行代销官方源（ccb adapter）。"""
+    try:
+        import nav_holdings_t1 as nh
+        bindings = nh.load_ecd_bindings()
+        b = bindings.get(reg) or {}
+        ecd = b.get("ecd") or nh.load_ecd_registry().get(reg) or ""
+        if not ecd:
+            return []
+        mkt, sale = nh.resolve_mkt_sale(reg, product, bindings, ecd=ecd)
+        rows = sources.fetch("ccb", {"ecd": ecd, "mkt": mkt, "sale": sale},
+                             "2000-01-01", "2100-01-01")
+        return [r for r in rows if r.get("date") and r.get("nav")]
+    except Exception as exc:
+        print("  ! 建行 ECD 源抓取失败：%s" % str(exc)[:110], flush=True)
+        return []
+
+
+def fetch_nav(reg, tries=3, product=None):
+    """E284：官方源优先抓净值，不再调用中国理财网 / nav_bulk。
+
+    顺序：理财子官网直连（nav_sites 7 家）→ 建信 chart（ECD）→ 中银官网 →
+    ECD 已绑定时建行代销官方源（ccb adapter）。官源暂无数据返回 [] 占位入库，
+    成立日 1.0 打底由 apply_inception_seeds 完成；后续 #22/#10 绑定 ECD 后再补。
+    """
+    reg = str(reg or "").strip()
+    x = dict(product or {})
+    if not x.get("regCode"):
+        x["regCode"] = reg
+    if not x.get("orgShort"):
+        x["orgShort"] = _org_short(x.get("issuer") or x.get("org") or "")
+    if not x.get("orgShort"):
+        # 无上下文时从产品库找同名条目补机构信息
         try:
-            rows = sources.fetch("chinawealth", {"regCode": reg, "shareCode": ""},
-                                 "2000-01-01", "2100-01-01")
-            return [r for r in rows if r.get("date") and r.get("nav")]
-        except Exception as exc:
-            msg = str(exc)[:110]
-            print("  ! 第 %d 次净值抓取失败：%s" % (attempt, msg), flush=True)
-            # 未披露或触发限频时不做重试，避免加重限流（合规边界：不限频绕过）
-            if "未查询到净值记录" in msg or "人机验证" in msg:
-                return []
-            time.sleep(6 * attempt)
-    return []
+            lib = load_json(LIB_JSON, {"items": []})
+            hit = next((it for it in (lib.get("items") or [])
+                        if str(it.get("regCode") or "") == reg), None)
+            if hit:
+                x.update({k: hit.get(k) for k in
+                          ("orgShort", "org", "name", "short", "dates", "nav", "per10k", "latestNav")})
+        except Exception:
+            pass
+    org = str(x.get("orgShort") or x.get("org") or "")
+    rows = _rows_from_sites(x)
+    if rows:
+        return rows
+    if "建信" in org:
+        rows = _rows_from_ccb_chart(x)
+        if rows:
+            return rows
+    if "中银" in org:
+        rows = _rows_from_boc(x)
+        if rows:
+            return rows
+    rows = _rows_from_ccb_ecd(reg, x)
+    return rows or []
 
 
 def meta_risk(reg):
-    """列表接口顺带返回的风险等级（仅用于补空值）。"""
-    try:
-        import nav_bulk
-        meta = nav_bulk.LAST_META.get(reg) or {}
-        return meta.get("risk") or ""
-    except Exception:
-        return ""
+    """E284：风险等级缺失留空（不再依赖中国理财网元数据）。"""
+    return ""
 
 
 def to_item(p, rows):
@@ -217,7 +294,7 @@ def main():
     added = 0
     for i, p in enumerate(cand, 1):
         print("[%d/%d] %s %s" % (i, len(cand), p["regCode"], (p.get("short") or "")[:24]), flush=True)
-        rows = [] if a.no_nav else fetch_nav(p["regCode"])
+        rows = [] if a.no_nav else fetch_nav(p["regCode"], product=p)
         items.append(to_item(p, rows))
         added += 1
         print("  %s" % ("净值 %d 条" % len(rows) if rows else "暂无净值，先占位入库"), flush=True)
@@ -259,7 +336,7 @@ def main():
         print("待补/待刷新净值 %d 只" % len(pending), flush=True)
         for i, x in enumerate(pending, 1):
             print("[%d/%d] 补净值 %s" % (i, len(pending), x["regCode"]), flush=True)
-            rows = fetch_nav(x["regCode"])
+            rows = fetch_nav(x["regCode"], product=x)
             # 2026-12-02：放宽为「≥1 条真实披露即可入账」——新品首发往往只有成立日 1 个点，
             # 旧的 ≥2 门槛会把真实首点挡在门外。过滤早于成立日的募集期 1.0 占位后再判断。
             inc = str(x.get("inception") or "")

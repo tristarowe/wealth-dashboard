@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-17a41",
+  "version": "2026-12-18a42",
   "protected": {
     "index.html": [
       "mv-under",
@@ -1078,7 +1078,9 @@
     "daily/nav_rotate.py": [
       "OFFICIAL_ORGS",
       "E182：新品预告期以 np:Z7 作临时 id（与前端 canonicalPidById 同源）",
-      "elif isinstance(pid, str) and pid.startswith(\"np:\"):"
+      "elif isinstance(pid, str) and pid.startswith(\"np:\"):",
+      "--allow-cw",
+      "E284：默认停用中国理财网轮换"
     ],
     "daily/nav_sites.py": [
       "OP_LEGACY_SERVER_CONNECT",
@@ -1148,7 +1150,7 @@
       "注册表 > 别名表 > ccb_map",
       "E205",
       "REC_IN_PAGE=30",
-      "while page <= 400",
+      "ThreadPoolExecutor",
       "E216 单页容错：%s 档跳过",
       "E207",
       "E210：官方截图人工核实净值覆盖表",
@@ -1171,7 +1173,9 @@
       "E220（2026-12-15）：NLC164 单产品接口兜底",
       "E250",
       "E282",
-      "return NETVALUE_IMPLIED_HARD"
+      "return NETVALUE_IMPLIED_HARD",
+      "NLC165_WORKERS",
+      "E284（2026-12-18）：先抓 page1 拿 TOTAL_PAGE"
     ],
     "daily/sync_nav_data.py": [],
     "daily/backfill_byname.py": [],
@@ -1218,8 +1222,6 @@
       "python daily/promote_newproducts.py --gap 1.2 --no-self-commit || true",
       "并入产物交给下方「提交数据」统一 add+commit+push，避免双重提交点",
       "git checkout -- daily/push_state.json 2>/dev/null || true",
-      "E134：第三错峰点",
-      "cron: \"35 0 * * *\"",
       "rebase 三次失败，数据未提交，请人工干预",
       "数据自愈（清除冲突标记，防攻坚启动即失败）",
       "python daily/heal_data.py",
@@ -1234,7 +1236,6 @@
       "失败仅记录日志（E128，不再单独推微信）",
       "skip_push",
       "inputs.skip_push != 'true'",
-      "cron: \"15 0 * * *\"",
       "补跑时跳过微信推送与长图",
       "E101",
       "提交前再自愈一次",
@@ -1268,7 +1269,6 @@
       "timeout 600 python daily/nav_official.py",
       "timeout 900 python daily/nav_holdings_t1.py --all",
       "timeout 360 python daily/nav_gap_autofix.py",
-      "--cw-max 8 --cw-gap 2",
       "timeout 420 python daily/fetch_data.py",
       "E283：单次 600→420s",
       "单页容错已在脚本内治本",
@@ -1285,7 +1285,15 @@
       "python -m playwright install chromium || echo \"::warning::playwright 浏览器安装失败，截图步骤将跳过\"",
       "记录抓取步骤状态台账（E251）",
       "python daily/fetch_step_status.py",
-      "nav_official.py --budget 480"
+      "nav_official.py --budget 480",
+      "E284（2026-12-18）",
+      "gate:",
+      "needs: gate",
+      "if: needs.gate.outputs.skip != 'true'",
+      "E284 幂等闸门",
+      "while True:",
+      "默认全天加固（E284 已撤自动极速）",
+      "timeout 360 python daily/nav_gap_autofix.py --gap 0.15 --psbc-pages 60"
     ],
     "tools/sync_pages.py": [
       "def guard_marks"
@@ -1320,11 +1328,13 @@
     ],
     "每日任务SOP时间轴.html": [
       "每日任务 SOP 时间轴",
-      "data-bjt=\"08:05\"",
+      "data-bjt=\"07:58\"",
       "data-bjt=\"21:55\"",
       "data-bjt=\"06:00\"",
       "CJC-BUGCHECK-DAILY",
-      "维护规则"
+      "维护规则",
+      "data-bjt=\"08:10-11:59\"",
+      "E284（2026-12-18）"
     ],
     ".githooks/pre-push": [
       "core.hooksPath"
@@ -1359,7 +1369,10 @@
       "\"0 6 * * *\"",
       "def check_bugcheck",
       "\"--test-bugcheck\"",
-      "\"--check-bugcheck\""
+      "\"--check-bugcheck\"",
+      "\"58 7 * * *\"",
+      "PAYLOAD_MORNING1",
+      "07:58"
     ],
     "tools/commit_push_state.py": [
       "REL = \"daily/push_state.json\"",
@@ -1468,7 +1481,10 @@
       "E238：先剥「产品全称/产品名称为：【…】」",
       "认购期间",
       "E238：正文已取到权威募集日时不覆盖",
-      "圆括号（南极星）"
+      "圆括号（南极星）",
+      "def load_existing_by_title",
+      "E284 增量",
+      "E284：#18 增量"
     ],
     "assets/auth.js": [
       "wealth3.auth.session",
@@ -1516,7 +1532,13 @@
       "from nav_holdings_t1 import apply_inception_seeds",
       "seeded = apply_inception_seeds(items, a.today)",
       "成立日打底 %d 只（入库即打底，无需等次日攻坚）",
-      "\"rebase\", \"-X\", \"theirs\", \"origin/main\""
+      "\"rebase\", \"-X\", \"theirs\", \"origin/main\"",
+      "E284：官方源优先抓净值",
+      "_rows_from_sites",
+      "_rows_from_ccb_chart",
+      "_rows_from_boc",
+      "_rows_from_ccb_ecd",
+      "def fetch_nav(reg, tries=3, product=None)"
     ],
     "daily/shot.py": [
       "inject_live_trades",
@@ -1697,7 +1719,9 @@
       "rebase -X theirs origin/main",
       "python daily/newprod_watchdog.py || true",
       "新品哨兵漏触发看门狗",
-      "--lag --limit ${{ inputs.limit || '26' }} --budget 480"
+      "--lag --limit ${{ inputs.limit || '26' }} --budget 480",
+      "早间让路守卫（E284",
+      "steps.guard.outputs.skip != 'true'"
     ],
     "daily/notify.py": [
       "NIGHT_SKIP_NEWPROD",
@@ -1975,19 +1999,22 @@
       "早间 daily-fetch 漏触发看门狗",
       "python daily/morning_watchdog.py || true",
       "E135",
-      "queue: max"
+      "queue: max",
+      "早间让路守卫（E284",
+      "steps.guard.outputs.skip != 'true'"
     ],
     "daily/morning_watchdog.py": [
       "GitHub 原生 cron 是 best-effort",
-      "WINDOW_START = 7",
+      "WINDOW_START = 8",
       "看门狗：今天 %02d:00 后无 %s run，补发%s",
       "bugcheck-cloud.yml",
       "def check_one",
       "TARGETS",
-      "WINDOW_START_MIN = 30",
+      "WINDOW_START_MIN = 10",
       "判定起点 %02d:00 未到",
       "wait_for_nav",
-      "2026-12-03：窗口由 08:00 提前到 07:30"
+      "2026-12-03：窗口由 08:00 提前到 07:30",
+      "E284（2026-12-18）：窗口起点 07:30 → 08:10"
     ],
     "daily/excluded_products.json": [
       "Z7000826002155"
@@ -2223,7 +2250,9 @@
       "E250",
       "E282",
       "def workday_gap",
-      "t[\"disclosureLag\"] = want"
+      "t[\"disclosureLag\"] = want",
+      "E284：中国理财网兜底默认关闭",
+      "default=0"
     ],
     "daily/NAV_RULES.md": [
       "# 净值抓取与更新规则（唯一权威源）",
@@ -2455,6 +2484,11 @@
       "E260 新品哨兵调度加固看门狗",
       "SLOTS = [",
       "WF = \"newprod-watch.yml\""
+    ],
+    "daily/fetch_data.py": [
+      "--allow-cw",
+      "_ALLOW_CW",
+      "E284（2026-12-18）：默认停用中国理财网净值兜底"
     ]
   },
   "min_counts": {

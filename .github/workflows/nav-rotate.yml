@@ -42,7 +42,25 @@ jobs:
       - name: 安装依赖
         run: pip install requests pycryptodome
 
+      - name: 早间让路守卫（E284：北京 07:45–08:40 让路给早间主轮）
+        id: guard
+        env:
+          PYTHONIOENCODING: utf-8
+        run: |
+          python - <<'PY'
+          import os
+          from datetime import datetime, timezone, timedelta
+          bj = datetime.now(timezone(timedelta(hours=8)))
+          mins = bj.hour * 60 + bj.minute
+          skip = 'true' if (7 * 60 + 45) <= mins <= (8 * 60 + 40) else 'false'
+          if skip == 'true':
+              print("E284 早间让路：北京 %s 落在 07:45–08:40，跳过本轮数据步骤（看门狗仍执行）" % bj.strftime('%H:%M'), flush=True)
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
+              f.write('skip=%s\n' % skip)
+          PY
+
       - name: 轮换补抓非建信净值
+        if: steps.guard.outputs.skip != 'true'
         env:
           PYTHONIOENCODING: utf-8
         run: python daily/nav_rotate.py --limit ${{ inputs.limit || '8' }} --prefer ${{ inputs.prefer || 'auto' }}

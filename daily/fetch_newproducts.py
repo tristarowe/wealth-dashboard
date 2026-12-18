@@ -520,6 +520,23 @@ def _nid_of(url):
     return m.group(1) if m else ""
 
 
+def load_existing_by_title():
+    """E284：#18 增量——读取上次落库的新品记录（items+established），按公告标题索引。
+    已解析过的公告直接复用、不再重复下载详情页/PDF（194–320s → ~120–160s）。"""
+    idx = {}
+    try:
+        with open(RAW_OUT, encoding="utf-8") as f:
+            old = json.load(f)
+    except Exception:
+        return idx
+    for key in ("items", "established"):
+        for it in old.get(key) or []:
+            t = (it.get("noticeTitle") or "").strip()
+            if t:
+                idx.setdefault(t, []).append(it)
+    return idx
+
+
 def read_cached_text(nid):
     p = os.path.join(CACHE, nid + ".txt") if nid else ""
     if p and os.path.exists(p):
@@ -726,8 +743,21 @@ def build():
     today = datetime.now(CN).strftime("%Y-%m-%d")
     print("== 抓取建行新品公告列表（最近 %d 天）" % a.days)
     notices = crawl_notices(a.days)
-    cand = [n for n in notices if is_candidate(n["title"])][: a.limit]
-    print("公告 %d 条，开放式预筛后 %d 条进入 PDF 解析" % (len(notices), len(cand)))
+    cand_all = [n for n in notices if is_candidate(n["title"])][: a.limit]
+    print("公告 %d 条，开放式预筛后 %d 条进入 PDF 解析" % (len(notices), len(cand_all)))
+
+    # E284：#18 增量——已存在于 newproducts.json 的公告直接复用记录，只抓新公告详情页
+    old_idx = load_existing_by_title()
+    reused, cand = [], []
+    for n in cand_all:
+        t = (n.get("title") or "").strip()
+        if t and t in old_idx:
+            reused.extend(old_idx[t])
+        else:
+            cand.append(n)
+    if reused:
+        print("E284 增量：复用已解析公告 %d 条（跳过详情页/PDF），本轮新解析 %d 条"
+              % (len(cand_all) - len(cand), len(cand)))
 
     rows = []
     failed = []
@@ -867,6 +897,21 @@ def build():
         else:
             items.append(item)
 
+    # E284 增量：把复用的已解析记录并入（按登记编码/名称去重；成立日已过的归 established）
+    if reused:
+        seen_keys = {str(it.get("regCode") or it.get("name") or "")
+                     for it in items + established}
+        for it in reused:
+            it = dict(it)
+            key = str(it.get("regCode") or it.get("name") or "")
+            if key in seen_keys:
+                continue
+            seen_keys.add(key)
+            if (it.get("establish") or "") <= today:
+                established.append(it)
+            else:
+                items.append(it)
+
     # E151：预告窗口统一收口——网页新品预告只画 add_workdays(today,6) 末日之前的泳道，
     # 但原脚本把窗口外的产品也写进 items（12-09 混入 12-21 募集/12-22 成立三只，
     # 网页看不见、小红书图文却全量取用）。这里在落库前按募集起始日裁掉窗口外产品，
@@ -898,7 +943,7 @@ def build():
         "institutions": [l["channel"] for l in lanes],
         "items": items,
         "lanes": lanes,
-        "stats": {"notices": len(notices), "candidates": len(cand), "kept": len(items),
+        "stats": {"notices": len(notices), "candidates": len(cand_all), "kept": len(items),
                   "dropped": dropped, "failed": len(failed),
                   "quotaRejected": len(QUOTA_REJECT)},
         "failed": failed[:20],
@@ -910,7 +955,7 @@ def build():
     with open(JS_OUT, "w", encoding="utf-8") as f:
         f.write("window.NEW_PRODUCTS = " + json.dumps(ui_payload, ensure_ascii=False, indent=2) + ";\n")
     print("完成：公告 %d → 预筛 %d → 入库 %d 条，机构 %d 家，解析失败 %d 条"
-          % (len(notices), len(cand), len(items), len(lanes), len(failed)))
+          % (len(notices), len(cand_all), len(items), len(lanes), len(failed)))
     print("机构：" + "、".join(l["channel"] for l in lanes))
     for f in failed[:10]:
         print("  × %s ｜ %s" % (f["title"][:40], f["reason"][:100]))

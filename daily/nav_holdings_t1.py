@@ -924,29 +924,10 @@ def pull_nlc165(gap, use_cache=True):
         ecd_by_name, ecd_by_ident, per10k = {}, {}, {}
         records, pages, reason = 0, 0, ""
         skipped_pages, skipped_detail = 0, []
-        page = 1
-        first_ok = False
         max_pages = min(400, prof["max_pages"])
-        # E205：30/页时 TOTAL_PAGE 约 266，上限 400 由服务端 total_page 控制退出。
-        while page <= 400 and page <= max_pages:
-            j, perr = fetch_nlc165_page(page, size, tries=3)
-            if perr:
-                # E216：单页最终失败——跳过该页继续抓后面的，不丢弃整批。
-                # 首Page失败属整档不可用（拿不到 total_page），交给降级档位处理。
-                if not first_ok:
-                    reason = "首Page取不到（%s）" % perr
-                    break
-                skipped_pages += 1
-                if len(skipped_detail) < 12:
-                    skipped_detail.append("p%s:%s" % (page, perr.split("（")[0]))
-                pages += 1
-                page += 1
-                continue
-            first_ok = True
-            arr = j.get("PROD_MARKET_LIST") or []
-            if page == 1 and not arr:
-                reason = "首Page无数据（页大小 %s）" % size
-                break
+
+        def merge_page(arr):
+            nonlocal records
             for x in arr:
                 nd = norm_date(x.get("Valt_Dt"))
                 nav = fnum(x.get("Unit_Ast_NetVal"))
@@ -981,13 +962,62 @@ def pull_nlc165(gap, use_cache=True):
                         pp = per10k.get(ecd)
                         if pp is None or nd > pp[0]:
                             per10k[ecd] = (nd, pk)
-            pages += 1
-            total_page = int(j.get("TOTAL_PAGE") or 1)
-            if not arr or page >= total_page:
-                break
-            page += 1
-            if gap:
-                time.sleep(gap)
+
+        # E284（2026-12-18）：先抓 page1 拿 TOTAL_PAGE，剩余页用线程池并发抓取
+        # （默认 4 workers，环境变量 NLC165_WORKERS 可调，=1 回退串行）；按页序合并，
+        # 单页重试（fetch_nlc165_page）、skipped_pages 健康阈值与缓存写入口径不变。
+        # 267 页串行约 2–3min → 4 并发约 40–60s。
+        j1, perr1 = fetch_nlc165_page(1, size, tries=3)
+        if perr1:
+            reason = "首Page取不到（%s）" % perr1
+        else:
+            arr1 = j1.get("PROD_MARKET_LIST") or []
+            if not arr1:
+                reason = "首Page无数据（页大小 %s）" % size
+            else:
+                merge_page(arr1)
+                pages = 1
+                total_page = int(j1.get("TOTAL_PAGE") or 1)
+                last_page = min(total_page, max_pages, 400)
+                try:
+                    workers = int(os.environ.get("NLC165_WORKERS", "4") or 4)
+                except ValueError:
+                    workers = 4
+                workers = max(1, min(8, workers))
+                rest = list(range(2, last_page + 1))
+                if rest and workers <= 1:
+                    for p in rest:
+                        jp, perr = fetch_nlc165_page(p, size, tries=3)
+                        if perr:
+                            skipped_pages += 1
+                            if len(skipped_detail) < 12:
+                                skipped_detail.append("p%s:%s" % (p, perr.split("（")[0]))
+                        else:
+                            merge_page(jp.get("PROD_MARKET_LIST") or [])
+                        pages += 1
+                        if gap:
+                            time.sleep(gap)
+                elif rest:
+                    from concurrent.futures import ThreadPoolExecutor
+                    with ThreadPoolExecutor(max_workers=workers) as ex:
+                        futs = []
+                        for p in rest:
+                            futs.append((p, ex.submit(fetch_nlc165_page, p, size, 3)))
+                            if gap:
+                                time.sleep(gap)
+                        for p, fut in futs:
+                            try:
+                                jp, perr = fut.result()
+                            except Exception as exc:  # noqa: BLE001
+                                jp, perr = None, str(exc)[:80]
+                            if perr or jp is None:
+                                skipped_pages += 1
+                                if len(skipped_detail) < 12:
+                                    skipped_detail.append(
+                                        "p%s:%s" % (p, (perr or "error").split("（")[0]))
+                            else:
+                                merge_page(jp.get("PROD_MARKET_LIST") or [])
+                            pages += 1
         # E216：跳过页占比 <=15% 视为可接受抖动；>15% 说明源端整体不稳，换档重试。
         skip_ratio = (skipped_pages / pages) if pages else 1.0
         enough = (not reason) and len(by_ecd) >= MIN_NLC165_ROWS and skip_ratio <= 0.15

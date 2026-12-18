@@ -530,3 +530,29 @@ ecd_registry.json 唯一源注册表  >  reg_alias.json 别名  >  ccb_map.json 
   3. `inception_fingerprint_bind.py` 新增 `--days`（默认 `DEFAULT_RECENT_DAYS=30`）：默认只扫近 30 天新发/未绑定产品；候选为空直接退出不拉索引；显式 `--only` 不受天数限制（人工点名复核老产品仍可用）。
   4. `daily-fetch.yml` #13 `fetch_data.py` 单次 `timeout 600`→`timeout 420`（仍 3 次重试）。
 - **勿回退**：① 审计空候选不得再拉 NLC165 全量索引；② `NLC165_CACHE_TTL` 不得低于 7200s；③ 指纹补绑默认只扫近 30 天、`--only` 可点名；④ #13 必须保留 timeout 与 3 次重试；⑤ 回归 210 条（E283 5 条）与守卫 a41 不得减少。
+
+## 48. 停用中国理财网净值兜底 + 调度根治 + 基准轮瘦身并撤自动极速（E284，2026-12-18）
+
+- **背景**：GitHub 原生 cron 15 天实测丢/延迟 20%（60 槽仅 48 个 run，早间槽自 12-10 起 0 准时、延迟 4–13h）；中国理财网是 T+2 慢源+反爬（12-17 早间 18 次人机验证失败），净值兜底价值≈0；真正仅它可覆盖的只有 3 只无净值新品；基准轮已瘦身到约 30–40min，具备撤自动极速的条件。
+- **修复（B 停用理财网兜底）**：
+  1. `daily/fetch_data.py`：新增 `--allow-cw`（默认 False），默认不调用 `sources.fetch("chinawealth", ...)`；关闭时保留库内存量与既有历史（merge 不丢历史）。
+  2. `daily/sources_config.json`：`p2218` 信银安盈象14天165号接 `ccb` 官方源（ECD `AF266423B00000000`、`mkt=0YZX`、`sale=005`）；`p1090` 中邮鸿锦7天45号保持空链，依赖 #15 `nav_sites`（`regCode=Z7001926001090`）+ #21 `sync_nav_data`；`p2150` 交银保留 `bocom`。
+  3. `daily/nav_rotate.py`：新增 `--allow-cw`（默认 False），关闭时跳过 `nav_bulk` 轮换并打印「E284：默认停用中国理财网轮换」，保留 `nav_boc` 中银官网补抓。
+  4. `daily/nav_gap_autofix.py`：`--cw-max` 默认 30→0，budget≤0 时跳过 cw 块（cwCalls=0/cwPending=0）；workflow #12 去掉 `--cw-max 8 --cw-gap 2`；单步 timeout 360 保留。
+  5. `daily/promote_newproducts.py`：`fetch_nav(reg, tries=3, product=None)` 改官方源优先（按 `orgShort` 走 `nav_sites` 7 家 → `nav_official.chart_rows` 建信 → `nav_boc` 中银 → ECD 已绑定时 `sources.fetch("ccb")`）；不再调用 `nav_bulk`/`chinawealth`；官源暂无数据返回 `[]` 占位入库，成立日 1.0 由 `apply_inception_seeds` 打底；`meta_risk` 不再依赖 `nav_bulk.LAST_META`（缺失留空）。
+  6. 离线工具 `build_library.py`/`add_products.py`/`fetch_manual.py`/`backfill_risk.py`/`cw_ecd.py` 标注「仅手动/离线，不进每日热路径」。
+- **修复（A 调度根治）**：
+  1. `daily-fetch.yml` 早间落点守卫改 `while now < target: sleep(min(30, remaining))` 循环，保证 ≥08:00:00 才醒（修 int 截断 bug）。
+  2. 删除 `bj.hour == 8` 自动极速；`FAST_PUSH='true'` 仅当 `FORCE_FAST=='true'`（手动应急）。
+  3. `tools/cloud_clock.py`：`CJC-MORNING-1` 改 `58 7 * * *`（07:58），payload 加 `wait_for_nav=true`；`CJC-MORNING-2` 保留 09:00。
+  4. `daily/morning_watchdog.py`：窗口起点 07:30→08:10；判定阈值仍从 07:00 起（识别 07:58 外部轮，不重复 dispatch）。
+  5. 早间让路：`nav-rotate.yml`、`nav-ccb.yml` 首步 `window_guard` 输出 `skip`，仅数据/同步/提交步骤加 `if: steps.guard.outputs.skip != 'true'`；`morning_watchdog`/`newprod_watchdog` 保持无条件执行；跳过窗口北京 07:45–08:40。
+  6. `daily-fetch.yml` cron 保留 `30 23 * * *`（07:30 兜底）+ `50 13 * * *`（21:50），删除 `15 0 * * *`、`35 0 * * *`。
+  7. 白天幂等闸门：新增前置 `gate` job（checkout + 读 `daily/push_state.json` 的 `push_once.has_sent_today("income")`）：北京时间 06:00–17:59 且当日已推送 → `skip=true`；主 job `needs: gate` + `if: needs.gate.outputs.skip != 'true'`；晚间轮（≥18:00）永远执行。
+- **修复（C 基准轮瘦身）**：
+  1. `nav_holdings_t1.pull_nlc165`：先取 page1 得 `TOTAL_PAGE`，剩余页 `ThreadPoolExecutor`（默认 4 workers，`NLC165_WORKERS` 可调，=1 回退串行），按页序合并、单页重试、`skipped_pages` 健康阈值与缓存写入不变。
+  2. `fetch_newproducts.py`（#18）：公告列表照旧，详情页只抓新公告（已存在于 `newproducts.json` 的公告标题直接复用、跳过详情页/PDF），`--days 14` 不变。
+  3. `#14` 与 `#10` 建信段去重只评估、本次不改。
+- **修复（D 撤极速轮）**：自动极速逻辑已由 A2 删除；`force_fast` 保留作手动应急；CJC-MORNING-1/2 均走全天加固，09:00 若已推送由 A7 闸门秒退；文档/守卫/测试/SOP 时间轴图同步。
+- **勿回退**：① 默认不得再调用中国理财网（`--allow-cw`/`--cw-max >0` 仅手动应急）；② 早间守卫必须循环到 ≥08:00:00；③ 不得恢复 `bj.hour == 8` 自动极速；④ 07:58 外部主投 payload 必须 `wait_for_nav=true`；⑤ 看门狗窗口起点 08:10、判定阈值仍 07:00；⑥ 小时任务早间 07:45–08:40 必须让路且看门狗无条件执行；⑦ 白天已推送必须由 gate 秒退、晚轮永远执行；⑧ NLC165 并发默认 4 且 `NLC165_WORKERS=1` 可回退串行；⑨ 回归 227 条（E284 17 条）与守卫 a42 不得减少。
+- **运维同步（需人工）**：在 cron-job.org 把 `CJC-MORNING-1` 时间改为 07:58，Request body 加 `"wait_for_nav":"true"`（`{"ref":"main","inputs":{"skip_push":"false","wait_for_nav":"true"}}`），保存后刷新复核并 TEST RUN 确认 204。

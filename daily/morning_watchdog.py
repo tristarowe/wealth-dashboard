@@ -33,8 +33,11 @@ from datetime import datetime, timedelta, timezone
 BJ = timezone(timedelta(hours=8))
 REPO = "tristarowe/wealth-dashboard"
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-WINDOW_START = 7          # 2026-12-03：由 8 提前到 7（配合下方分钟阈值 = 07:30）
-WINDOW_START_MIN = 30     # 07:30 整开始检查；07:00–07:29 不触发（cron 挂号 07:30，提前判定无意义）
+# E284（2026-12-18）：窗口起点 07:30 → 08:10。外部 cron-job.org CJC-MORNING-1
+# 07:58 稳定触发，看门狗只在 08:10 后仍无当日 run 时才补发，避免与外部轮重复排队；
+# 判定阈值仍从 07:00 起（TARGETS 的 start_hour=7），能识别 07:58 外部轮不重复 dispatch。
+WINDOW_START = 8
+WINDOW_START_MIN = 10     # 08:10 整开始检查；08:00–08:09 不触发（等外部 07:58 轮）
 WINDOW_END = 12
 API_BASE = "https://api.github.com/repos/%s/actions/workflows" % REPO
 
@@ -120,7 +123,7 @@ def check_one(wf, start_hour, label, inputs, now, dry):
 def main():
     dry = "--dry-run" in sys.argv
     now = datetime.now(BJ)
-    # 2026-12-03：窗口提前到 07:30。hour==7 时要求分钟 >= 30。
+    # E284：窗口起点 08:10。hour==8 时要求分钟 >= 10。
     in_window = (WINDOW_START < now.hour < WINDOW_END) or \
                 (now.hour == WINDOW_START and now.minute >= WINDOW_START_MIN)
     if not in_window:

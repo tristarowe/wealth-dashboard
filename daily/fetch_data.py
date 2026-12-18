@@ -25,6 +25,9 @@ FALLBACK = "库内存量"
 # E280（2026-12-17）：中国理财网触发人机验证后本轮熔断——12-17 早间 2 只无官源产品
 # 各 3 次重试+退避把 #13 拖到 990s（正常 220s）。验证类失败重试无意义，直接跳过剩余兜底。
 _CW_BLOCKED = False
+# E284（2026-12-18）：默认停用中国理财网净值兜底（T+2 慢源+反爬，实测兜底价值≈0）。
+# 仅手动加 --allow-cw 才走理财网；关闭时保留库内存量与既有历史（merge 不丢历史）。
+_ALLOW_CW = False
 
 
 def load_data():
@@ -73,6 +76,9 @@ def fetch_product(product, config, today):
         earliest = min(r["date"] for _adapter, rows in fetched for r in rows)
         need_fallback = earliest > product["inception"]
     if not need_fallback:
+        return fetched
+    if not _ALLOW_CW:
+        print("  [E284] 中国理财网兜底已停用（--allow-cw 可手动应急），保留库内存量", flush=True)
         return fetched
     if _CW_BLOCKED:
         print("  [跳过] 中国理财网：本轮已触发人机验证，不再重复请求")
@@ -189,6 +195,8 @@ def build_stats(data, failed, today):
 
 
 def main():
+    global _ALLOW_CW
+    _ALLOW_CW = "--allow-cw" in sys.argv
     data = load_data()
     config = load_config()
     today = datetime.now(CN).strftime("%Y-%m-%d")

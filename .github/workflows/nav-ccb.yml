@@ -51,7 +51,25 @@ jobs:
       - name: 安装依赖
         run: pip install requests pycryptodome pymupdf
 
+      - name: 早间让路守卫（E284：北京 07:45–08:40 让路给早间主轮）
+        id: guard
+        env:
+          PYTHONIOENCODING: utf-8
+        run: |
+          python - <<'PY'
+          import os
+          from datetime import datetime, timezone, timedelta
+          bj = datetime.now(timezone(timedelta(hours=8)))
+          mins = bj.hour * 60 + bj.minute
+          skip = 'true' if (7 * 60 + 45) <= mins <= (8 * 60 + 40) else 'false'
+          if skip == 'true':
+              print("E284 早间让路：北京 %s 落在 07:45–08:40，跳过本轮数据步骤（看门狗仍执行）" % bj.strftime('%H:%M'), flush=True)
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
+              f.write('skip=%s\n' % skip)
+          PY
+
       - name: 建信双源补抓（最落后优先）
+        if: steps.guard.outputs.skip != 'true'
         env:
           PYTHONIOENCODING: utf-8
         # 2026-12-15 E214：源端卡顿时 nav_official.py 可挂死，本任务与 daily-fetch 共用
@@ -61,6 +79,7 @@ jobs:
         run: timeout 600 python daily/nav_official.py --lag --limit ${{ inputs.limit || '26' }} --budget 480
 
       - name: 产品库较新净值回填持仓底稿
+        if: steps.guard.outputs.skip != 'true'
         env:
           PYTHONIOENCODING: utf-8
         # data.js 与 library.js 用不同 id，前端按 data.js 优先去重；
@@ -68,6 +87,7 @@ jobs:
         run: python daily/sync_nav_data.py
 
       - name: 补提交（nav_official 已自行 commit 时此处为空操作）
+        if: steps.guard.outputs.skip != 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

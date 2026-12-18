@@ -11,6 +11,11 @@
       "params": { "ecd": "JXJXZDCY301229035", "mkt": "0JH", "sale": "005" }
     }
   ],
-  "p2218": [],
+  "p2218": [
+    {
+      "adapter": "ccb",
+      "params": { "ecd": "AF266423B00000000", "mkt": "0YZX", "sale": "005" }
+    }
+  ],
   "p1090": []
 }

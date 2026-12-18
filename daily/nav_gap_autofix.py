@@ -435,8 +435,8 @@ def main():
     ap.add_argument("--gap", type=float, default=0.15, help="NLC165 分页间隔秒")
     ap.add_argument("--psbc-pages", type=int, default=0, help="中邮官网抓取页数（0=跳过）")
     ap.add_argument("--bocom", action="store_true", help="启用交银官网单点兜底")
-    ap.add_argument("--cw-max", type=int, default=30,
-                    help="E208 常规源未命中时最多补查几只产品理财网（限频，默认30；0=关闭）")
+    ap.add_argument("--cw-max", type=int, default=0,
+                    help="E284：中国理财网兜底默认关闭（默认0；>0 才补查，仅手动应急）")
     ap.add_argument("--cw-gap", type=float, default=5.0,
                     help="E208 理财网两次查询间隔秒（默认5，避免触发人机验证）")
     ap.add_argument("--no-discover-ecd", action="store_true",
@@ -448,6 +448,8 @@ def main():
     today, t1, t2 = target_info()
     print("E203 T-2 自动查漏补缺：今天 %s，目标 T-1=%s，滞后线 T-2=%s" %
           (today, t1, t2), flush=True)
+    if a.cw_max <= 0:
+        print("E284：中国理财网兜底默认关闭（--cw-max >0 可手动开启应急）", flush=True)
 
     data, _ = nh.load_js_var(nh.DATA_JS, "REPORT_DATA")
     lib, _ = nh.load_js_var(nh.LIB_JS, "PRODUCT_LIBRARY")
