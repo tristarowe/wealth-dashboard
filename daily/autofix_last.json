@@ -1,20 +1,22 @@
 {
-  "date": "2026-12-17",
-  "at": "2026-12-17 14:53",
+  "date": "2026-12-18",
+  "at": "2026-12-18 17:19",
   "fixed": [
-    "index.html 的 'privacy.js?v=20261217c' 更新为源码真实字面 \"privacy.js?v=20261217d';\"",
-    "index.html 的 \"var NP_BUILD = '20261217c'\" 更新为源码真实字面 \"var NP_BUILD = '20261217d';\""
+    "index.html 的 \"privacy.js?v=20261218j';\" 更新为源码真实字面 \"privacy.js?v=20261218k';\"",
+    "index.html 的 \"var NP_BUILD = '20261218j';\" 更新为源码真实字面 \"var NP_BUILD = '20261218k';\"",
+    "assets/dashboard.js 的 \"window.__NP_LAYOUT_VERSION = '202612\" 更新为源码真实字面 \"window.__NP_LAYOUT_VERSION = '202612\""
   ],
   "unfixed": [
-    "index.html 缺标记 'v=20261217c'（候选不唯一或无法证明，不自动修）",
-    "index.html 标记 'v=20261217c' 次数 0<1（代码重复风险，不自动修）",
-    "index.html 缺标记 'auth.js?v=20261217c'（候选不唯一或无法证明，不自动修）",
-    "index.html 标记 'auth.js?v=20261217c' 次数 0<1（代码重复风险，不自动修）",
-    "index.html 标记 'privacy.js?v=20261217c' 次数 0<1（代码重复风险，不自动修）",
-    "index.html 标记 \"var NP_BUILD = '20261217c'\" 次数 0<1（代码重复风险，不自动修）",
-    "index.html 缺标记 '数据说明.pdf?v=20261217c'（候选不唯一或无法证明，不自动修）",
-    "index.html 标记 '数据说明.pdf?v=20261217c' 次数 0<1（代码重复风险，不自动修）",
-    "index.html 缺标记 './assets/data.js?v=20261217c'（候选不唯一或无法证明，不自动修）",
-    "index.html 标记 './assets/data.js?v=20261217c' 次数 0<1（代码重复风险，不自动修）"
+    "index.html 缺标记 'v=20261218j'（候选不唯一或无法证明，不自动修）",
+    "index.html 标记 'v=20261218j' 次数 0<1（代码重复风险，不自动修）",
+    "index.html 缺标记 'auth.js?v=20261218j'（候选不唯一或无法证明，不自动修）",
+    "index.html 标记 'auth.js?v=20261218j' 次数 0<1（代码重复风险，不自动修）",
+    "index.html 标记 \"privacy.js?v=20261218j';\" 次数 0<1（代码重复风险，不自动修）",
+    "index.html 标记 \"var NP_BUILD = '20261218j';\" 次数 0<1（代码重复风险，不自动修）",
+    "index.html 缺标记 '数据说明.pdf?v=20261218j'（候选不唯一或无法证明，不自动修）",
+    "index.html 标记 '数据说明.pdf?v=20261218j' 次数 0<1（代码重复风险，不自动修）",
+    "index.html 缺标记 './assets/data.js?v=20261218j'（候选不唯一或无法证明，不自动修）",
+    "index.html 标记 './assets/data.js?v=20261218j' 次数 0<1（代码重复风险，不自动修）",
+    "assets/dashboard.js 标记 \"window.__NP_LAYOUT_VERSION = '20261218j'\" 次数 0<1（代码重复风险，不自动修）"
   ]
 }
