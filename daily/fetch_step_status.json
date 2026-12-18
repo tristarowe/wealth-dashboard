@@ -113,8 +113,17 @@
       "failedSteps": [
         "T-2自动查漏补缺"
       ]
+    },
+    {
+      "at": "2026-12-18 09:03:05",
+      "date": "2026-12-18",
+      "runId": "50189054263",
+      "attempt": "1",
+      "event": "workflow_dispatch",
+      "fastPush": true,
+      "failedSteps": []
     }
   ],
-  "updatedAt": "2026-12-18 08:33:54",
+  "updatedAt": "2026-12-18 09:03:05",
   "note": "E251 抓取步骤级状态台账；由 daily-fetch 每轮末尾写入，cloud_bugcheck.check_fetch_steps 读取，供排查报告发现步骤级失败/超时。"
 }
