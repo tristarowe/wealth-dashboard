@@ -2770,11 +2770,11 @@ class E284Tests(unittest.TestCase):
     def test_docs_and_guard_version_synced(self):
         import json
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a43")
+        self.assertEqual(g["version"], "2026-12-18a44")
         self.assertIn("v2026-12-18.16", self._read("抓取规则.md"))
         self.assertIn("## 48.", self._read("daily/NAV_RULES.md"))
         self.assertIn("## E284", self._read("tools/BUG_REGRESSION.md"))
-        self.assertIn("152 条", self._read("历史Bug汇总与分析.md"))
+        self.assertIn("153 条", self._read("历史Bug汇总与分析.md"))
 
 
 class E285Tests(unittest.TestCase):
@@ -2837,12 +2837,68 @@ class E285Tests(unittest.TestCase):
     def test_docs_and_guard_synced_e285(self):
         import json
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a43")
+        self.assertEqual(g["version"], "2026-12-18a44")
         self.assertIn("## E285", self._read("tools/BUG_REGRESSION.md"))
-        self.assertIn("152 条", self._read("历史Bug汇总与分析.md"))
+        self.assertIn("153 条", self._read("历史Bug汇总与分析.md"))
         rules = self._read("daily/MANUAL_PRODUCTS_RULES.md")
         for kw in ("inception", "fetch_inception", "prodSdate", "E285", "勿回退"):
             self.assertIn(kw, rules)
+
+
+class E286Tests(unittest.TestCase):
+    """E286：全库未绑定 ECD 补绑 9 只 + 不可绑 3 只不得串绑。"""
+
+    @staticmethod
+    def _reg():
+        import json
+        return json.loads((ROOT / "daily/ecd_registry.json").read_text(encoding="utf-8"))
+
+    def test_nine_new_bindings_present(self):
+        b = self._reg()["bindings"]
+        want = {
+            "Z7001926001636": ("2601BS009A0000000", "0PWM"),
+            "Z7001925000012": ("2501MC016A0000000", "0PWM"),
+            "Z7000926001674": ("JY581122657900000", "0Y88"),
+            "Z7000926002539": ("JY581122690500000", "0Y88"),
+            "Z7000726001720": ("JXRX30DGS26062308", "0JH"),
+            "Z7006926002518": ("PY250126155000000", "066"),
+            "Z7006926002480": ("PY250126165000000", "066"),
+            "Z7001426003221": ("GDEW10376D0000000", "0EW"),
+            "Z7001426003227": ("GDEW10378D0000000", "0EW"),
+        }
+        for reg, (ecd, mkt) in want.items():
+            self.assertIn(reg, b, "缺少 E286 绑定 %s" % reg)
+            self.assertEqual(b[reg].get("ecd"), ecd)
+            self.assertEqual(b[reg].get("mkt"), mkt)
+            self.assertEqual(b[reg].get("sale"), "005")
+            self.assertIn("E286", b[reg].get("why", ""))
+
+    def test_unbindable_not_wrongly_bound(self):
+        b = self._reg()["bindings"]
+        # 交银133号（普通5811226658）不得绑到建行专享份额5811226659
+        self.assertNotEqual((b.get("Z7000926001562") or {}).get("ecd"), "JY581122665900000")
+        # 交银127号（普通5811226901）不得绑到喜财优享份额5811226902
+        self.assertNotEqual((b.get("Z7000926002487") or {}).get("ecd"), "JY581122690200000")
+        # 招银12号 A/B 未区分前不得猜绑
+        ecd = (b.get("Z7001626001421") or {}).get("ecd")
+        self.assertNotIn(ecd, ("ZY667429A00000000", "ZY667429B00000000"))
+
+    def test_bindings_integrity(self):
+        b = self._reg()["bindings"]
+        self.assertGreaterEqual(len(b), 173)
+        for reg, v in b.items():
+            self.assertTrue(v.get("ecd"), reg)
+            self.assertTrue(v.get("why"), reg)
+            self.assertIn(v.get("sale", "005"), ("005",), reg)
+
+    def test_docs_and_guard_synced_e286(self):
+        import json
+        g = json.loads((ROOT / "tools/code_guard_marks.json").read_text(encoding="utf-8"))
+        self.assertEqual(g["version"], "2026-12-18a44")
+        self.assertIn("v2026-12-18.18", (ROOT / "抓取规则.md").read_text(encoding="utf-8"))
+        self.assertIn("## 50.", (ROOT / "daily/NAV_RULES.md").read_text(encoding="utf-8"))
+        self.assertIn("## E286", (ROOT / "tools/BUG_REGRESSION.md").read_text(encoding="utf-8"))
+        self.assertIn("153 条", (ROOT / "历史Bug汇总与分析.md").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":
