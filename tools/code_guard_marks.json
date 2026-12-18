@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-18a50",
+  "version": "2026-12-18a51",
   "protected": {
     "index.html": [
       "mv-under",
@@ -1370,6 +1370,8 @@
       "data-bjt=\"21:55\"",
       "data-bjt=\"06:00\"",
       "CJC-BUGCHECK-DAILY",
+      "E293",
+      "排查邮件 6 点主轮",
       "维护规则",
       "data-bjt=\"08:10-11:59\"",
       "E284（2026-12-18）"
@@ -1863,7 +1865,9 @@
     ],
     ".github/workflows/bugcheck-cloud.yml": [
       "bugcheck-cloud",
+      "cron: \"0 22 * * *\"",
       "cron: \"0 1 * * *\"",
+      "E293",
       "python daily/cloud_bugcheck.py",
       "GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}",
       "SERVERCHAN_SENDKEY: ${{ secrets.SERVERCHAN_SENDKEY }}",
@@ -2438,7 +2442,8 @@
       "E289Tests",
       "E290Tests",
       "E291Tests",
-      "E292Tests"
+      "E292Tests",
+      "E293Tests"
     ],
     "daily/manual_nav_overrides.json": [
       "E210 官方截图人工核实净值覆盖表",

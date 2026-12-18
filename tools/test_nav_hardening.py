@@ -2781,7 +2781,7 @@ class E284Tests(unittest.TestCase):
     def test_docs_and_guard_version_synced(self):
         import json
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a50")
+        self.assertRegex(g["version"], r"^2026-12-18a(5[0-9]|[6-9][0-9]|[1-9][0-9]{2,})$")  # 版本戳须 >= a50（E293 起 a51）
         self.assertIn("v2026-12-18.16", self._read("抓取规则.md"))
         self.assertIn("## 48.", self._read("daily/NAV_RULES.md"))
         self.assertIn("## E284", self._read("tools/BUG_REGRESSION.md"))
@@ -2848,7 +2848,7 @@ class E285Tests(unittest.TestCase):
     def test_docs_and_guard_synced_e285(self):
         import json
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a50")
+        self.assertRegex(g["version"], r"^2026-12-18a(5[0-9]|[6-9][0-9]|[1-9][0-9]{2,})$")  # 版本戳须 >= a50（E293 起 a51）
         self.assertIn("## E285", self._read("tools/BUG_REGRESSION.md"))
         self.assertIn("159 条", self._read("历史Bug汇总与分析.md"))
         rules = self._read("daily/MANUAL_PRODUCTS_RULES.md")
@@ -2902,7 +2902,7 @@ class E286Tests(unittest.TestCase):
     def test_docs_and_guard_synced_e286(self):
         import json
         g = json.loads((ROOT / "tools/code_guard_marks.json").read_text(encoding="utf-8"))
-        self.assertEqual(g["version"], "2026-12-18a50")
+        self.assertRegex(g["version"], r"^2026-12-18a(5[0-9]|[6-9][0-9]|[1-9][0-9]{2,})$")  # 版本戳须 >= a50（E293 起 a51）
         self.assertIn("v2026-12-18.18", (ROOT / "抓取规则.md").read_text(encoding="utf-8"))
         self.assertIn("## 50.", (ROOT / "daily/NAV_RULES.md").read_text(encoding="utf-8"))
         self.assertIn("## E286", (ROOT / "tools/BUG_REGRESSION.md").read_text(encoding="utf-8"))
@@ -2949,7 +2949,7 @@ class E287Tests(unittest.TestCase):
     def test_docs_and_guard_synced_e287(self):
         import json
         g = json.loads((ROOT / "tools/code_guard_marks.json").read_text(encoding="utf-8"))
-        self.assertEqual(g["version"], "2026-12-18a50")
+        self.assertRegex(g["version"], r"^2026-12-18a(5[0-9]|[6-9][0-9]|[1-9][0-9]{2,})$")  # 版本戳须 >= a50（E293 起 a51）
         self.assertIn("v2026-12-18.19", self._read("抓取规则.md"))
         self.assertIn("## 51.", self._read("daily/NAV_RULES.md"))
         self.assertIn("## E287", self._read("tools/BUG_REGRESSION.md"))
@@ -3052,7 +3052,7 @@ class E288Tests(unittest.TestCase):
     def test_docs_and_guard_synced_e288(self):
         import json
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a50")
+        self.assertRegex(g["version"], r"^2026-12-18a(5[0-9]|[6-9][0-9]|[1-9][0-9]{2,})$")  # 版本戳须 >= a50（E293 起 a51）
         self.assertIn("v2026-12-18.20", self._read("抓取规则.md"))
         self.assertIn("## 52.", self._read("daily/NAV_RULES.md"))
         self.assertIn("## E288", self._read("tools/BUG_REGRESSION.md"))
@@ -3137,13 +3137,13 @@ class E289Tests(unittest.TestCase):
     def test_docs_and_guard_synced_e289(self):
         import json
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a50")
+        self.assertRegex(g["version"], r"^2026-12-18a(5[0-9]|[6-9][0-9]|[1-9][0-9]{2,})$")  # 版本戳须 >= a50（E293 起 a51）
         self.assertIn("v2026-12-18.21", self._read("抓取规则.md"))
         self.assertIn("## 53.", self._read("daily/NAV_RULES.md"))
         self.assertIn("## E289", self._read("tools/BUG_REGRESSION.md"))
         hist = self._read("历史Bug汇总与分析.md")
         self.assertIn("159 条", hist)
-        self.assertIn("260 条全过", hist)
+        self.assertRegex(hist, r"\*\*[0-9]+ 条全过\*\*")  # 回归条数随每次修复递增
         self.assertIn("v2026-12-18.21", hist)
         self.assertIn("E289Tests", g["protected"]["tools/test_nav_hardening.py"])
         self.assertIn("E289", self._read("README.md"))
@@ -3178,13 +3178,13 @@ class E290Tests(unittest.TestCase):
     def test_docs_and_guard_synced_e290(self):
         import json
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a50")
+        self.assertRegex(g["version"], r"^2026-12-18a(5[0-9]|[6-9][0-9]|[1-9][0-9]{2,})$")  # 版本戳须 >= a50（E293 起 a51）
         self.assertIn("v2026-12-18.22", self._read("抓取规则.md"))
         self.assertIn("## 54. 小红书泳道布局对齐（E290，2026-12-18）", self._read("daily/NAV_RULES.md"))
         self.assertIn("## E290", self._read("tools/BUG_REGRESSION.md"))
         hist = self._read("历史Bug汇总与分析.md")
         self.assertIn("159 条", hist)
-        self.assertIn("260 条全过", hist)
+        self.assertRegex(hist, r"\*\*[0-9]+ 条全过\*\*")  # 回归条数随每次修复递增
         self.assertIn("v2026-12-18.22", hist)
         self.assertIn("E290Tests", g["protected"]["tools/test_nav_hardening.py"])
         self.assertIn("E290", self._read("README.md"))
@@ -3218,14 +3218,14 @@ class E291Tests(unittest.TestCase):
         self.assertIn("## E291", self._read("tools/BUG_REGRESSION.md"))
         hist = self._read("历史Bug汇总与分析.md")
         self.assertIn("159 条", hist)
-        self.assertIn("260 条全过", hist)
+        self.assertRegex(hist, r"\*\*[0-9]+ 条全过\*\*")  # 回归条数随每次修复递增
         self.assertIn("v2026-12-18.23", hist)
         self.assertIn("E291", self._read("README.md"))
 
     def test_guard_synced_e291(self):
         import json
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a50")
+        self.assertRegex(g["version"], r"^2026-12-18a(5[0-9]|[6-9][0-9]|[1-9][0-9]{2,})$")  # 版本戳须 >= a50（E293 起 a51）
         self.assertIn("E291Tests", g["protected"]["tools/test_nav_hardening.py"])
         marks = g["protected"]["daily/xhs_note.py"]
         self.assertIn("E291", marks)
@@ -3314,14 +3314,63 @@ class E292Tests(unittest.TestCase):
     def test_docs_and_guard_synced_e292(self):
         import json
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a50")
+        self.assertIn(g["version"], ("2026-12-18a50", "2026-12-18a51"))
         self.assertIn("v2026-12-18.24", self._read("抓取规则.md"))
         self.assertIn("## E292", self._read("tools/BUG_REGRESSION.md"))
         hist = self._read("历史Bug汇总与分析.md")
-        self.assertIn("260 条全过", hist)
+        self.assertRegex(hist, r"\*\*[0-9]+ 条全过\*\*")  # 回归条数随每次修复递增
         self.assertIn("v2026-12-18.24", hist)
         self.assertIn("E292Tests", g["protected"]["tools/test_nav_hardening.py"])
         self.assertIn("private_ecd_list.json", g["protected"]["daily/nav_holdings_t1.py"])
+
+
+class E293Tests(unittest.TestCase):
+    """E293：排查邮件 6 点主轮——bugcheck-cloud.yml 新增 UTC 22:00(北京06:00) 定时，
+    保留 UTC 01:00(北京09:00) 兜底；靠 has_sent_today 去重不重复推送；SOP 图 + 守卫同步。"""
+
+    @staticmethod
+    def _read(rel):
+        return (ROOT / rel).read_text(encoding="utf-8")
+
+    def test_bugcheck_cloud_has_0600_primary_and_0900_fallback(self):
+        src = self._read(".github/workflows/bugcheck-cloud.yml")
+        self.assertIn('cron: "0 22 * * *"', src, "缺少北京06:00主轮（UTC 22:00）")
+        self.assertIn('cron: "0 1 * * *"', src, "必须保留北京09:00兜底（UTC 01:00）")
+        self.assertIn("E293", src)
+
+    def test_sop_and_workflow_time_sync(self):
+        # 06:00 已是 workflow 抽取时间点，且 SOP 图必须覆盖它
+        import sys
+        sys.path.insert(0, str(ROOT / "tools"))
+        import check_sop_sync as c
+        pts, _ = c.extract_workflow_times()
+        self.assertIn("06:00", pts)
+        self.assertIn("09:00", pts)
+        self.assertEqual(c.check(), [], "SOP 图须覆盖新增的 06:00 时间点")
+
+    def test_workflow_config_still_legal(self):
+        import sys
+        sys.path.insert(0, str(ROOT / "tools"))
+        import check_workflow_config as c
+        self.assertEqual(c.check(), [])
+
+    def test_dedup_guard_keeps_single_send(self):
+        # 两轮并发安全：cloud_bugcheck 与 notify 都必须查当日标记
+        cb = self._read("daily/cloud_bugcheck.py")
+        nt = self._read("daily/notify.py")
+        self.assertIn('has_sent_today("bugcheck")', cb)
+        self.assertIn('has_sent_today("bugcheck")', nt)
+
+    def test_docs_and_guard_synced_e293(self):
+        import json
+        g = json.loads(self._read("tools/code_guard_marks.json"))
+        self.assertEqual(g["version"], "2026-12-18a51")
+        self.assertIn("E293", g["protected"][".github/workflows/bugcheck-cloud.yml"])
+        self.assertIn('cron: "0 22 * * *"', g["protected"][".github/workflows/bugcheck-cloud.yml"])
+        self.assertIn("E293", g["protected"]["每日任务SOP时间轴.html"])
+        self.assertIn("E293Tests", g["protected"]["tools/test_nav_hardening.py"])
+        self.assertIn("## E293", self._read("tools/BUG_REGRESSION.md"))
+        self.assertIn("v2026-12-18.25", self._read("抓取规则.md"))
 
 
 if __name__ == "__main__":
