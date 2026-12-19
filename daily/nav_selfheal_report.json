@@ -1,72 +1,15 @@
 {
-  "generatedAt": "2026-12-18 11:18:17",
-  "today": "2026-12-18",
-  "target": "2026-12-17",
-  "lagThreshold": "2026-12-16",
+  "generatedAt": "2026-12-19 22:18:59",
+  "today": "2026-12-19",
+  "target": "2026-12-18",
+  "lagThreshold": "2026-12-17",
   "mode": "repair",
-  "verdict": "WARN",
-  "problems": [
-    {
-      "code": "BIND_MISSING",
-      "level": "warn",
-      "detail": "E227 全库ECD审计：8只已成立产品仍无有效ECD（详见items；不可用名称猜测补绑）",
-      "items": [
-        {
-          "id": "LZ7000926002539",
-          "regCode": "Z7000926002539",
-          "short": "稳享慧选日开51号",
-          "reason": "NLC165名称/身份核无唯一ECD"
-        },
-        {
-          "id": "LZ7006926002518",
-          "regCode": "Z7006926002518",
-          "short": "月月鑫最短持有期223号",
-          "reason": "NLC165名称/身份核无唯一ECD"
-        },
-        {
-          "id": "LZ7006926002480",
-          "regCode": "Z7006926002480",
-          "short": "周周鑫最短持有期265号",
-          "reason": "NLC165名称/身份核无唯一ECD"
-        },
-        {
-          "id": "LZ7000726001720",
-          "regCode": "Z7000726001720",
-          "short": "睿鑫（增利）固收类最低持有30天产品第8期",
-          "reason": "募集期占位"
-        },
-        {
-          "id": "LZ7000926002487",
-          "regCode": "Z7000926002487",
-          "short": "稳享灵动慧利日开127号",
-          "reason": "NLC165名称/身份核无唯一ECD"
-        },
-        {
-          "id": "LZ7001925000012",
-          "regCode": "Z7001925000012",
-          "short": "灵活·鸿运最短持有14天16号人民币",
-          "reason": "NLC165名称/身份核无唯一ECD"
-        },
-        {
-          "id": "LZ7000926001562",
-          "regCode": "Z7000926001562",
-          "short": "稳享灵动慧利日开133号（7天持有期）",
-          "reason": "NLC165名称/身份核无唯一ECD"
-        },
-        {
-          "id": "LZ7000926001674",
-          "regCode": "Z7000926001674",
-          "short": "稳享固收精选日日开12号",
-          "reason": "NLC165名称/身份核无唯一ECD"
-        }
-      ],
-      "count": 8
-    }
-  ],
+  "verdict": "OK",
+  "problems": [],
   "repairs": [],
   "summary": {
     "fatal": 0,
-    "warn": 1,
+    "warn": 0,
     "autoBound": 0,
     "repaired": 0
   }
