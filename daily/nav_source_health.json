@@ -3,26 +3,22 @@
   "healthy": true,
   "page_size": 30,
   "pages": 268,
-  "rows": 6267,
-  "records": 7433,
+  "rows": 6313,
+  "records": 7523,
   "attempts": [
     {
       "size": 30,
       "pages": 268,
-      "records": 7433,
-      "rows": 6267,
+      "records": 7523,
+      "rows": 6313,
       "reason": "",
-      "skipped_pages": 3,
-      "skip_ratio": 0.011,
-      "skipped_detail": [
-        "p80:HTTP 0 空响应",
-        "p89:HTTP 0 空响应",
-        "p91:HTTP 0 空响应"
-      ]
+      "skipped_pages": 0,
+      "skip_ratio": 0.0,
+      "skipped_detail": []
     }
   ],
   "reason": "",
-  "skipped_pages": 3,
-  "note": "（跳过 3/268 页，占比 1.1%）",
-  "checkedAt": "2026-12-19 22:18:59"
+  "skipped_pages": 0,
+  "note": "",
+  "checkedAt": "2026-12-20 00:37:11"
 }
