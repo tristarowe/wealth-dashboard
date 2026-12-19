@@ -1,6 +1,6 @@
 window.REPORT_DATA = {
-  "asOf": "2026-12-19",
-  "fetchedAt": "2026-12-19 22:09",
+  "asOf": "2026-12-20",
+  "fetchedAt": "2026-12-20 02:08",
   "products": [
     {
       "id": "p2150",
@@ -1022,7 +1022,7 @@ window.REPORT_DATA = {
         -1.44,
         0.42
       ],
-      "sourceName": "建设银行代销净值",
+      "sourceName": "库内存量",
       "latestNav": 1.024199
     },
     {
