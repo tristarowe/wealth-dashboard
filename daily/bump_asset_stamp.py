@@ -32,6 +32,57 @@ TARGETS = [
     "tools/code_guard_marks.json",
 ]
 STAMP_RE = re.compile(r"20\d{6}[a-z]")
+# E296（2026-12-19）：缓存戳类守卫标记的特征。只匹配资源引用/版本变量赋值，
+# 不匹配 BUG_REGRESSION.md 里的「戳 20261203j」等历史注释（那些是历史记录，不得同步）。
+CACHE_MARK_RE = re.compile(
+    r"v=20\d{6}[a-z]|(?:NP_BUILD|__NP_LAYOUT_VERSION)\s*=\s*'?20\d{6}[a-z]")
+
+
+def normalize_guard_stamps(guard_text, src_cache):
+    """E296 治本：把守卫文件里「缓存戳类」标记对齐到源码真实字面。
+
+    根因（2026-12-18 E294）：守卫标记靠人工誊写，E294 新建守卫文件时把
+    4 个缓存戳写成旧值 j、源码已是 k；此后 bump 只替换「当前戳 k」，永远
+    碰不到残留的 j，导致 CI 每次 bump 自检失败。
+
+    治法：不依赖「当前戳」，而是对每个缓存戳标记提取骨架（戳→占位），在
+    对应源码里找骨架相同、戳为任意值的真实字面，用真值替换登记值。这样：
+    - 能自愈任意历史残留戳（j/k/旧日期都行）；
+    - 独立的库戳（如 echarts ?v=20261216g）按源码真值对齐，不会被误改成主戳；
+    - 历史注释戳（BUG_REGRESSION.md）不匹配 CACHE_MARK_RE，绝不触碰。
+
+    src_cache: {相对路径: 文件文本}，只提供需要比对的源码文件。
+    返回 (新文本, 变更列表)。仅在内存里构造，由调用方决定是否写盘。
+    """
+    guards = json.loads(guard_text)
+    changes = []
+    for rel, marks in (guards.get("protected") or {}).items():
+        if rel.startswith("_") or rel not in src_cache:
+            continue
+        src = src_cache[rel]
+        new_marks = []
+        for mk in marks:
+            if not isinstance(mk, str) or not CACHE_MARK_RE.search(mk):
+                new_marks.append(mk)
+                continue
+            skeleton = STAMP_RE.sub("\x00", mk)
+            parts = [re.escape(p) for p in skeleton.split("\x00")]
+            if len(parts) < 2:
+                new_marks.append(mk)
+                continue
+            pattern = ("20\\d{6}[a-z]").join(parts)
+            reals = {m.group(0) for m in re.finditer(pattern, src)}
+            # 只有一个骨架真值才替换（多候选不猜改，交给 verify_guards 报错）
+            if len(reals) == 1:
+                real = reals.pop()
+                if real != mk:
+                    changes.append("%s: %r -> %r" % (rel, mk[:40], real[:40]))
+                new_marks.append(real)
+            else:
+                new_marks.append(mk)
+        guards["protected"][rel] = new_marks
+    out = json.dumps(guards, ensure_ascii=False, indent=2) + "\n"
+    return out, changes
 
 
 def current_stamp():
@@ -79,6 +130,16 @@ def bump(old, new, dry_run=False):
             r"(var NP_BUILD = ')20\d{6}[a-z](';)", lambda m: m.group(1) + new + m.group(2), staged["tools/code_guard_marks.json"])
         staged["tools/code_guard_marks.json"] = re.sub(
             r"(window\.__NP_LAYOUT_VERSION = ')20\d{6}[a-z](')", lambda m: m.group(1) + new + m.group(2), staged["tools/code_guard_marks.json"])
+    # E296 治本：把守卫标记里所有缓存戳类字面对齐到源码真值（自愈历史残留戳）。
+    # 用 staged 里的源码（已替换成新戳）作为真值来源，保证对齐后的戳就是本次 new。
+    guard_rel = "tools/code_guard_marks.json"
+    if guard_rel in staged:
+        src_cache = {rel: staged.get(rel, open(os.path.join(ROOT, rel), encoding="utf-8", errors="ignore").read())
+                     for rel in ("index.html", "assets/dashboard.js")}
+        normalized, norm_changes = normalize_guard_stamps(staged[guard_rel], src_cache)
+        staged[guard_rel] = normalized
+        for c in norm_changes:
+            print("守卫戳规范化 " + c, file=sys.stderr)
     if not dry_run and "index.html" in staged and "assets/dashboard.js" in staged:
         m1 = re.search(r"var NP_BUILD = '(20\d{6}[a-z])'", staged["index.html"])
         m2 = re.search(r"window\.__NP_LAYOUT_VERSION = '(20\d{6}[a-z])'", staged["assets/dashboard.js"])

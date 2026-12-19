@@ -2507,6 +2507,49 @@ class E281FilterDropdownFixTests(unittest.TestCase):
         js_marks = "\n".join(g["protected"]["assets/dashboard.js"])
         self.assertIn("var NP_BUILD = '%s';" % stamp, idx_marks)
         self.assertIn("window.__NP_LAYOUT_VERSION = '%s'" % stamp, js_marks)
+        # E296：原来只查上面 2 处，漏掉了 v= / ?v= 类缓存戳标记。
+        # 现在要求所有缓存戳类标记的戳都等于当前源码戳，任何残留旧戳立即失败。
+        import bump_asset_stamp as bas
+        cache_re = bas.CACHE_MARK_RE
+        stamp_re = bas.STAMP_RE
+        for rel, text in (("index.html", idx), ("assets/dashboard.js", js)):
+            for mk in g["protected"].get(rel, []):
+                if not isinstance(mk, str) or not cache_re.search(mk):
+                    continue
+                # 库戳（echarts ?v=20261216g）以源码真值为准，不强制等于主戳
+                skeleton = stamp_re.sub("\x00", mk)
+                parts = [re.escape(p) for p in skeleton.split("\x00")]
+                if len(parts) < 2:
+                    continue
+                reals = {mm.group(0) for mm in re.finditer(("20\\d{6}[a-z]").join(parts), text)}
+                self.assertTrue(reals, "缓存戳标记 %r 在源码 %s 找不到对应字面" % (mk, rel))
+                self.assertIn(mk, reals,
+                              "守卫戳失配：登记 %r，源码真值 %s（E296 防复发）" % (mk, reals))
+
+    def test_guard_stamp_normalize_selfheals(self):
+        """E296：normalize_guard_stamps 能把任意残留旧戳自愈到源码真值，且不碰历史注释戳。"""
+        import bump_asset_stamp as bas
+        idx = self._read("index.html")
+        js = self._read("assets/dashboard.js")
+        g = json.loads(self._read("tools/code_guard_marks.json"))
+        # 人为把所有缓存戳标记改成旧戳 j，模拟 E294 埋下的雷
+        for i, mk in enumerate(g["protected"]["index.html"]):
+            if bas.CACHE_MARK_RE.search(mk):
+                g["protected"]["index.html"][i] = mk.replace("20261219a", "20261218j")
+        before_hist = [m for m in g["protected"].get("tools/BUG_REGRESSION.md", []) if "戳" in m]
+        out, changes = bas.normalize_guard_stamps(
+            json.dumps(g, ensure_ascii=False, indent=2) + "\n",
+            {"index.html": idx, "assets/dashboard.js": js})
+        self.assertGreaterEqual(len(changes), 5, "应自愈至少 5 个残留缓存戳")
+        g2 = json.loads(out)
+        for mk in g2["protected"]["index.html"]:
+            if "20261218j" in mk:
+                self.fail("仍有未自愈的残留旧戳：%r" % mk)
+        # 历史注释戳绝不能被改动
+        after_hist = [m for m in g2["protected"].get("tools/BUG_REGRESSION.md", []) if "戳" in m]
+        self.assertEqual(before_hist, after_hist, "历史注释戳不得被规范化改动")
+        # 自愈后守卫应全量命中
+        bas.verify_guards({"tools/code_guard_marks.json": out})
 
 
 class E282PerfNavAdviceTests(unittest.TestCase):
