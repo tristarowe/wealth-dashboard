@@ -3618,5 +3618,84 @@ class E295Tests(unittest.TestCase):
         self.assertRegex(hist, r"\*\*[0-9]+ 条全过\*\*")
 
 
+class E296bTests(unittest.TestCase):
+    """E296b：建信官网 chart 超前标注未来净值日（12-19/12-20）致 check_data
+    未来日期断言 FAIL + daily-fetch 终检步骤 23 失败。三道防线：
+    ① chart_rows 入库前过滤 date > T-1；② apply 合并后统一截断未来点；
+    ③ 回退检查允许"未来日修正回 T-1"的自愈，但仍拦截合法数据倒退。"""
+
+    @staticmethod
+    def _read(rel):
+        return (ROOT / rel).read_text(encoding="utf-8")
+
+    def test_future_nav_cutoff_is_t1(self):
+        """T-1 上限 = 北京时间今天-1，且函数独立可注入。"""
+        sys.path.insert(0, str(ROOT / "daily"))
+        import nav_official as no
+        from datetime import datetime, timedelta
+        import nav_holdings_t1 as nlc
+        expect = (datetime.now(nlc.CN) - timedelta(days=1)).strftime("%Y-%m-%d")
+        self.assertEqual(no.future_nav_cutoff(), expect)
+        self.assertRegex(no.future_nav_cutoff(), r"^\d{4}-\d{2}-\d{2}$")
+
+    def test_chart_rows_has_t1_filter(self):
+        """chart_rows 源码必须在入库前按 cutoff 过滤未来净值日。"""
+        src = self._read("daily/nav_official.py")
+        self.assertIn("def chart_rows(ecd, timeout=30)", src)  # 签名不变（E264 断言依赖）
+        self.assertIn("def future_nav_cutoff()", src)
+        # chart_rows 内必须调用 cutoff 并过滤
+        self.assertIn("cutoff = future_nav_cutoff()", src)
+        self.assertIn("if d > cutoff:", src)
+
+    def test_apply_drops_future_dates(self):
+        """apply() 合并后必须剔除 > T-1 的点，无论来自 chart/NLC/库内残留。"""
+        sys.path.insert(0, str(ROOT / "daily"))
+        import nav_official as no
+        from unittest import mock
+        x = {
+            "dates": ["2026-12-16", "2026-12-17", "2026-12-18"],
+            "nav": [1.024432, 1.024343, 1.024199],
+            "per10k": [0.44, -0.89, -1.44],
+            "latestDate": "2026-12-18", "latestNav": 1.024199,
+        }
+        # mock cutoff=12-18，构造含两个未来点的 chart 序列
+        rows = [
+            {"date": "2026-12-17", "nav": 1.024343, "per10k": -0.89},
+            {"date": "2026-12-18", "nav": 1.024199, "per10k": -1.44},
+            {"date": "2026-12-19", "nav": 1.024241, "per10k": 0.42},
+            {"date": "2026-12-20", "nav": 1.024283, "per10k": 0.42},
+        ]
+        with mock.patch.object(no, "future_nav_cutoff", return_value="2026-12-18"):
+            changed, src = no.apply(x, rows, point=None)
+        self.assertEqual(x["dates"][-1], "2026-12-18")
+        self.assertEqual(x["latestDate"], "2026-12-18")
+        self.assertAlmostEqual(x["latestNav"], 1.024199)
+        self.assertNotIn("2026-12-20", x["dates"])
+        self.assertNotIn("2026-12-19", x["dates"])
+
+    def test_apply_truncates_stale_future_from_library(self):
+        """库内已残留的未来点，apply 也必须截断（自愈存量漏网）。"""
+        sys.path.insert(0, str(ROOT / "daily"))
+        import nav_official as no
+        from unittest import mock
+        x = {
+            "dates": ["2026-12-18", "2026-12-19", "2026-12-20"],
+            "nav": [1.024199, 1.024241, 1.024283],
+            "per10k": [-1.44, 0.42, 0.42],
+            "latestDate": "2026-12-20", "latestNav": 1.024283,
+        }
+        with mock.patch.object(no, "future_nav_cutoff", return_value="2026-12-18"):
+            no.apply(x, [], point=None)
+        self.assertEqual(x["dates"], ["2026-12-18"])
+        self.assertEqual(x["latestDate"], "2026-12-18")
+        self.assertAlmostEqual(x["latestNav"], 1.024199)
+
+    def test_rollback_guard_allows_future_fix(self):
+        """回退检查须允许"未来日(>T-1)修正回合法范围"，但仍拦截合法倒退。"""
+        src = self._read("daily/nav_official.py")
+        self.assertIn("future_fix = old > t1 and x[\"latestDate\"] <= t1", src)
+        self.assertIn("if not future_fix:", src)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

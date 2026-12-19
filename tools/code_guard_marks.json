@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-18a53",
+  "version": "2026-12-18a54",
   "protected": {
     "index.html": [
       "mv-under",
@@ -1239,7 +1239,11 @@
       "扫描范围 = 本次提交文件 + 全量前端数据文件",
       "\"--budget\"",
       "\"pull\", \"--rebase\", \"-X\", \"theirs\"",
-      "达到抓取预算"
+      "达到抓取预算",
+      "future_nav_cutoff",
+      "cutoff = future_nav_cutoff()",
+      "if d > cutoff:",
+      "future_fix = old > t1 and x[\"latestDate\"] <= t1"
     ],
     "tools/external_dispatch.py": [
       "GitHub 之外的早间调度器",
@@ -2057,7 +2061,8 @@
       "## E288",
       "## E289",
       "## E290",
-      "## E291"
+      "## E291",
+      "## E296b"
     ],
     "daily/heal_data.py": [
       "CI 数据自愈：清除数据文件中的 git 冲突标记",
@@ -2367,7 +2372,8 @@
       "## 52. 三只 E286「不可绑」确认补绑 + 招银 B 份额自动剔除 + 全站简称规则（E288，2026-12-18）",
       "## 53. B 份额剔除扩展至所有发行机构 + 简称规则重申（E289，2026-12-18）",
       "## 54. 小红书泳道布局对齐（E290，2026-12-18）",
-      "## 55. 小红书产品名称单字换行压单行（E291，2026-12-18）"
+      "## 55. 小红书产品名称单字换行压单行（E291，2026-12-18）",
+      "## 58. 建信官网超前标注未来净值日必须过滤到 T-1"
     ],
     "daily/nav_selfheal.py": [
       "E207",
@@ -2454,7 +2460,8 @@
       "E292Tests",
       "E293Tests",
       "E294Tests",
-      "E295Tests"
+      "E295Tests",
+      "E296bTests"
     ],
     "daily/manual_nav_overrides.json": [
       "E210 官方截图人工核实净值覆盖表",

@@ -1639,3 +1639,16 @@
 - **风险与边界**：同一时段首次触发后、第二次触发前新发布的公告，不再由第二次触发补抓，顺延到下一时段（约 3 小时后）——只延迟不丢失，推送与去重口径不变；首次抓取/哨兵失败不写标记，第二次触发仍会重试；手动 `force=true` 可强制重跑。
 - **验证**：回归新增 `E295Tests` 5 条（触发落点 11:10/11:40→上午、14:40/15:05→午后、17:40/18:05→傍晚、窗口外空键；状态读写隔离与 7 天裁剪；workflow 闸门在装依赖前且昂贵步骤受控、标记条件完整；`--slot-check` 不依赖 token；文档/守卫同步），全量 270→275 条全过；守卫 a52→a53；`check_workflow_config.py`、`check_sop_sync.py` 通过。
 - **勿回退**：① 闸门必须在装依赖/抓取之前，否则省不了时间；② 昂贵步骤必须保留 `steps.gate.outputs.skip != 'true'`；③ 首次失败/发送失败/夜间/init/dry_run 不得标记完成；④ 提交步骤必须包含 `daily/newprod_slot_done.json`；⑤ 回归 275 条、守卫 a53 不得减少。
+
+## E296b（2026-12-19）：建信官网超前标注未来净值日致 check_data 未来日期 FAIL + CI 终检失败
+
+- **用户诉求**：「不可能有20号净值，现在在建行app看都是t-1的净值」（今日 12-19，APP 实盘最新 12-18）。
+- **背景**：建信官网 chart 接口 `drivDt` 提前标注到 12-19(今天)/12-20(明天)，实测净值 1.024241/1.024283，而 APP 当日只披露到 T-1=12-18(1.024199)。注意 12-13(六)/12-14(日) 等**过去的**周末点是真实披露，问题只在「今天/明天」超前点。
+- **根因**：`daily/nav_official.py` 的 `chart_rows()` 把 `drivDt` 照单全收、无「净值日 ≤ T-1」上限 → library.json 103 只 + data.js 1 只(p0157) 写入 12-19/12-20 假点 → `check_data.py` 未来日期断言 FAIL → `nav_selfheal --check/repair` 的 DATA_CHECK_FAIL → daily-fetch 终检步骤 23 失败 → CI 红。项目其他源(nav_holdings_t1)已有 `nd > today` 过滤，唯独建信 chart 这条路径漏了。
+- **修复**：
+  1. **清存量**：library 103 只 + data.js 1 只删除 12-19/12-20 两点，dates/nav/per10k 三数组同步截断，latestDate/latestNav 修正回 12-18 真值(p0157=1.024199)，library asOf 12-20→12-18；`fetchedAt`/`window.end` 非净值点保留。
+  2. **治本两道防线**：`nav_official.py` 新增 `future_nav_cutoff()`（北京时间今天-1=T-1，独立函数便于注入）；`chart_rows()` 入库前过滤 `d > cutoff`；`apply()` 合并后统一截断 `merged = {d:v for d,v in merged.items() if d <= cutoff}`（覆盖 chart/NLC/库内残留所有来源，最后一道闸）。
+  3. **自愈放行**：main 循环回退检查加 `future_fix = old > t1 and new <= t1`——允许把未来日修正回 T-1（正确的自愈），仍拦截合法数据倒退。否则存量漏网未来点会在 apply 截断时被误判回退而崩溃。
+- **验证**：回归新增 `E296bTests` 5 条（cutoff 口径/源码防线/apply 剔除未来点/库内残留截断/回退放行），全量 276→281 全过；check_data「万收恒等式 480 点全过、告警 0」；verify_guards 2338 处命中；全站排查「数据口径核验」「数据新鲜度(最新净值日=12-18)」由 FAIL 转 OK；端到端模拟库内残留未来点自愈 exit=0。
+- **勿回退**：① 净值日上限必须是 T-1（今天-1）不是 today，必须用北京时间(nlc.CN)；② dates/nav/per10k 三数组必须同步截断；③ 不得删除 `apply()` 的合并后截断（最后一道闸，覆盖所有来源）；④ `future_fix` 只放行「old>T-1 且 new<=T-1」，不得放宽为任何回退；⑤ 回归 281 条、守卫 a53 不得减少。
+

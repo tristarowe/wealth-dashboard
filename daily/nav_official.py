@@ -41,6 +41,17 @@ HEADERS = {"User-Agent": "Mozilla/5.0", "Referer": "https://www.wealthccb.com/"}
 NAME_TOLERANCE = 0.02
 
 
+def future_nav_cutoff():
+    """返回建信官网 chart 允许入库的最新净值日上限 = T-1（今天-1，北京时间）。
+
+    E296b：建信官网 chart 偶发把净值日 drivDt 提前标注到今天/明天（周末尤其明显），
+    而建行 APP 实盘当日只披露到 T-1。这类超前点不是真实净值，绝不能入库——否则
+    check_data 的"未来净值日"断言会 FAIL，连带 daily-fetch 终检步骤 23 失败、CI 全红。
+    抽成独立函数便于回归测试注入固定日期，不依赖运行时钟。
+    """
+    return (datetime.now(nlc.CN) - timedelta(days=1)).strftime("%Y-%m-%d")
+
+
 def chart_rows(ecd, timeout=30):
     # E264：timeout 由主循环预算控制（夜间源端卡顿时缩短到 8s 快速跳过，避免
     # 单只耗满 30s × 26 只 = 780s 撞外层 600s 被 kill，导致已抓数据全丢）。
@@ -48,12 +59,16 @@ def chart_rows(ecd, timeout=30):
     r.raise_for_status()
     data = (r.json() or {}).get("data") or []
     rows = []
+    cutoff = future_nav_cutoff()
     for it in data:
         d = str(it.get("drivDt") or "")
         if len(d) == 8 and d.isdigit():
             d = "%s-%s-%s" % (d[:4], d[4:6], d[6:])
         nav = it.get("netVal")
         if not d or nav is None:
+            continue
+        # E296b：过滤官网超前标注的未披露净值日（> T-1），只入库已披露的真实净值。
+        if d > cutoff:
             continue
         rows.append({"date": d, "nav": float(nav), "per10k": it.get("tenthPft")})
     rows.sort(key=lambda x: x["date"])
@@ -108,6 +123,12 @@ def apply(x, rows, point=None):
         d, v, tag = point
         merged[d] = round(v, 6)
         src = tag
+
+    # E296b：写入端统一防线——无论来自 chart / NLC 单点 / 库内残留，凡净值日 > T-1
+    # 的超前点一律剔除，杜绝官网提前标注的未披露净值（或历史漏网未来点）被 latestDate 顶上去。
+    # 与 chart_rows 的过滤形成双保险；这是最后一道闸，合并后才生效。
+    cutoff = future_nav_cutoff()
+    merged = {d: v for d, v in merged.items() if d <= cutoff}
 
     dates = sorted(merged)
     nav = [round(merged[d], 6) for d in dates]
@@ -313,8 +334,12 @@ def main():
         old = x.get("latestDate") or ""
         changed, src = apply(x, rows, point)
         if x.get("latestDate") and old and x["latestDate"] < old:
-            # 兜底保护：任何情况下 latestDate 不得回退
-            raise SystemExit("严重异常：%s latestDate 回退 %s -> %s" % (reg, old, x["latestDate"]))
+            # E296b：允许把"未来净值日"（old > T-1）自愈修正回合法范围（新值 <= T-1），
+            # 这是剔除官网超前标注/库内漏网未来点的正确行为，不是数据倒退。
+            # 真正的合法数据倒退（old、new 都 <= T-1 却 new < old）仍然拦截。
+            future_fix = old > t1 and x["latestDate"] <= t1
+            if not future_fix:
+                raise SystemExit("严重异常：%s latestDate 回退 %s -> %s" % (reg, old, x["latestDate"]))
         ok += 1
         if x["latestDate"] > old:
             if src.startswith("建行官网"):

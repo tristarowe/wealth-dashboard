@@ -674,3 +674,10 @@ ecd_registry.json 唯一源注册表  >  reg_alias.json 别名  >  ccb_map.json 
   3. 日志新增 `[E294 计时]` 分段耗时（NLC165 全量 / 中邮列表 / NLC164 并发预取 / 持仓循环 / 全库循环），后续 CI 日志可直接定位耗时。
 - **验证**：本地 dry-run `--dry-run --all --gap 0.15 --psbc-pages 60` 实测：NLC165 全量 41.3s、中邮 60 页 27.0s、NLC164 并发预取 131 只（workers=6）**4.2s**（串行需 40~80s 本地 / CI 数百秒）、持仓循环 0.0s、全库扩展 6.5s，DRY-RUN 更新 0 只（库内已到 12-17）口径无变化；单测 10 条×0.2s mock 并发 5 workers <0.9s（串行需 2s）；回归 265→270 条全过、守卫 a51→a52。
 - **勿回退**：不得把 `prefetch_nlc164_fallbacks` 改回串行、不得删除两个循环的 `nlc164_prefetched.get(` 复用、不得把 `sources/ccb.py` 改回全局单 Session、不得改变 NLC164 校验口径；回归 270 条（E294 5 条）与守卫 a52 不得减少。
+
+## 58. 建信官网超前标注未来净值日必须过滤到 T-1（E296b，2026-12-19）
+
+- **事故**：用户「不可能有20号净值，现在在建行app看都是t-1的净值」。今日 12-19，建信官网 chart 接口 `drivDt` 提前标注到 12-19/12-20，而 APP 实盘只到 T-1=12-18。脚本照单全收写库，check_data 未来日期断言 FAIL → daily-fetch 终检步骤 23 失败 → CI 红。
+- **规则（勿回退）**：① 建信官网 chart 的净值日上限 = **T-1（北京时间今天-1）**，不是 today，更不是官网返回值本身——官网会超前标注未披露净值；② 过去的周末点（如 12-13 六 / 12-14 日）是真实披露，不能因为「周末」就过滤，只过滤 `date > T-1`；③ 写入端需两道防线：`chart_rows()` 入库前过滤 + `apply()` 合并后统一截断（覆盖 chart/NLC/库内残留）；④ 三数组 dates/nav/per10k 必须同步截断，latestDate/latestNav 同步修正；⑤ 回退检查须允许「未来日修正回 T-1」的自愈（future_fix），但拦截合法数据倒退。
+- **实现**：`daily/nav_official.py` 新增 `future_nav_cutoff()`（返回 T-1，独立可注入）；`chart_rows()` 与 `apply()` 均按其过滤；main 回退检查加 `future_fix` 放行条件。回归 `E296bTests` 5 条。
+
