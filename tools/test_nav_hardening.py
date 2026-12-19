@@ -2532,10 +2532,14 @@ class E281FilterDropdownFixTests(unittest.TestCase):
         idx = self._read("index.html")
         js = self._read("assets/dashboard.js")
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        # 人为把所有缓存戳标记改成旧戳 j，模拟 E294 埋下的雷
+        # 人为把所有缓存戳标记改成旧戳 j，模拟 E294 埋下的雷。
+        # E296b-fix（2026-12-19）：原来这里写死 mk.replace("20261219a", ...)，
+        # 每次 bump 戳（a→b→c…）后当前戳不再是 a，替换落空、测试必失败——
+        # 测试自身又埋了硬编码戳的雷。改为对标记里的任意戳值做正则替换，
+        # 不依赖具体戳值，任何当前戳都能稳定模拟「残留旧戳」。
         for i, mk in enumerate(g["protected"]["index.html"]):
             if bas.CACHE_MARK_RE.search(mk):
-                g["protected"]["index.html"][i] = mk.replace("20261219a", "20261218j")
+                g["protected"]["index.html"][i] = re.sub(r"20\d{6}[a-z]", "20261218j", mk)
         before_hist = [m for m in g["protected"].get("tools/BUG_REGRESSION.md", []) if "戳" in m]
         out, changes = bas.normalize_guard_stamps(
             json.dumps(g, ensure_ascii=False, indent=2) + "\n",
