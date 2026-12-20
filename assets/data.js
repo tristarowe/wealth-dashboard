@@ -1,6 +1,6 @@
 window.REPORT_DATA = {
   "asOf": "2026-12-20",
-  "fetchedAt": "2026-12-20 08:06",
+  "fetchedAt": "2026-12-20 22:06",
   "products": [
     {
       "id": "p2150",
