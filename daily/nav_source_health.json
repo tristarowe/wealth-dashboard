@@ -4,23 +4,21 @@
   "page_size": 30,
   "pages": 268,
   "rows": 6350,
-  "records": 7496,
+  "records": 7525,
   "attempts": [
     {
       "size": 30,
       "pages": 268,
-      "records": 7496,
+      "records": 7525,
       "rows": 6350,
       "reason": "",
-      "skipped_pages": 1,
-      "skip_ratio": 0.004,
-      "skipped_detail": [
-        "p76:HTTP 0 空响应"
-      ]
+      "skipped_pages": 0,
+      "skip_ratio": 0.0,
+      "skipped_detail": []
     }
   ],
   "reason": "",
-  "skipped_pages": 1,
-  "note": "（跳过 1/268 页，占比 0.4%）",
-  "checkedAt": "2026-12-21 00:41:34"
+  "skipped_pages": 0,
+  "note": "",
+  "checkedAt": "2026-12-21 02:19:52"
 }

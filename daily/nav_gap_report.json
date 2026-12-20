@@ -1,9 +1,37 @@
 {
-  "generatedAt": "2026-12-20 22:02",
-  "today": "2026-12-20",
+  "generatedAt": "2026-12-21 02:05",
+  "today": "2026-12-21",
   "target": "2026-12-18",
   "lagThreshold": "2026-12-17",
-  "autoFixed": [],
+  "autoFixed": [
+    {
+      "id": "LZ7007926001092",
+      "short": "富竹固收28天持有期15号",
+      "regCode": "Z7007926001092",
+      "from": "2026-12-17",
+      "to": "2026-12-18",
+      "nav": 1.0066,
+      "src": "民生理财官网(民生官网:FBAE34315E｜一致 40/40)"
+    },
+    {
+      "id": "LZ7007926000589",
+      "short": "富竹固收天天盈23号",
+      "regCode": "Z7007926000589",
+      "from": "2026-12-17",
+      "to": "2026-12-18",
+      "nav": 1.0049,
+      "src": "民生理财官网(民生官网:FBAE31023E｜一致 45/45)"
+    },
+    {
+      "id": "LZ7007926001087",
+      "short": "富竹固收91天持有期7号",
+      "regCode": "Z7007926001087",
+      "from": "2026-12-17",
+      "to": "2026-12-18",
+      "nav": 1.0118,
+      "src": "民生理财官网(民生官网:FBAE32507E｜一致 61/61)"
+    }
+  ],
   "sourceLag": [
     {
       "id": "LZ7000726001720",
@@ -1023,24 +1051,6 @@
       "unverified": true
     },
     {
-      "id": "LZ7007926001092",
-      "short": "富竹固收28天持有期15号",
-      "regCode": "Z7007926001092",
-      "latestDate": "2026-12-17",
-      "reason": "本轮所有官方源均未取到可核实的净值事实（ECD主源缺失或理财网限频），不能断定源端无更新，需人工核对建行APP历史净值",
-      "candidates": [
-        {
-          "src": "理财子官网",
-          "date": "",
-          "nav": null,
-          "reject": "民生理财官网最新 2026-12-17 未超过库内 2026-12-17"
-        }
-      ],
-      "suggestBindEcd": "FABE34315E0000000",
-      "action": "以建行APP该产品历史净值为准，核对截图后人工补入；勿按SOURCE_LAG跳过",
-      "unverified": true
-    },
-    {
       "id": "LZ7000926001942",
       "short": "稳享灵动慧利日开140号（7天持有期）",
       "regCode": "Z7000926001942",
@@ -1175,24 +1185,6 @@
         }
       ],
       "suggestBindEcd": "PY230198400200000",
-      "action": "以建行APP该产品历史净值为准，核对截图后人工补入；勿按SOURCE_LAG跳过",
-      "unverified": true
-    },
-    {
-      "id": "LZ7007926000589",
-      "short": "富竹固收天天盈23号",
-      "regCode": "Z7007926000589",
-      "latestDate": "2026-12-17",
-      "reason": "本轮所有官方源均未取到可核实的净值事实（ECD主源缺失或理财网限频），不能断定源端无更新，需人工核对建行APP历史净值",
-      "candidates": [
-        {
-          "src": "理财子官网",
-          "date": "",
-          "nav": null,
-          "reject": "民生理财官网最新 2026-12-17 未超过库内 2026-12-17"
-        }
-      ],
-      "suggestBindEcd": "FBAE31023E0000000",
       "action": "以建行APP该产品历史净值为准，核对截图后人工补入；勿按SOURCE_LAG跳过",
       "unverified": true
     },
@@ -1553,24 +1545,6 @@
         }
       ],
       "suggestBindEcd": "JY581122668700000",
-      "action": "以建行APP该产品历史净值为准，核对截图后人工补入；勿按SOURCE_LAG跳过",
-      "unverified": true
-    },
-    {
-      "id": "LZ7007926001087",
-      "short": "富竹固收91天持有期7号",
-      "regCode": "Z7007926001087",
-      "latestDate": "2026-12-17",
-      "reason": "本轮所有官方源均未取到可核实的净值事实（ECD主源缺失或理财网限频），不能断定源端无更新，需人工核对建行APP历史净值",
-      "candidates": [
-        {
-          "src": "理财子官网",
-          "date": "",
-          "nav": null,
-          "reject": "民生理财官网最新 2026-12-17 未超过库内 2026-12-17"
-        }
-      ],
-      "suggestBindEcd": "FBAE32507E0000000",
       "action": "以建行APP该产品历史净值为准，核对截图后人工补入；勿按SOURCE_LAG跳过",
       "unverified": true
     },
@@ -2676,9 +2650,9 @@
   "manualVerified": [],
   "summary": {
     "lagCandidates": 150,
-    "autoFixed": 0,
+    "autoFixed": 3,
     "sourceLag": 55,
-    "needsReview": 95,
+    "needsReview": 92,
     "manualVerified": 0,
     "cwPending": 0,
     "cwCalls": 0,
