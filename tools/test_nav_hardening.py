@@ -1092,10 +1092,11 @@ class E223ScoreConsistencyTests(unittest.TestCase):
         self.assertIn("sc.score.toFixed(1)", self.src)
         self.assertIn("rating.text", self.src)
 
-    def test_blend_windows_25_25_50(self):
-        self.assertIn("{ idx: 0, label: '7日', w: 0.25 }", self.src)
-        self.assertIn("{ idx: 1, label: '14日', w: 0.25 }", self.src)
-        self.assertIn("{ idx: 2, label: '30日', w: 0.5 }", self.src)
+    def test_blend_windows_40_35_25(self):
+        """E317（2026-12-21）：收益加权改为 7日40%/14日35%/30日25%（近期递减）。"""
+        self.assertIn("{ idx: 0, label: '7日', w: 0.4 }", self.src)
+        self.assertIn("{ idx: 1, label: '14日', w: 0.35 }", self.src)
+        self.assertIn("{ idx: 2, label: '30日', w: 0.25 }", self.src)
 
     def test_per10k_times_3_65_is_ann(self):
         self.assertIn("日均万收 × 3.65 = 年化%", self.src)
@@ -4725,8 +4726,8 @@ class E309Tests(unittest.TestCase):
         self.assertIn("先按发行机构", br)
         self.assertIn("持有期升序", br)
         hb = (ROOT / "历史Bug汇总与分析.md").read_text(encoding="utf-8")
-        self.assertIn("181 条", hb)
-        self.assertIn("374 条全过", hb)
+        self.assertIn("182 条", hb)
+        self.assertIn("379 条全过", hb)
 
 
 class E310Tests(unittest.TestCase):
@@ -4797,8 +4798,8 @@ class E310Tests(unittest.TestCase):
         self.assertIn("v2026-12-21.14", self._read("历史Bug汇总与分析.md"))
         self.assertIn("E310", self._read("README.md"))
         hb = self._read("历史Bug汇总与分析.md")
-        self.assertIn("181 条", hb)
-        self.assertIn("374 条全过", hb)
+        self.assertIn("182 条", hb)
+        self.assertIn("379 条全过", hb)
 
 
 class E311Tests(unittest.TestCase):
@@ -5159,6 +5160,47 @@ class E316Tests(unittest.TestCase):
         self.assertIn("v2026-12-21.20", self._read("抓取规则.md"))
         self.assertIn("v2026-12-21.20", self._read("历史Bug汇总与分析.md"))
         self.assertIn("## 69. 小红书单日>4 只按最多机构 vs 零散拆两列（E316，2026-12-21）", self._read("daily/NAV_RULES.md"))
+
+
+class E317Tests(unittest.TestCase):
+    """E317（2026-12-21，用户确认）：收益加权 7日40%/14日35%/30日25%，近期递减。"""
+
+    def _read(self, rel):
+        return (ROOT / rel).read_text(encoding="utf-8")
+
+    def test_weights_descending_recent_first(self):
+        src = self._read("assets/dashboard.js")
+        self.assertIn("{ idx: 0, label: '7日', w: 0.4 }", src)
+        self.assertIn("{ idx: 1, label: '14日', w: 0.35 }", src)
+        self.assertIn("{ idx: 2, label: '30日', w: 0.25 }", src)
+        self.assertAlmostEqual(0.4 + 0.35 + 0.25, 1.0)
+        self.assertGreater(0.4, 0.35)
+        self.assertGreater(0.35, 0.25)
+
+    def test_total_score_component_weights_unchanged(self):
+        """只改收益窗口权重，总分四分量 50/20/20/10 不变。"""
+        src = self._read("assets/dashboard.js")
+        self.assertIn("marketScore * 0.5 + peerScore * 0.2 + stabilityScore * 0.2 + trendScore * 0.1", src)
+
+    def test_missing_window_still_normalized(self):
+        src = self._read("assets/dashboard.js")
+        self.assertIn("return { ann: sum / wsum, parts: parts, wsum: wsum };", src)
+        self.assertIn("部分窗口不足，已按剩余权重归一化", src)
+
+    def test_rating_thresholds_unchanged(self):
+        src = self._read("assets/dashboard.js")
+        for frag in ["s >= 8", "s >= 6", "s >= 4", "s >= 2"]:
+            self.assertIn(frag, src)
+
+    def test_guard_and_docs_synced_e317(self):
+        g = json.loads(self._read("tools/code_guard_marks.json"))
+        self.assertRegex(g["version"], r"^2026-12-18a(7[0-9]|[8-9][0-9]|[1-9][0-9]{2,})$")
+        self.assertIn("E317", g["protected"]["assets/dashboard.js"])
+        self.assertIn("E317Tests", g["protected"]["tools/test_nav_hardening.py"])
+        self.assertIn("## E317", self._read("tools/BUG_REGRESSION.md"))
+        self.assertIn("v2026-12-21.21", self._read("抓取规则.md"))
+        self.assertIn("v2026-12-21.21", self._read("历史Bug汇总与分析.md"))
+        self.assertIn("## 70. 综合评分收益窗口权重改为 40/35/25（E317，2026-12-21）", self._read("daily/NAV_RULES.md"))
 
 
 if __name__ == "__main__":

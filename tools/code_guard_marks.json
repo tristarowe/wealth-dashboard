@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-18a72",
+  "version": "2026-12-18a73",
   "protected": {
     "index.html": [
       "mv-under",
@@ -21,7 +21,7 @@
       "data-stamp",
       "B2/Q2：横屏全表由 11px 提到 11.5px",
       "Q1：手机年表/月表",
-      "v=20261221i",
+      "v=20261221j",
       "var _npvM =",
       "location.replace(location.pathname + location.search",
       ".hold-date-clone-sel",
@@ -305,7 +305,7 @@
       "公开底稿已脱敏",
       "T.items = T.items.filter(function (t) { return !!t.applyDate; })",
       "登录后可保存你的交易与手工产品数据",
-      "auth.js?v=20261221i",
+      "auth.js?v=20261221j",
       "退出后会清除本机交易缓存",
       "label.innerHTML = CHECK",
       "btn.title = '已登录（点击退出登录）'",
@@ -314,7 +314,7 @@
       "window.__GATE_BYPASS__",
       "id=\"gate-submit\"",
       "id=\"privacy-eye\"",
-      "privacy.js?v=20261221i';",
+      "privacy.js?v=20261221j';",
       "window.PRIVACY.maskClone",
       ".hero-title-row",
       "hideEls.forEach(function (el) { if (el) el.style.visibility = ''; });",
@@ -333,7 +333,7 @@
       "multiple size=\"1\"",
       ".ts-cell span{display:block}",
       ".ts-lane{width:176px",
-      "var NP_BUILD = '20261221i';",
+      "var NP_BUILD = '20261221j';",
       "window.__NP_LAYOUT_VERSION !== NP_BUILD",
       ".ts-cell{width:176px;flex:none;padding:6px 2px",
       "2026-11-24 三行版",
@@ -370,7 +370,7 @@
       "nth-child(n+2):nth-child(-n+6){text-align:right!important}",
       "2026-11-24 角标恢复填充/胶囊白底/金额三段对齐/数据说明并入产品库",
       "更新于 2026-11-26（含份额确认日 T+1/T+2 规则）",
-      "数据说明.pdf?v=20261221i",
+      "数据说明.pdf?v=20261221j",
       "mcell{display:inline-grid;grid-template-columns:minmax(0,1fr) auto auto;width:100%",
       "doc-attach-line{border-top:1px solid var(--rule);margin-bottom:12px}",
       "cloud-chip.on,.auth-chip.on{background:#fff!important;font-weight:500!important}",
@@ -544,7 +544,7 @@
       "产品详情_",
       "id=\"trade-nav-label\"",
       "募集期认购（申购日早于产品成立日）按银行确认口径固定使用净值 1.000000",
-      "./assets/data.js?v=20261221i",
+      "./assets/data.js?v=20261221j",
       "id=\"np-fetched\"",
       "E282",
       "will-change:transform",
@@ -765,7 +765,7 @@
       "2026-11-24 卡片改版：三行呈现",
       "'<div class=\"nhead\">' +",
       "class=\"kl kl-e\">成立",
-      "window.__NP_LAYOUT_VERSION = '20261221i';",
+      "window.__NP_LAYOUT_VERSION = '20261221j';",
       "e.target.closest('.csel-wrap')",
       "function bindFloatHeadControls",
       "hold-date-clone-lab",
@@ -1037,7 +1037,9 @@
       "hover-group",
       "E301",
       "E302",
-      "E309"
+      "E309",
+      "E317",
+      "7日40% / 14日35% / 30日25%"
     ],
     "assets/store.js": [
       "sbTombstones",
@@ -1522,7 +1524,8 @@
       "E313",
       "E314",
       "E315",
-      "E316"
+      "E316",
+      "E317"
     ],
     "daily/fetch_newproducts.py": [
       "pymupdf",
@@ -2145,7 +2148,8 @@
       "## E313",
       "## E314",
       "## E315",
-      "## E316"
+      "## E316",
+      "## E317"
     ],
     "daily/heal_data.py": [
       "CI 数据自愈：清除数据文件中的 git 冲突标记",
@@ -2486,7 +2490,8 @@
       "## 70. 列表有但停在旧点时也先按 ECD 精确查询核实（E308，2026-12-21）",
       "## 64. 小红书单行名称卡片紧凑 + 跨列日期对齐（E314，2026-12-21）",
       "## 68. 小红书 1/2 列字号档位上调（E315，2026-12-21）",
-      "## 69. 小红书单日>4 只按最多机构 vs 零散拆两列（E316，2026-12-21）"
+      "## 69. 小红书单日>4 只按最多机构 vs 零散拆两列（E316，2026-12-21）",
+      "## 70. 综合评分收益窗口权重改为 40/35/25（E317，2026-12-21）"
     ],
     "daily/nav_selfheal.py": [
       "E207",
@@ -2539,7 +2544,6 @@
       "test_ecd_from_cw_share_rule",
       "class E223ScoreConsistencyTests",
       "test_rating_thresholds_five_tiers",
-      "test_blend_windows_25_25_50",
       "class E224ShareAndEcdTests",
       "test_zhaoyin30_uses_E_share_not_A",
       "test_psbc_ecd_is_17_digits",
@@ -2595,7 +2599,9 @@
       "E313Tests",
       "E314Tests",
       "E315Tests",
-      "E316Tests"
+      "E316Tests",
+      "E317Tests",
+      "test_blend_windows_40_35_25"
     ],
     "daily/manual_nav_overrides.json": [
       "E210 官方截图人工核实净值覆盖表",

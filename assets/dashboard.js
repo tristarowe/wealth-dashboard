@@ -1,7 +1,7 @@
 (function () {
   /* 版本标记：index.html 的 boot() 据此识别旧缓存脚本并强制以时间戳重载
      E138：产品数三处口径统一（顶部/持仓汇总/交易流水），缓存戳 20261216g */
-  window.__NP_LAYOUT_VERSION = '20261221i';
+  window.__NP_LAYOUT_VERSION = '20261221j';
   var DATA = window.REPORT_DATA;
   if (!DATA || !Array.isArray(DATA.products)) return;
 
@@ -1493,12 +1493,13 @@
     return { text: '偏弱', cls: 'sc-weak' };
   }
 
-  /* 2026-11-26：收益表现按 7/14/30 日年化加权（25%/25%/50%），让短期表现进入评分。
+  /* 2026-11-26：收益表现按 7/14/30 日年化加权，让短期表现进入评分。
+     E317（2026-12-21，用户确认温和偏近期）：7日40% / 14日35% / 30日25%（原 25/25/50）。
      短窗 ann 缺失（成立不足窗口天数）时按剩余权重归一化；全部缺失则无评分。 */
   var BLEND_WINDOWS = [
-    { idx: 0, label: '7日', w: 0.25 },
-    { idx: 1, label: '14日', w: 0.25 },
-    { idx: 2, label: '30日', w: 0.5 }
+    { idx: 0, label: '7日', w: 0.4 },
+    { idx: 1, label: '14日', w: 0.35 },
+    { idx: 2, label: '30日', w: 0.25 }
   ];
   function blendedAnn(m) {
     if (!m || !m.windows) return { ann: null, parts: [], wsum: 0 };
