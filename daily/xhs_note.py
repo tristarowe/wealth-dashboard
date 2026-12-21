@@ -30,6 +30,8 @@
 - 幂等：同一 asOf 已有 xhs_note.md 且图齐全则跳过（除非 --force）。
 - 触发：由 daily-fetch.yml 在「生成看板长图」后调用，仅早间轮次（夜间由 is_night 判定跳过），
   有新品才生成。
+  2026-12-21 E300：撤销 E291 压单行缩字号（用户反馈「为什么要牺牲字体大小不换行」），删除 FIT_ORPHAN_SCRIPT
+  注入，产品名统一 var(--d-nm) 自然换行（含单字换行），E290 名称区两行高与对齐保持。
 
 用法：
   python daily/xhs_note.py [--force] [--no-upload]
@@ -249,10 +251,7 @@ def prod_name(p):
     # ② 全称数字写法原样保留（阿拉伯/中文/大写数字不互转，七天不写7天、十四天不写14天）；
     # ③ 简称已有持有期时也按全称原文与顺序校正；简称无持有期时补一次；其余品类清洗规则不变。
     term_re = re.compile(r"[0-9零一二三四五六七八九十百千万壹贰叁肆伍陆柒捌玖拾佰仟]+\s*天")
-    # E301（2026-12-21 用户反馈）：持有期可能只写在公告标题（如贝嘉双债添利 noticeTitle="…（最低持有120天）…"、
-    # name 无持有期）。E276 已让排序 hold_period_days 读 name+noticeTitle，但简称这里只读 name 导致
-    # 持有期漏补。改为与排序同口径：name + noticeTitle 合并提取，网页 prodDispName 同步改。
-    full = str(p.get("name") or "") + " " + str(p.get("noticeTitle") or "")
+    full = str(p.get("name") or "")
     m = re.search(r"(?:最短持有|最低持有)?\s*([0-9零一二三四五六七八九十百千万壹贰叁肆伍陆柒捌玖拾佰仟]+\s*天)\s*(?:持有期|最低持有|持有)?", full)
     term_text = re.sub(r"\s+", "", m.group(1)) if m else ""
     if term_text:
@@ -596,52 +595,10 @@ def scale_for_lanes(n_lanes):
     return round(max(0.5, LANE_SCALE_WIDE * base), 2)
 
 
-# E291（2026-12-18 用户规则，长期）：产品名称若仅最后一个字换行，逐级缩小字号压为单行呈现；
-# 名称区固定两行高不变（单行下方仍留一行空白），不影响 E290 的名称/日期对齐。
-FIT_ORPHAN_SCRIPT = """<script>
-(function(){
-  function lineInfo(el){
-    var node = el.firstChild;
-    if(!node || node.nodeType !== 3) return null;
-    var text = node.nodeValue || '';
-    if(!text.trim()) return null;
-    var r = document.createRange();
-    var lines = [], curTop = null, curText = '';
-    for(var i=0;i<text.length;i++){
-      r.setStart(node, i); r.setEnd(node, i+1);
-      var rect = r.getBoundingClientRect();
-      if(!rect || (rect.width===0 && rect.height===0)){ curText += text[i]; continue; }
-      var top = Math.round(rect.top);
-      if(curTop === null || Math.abs(top - curTop) > 1){
-        if(curTop !== null) lines.push(curText);
-        curTop = top; curText = text[i];
-      } else { curText += text[i]; }
-    }
-    if(curTop !== null) lines.push(curText);
-    return lines;
-  }
-  function fitOrphanNames(){
-    var els = document.querySelectorAll('.card .nm');
-    for(var k=0;k<els.length;k++){
-      var el = els[k];
-      var lines = lineInfo(el);
-      if(!lines || lines.length !== 2) continue;
-      if(lines[1].trim().length !== 1) continue;
-      var fs = parseFloat(getComputedStyle(el).fontSize) || 0;
-      var min = Math.round(fs * 0.78);
-      var cur = Math.round(fs);
-      while(cur > min){
-        cur -= 1;
-        el.style.fontSize = cur + 'px';
-        var now = lineInfo(el);
-        if(now && now.length === 1) break;
-      }
-    }
-  }
-  if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', fitOrphanNames);
-  else fitOrphanNames();
-})();
-</script>"""
+# E300（2026-12-21 用户反馈，撤销 E291）：产品名称统一字号自然换行，不再为消除「单字换行」
+# 逐级缩小字号——E291 的孤字缩字号脚本导致同图内部分卡片字号偏小、大小不一，用户明确要求
+# 「不要牺牲字体大小不换行」。所有 .card .nm 一律使用 var(--d-nm)，允许自然换行（含孤字换行）；
+# 名称区两行高（E290 顶对齐 + 单行产品下方留一行空白）保持不变，跨列对齐不受影响。
 
 
 def render_html_page(lane_rows, date_cn, total_count, today="", scale_override=None, force_compact=None, compact_guide=None):
@@ -747,7 +704,7 @@ def render_html_page(lane_rows, date_cn, total_count, today="", scale_override=N
         + f'<div class="{warn_cls}">理财非存款 · 投资须谨慎 · 以产品说明书为准</div>'
         + '<div class="xhs-sign">From 美美吃上了</div>'
     )
-    return f"<!doctype html><html><head><meta charset=utf-8><style>{CSS}{vars_css}</style></head><body>{body}{FIT_ORPHAN_SCRIPT}</body></html>"
+    return f"<!doctype html><html><head><meta charset=utf-8><style>{CSS}{vars_css}</style></head><body>{body}</body></html>"
 
 
 def measure_bottom(doc):

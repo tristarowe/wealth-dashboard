@@ -29,4 +29,4 @@
 #建行理财 #建行新品 #理财新品 #银行理财 #新品预告 #稳健理财 #低风险理财 #存钱打卡 #理财日记
 
 竖版配图（保存后随笔记发布）：
-1. https://cdn.jsdelivr.net/gh/tristarowe/wealth-dashboard@main/snapshots/xhs-20261221-01.png
+1. https://cdn.jsdelivr.net/gh/tristarowe/wealth-dashboard@main/snapshots/xhs/xhs-20261221-01.png

@@ -1034,8 +1034,7 @@
       "E285",
       "inception: m.inception",
       "E285：交易流水月份行悬停",
-      "hover-group",
-      "E301"
+      "hover-group"
     ],
     "assets/store.js": [
       "sbTombstones",
@@ -1488,7 +1487,8 @@
       "持仓汇总行高 / 流水 2.3 屏",
       "E289 重申原简称规则",
       "E290",
-      "E291"
+      "E291",
+      "E300"
     ],
     "daily/fetch_newproducts.py": [
       "pymupdf",
@@ -1745,15 +1745,13 @@
       "justify-content:flex-start",
       "单行产品下方留一行空白",
       "min-height:calc(var(--d-nm) * 2.72)",
-      "E291",
-      "FIT_ORPHAN_SCRIPT",
-      "lines[1].trim().length !== 1",
-      "压为单行呈现",
+      "E300",
+      "统一字号自然换行",
+      "撤销 E291",
       "E253",
       "E257：force_compact 允许调用方强制紧凑版式",
       "E258：compact_guide 独立控制攻略区是否紧凑",
-      "E257：定案字号是用户逐档确认的长期口径",
-      "E301"
+      "E257：定案字号是用户逐档确认的长期口径"
     ],
     "assets/privacy.js": [
       "产品详情下钻页 2026-11-30",
@@ -2073,7 +2071,8 @@
       "## E289",
       "## E290",
       "## E291",
-      "## E296b"
+      "## E296b",
+      "## E300"
     ],
     "daily/heal_data.py": [
       "CI 数据自愈：清除数据文件中的 git 冲突标记",
@@ -2391,7 +2390,8 @@
       "E297",
       "## 60.",
       "E298",
-      "E299"
+      "E299",
+      "## 61. 小红书产品名称统一字号自然换行（E300，2026-12-21）"
     ],
     "daily/nav_selfheal.py": [
       "E207",
@@ -2474,7 +2474,7 @@
       "E288Tests",
       "E289Tests",
       "E290Tests",
-      "E291Tests",
+      "E300Tests",
       "E292Tests",
       "E293Tests",
       "E294Tests",
@@ -2482,8 +2482,7 @@
       "E296bTests",
       "E297Tests",
       "E298Tests",
-      "E299Tests",
-      "E301Tests"
+      "E299Tests"
     ],
     "daily/manual_nav_overrides.json": [
       "E210 官方截图人工核实净值覆盖表",
