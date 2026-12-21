@@ -32,6 +32,8 @@
   有新品才生成。
   2026-12-21 E300：撤销 E291 压单行缩字号（用户反馈「为什么要牺牲字体大小不换行」），删除 FIT_ORPHAN_SCRIPT
   注入，产品名统一 var(--d-nm) 自然换行（含单字换行），E290 名称区两行高与对齐保持。
+  2026-12-21 E314（用户反馈）：取消 E247/E290/E300 遗留的名称区固定两行高（单行产品卡片更紧凑），
+  .card 改 justify-content:space-between 让 meta 沉底 → 5 列等多列同行募集/成立日期对齐同一水平线。
 
 用法：
   python daily/xhs_note.py [--force] [--no-upload]
@@ -490,15 +492,15 @@ body{position:relative;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJ
 .today-tag{display:inline-block;background:var(--tag-bg);color:var(--tag-ink);font-size:var(--d-tag);font-weight:900;
   border-radius:5px;padding:1px 8px;letter-spacing:1px;line-height:1.2}
 /* E175：柔和卡片——细边框白卡 + 左侧细色条，阴影极轻 */
-/* E290（2026-12-18 用户规则，长期泳道布局）：卡片内容顶对齐（flex-start）→ 换行/单行产品首行对齐；
-   名称区固定两行高 → 单行产品下方留一行空白，保证产品名称、募集/成立日期水平线跨列对齐。 */
+/* E314（2026-12-21，用户反馈）：取消名称区固定两行高 → 单行产品名的卡片更紧凑、无多余空白；
+   卡片名称顶对齐、meta 沉底（space-between）→ 多列同行卡片高低不一时，募集/成立日期仍对齐同一水平线。 */
 .card{min-width:0;height:100%;background:var(--card-bg);border:1px solid var(--card-bd);border-radius:12px;
-  padding:13px 12px;border-left:5px solid var(--c);display:flex;flex-direction:column;justify-content:flex-start;gap:8px;
+  padding:13px 12px;border-left:5px solid var(--c);display:flex;flex-direction:column;justify-content:space-between;gap:8px;
   box-shadow:0 2px 6px rgba(20,50,80,.04)}
-/* E217 布局对齐：名称区固定两行高 → 各卡名称底部齐平；meta 两行 flex，label 定宽 → 日期横纵对齐。E290 补充：顶对齐 + 单行下方留一行空白。 */
-.card .top{display:flex;align-items:flex-start;gap:6px;min-height:calc(var(--d-nm) * 2.72)}
+/* E314：名称区不再固定两行高；meta 两行 flex，label 定宽 → 日期横纵对齐。 */
+.card .top{display:flex;align-items:flex-start;gap:6px}
 /* E170：A 清爽卡片——字号按列宽等比放大（--d-* 由渲染时按 2列×2.0 等档位注入） */
-.card .nm{flex:1;min-width:0;min-height:calc(var(--d-nm) * 2.72);font-size:var(--d-nm);font-weight:800;
+.card .nm{flex:1;min-width:0;font-size:var(--d-nm);font-weight:800;
   color:var(--ink-strong);line-height:1.36;overflow-wrap:break-word;word-break:normal}
 /* E217：募集/成立各占一行，label 定宽 → 所有卡片日期横向、纵向都对齐 */
 .card .meta{font-size:var(--d-meta);color:var(--ink-soft);line-height:1.35;
@@ -540,10 +542,7 @@ body{position:relative;font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJ
    让 6 行卡片 + 抢购攻略在 1080×1440 内完整显示，不再裁掉攻略底部。字号仍走 --d-* 保持可读。 */
 .lanes.compact{padding:10px 12px;gap:8px 12px}
 .lanes.compact .card{padding:8px 10px;gap:5px}
-/* E290（2026-12-18 用户规则，长期泳道布局，撤销 E247 紧凑单行高）：
-   紧凑版名称区同样固定两行高 → 单行产品下方留一行空白，换行/单行产品首行对齐，
-   产品名称与募集/成立日期水平线对齐（.card 已改为 flex-start 顶对齐）。 */
-.lanes.compact .card .top,.lanes.compact .card .nm{min-height:calc(var(--d-nm) * 2.72)}
+/* E314：紧凑版同样不再预留名称区两行高；meta 沉底保证跨列日期对齐。 */
 .compact~.wm-slot{min-height:34px}
 .guide.compact{padding:10px 12px;gap:6px}
 .guide.compact h3{font-size:31px}
@@ -601,7 +600,8 @@ def scale_for_lanes(n_lanes):
 # E300（2026-12-21 用户反馈，撤销 E291）：产品名称统一字号自然换行，不再为消除「单字换行」
 # 逐级缩小字号——E291 的孤字缩字号脚本导致同图内部分卡片字号偏小、大小不一，用户明确要求
 # 「不要牺牲字体大小不换行」。所有 .card .nm 一律使用 var(--d-nm)，允许自然换行（含孤字换行）；
-# 名称区两行高（E290 顶对齐 + 单行产品下方留一行空白）保持不变，跨列对齐不受影响。
+# 名称区两行高（E290 顶对齐 + 单行产品下方留一行空白）曾保持不变；E314（2026-12-21）按用户反馈取消两行高，
+# 单行产品卡片更紧凑，改为 meta 沉底（space-between）保证多列同行日期对齐。
 
 
 def render_html_page(lane_rows, date_cn, total_count, today="", scale_override=None, force_compact=None, compact_guide=None):

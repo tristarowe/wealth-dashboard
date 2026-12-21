@@ -759,3 +759,9 @@ ecd_registry.json 唯一源注册表  >  reg_alias.json 别名  >  ccb_map.json 
 - **问题**：E306 只覆盖「ECD 不在 NLC165 列表」；「列表里有但停在旧点（stale）」仍只走 NLC164，若 NLC165 精确查已有更新点而 NLC164 失败/拒绝，会漏点或进 needsReview。
 - **修复**：`nav_gap_autofix.find_source()` 把 E306 的 `query_nlc165_by_ecd` 精确查扩展到 stale 分支（`ecd_absent_in_main or ecd_stale_in_main`，私行 ECD 仍跳过）：有更新点即 `consider/accept` 采纳；`d <= cur` 继续 NLC164 回查；精确查失败行为与原来一致。只改查漏补缺一处，不动主抓取。
 - **验证**：`E308Tests` 5 条；回归 331→336 全过；守卫 a64→a65。
+
+## 64. 小红书单行名称卡片紧凑 + 跨列日期对齐（E314，2026-12-21）
+
+- 取消名称区固定两行高（`.card .top` / `.card .nm` 去掉 `min-height:calc(var(--d-nm) * 2.72)`，紧凑版同步去掉），单行产品名的卡片按内容收紧，1 列不再在名称与募集行之间留大空白。
+- `.card` 改 `justify-content:space-between`：名称顶对齐、`.meta` 沉底；多列同一行卡片高低不一时，募集/成立日期仍对齐同一水平线（5 列尤其明显）。
+- 字号仍走 E173 档位、产品名仍统一 `var(--d-nm)` 自然换行（E300）；勿恢复 `2.72` 或改回 `flex-start`。

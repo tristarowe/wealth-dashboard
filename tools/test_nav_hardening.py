@@ -1409,11 +1409,12 @@ class E236NoticeEcdTests(unittest.TestCase):
             self.assertIn(kw, rt)
 
     def test_E247_xhs_no_blank_line_below_name(self):
-        """E247 曾取消紧凑版名称区固定两行高；E290（2026-12-18 用户规则）撤销：恢复两行高，单行产品下方留一行空白。"""
+        """E247 取消两行高；E290 曾恢复；E314（2026-12-21）再次取消，单行卡片紧凑、meta 沉底对齐。"""
         src = (ROOT / "daily" / "xhs_note.py").read_text(encoding="utf-8")
         self.assertIn("E247", src)
         self.assertIn("E290", src)
-        self.assertIn("min-height:calc(var(--d-nm) * 2.72)", src)
+        self.assertIn("E314", src)
+        self.assertNotIn("min-height:calc(var(--d-nm) * 2.72)", src)
         self.assertNotIn("min-height:calc(var(--d-nm) * 1.35)", src)
         self.assertNotIn("min-height:calc(var(--d-nm) * 2.3)", src)
 
@@ -3222,22 +3223,21 @@ class E290Tests(unittest.TestCase):
 
     def test_card_top_aligned_flex_start(self):
         src = self._read("daily/xhs_note.py")
-        self.assertIn("justify-content:flex-start", src)
-        self.assertIn("E290（2026-12-18 用户规则，长期泳道布局）", src)
+        self.assertIn("justify-content:space-between", src)
+        self.assertIn("E314", src)
         self.assertNotIn("justify-content:center;gap:8px", src)
 
-    def test_name_area_fixed_two_lines_compact(self):
+    def test_name_area_compact_meta_bottom(self):
         src = self._read("daily/xhs_note.py")
-        self.assertIn(".card .top{display:flex;align-items:flex-start;gap:6px;min-height:calc(var(--d-nm) * 2.72)}", src)
-        self.assertIn(".lanes.compact .card .top,.lanes.compact .card .nm{min-height:calc(var(--d-nm) * 2.72)}", src)
-        self.assertNotIn("min-height:calc(var(--d-nm) * 1.35)", src)
-        self.assertIn("单行产品下方留一行空白", src)
+        self.assertIn(".card .top{display:flex;align-items:flex-start;gap:6px}", src)
+        self.assertNotIn("min-height:calc(var(--d-nm) * 2.72)", src)
+        self.assertIn("justify-content:space-between", src)
 
     def test_meta_rows_aligned(self):
         src = self._read("daily/xhs_note.py")
         self.assertIn("display:flex;flex-direction:column;gap:1px}", src)
-        self.assertIn("E217 布局对齐", src)
-        self.assertIn("E290 补充：顶对齐 + 单行下方留一行空白", src)
+        self.assertIn("E314", src)
+        self.assertIn("募集/成立日期", src)
 
     def test_docs_and_guard_synced_e290(self):
         import json
@@ -3270,12 +3270,12 @@ class E300Tests(unittest.TestCase):
         self.assertNotIn("el.style.fontSize", code)
         self.assertNotIn("Math.round(fs * 0.78)", code)
 
-    def test_uniform_font_size_and_two_line_height_kept(self):
+    def test_uniform_font_size_kept(self):
         src = self._read("daily/xhs_note.py")
-        self.assertIn(".card .nm{flex:1;min-width:0;min-height:calc(var(--d-nm) * 2.72);font-size:var(--d-nm)", src)
+        self.assertIn(".card .nm{flex:1;min-width:0;font-size:var(--d-nm)", src)
         self.assertIn("{body}</body>", src)
-        self.assertIn("min-height:calc(var(--d-nm) * 2.72)", src)
-        self.assertIn("单行产品下方留一行空白", src)
+        self.assertNotIn("min-height:calc(var(--d-nm) * 2.72)", src)
+        self.assertIn("E314", src)
 
     def test_docs_synced_e300(self):
         self.assertIn("v2026-12-21.6", self._read("抓取规则.md"))
@@ -4724,8 +4724,8 @@ class E309Tests(unittest.TestCase):
         self.assertIn("先按发行机构", br)
         self.assertIn("持有期升序", br)
         hb = (ROOT / "历史Bug汇总与分析.md").read_text(encoding="utf-8")
-        self.assertIn("178 条", hb)
-        self.assertIn("359 条全过", hb)
+        self.assertIn("179 条", hb)
+        self.assertIn("364 条全过", hb)
 
 
 class E310Tests(unittest.TestCase):
@@ -4796,8 +4796,8 @@ class E310Tests(unittest.TestCase):
         self.assertIn("v2026-12-21.14", self._read("历史Bug汇总与分析.md"))
         self.assertIn("E310", self._read("README.md"))
         hb = self._read("历史Bug汇总与分析.md")
-        self.assertIn("178 条", hb)
-        self.assertIn("359 条全过", hb)
+        self.assertIn("179 条", hb)
+        self.assertIn("364 条全过", hb)
 
 
 class E311Tests(unittest.TestCase):
@@ -4987,6 +4987,53 @@ class E313Tests(unittest.TestCase):
         self.assertIn("## E313", self._read("tools/BUG_REGRESSION.md"))
         self.assertIn("v2026-12-21.17", self._read("抓取规则.md"))
         self.assertIn("v2026-12-21.17", self._read("历史Bug汇总与分析.md"))
+
+
+class E314Tests(unittest.TestCase):
+    """E314（2026-12-21，用户反馈）：单行产品名卡片更紧凑；多列同行募集/成立日期对齐同一水平线。"""
+
+    def _read(self, rel):
+        return (ROOT / rel).read_text(encoding="utf-8")
+
+    def test_no_two_line_min_height(self):
+        src = self._read("daily/xhs_note.py")
+        self.assertNotIn("min-height:calc(var(--d-nm) * 2.72)", src)
+        self.assertIn(".card .top{display:flex;align-items:flex-start;gap:6px}", src)
+        self.assertIn(".card .nm{flex:1;min-width:0;font-size:var(--d-nm)", src)
+
+    def test_meta_bottom_aligned_space_between(self):
+        src = self._read("daily/xhs_note.py")
+        self.assertIn("flex-direction:column;justify-content:space-between;gap:8px", src)
+        self.assertIn("E314", src)
+        self.assertNotIn("justify-content:flex-start", src)
+
+    def test_render_page_uses_new_card_css(self):
+        sys.path.insert(0, str(ROOT / "daily"))
+        import xhs_note as xn
+        rows = [("2026-12-22", [{"short": "短名A", "raiseStart": "2026-12-22",
+                                   "raiseEnd": "2026-12-23", "establish": "2026-12-24", "risk": "R2"}]),
+                ("2026-12-23", [{"short": "很长很长很长很长很长很长产品名B", "raiseStart": "2026-12-23",
+                                   "raiseEnd": "2026-12-24", "establish": "2026-12-25", "risk": "R1"}])]
+        doc = xn.render_html_page(rows, "12.21", 2)
+        self.assertIn("justify-content:space-between", doc)
+        self.assertNotIn("2.72", doc)
+        self.assertIn('class="card"', doc)
+
+    def test_compact_css_no_min_height(self):
+        src = self._read("daily/xhs_note.py")
+        self.assertIn(".lanes.compact{padding:10px 12px;gap:8px 12px}", src)
+        self.assertNotIn(".lanes.compact .card .top,.lanes.compact .card .nm{min-height", src)
+
+    def test_guard_and_docs_synced_e314(self):
+        g = json.loads(self._read("tools/code_guard_marks.json"))
+        self.assertRegex(g["version"], r"^2026-12-18a(7[0-9]|[8-9][0-9]|[1-9][0-9]{2,})$")
+        self.assertIn("E314", g["protected"]["daily/xhs_note.py"])
+        self.assertIn("justify-content:space-between", g["protected"]["daily/xhs_note.py"])
+        self.assertIn("E314Tests", g["protected"]["tools/test_nav_hardening.py"])
+        self.assertIn("## E314", self._read("tools/BUG_REGRESSION.md"))
+        self.assertIn("v2026-12-21.18", self._read("抓取规则.md"))
+        self.assertIn("v2026-12-21.18", self._read("历史Bug汇总与分析.md"))
+        self.assertIn("## 64. 小红书单行名称卡片紧凑 + 跨列日期对齐（E314，2026-12-21）", self._read("daily/NAV_RULES.md"))
 
 
 if __name__ == "__main__":

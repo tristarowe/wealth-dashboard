@@ -1809,3 +1809,10 @@
 - **修复**：`daily/xhs_note.py` 新增 `xhs_title()`、`only_today_products()`；main 判定 `before9 = (not args.drop_today) and base_date == today_str() and now_bj.hour < 9`，为真时 `products = only_today_products(products, base_date)`（仅 `raiseStart == 当日`），无当日新品则直接跳过不推送；`compose_note(..., before9=before9)` 用新标题。9 点后哨兵（`--drop-today`）仍只推未来日期新品，标题自动为【未来一周】。
 - **验证**：`E313Tests` 5 条；回归 354→359；守卫 a68→a69。
 - **勿回退**：9 点前不得再带未来日期泳道/文案；标题分隔符为 `|`；E253/E272 的 `--drop-today` 与 9 点阈值标记不得改掉。
+
+## E314（2026-12-21，用户反馈）：单行产品名卡片更紧凑；5 列等多列同行募集/成立日期对齐
+
+- **需求**：1 列单行产品名与募集行之间空白偏大，需更紧凑；5 列卡片区募集/成立日期未对齐同一水平线。
+- **修复**：`daily/xhs_note.py` 取消名称区固定两行高（`.card .top` / `.card .nm` 去掉 `min-height:calc(var(--d-nm) * 2.72)`，紧凑版同步去掉）；`.card` 改 `justify-content:space-between`，名称顶对齐、`.meta` 沉底 → 单行卡片按内容收紧，多列同行卡片高低不一时募集/成立日期仍对齐同一水平线。
+- **验证**：`E314Tests` 5 条；回归 359→364；守卫 a69→a70；1-5 列效果图复测。
+- **勿回退**：不得恢复名称区固定两行高 `2.72`；不得把 `.card` 改回 `justify-content:flex-start`（否则多列 meta 不对齐）。
