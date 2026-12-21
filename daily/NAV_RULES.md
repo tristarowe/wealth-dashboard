@@ -753,3 +753,9 @@ ecd_registry.json 唯一源注册表  >  reg_alias.json 别名  >  ccb_map.json 
 - **问题**：建行「新品公告」列表先挂标题、详情页/PDF 附件延迟上传，抓取时详情页 404 → 当场丢弃 → 漏抓（12-21 建信嘉鑫 3 只即是，14:42 抓时 404、15:00 已 200）。
 - **规则（必须执行）**：① `fetch_newproducts.py` 首轮解析后，对可重试临时失败（404/无PDF附件/无文本/空响应/超时/连接错误）延迟 `RETRY_DELAY_S=8s` 同轮二次尝试；② 仍失败的写 `daily/np_retry_pending.json`，下一轮 build 自动并入重抓，成功即清除，`times>=6` 或首见超 3 天移出；③ 白名单外/解析逻辑错误等永久失败不得入队；④ 跨轮时间比较用去 tzinfo 的北京时间，CI 是 UTC 不得用本机时区。
 - **勿回退**：详情页404不得当场永久丢弃；pending 必须成功清除/次数封顶/过期移出；`E307Tests` 与守卫 a64 守护此规则。
+
+## 70. 列表有但停在旧点时也先按 ECD 精确查询核实（E308，2026-12-21）
+
+- **问题**：E306 只覆盖「ECD 不在 NLC165 列表」；「列表里有但停在旧点（stale）」仍只走 NLC164，若 NLC165 精确查已有更新点而 NLC164 失败/拒绝，会漏点或进 needsReview。
+- **修复**：`nav_gap_autofix.find_source()` 把 E306 的 `query_nlc165_by_ecd` 精确查扩展到 stale 分支（`ecd_absent_in_main or ecd_stale_in_main`，私行 ECD 仍跳过）：有更新点即 `consider/accept` 采纳；`d <= cur` 继续 NLC164 回查；精确查失败行为与原来一致。只改查漏补缺一处，不动主抓取。
+- **验证**：`E308Tests` 5 条；回归 331→336 全过；守卫 a64→a65。

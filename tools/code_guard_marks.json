@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-18a64",
+  "version": "2026-12-18a65",
   "protected": {
     "index.html": [
       "mv-under",
@@ -1509,7 +1509,8 @@
       "E301",
       "E304",
       "E305",
-      "E306"
+      "E306",
+      "E308"
     ],
     "daily/fetch_newproducts.py": [
       "pymupdf",
@@ -2110,7 +2111,8 @@
       "## E301",
       "## E304",
       "## E305",
-      "## E306"
+      "## E306",
+      "## E308"
     ],
     "daily/heal_data.py": [
       "CI 数据自愈：清除数据文件中的 git 冲突标记",
@@ -2395,6 +2397,7 @@
       "E297",
       "E305",
       "E306",
+      "E308",
       "ecd_absent_verified",
       "query_nlc165_by_ecd"
     ],
@@ -2442,7 +2445,9 @@
       "E305",
       "## 66. 招银增鑫30天4号改绑代工优享 E 份额 + 官网「未超过库内」不再误判 needsReview（E305，2026-12-21）",
       "## 67. NLC165 展示列表缺失 ECD 时按 ECD 精确查询核实（E306，2026-12-21）",
-      "E306"
+      "E306",
+      "E308",
+      "## 70. 列表有但停在旧点时也先按 ECD 精确查询核实（E308，2026-12-21）"
     ],
     "daily/nav_selfheal.py": [
       "E207",
@@ -2542,6 +2547,7 @@
       "E305Tests",
       "E306Tests",
       "E307Tests",
+      "E308Tests",
       "test_e2e_first_404_then_success"
     ],
     "daily/manual_nav_overrides.json": [

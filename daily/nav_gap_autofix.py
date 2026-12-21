@@ -301,8 +301,11 @@ def find_source(x, cur, curnav, reg, state):
     # 却能查到 12-17 同点（招银1376/建信2821/光大2623/光大2197/交银1471/1549）。
     # ECD 不在主列表时先按 ECD 精确核实：有更新点即补；确认最新=库内则归
     # SOURCE_LAG，不再一律当「疑似下架」报人工。私行 ECD 仍按 E292 跳过。
+    # E308（2026-12-21）：stale（列表里有但停在旧点）也先走 NLC165 按 ECD 精确查，
+    # 与 absent 统一成一条通道：精确查有更新点即采纳；<=cur 再继续 NLC164 回查。
+    # 只改本函数，不动主抓取；精确查失败时行为与原来一致。
     ecd_absent_verified = False
-    if ecd_absent_in_main and not nh.is_private_share_ecd(ecd):
+    if (ecd_absent_in_main or ecd_stale_in_main) and not nh.is_private_share_ecd(ecd):
         q = nh.query_nlc165_by_ecd(ecd)
         if q:
             r = consider(q, "建行官网ECD精确查询(%s)" % ecd)
@@ -310,7 +313,7 @@ def find_source(x, cur, curnav, reg, state):
                 got = accept(r[0], r[1])
                 if got:
                     return got[0], got[1], diag
-            elif q[0] <= cur:
+            elif q[0] <= cur and ecd_absent_in_main:
                 ecd_absent_verified = True
     # E211（2026-12-14）：NLC165 只是展示子集，NLC164 才是按 ECD 取单产品历史
     # 净值的完整通道。ECD 在册但列表缺失/停在旧点时，先走 NLC164 兜底真正取数；

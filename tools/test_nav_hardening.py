@@ -3820,6 +3820,12 @@ class E297Tests(unittest.TestCase):
     def _read(rel):
         return (ROOT / rel).read_text(encoding="utf-8", errors="ignore")
 
+    def setUp(self):
+        # E308：stale 分支会调 NLC165 按 ECD 精确查，测试统一断网。
+        old = nh.query_nlc165_by_ecd
+        nh.query_nlc165_by_ecd = lambda ecd: None
+        self.addCleanup(lambda: setattr(nh, "query_nlc165_by_ecd", old))
+
     def _state(self, by_ecd, site_note=""):
         return {
             "ecd_reg": {}, "alias": {}, "cmap": {}, "cash_nav": {},
@@ -4578,6 +4584,90 @@ class E307Tests(unittest.TestCase):
         self.assertIn("## E307", self._read("tools/BUG_REGRESSION.md"))
         self.assertIn("v2026-12-21.11", self._read("抓取规则.md"))
         self.assertIn("v2026-12-21.11", self._read("历史Bug汇总与分析.md"))
+
+
+class E308Tests(unittest.TestCase):
+    """E308（2026-12-21）：NLC165 列表有但停在旧点（stale）也先按 ECD 精确查询核实。"""
+
+    REG = "Z7006926002518"
+    ECD = "PY250126155000000"
+
+    def _state(self):
+        return {
+            "ecd_reg": {self.REG: self.ECD}, "alias": {}, "cmap": {},
+            "cash_nav": {}, "excluded": [], "bocom": {}, "psbc": {},
+            "by_name": {}, "by_ecd": {self.ECD: ("2026-12-17", 1.0003)},
+            "ident_idx": {}, "loose_idx": {},
+            "cw_budget": 0, "cw_gap": 0, "cw_calls": 0,
+            "cw_blocked": 0, "cw_stop": False,
+            "cw_fetch": lambda reg: ([], {}),
+            "site_fetch": lambda x, cur, curnav: (None, ""),
+        }
+
+    def _x(self):
+        return {"name": "浦银理财月月鑫最短持有期215号理财产品", "short": "月月鑫215号"}
+
+    def test_stale_ecd_exact_newer_point_adopted(self):
+        st = self._state()
+        oldq, oldfb = nh.query_nlc165_by_ecd, nh.nlc164_fallback
+        nh.query_nlc165_by_ecd = lambda ecd: ("2026-12-18", 1.0004)
+        nh.nlc164_fallback = lambda *a, **k: (None, "NLC164无更新（mock）")
+        self.addCleanup(lambda: setattr(nh, "query_nlc165_by_ecd", oldq))
+        self.addCleanup(lambda: setattr(nh, "nlc164_fallback", oldfb))
+        hit, src, diag = ng.find_source(self._x(), "2026-12-17", 1.0003, self.REG, st)
+        self.assertEqual(hit, ("2026-12-18", 1.0004))
+        self.assertIn("ECD精确查询", src)
+
+    def test_stale_ecd_exact_same_point_is_source_lag(self):
+        st = self._state()
+        oldq, oldfb = nh.query_nlc165_by_ecd, nh.nlc164_fallback
+        nh.query_nlc165_by_ecd = lambda ecd: ("2026-12-17", 1.0003)
+        nh.nlc164_fallback = lambda *a, **k: (None, "NLC164无更新（mock）")
+        self.addCleanup(lambda: setattr(nh, "query_nlc165_by_ecd", oldq))
+        self.addCleanup(lambda: setattr(nh, "nlc164_fallback", oldfb))
+        hit, src, diag = ng.find_source(self._x(), "2026-12-17", 1.0003, self.REG, st)
+        self.assertIsNone(hit)
+        self.assertEqual(diag, [])
+
+    def test_stale_ecd_exact_newer_rejected_keeps_diag(self):
+        st = self._state()
+        oldq, oldfb = nh.query_nlc165_by_ecd, nh.nlc164_fallback
+        nh.query_nlc165_by_ecd = lambda ecd: ("2026-12-18", 1.2000)
+        nh.nlc164_fallback = lambda *a, **k: (None, "NLC164无更新（mock）")
+        self.addCleanup(lambda: setattr(nh, "query_nlc165_by_ecd", oldq))
+        self.addCleanup(lambda: setattr(nh, "nlc164_fallback", oldfb))
+        hit, src, diag = ng.find_source(self._x(), "2026-12-17", 1.0003, self.REG, st)
+        self.assertIsNone(hit)
+        self.assertTrue(any("建行官网ECD精确查询" in str(d.get("src", "")) for d in diag))
+
+    def test_stale_private_share_ecd_skips_lookup(self):
+        st = self._state()
+        called = []
+        oldq, oldp, oldfb = nh.query_nlc165_by_ecd, nh.is_private_share_ecd, nh.nlc164_fallback
+        nh.query_nlc165_by_ecd = lambda ecd: called.append(ecd) or ("2026-12-18", 1.0004)
+        nh.is_private_share_ecd = lambda ecd, name=None: True
+        nh.nlc164_fallback = lambda *a, **k: (None, "NLC164无更新（mock）")
+        self.addCleanup(lambda: setattr(nh, "query_nlc165_by_ecd", oldq))
+        self.addCleanup(lambda: setattr(nh, "is_private_share_ecd", oldp))
+        self.addCleanup(lambda: setattr(nh, "nlc164_fallback", oldfb))
+        hit, src, diag = ng.find_source(self._x(), "2026-12-17", 1.0003, self.REG, st)
+        self.assertEqual(called, [])
+        self.assertIsNone(hit)
+
+    def test_docs_and_guard_synced_e308(self):
+        g = json.loads((ROOT / "tools/code_guard_marks.json").read_text(encoding="utf-8"))
+        self.assertRegex(g["version"], r"^2026-12-18a(6[5-9]|[7-9][0-9]|[1-9][0-9]{2,})$")
+        self.assertIn("E308Tests", g["protected"]["tools/test_nav_hardening.py"])
+        for f in ("daily/nav_gap_autofix.py", "daily/NAV_RULES.md",
+                  "tools/BUG_REGRESSION.md", "README.md"):
+            self.assertTrue(any("E308" in m for m in g["protected"][f]),
+                            "%s 缺 E308 守卫标记" % f)
+        self.assertIn("E308", (ROOT / "daily/nav_gap_autofix.py").read_text(encoding="utf-8"))
+        self.assertIn("## E308", (ROOT / "tools/BUG_REGRESSION.md").read_text(encoding="utf-8"))
+        self.assertIn("v2026-12-21.12", (ROOT / "抓取规则.md").read_text(encoding="utf-8"))
+        self.assertIn("v2026-12-21.12", (ROOT / "历史Bug汇总与分析.md").read_text(encoding="utf-8"))
+        self.assertIn("## 70. ", (ROOT / "daily/NAV_RULES.md").read_text(encoding="utf-8"))
+        self.assertIn("E308", (ROOT / "README.md").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

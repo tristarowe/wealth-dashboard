@@ -1765,3 +1765,10 @@
 - **修复**（`daily/fetch_newproducts.py`）：① 新增 `_is_retryable_failure(reason)` 只把「404/无PDF附件/无文本/空响应/超时/连接错误」判为可重试临时失败，白名单/解析逻辑等永久失败不重试；② `parse_one(n)` 统一单条解析（process_url + 兜底），`build()` 首轮解析后对可重试失败延迟 `RETRY_DELAY_S=8s` 二次尝试，救回「刚挂标题、PDF 稍后上传」的公告；③ 二次仍失败的写 `daily/np_retry_pending.json`（带 title/firstSeen/lastSeen/reason/times），下一轮 `build()` 自动并入重抓，成功即清除，`times>=MAX_RETRY_TIMES=6` 或首见超 `RETRY_MAX_AGE_DAYS=3` 天移出，避免死链永久重试；④ 跨轮 age 计算用去 tzinfo 的北京时间，避免 aware/naive 混减报错（CI 是 UTC）；⑤ 新增 `import time`。
 - **验证**：`E307Tests` 5 条（失败分类/pending持久化/控制流/端到端首404次轮救回/文档守卫）；端到端 mock 实测首轮 process_url+兜底都404→同轮重试救回→入库、failed=0、pending清空；pending 实测写入+次数累加封顶6+过期清理；回归 326→331 全过；守卫 a63→a64。
 - **勿回退**：详情页404/无PDF附件必须走延迟重试，不得当场永久丢弃；重试只针对可重试的临时失败，永久失败不得入队；pending 必须成功清除、次数封顶、过期移出；`E307Tests` 与守卫 a64 不得减少。
+
+## E308（2026-12-21）：列表有但停在旧点时也先按 ECD 精确查询核实
+
+- **现象**：E306 只覆盖「ECD 不在 NLC165 列表」；「列表里有但停在旧点（stale）」仍只走 NLC164 回查，若 NLC165 精确查有更新点而 NLC164 失败/拒绝，会漏点或进 needsReview。
+- **修复**：`daily/nav_gap_autofix.py` `find_source()` 把 E306 的 NLC165 按 ECD 精确查询扩展到 stale 分支（条件 `(ecd_absent_in_main or ecd_stale_in_main)`，私行 ECD 仍跳过）：精确查有更新点即走 `consider/accept` 采纳；`d <= cur` 时继续 NLC164 回查；精确查失败行为与原来一致。只改查漏补缺一处，不动主抓取。
+- **验证**：`E308Tests` 5 条；回归 331→336 全过；守卫 a64→a65。
+- **勿回退**：`ecd_stale_in_main` 时也必须先走 `query_nlc165_by_ecd`；私行 ECD 不得查；精确查取到更新点但被校验拒绝必须保留 diag 进 needsReview；`E308Tests` 与守卫 a65 不得减少。
