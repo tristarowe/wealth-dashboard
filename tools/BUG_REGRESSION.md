@@ -1772,3 +1772,10 @@
 - **修复**：`daily/nav_gap_autofix.py` `find_source()` 把 E306 的 NLC165 按 ECD 精确查询扩展到 stale 分支（条件 `(ecd_absent_in_main or ecd_stale_in_main)`，私行 ECD 仍跳过）：精确查有更新点即走 `consider/accept` 采纳；`d <= cur` 时继续 NLC164 回查；精确查失败行为与原来一致。只改查漏补缺一处，不动主抓取。
 - **验证**：`E308Tests` 5 条；回归 331→336 全过；守卫 a64→a65。
 - **勿回退**：`ecd_stale_in_main` 时也必须先走 `query_nlc165_by_ecd`；私行 ECD 不得查；精确查取到更新点但被校验拒绝必须保留 diag 进 needsReview；`E308Tests` 与守卫 a65 不得减少。
+
+## E309（2026-12-21）：新品预告每列先按发行机构、再按持有期升序排序
+
+- **需求**：用户要求线上网页新品预告的产品先按发行机构排序，再按持有期升序排序。
+- **修复**：`assets/dashboard.js` `renderNewProds()` 在按日期列分桶后、渲染卡片前对 `buckets[di]` 排序：先按发行机构 `issuer` 中文名 `localeCompare('zh')`（「待核实」排最后），同机构内按 `termRank(termOf(p))` 升序（日开=0 最前，7天/14天/…递增，「—」排最后）。
+- **验证**：`E309Tests` 5 条；回归 336→341 全过；守卫 a65→a66。
+- **勿回退**：每列内排序必须保持「发行机构优先、持有期升序、待核实/—最后」；不得改回按抓取顺序渲染；`E309Tests` 与守卫 a66 不得减少。

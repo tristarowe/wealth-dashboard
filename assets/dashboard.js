@@ -1,7 +1,7 @@
 (function () {
   /* 版本标记：index.html 的 boot() 据此识别旧缓存脚本并强制以时间戳重载
      E138：产品数三处口径统一（顶部/持仓汇总/交易流水），缓存戳 20261216g */
-  window.__NP_LAYOUT_VERSION = '20261221h';
+  window.__NP_LAYOUT_VERSION = '20261221i';
   var DATA = window.REPORT_DATA;
   if (!DATA || !Array.isArray(DATA.products)) return;
 
@@ -7128,6 +7128,20 @@
         (di === 0 && ds === winStart ? ' <em>今天</em>' : '');
       var body = '<div class="lane-day">' + dayLab + '</div>';
       var items = buckets[di];
+      /* E309（2026-12-21）：每列内先按发行机构（中文名，待核实最后），再按持有期升序（日开最前，—最后） */
+      items.sort(function (a, b) {
+        var ia = String(a.issuer || ''), ib = String(b.issuer || '');
+        if (ia !== ib) {
+          if (ia === '待核实') return 1;
+          if (ib === '待核实') return -1;
+          return ia.localeCompare(ib, 'zh');
+        }
+        var ta = termRank(termOf(a.p)), tb = termRank(termOf(b.p));
+        if (ta === null && tb === null) return 0;
+        if (ta === null) return 1;
+        if (tb === null) return -1;
+        return ta - tb;
+      });
       if (!items.length) {
         body += '<div class="gapfill"><em>无新品</em></div>';
       } else {

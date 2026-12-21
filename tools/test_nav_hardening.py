@@ -4670,5 +4670,63 @@ class E308Tests(unittest.TestCase):
         self.assertIn("E308", (ROOT / "README.md").read_text(encoding="utf-8"))
 
 
+class E309Tests(unittest.TestCase):
+    """E309（2026-12-21）：新品预告每列先按发行机构、再按持有期升序排序。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.js = (ROOT / "assets/dashboard.js").read_text(encoding="utf-8")
+
+    def _block(self):
+        i = self.js.find("E309（2026-12-21）")
+        self.assertGreater(i, 0, "dashboard.js 缺 E309 排序注释")
+        j = self.js.find("if (!items.length)", i)
+        self.assertGreater(j, i)
+        return self.js[i:j]
+
+    def test_sort_by_issuer_then_term_asc(self):
+        b = self._block()
+        self.assertIn("items.sort(function (a, b)", b)
+        self.assertIn("localeCompare(ib, 'zh')", b)
+        self.assertIn("termRank(termOf(a.p))", b)
+        self.assertIn("termRank(termOf(b.p))", b)
+        self.assertIn("return ta - tb;", b)
+
+    def test_unverified_issuer_and_unknown_term_last(self):
+        b = self._block()
+        self.assertIn("ia === '待核实'", b)
+        self.assertIn("ib === '待核实'", b)
+        self.assertIn("if (ta === null) return 1;", b)
+        self.assertIn("if (tb === null) return -1;", b)
+
+    def test_sort_runs_inside_render_newprods_before_cards(self):
+        i = self.js.find("function renderNewProds()")
+        k = self.js.find("E309（2026-12-21）")
+        m = self.js.find("items.forEach(function (x)", k)
+        self.assertGreater(i, -1)
+        self.assertGreater(k, i)
+        self.assertGreater(m, k)
+
+    def test_guard_and_docs_synced_e309(self):
+        g = json.loads((ROOT / "tools/code_guard_marks.json").read_text(encoding="utf-8"))
+        self.assertRegex(g["version"], r"^2026-12-18a(6[6-9]|[7-9][0-9]|[1-9][0-9]{2,})$")
+        self.assertIn("E309Tests", g["protected"]["tools/test_nav_hardening.py"])
+        for f in ("assets/dashboard.js", "tools/BUG_REGRESSION.md", "README.md"):
+            self.assertTrue(any("E309" in m for m in g["protected"][f]),
+                            "%s 缺 E309 守卫标记" % f)
+        self.assertIn("## E309", (ROOT / "tools/BUG_REGRESSION.md").read_text(encoding="utf-8"))
+        self.assertIn("v2026-12-21.13", (ROOT / "抓取规则.md").read_text(encoding="utf-8"))
+        self.assertIn("v2026-12-21.13", (ROOT / "历史Bug汇总与分析.md").read_text(encoding="utf-8"))
+        self.assertIn("E309", (ROOT / "README.md").read_text(encoding="utf-8"))
+
+    def test_docs_record_issuer_first_and_term_asc(self):
+        br = (ROOT / "tools/BUG_REGRESSION.md").read_text(encoding="utf-8")
+        self.assertIn("先按发行机构", br)
+        self.assertIn("持有期升序", br)
+        hb = (ROOT / "历史Bug汇总与分析.md").read_text(encoding="utf-8")
+        self.assertIn("174 条", hb)
+        self.assertIn("341 条全过", hb)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
