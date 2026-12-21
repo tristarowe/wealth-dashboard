@@ -1,6 +1,6 @@
 {
   "asOf": "2026-12-20",
-  "fetchedAt": "2026-12-21 08:12",
+  "fetchedAt": "2026-12-21 08:16",
   "source": "建行新品公告·销售文件要素表 + 中国理财网净值",
   "window": {
     "start": "2026-08-01",
@@ -251,7 +251,7 @@
       "latestNav": 1.000028,
       "source": "成立日份额按1.000000确认（自动打底，待源端真实首点覆盖）",
       "navTried": "2026-12-17",
-      "bocTried": "2026-12-20",
+      "bocTried": "2026-12-21",
       "disclosureLag": 2
     },
     {
@@ -282,7 +282,7 @@
       "latestNav": 1.000028,
       "source": "建行官网ECD",
       "navTried": "2026-12-17",
-      "bocTried": "2026-12-20",
+      "bocTried": "2026-12-21",
       "disclosureLag": 2
     },
     {
@@ -313,7 +313,7 @@
       "latestNav": 1.000028,
       "source": "建行官网ECD",
       "navTried": "2026-12-17",
-      "bocTried": "2026-12-20",
+      "bocTried": "2026-12-21",
       "disclosureLag": 2
     },
     {
@@ -1417,7 +1417,7 @@
       ],
       "latestDate": "2026-12-18",
       "latestNav": 1.001795,
-      "bocTried": "2026-12-20",
+      "bocTried": "2026-12-21",
       "source": "建行官网前缀(南极星/简称)",
       "navTried": "2026-12-02"
     },
@@ -1477,7 +1477,7 @@
       ],
       "latestDate": "2026-12-17",
       "latestNav": 1.001213,
-      "bocTried": "2026-12-20",
+      "bocTried": "2026-12-21",
       "source": "建行官网前缀(南极星/简称)",
       "navTried": "2026-12-02",
       "disclosureLag": 2
@@ -1543,7 +1543,7 @@
       "latestNav": 1.001737,
       "source": "建行APP净值截图核验（用户2026-12-11提供：12-09收益结转1.001479、12-10 1.001508）",
       "navTried": "2026-12-02",
-      "bocTried": "2026-12-20"
+      "bocTried": "2026-12-21"
     },
     {
       "id": "LZ7001426003245",
@@ -3229,7 +3229,7 @@
       ],
       "latestDate": "2026-12-18",
       "latestNav": 1.004265,
-      "bocTried": "2026-12-20"
+      "bocTried": "2026-12-21"
     },
     {
       "id": "LZ7001026001934",
@@ -3305,7 +3305,7 @@
       ],
       "latestDate": "2026-12-18",
       "latestNav": 1.003072,
-      "bocTried": "2026-12-20"
+      "bocTried": "2026-12-21"
     },
     {
       "id": "LZ7001026001655",
@@ -3378,7 +3378,7 @@
       ],
       "latestDate": "2026-12-17",
       "latestNav": 1.002508,
-      "bocTried": "2026-12-20",
+      "bocTried": "2026-12-21",
       "disclosureLag": 2
     },
     {
@@ -3774,7 +3774,7 @@
       ],
       "latestDate": "2026-12-17",
       "latestNav": 1.002752,
-      "bocTried": "2026-12-20",
+      "bocTried": "2026-12-21",
       "disclosureLag": 2
     },
     {
@@ -4087,7 +4087,7 @@
       ],
       "latestDate": "2026-12-18",
       "latestNav": 1.004104,
-      "bocTried": "2026-12-20",
+      "bocTried": "2026-12-21",
       "source": "E203自动查漏补缺·建行NLC164单价(0Y3/005)"
     },
     {
@@ -4340,7 +4340,7 @@
       ],
       "latestDate": "2026-12-18",
       "latestNav": 1.004331,
-      "bocTried": "2026-12-20"
+      "bocTried": "2026-12-21"
     },
     {
       "id": "LZ7001026001932",
@@ -4446,7 +4446,7 @@
       ],
       "latestDate": "2026-12-18",
       "latestNav": 1.002717,
-      "bocTried": "2026-12-20"
+      "bocTried": "2026-12-21"
     },
     {
       "id": "LZ7000926002184",
@@ -6529,7 +6529,7 @@
       ],
       "latestDate": "2026-12-17",
       "latestNav": 1.006724,
-      "bocTried": "2026-12-20",
+      "bocTried": "2026-12-21",
       "source": "E203自动查漏补缺·建行NLC164单价(0Y3/005)",
       "disclosureLag": 2
     },
@@ -7455,7 +7455,7 @@
       ],
       "latestDate": "2026-12-18",
       "latestNav": 1.004622,
-      "bocTried": "2026-12-20",
+      "bocTried": "2026-12-21",
       "source": "E203自动查漏补缺·建行NLC164单价(0Y3/005)"
     },
     {
@@ -8430,7 +8430,7 @@
       ],
       "latestDate": "2026-12-18",
       "latestNav": 1.006841,
-      "bocTried": "2026-12-20"
+      "bocTried": "2026-12-21"
     },
     {
       "id": "LZ7001026001755",
@@ -10654,7 +10654,7 @@
       ],
       "latestDate": "2026-12-16",
       "latestNav": 1.002355,
-      "bocTried": "2026-12-20",
+      "bocTried": "2026-12-21",
       "disclosureLag": 3
     },
     {
@@ -10818,7 +10818,7 @@
       ],
       "latestDate": "2026-12-16",
       "latestNav": 1.001849,
-      "bocTried": "2026-12-20",
+      "bocTried": "2026-12-21",
       "disclosureLag": 3
     },
     {
@@ -18801,7 +18801,7 @@
       ],
       "latestDate": "2026-12-17",
       "latestNav": 1.012272,
-      "bocTried": "2026-12-20",
+      "bocTried": "2026-12-21",
       "source": "E213自动查漏补缺·建行NLC164单价(0Y3/005，唯一ECD反查发现)",
       "disclosureLag": 2
     },
@@ -46970,7 +46970,7 @@
       ],
       "latestDate": "2026-12-17",
       "latestNav": 1.012664,
-      "bocTried": "2026-12-20",
+      "bocTried": "2026-12-21",
       "disclosureLag": 2
     },
     {
