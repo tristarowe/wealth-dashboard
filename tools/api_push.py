@@ -19,6 +19,7 @@
 推送内容来源（E215 勿回退）：读工作区当前字节（workspace_bytes），不是 `git cat-file HEAD:path`。
 2026-12-15 教训：旧实现读本地 git HEAD，改动只在工作区未 commit 时推的是旧内容，曾产生
 两个 0 文件空提交、修复根本没上远端。现改为读工作区并规范化 CRLF→LF，所见即所推。
+E301（2026-12-21）：二进制文件（png/jpg/...）免规范化、原样上传，避免 CRLF→LF 删字节损坏图片。
 
 推送方式：blob -> tree(base_tree=远端 HEAD 的树) -> commit(parent=远端 HEAD) -> PATCH ref(force=false)。
 任一步失败即中止，不做部分写入。
@@ -84,20 +85,29 @@ def head_blob(path):
     return r.stdout.strip() if r.returncode == 0 else None
 
 
+# E301（2026-12-21）：二进制文件绝不做 CRLF→LF 规范化——PNG 压缩流里恰好出现 0x0D 0x0A
+# 字节对时会被删字节（12-21 重出 xhs 图实测 3 处 → 远端 208215→208212 字节、图片损坏）。
+BINARY_EXTS = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".pdf", ".zip")
+
+
 def workspace_bytes(rel):
-    """读工作区当前字节，规范化为 LF 后返回；文件不存在返回 None。
+    """读工作区当前字节，文本规范化为 LF 后返回；文件不存在返回 None。
 
     2026-12-15 E215（勿回退）：推送内容必须来自工作区，绝不能来自本地 git HEAD。
     旧实现用 `git cat-file -p HEAD:<rel>` 读取推送字节——那读的是本地 HEAD 里的旧提交，
     改动只在工作区、尚未 commit 时会把旧内容推上去（E214 曾因此产生两个 0 文件空提交，
     修复根本没上远端）。这里直接读工作区文件，保证"所见即所推"。
-    core.autocrlf=true 下工作区是 CRLF，git 存入索引/远端的是 LF，故先规范化 CRLF→LF，
+    core.autocrlf=true 下工作区是 CRLF，git 存入索引/远端的是 LF，故文本先规范化 CRLF→LF，
     使上传的 blob sha 与 git add 后一致，避免整文件假差异。
+    E301：二进制（BINARY_EXTS）原样返回，不得规范化（否则删字节损坏图片）。
     """
     wp = ROOT / rel
     if not wp.is_file():
         return None
-    return wp.read_bytes().replace(b"\r\n", b"\n")
+    raw = wp.read_bytes()
+    if rel.lower().endswith(BINARY_EXTS):
+        return raw
+    return raw.replace(b"\r\n", b"\n")
 
 
 def line_count(text):

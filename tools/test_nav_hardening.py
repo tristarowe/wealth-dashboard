@@ -3298,6 +3298,56 @@ class E300Tests(unittest.TestCase):
         self.assertIn("撤销 E291", self._read("daily/xhs_note.py"))
 
 
+class E301Tests(unittest.TestCase):
+    """E301：api_push 二进制文件免 CRLF→LF 规范化（否则 PNG 被删字节损坏）。"""
+
+    @staticmethod
+    def _read(rel):
+        return (ROOT / rel).read_text(encoding="utf-8", errors="ignore")
+
+    def test_binary_exts_skipped_in_workspace_bytes(self):
+        src = self._read("tools/api_push.py")
+        self.assertIn("E301", src)
+        self.assertIn("BINARY_EXTS", src)
+        self.assertIn('".png"', src)
+        self.assertIn("if rel.lower().endswith(BINARY_EXTS):", src)
+        self.assertIn("return raw", src)
+
+    def test_workspace_bytes_keeps_binary_and_normalizes_text(self):
+        import importlib.util, tempfile
+        from pathlib import Path
+        spec = importlib.util.spec_from_file_location("api_push_e301", ROOT / "tools" / "api_push.py")
+        m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(m)
+        with tempfile.TemporaryDirectory() as td:
+            png = b"\x89PNG\r\n\x1a\nDATA\r\nEND"
+            (Path(td) / "a.png").write_bytes(png)
+            (Path(td) / "a.txt").write_bytes(b"a\r\nb\r\n")
+            old = m.ROOT
+            m.ROOT = Path(td)
+            try:
+                self.assertEqual(m.workspace_bytes("a.png"), png)
+                self.assertEqual(m.workspace_bytes("a.txt"), b"a\nb\n")
+            finally:
+                m.ROOT = old
+
+    def test_docs_and_guard_synced_e301(self):
+        import json
+        self.assertIn("## 62. api_push 二进制文件免 CRLF 规范化（E301，2026-12-21）", self._read("daily/NAV_RULES.md"))
+        self.assertIn("## E301", self._read("tools/BUG_REGRESSION.md"))
+        self.assertIn("v2026-12-21.5", self._read("抓取规则.md"))
+        self.assertIn("v2026-12-21.5", self._read("历史Bug汇总与分析.md"))
+        self.assertIn("E301", self._read("README.md"))
+        g = json.loads(self._read("tools/code_guard_marks.json"))
+        self.assertRegex(g["version"], r"^2026-12-18a(5[0-9]|[6-9][0-9]|[1-9][0-9]{2,})$")
+        self.assertIn("E301Tests", g["protected"]["tools/test_nav_hardening.py"])
+        self.assertIn("E301", g["protected"]["tools/api_push.py"])
+        self.assertIn("BINARY_EXTS", g["protected"]["tools/api_push.py"])
+        self.assertIn("## 62. api_push 二进制文件免 CRLF 规范化（E301，2026-12-21）", g["protected"]["daily/NAV_RULES.md"])
+        self.assertIn("## E301", g["protected"]["tools/BUG_REGRESSION.md"])
+        self.assertIn("E301", g["protected"]["README.md"])
+
+
 class E292Tests(unittest.TestCase):
     """E292：私行份额判定从「按 B 字母」改为「私行 ECD 名单 + 产品名真私行字样」。
 

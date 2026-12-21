@@ -1700,3 +1700,10 @@
 - **修复（`daily/xhs_note.py`）**：删除 `FIT_ORPHAN_SCRIPT` 及其注入，`render_html_page()` 返回 `<body>{body}</body>`；所有 `.card .nm` 统一 `font-size:var(--d-nm)`，允许自然换行（含孤字换行）；E290 名称区两行高 `min-height:calc(var(--d-nm) * 2.72)` 与顶对齐保持。
 - **验证**：Playwright 实测 12-21 泳道图（3 列，基准 33px）修复前 30/32/33px 三种字号 → 修复后 5 张卡片全部 33px、无 inline 字号；重新生成 `snapshots/xhs/xhs-20261221-01.png`（含 `-w` 唯一图链同名覆盖）并更新 `daily/xhs_note.md` / `xhs_note_meta.json`。回归新增 `E300Tests` 5 条（替换 E291Tests 4 条，295→296），并顺带修复 `E276` 中 `test_baichun_2728_sorted_as_daykai` 硬编码名单随 29 期加入必失败（改为按期号升序断言）；守卫 a57→a58。
 - **勿回退**：不得重新引入任何按名称长度/换行情况缩小字号的脚本或样式；不得删除名称区两行高；E291 历史条目保留但行为已撤销；回归 296 条（`E300Tests` 5 条）与守卫 a58 不得减少。
+
+## E301（2026-12-21）：api_push 二进制文件免 CRLF→LF 规范化，防 PNG 被删字节损坏
+
+- **事故**：E300 重出图后 `tools/api_push.py` 推送 `snapshots/xhs/xhs-20261221-01.png`（含 `-w` 唯一图链同名覆盖），`workspace_bytes()` 对所有文件无条件 `replace(b"\r\n", b"\n")`；PNG 压缩流恰好含 3 处 `0D 0A` 字节对被删（208215→208212 字节），远端图片损坏（PIL `UnidentifiedImageError`）。
+- **修复（`tools/api_push.py`）**：新增 `BINARY_EXTS = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".pdf", ".zip")`；`workspace_bytes()` 对二进制扩展名原样返回字节，文本文件仍规范化 CRLF→LF（E215 保持）。
+- **验证**：`E301Tests` 3 条（源码分支 + 临时目录实测 .png 保留 `\r\n`、.txt 转 LF + 文档/守卫同步）；重推后远端 PNG 字节 = 本地 208215 字节（逐字节一致、PIL 可读）；回归 296→299、守卫 a58→a59。
+- **勿回退**：`workspace_bytes` 不得对 BINARY_EXTS 做任何换行/编码改写；新增二进制扩展名须同步加入 BINARY_EXTS；回归 299 条（`E301Tests` 3 条）与守卫 a59 不得减少。
