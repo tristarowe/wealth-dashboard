@@ -4724,8 +4724,8 @@ class E309Tests(unittest.TestCase):
         self.assertIn("先按发行机构", br)
         self.assertIn("持有期升序", br)
         hb = (ROOT / "历史Bug汇总与分析.md").read_text(encoding="utf-8")
-        self.assertIn("175 条", hb)
-        self.assertIn("346 条全过", hb)
+        self.assertIn("177 条", hb)
+        self.assertIn("354 条全过", hb)
 
 
 class E310Tests(unittest.TestCase):
@@ -4796,8 +4796,139 @@ class E310Tests(unittest.TestCase):
         self.assertIn("v2026-12-21.14", self._read("历史Bug汇总与分析.md"))
         self.assertIn("E310", self._read("README.md"))
         hb = self._read("历史Bug汇总与分析.md")
-        self.assertIn("175 条", hb)
-        self.assertIn("346 条全过", hb)
+        self.assertIn("177 条", hb)
+        self.assertIn("354 条全过", hb)
+
+
+class E311Tests(unittest.TestCase):
+    """E311（2026-12-21）：41 只 T+2 基线接入自动自检，超出基线写 HTML 核查报告。"""
+
+    def _read(self, rel):
+        return (ROOT / rel).read_text(encoding="utf-8")
+
+    def test_baseline_new_items_excludes_known_and_pending(self):
+        report = {"sourceLag": [
+            {"id": "P1", "regCode": "A", "short": "基线内"},
+            {"id": "P2", "regCode": "B", "short": "超出基线"},
+            {"id": "P3", "regCode": "C", "short": "待重试", "cwPending": True},
+            {"id": "P4", "regCode": "D", "short": "超出基线2"},
+            {"id": "P5", "regCode": "", "short": "无编码"},
+        ]}
+        baseline = {"items": [{"regCode": "A"}, {"regCode": "C"}]}
+        new = ng.baseline_new_items(report, baseline=baseline)
+        self.assertEqual([x["regCode"] for x in new], ["B", "D"])
+
+    def test_baseline_new_items_uses_repo_baseline(self):
+        base = json.loads(self._read("daily/nav_source_lag_baseline.json"))
+        self.assertEqual(len(base.get("items") or []), 41)
+        known = base["items"][0]["regCode"]
+        report = {"sourceLag": [{"id": "X", "regCode": known, "short": "x"},
+                                {"id": "Y", "regCode": "NEW999", "short": "y"}]}
+        new = ng.baseline_new_items(report)
+        self.assertEqual([x["regCode"] for x in new], ["NEW999"])
+
+    def test_write_html_report_escapes_and_contains_items(self):
+        with tempfile.TemporaryDirectory() as td:
+            p = os.path.join(td, "new_report.html")
+            items = [{"id": "P2", "short": "<b>测试</b>", "regCode": "B123",
+                      "latestDate": "2026-12-17", "note": "待核查"}]
+            report = {"today": "2026-12-21", "target": "2026-12-18", "lagThreshold": "2026-12-17"}
+            ng.write_baseline_new_report(items, report, path=p)
+            doc = open(p, encoding="utf-8").read()
+            self.assertIn("E311", doc)
+            self.assertIn("B123", doc)
+            self.assertIn("&lt;b&gt;测试&lt;/b&gt;", doc)
+            self.assertNotIn("<b>测试</b>", doc)
+            self.assertIn("超出基线 1 只", doc)
+
+    def test_baseline_hook_and_docs_synced_e311(self):
+        src = self._read("daily/nav_gap_autofix.py")
+        for token in ("E311", "BASELINE_JSON", "def baseline_new_items",
+                      "def write_baseline_new_report", "report[\"baselineNew\"] = new_lag",
+                      "write_baseline_new_report(new_lag, report)", "\"baselineNew\": len(new_lag)"):
+            self.assertIn(token, src, "E311 自检缺：%s" % token)
+        g = json.loads(self._read("tools/code_guard_marks.json"))
+        self.assertRegex(g["version"], r"^2026-12-18a(6[8-9]|[7-9][0-9]|[1-9][0-9]{2,})$")
+        self.assertIn("E311", g["protected"]["daily/nav_gap_autofix.py"])
+        self.assertIn("E311Tests", g["protected"]["tools/test_nav_hardening.py"])
+        self.assertIn("## E311", self._read("tools/BUG_REGRESSION.md"))
+        self.assertIn("v2026-12-21.15", self._read("抓取规则.md"))
+        self.assertIn("v2026-12-21.15", self._read("历史Bug汇总与分析.md"))
+
+
+class E312Tests(unittest.TestCase):
+    """E312（2026-12-21）：E307 pending 逐条容错 + PDF 下载为空纳入可重试。"""
+
+    def _read(self, rel):
+        return (ROOT / rel).read_text(encoding="utf-8")
+
+    def test_pdf_empty_is_retryable(self):
+        sys.path.insert(0, str(ROOT / "daily"))
+        import fetch_newproducts as f
+        self.assertTrue(f._is_retryable_failure("PDF 下载为空"))
+        for reason in ("GET 失败 https://x : HTTP Error 404: Not Found",
+                       "详情页未找到 PDF 附件", "无可用说明书文本", "空响应",
+                       "Read timed out.", "RemoteDisconnected", "SSL EOF"):
+            self.assertTrue(f._is_retryable_failure(reason), reason)
+        self.assertFalse(f._is_retryable_failure("PDF 解析失败：请安装 pymupdf"))
+
+    def test_pending_tolerant_source(self):
+        src = self._read("daily/fetch_newproducts.py")
+        for token in ("E312", "跳过损坏的 pending 条目", "if not isinstance(meta, dict):",
+                      "int(meta.get(\"times\", 0) or 0)", "str(meta.get(\"firstSeen\") or"):
+            self.assertIn(token, src, "E312 容错缺：%s" % token)
+        # E307 控制流标记不得被改掉
+        for token in ("meta.get(\"times\", 0) >= MAX_RETRY_TIMES",
+                      "age_days > RETRY_MAX_AGE_DAYS",
+                      "\"times\": meta.get(\"times\", 0) + 1"):
+            self.assertIn(token, src)
+
+    def test_corrupt_pending_entry_does_not_crash_build(self):
+        sys.path.insert(0, str(ROOT / "daily"))
+        import fetch_newproducts as f
+        from unittest import mock
+        td = tempfile.mkdtemp()
+        old = (f.RETRY_PENDING, f.CACHE, f.RAW_OUT, f.JS_OUT)
+        f.RETRY_PENDING = os.path.join(td, "np_retry_pending.json")
+        f.CACHE = os.path.join(td, "cache")
+        os.makedirs(f.CACHE, exist_ok=True)
+        f.RAW_OUT = os.path.join(td, "newproducts.json")
+        f.JS_OUT = os.path.join(td, "newproducts.js")
+        bad = {
+            "https://wealth.ccb.com/a.html": {"title": "x", "firstSeen": "坏日期", "times": 1},
+            "https://wealth.ccb.com/b.html": "不是对象",
+        }
+        with open(f.RETRY_PENDING, "w", encoding="utf-8") as fh:
+            json.dump(bad, fh, ensure_ascii=False)
+        patches = [
+            mock.patch.object(f, "crawl_notices", return_value=[]),
+            mock.patch.object(f, "load_existing_by_title", return_value={}),
+            mock.patch.object(sys, "argv", ["fetch_newproducts.py"]),
+        ]
+        try:
+            for p in patches:
+                p.start()
+            try:
+                f.build()
+            finally:
+                for p in reversed(patches):
+                    p.stop()
+            with open(f.RETRY_PENDING, encoding="utf-8") as fh:
+                left = json.load(fh)
+            # 坏日期/非对象两条被跳过并清理，整轮不崩
+            self.assertNotIn("https://wealth.ccb.com/a.html", left)
+            self.assertNotIn("https://wealth.ccb.com/b.html", left)
+        finally:
+            f.RETRY_PENDING, f.CACHE, f.RAW_OUT, f.JS_OUT = old
+
+    def test_docs_and_guard_synced_e312(self):
+        g = json.loads(self._read("tools/code_guard_marks.json"))
+        self.assertRegex(g["version"], r"^2026-12-18a(6[8-9]|[7-9][0-9]|[1-9][0-9]{2,})$")
+        self.assertIn("E312", g["protected"]["daily/fetch_newproducts.py"])
+        self.assertIn("E312Tests", g["protected"]["tools/test_nav_hardening.py"])
+        self.assertIn("## E312", self._read("tools/BUG_REGRESSION.md"))
+        self.assertIn("v2026-12-21.15", self._read("抓取规则.md"))
+        self.assertIn("v2026-12-21.15", self._read("历史Bug汇总与分析.md"))
 
 
 if __name__ == "__main__":

@@ -65,6 +65,9 @@ import nav_holdings_t1 as nh  # noqa: E402  （复用底层函数/常量，模�
 
 CN = nh.CN
 REPORT_JSON = os.path.join(HERE, "nav_gap_report.json")
+# E311（2026-12-21）：41 只 T+2 基线接入自动自检——sourceLag 超出基线即写 HTML 核查报告。
+BASELINE_JSON = os.path.join(HERE, "nav_source_lag_baseline.json")
+BASELINE_REPORT_HTML = os.path.join(HERE, "nav_source_lag_new_report.html")
 
 
 # ---------------- 工作日目标日 ----------------
@@ -114,6 +117,68 @@ def load_json_map(path, key="aliases"):
         return obj.get(key, {}) if key else obj
     except Exception:
         return {}
+
+
+def baseline_new_items(report, baseline=None):
+    """E311：对比 41 只 T+2 基线，返回超出基线的 sourceLag 条目（跳过 cwPending 未查完的）。"""
+    if baseline is None:
+        try:
+            baseline = json.load(open(BASELINE_JSON, encoding="utf-8"))
+        except Exception:
+            baseline = {}
+    known = {str(it.get("regCode") or "") for it in (baseline.get("items") or [])
+             if isinstance(it, dict)}
+    known.discard("")
+    new = []
+    for item in report.get("sourceLag") or []:
+        if not isinstance(item, dict) or item.get("cwPending"):
+            continue
+        reg = str(item.get("regCode") or "")
+        if reg and reg not in known:
+            new.append(item)
+    return new
+
+
+def write_baseline_new_report(new_items, report, path=None):
+    """E311：超出基线的 sourceLag 写 HTML 核查报告，提示逐只核实原因。"""
+    import html as _h
+    path = path or BASELINE_REPORT_HTML
+    rows = []
+    for it in new_items:
+        rows.append("<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>" % (
+            _h.escape(str(it.get("id") or "")),
+            _h.escape(str(it.get("short") or "")),
+            _h.escape(str(it.get("regCode") or "")),
+            _h.escape(str(it.get("latestDate") or "")),
+            _h.escape(str(it.get("note") or "")),
+        ))
+    doc = ("<!doctype html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\">"
+           "<title>新增 T+2/滞后核查报告 %s</title>"
+           "<style>body{font-family:system-ui,sans-serif;padding:24px}"
+           "table{border-collapse:collapse;width:100%%}"
+           "th,td{border:1px solid #ccc;padding:6px 8px;text-align:left;font-size:13px}"
+           "th{background:#f3f4f6}</style></head><body>"
+           "<h1>新增 T+2/滞后核查报告（E311）</h1>"
+           "<p>日期：%s ｜ 目标日：%s ｜ 滞后线：%s ｜ 超出基线 %d 只</p>"
+           "<p>以下产品不在 41 只 T+2 基线内，请逐只核查原因（官网披露节奏 / 渠道滞后 / 漏抓），确认后再更新基线或补抓。</p>"
+           "<table><thead><tr><th>产品ID</th><th>简称</th><th>登记编码</th><th>库内最新日</th><th>结论</th></tr></thead>"
+           "<tbody>%s</tbody></table></body></html>\n") % (
+        _h.escape(str(report.get("today") or "")),
+        _h.escape(str(report.get("today") or "")),
+        _h.escape(str(report.get("target") or "")),
+        _h.escape(str(report.get("lagThreshold") or "")),
+        len(new_items),
+        "".join(rows),
+    )
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        tmp = path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            f.write(doc)
+        os.replace(tmp, path)
+    except Exception as exc:
+        print("  ! E311 新增滞后 HTML 报告写入失败（不阻断）：%s" % str(exc)[:120], flush=True)
+    return path
 
 
 # ---------------- 源端候选校验（与 --all 同口径） ----------------
@@ -838,12 +903,21 @@ def main():
                     if t is data_byid.get(pid):
                         changed_data = True
 
+    # E311（2026-12-21）：sourceLag 超出 41 只 T+2 基线 → 写 HTML 核查报告 + 报告标 baselineNew。
+    new_lag = baseline_new_items(report)
+    report["baselineNew"] = new_lag
+    if new_lag:
+        rp = write_baseline_new_report(new_lag, report)
+        print("::warning::E311 sourceLag 超出 T+2 基线 %d 只，已写核查报告 %s"
+              % (len(new_lag), rp), flush=True)
+
     report["summary"] = {
         "lagCandidates": lag_cnt,
         "autoFixed": len(report["autoFixed"]),
         "sourceLag": len(report["sourceLag"]),
         "needsReview": len(report["needsReview"]),
         "manualVerified": len(report["manualVerified"]),
+        "baselineNew": len(new_lag),
         "cwPending": state.get("cw_pending", 0),
         "cwCalls": state.get("cw_calls", 0),
         "dryRun": bool(a.dry_run),

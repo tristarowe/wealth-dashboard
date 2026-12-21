@@ -154,6 +154,8 @@
 - 列表有但停在旧点时也先按 ECD 精确查询核实（E308，2026-12-21）：`nav_gap_autofix.find_source()` 把 E306 的 `query_nlc165_by_ecd` 精确查扩展到 `ecd_stale_in_main`（列表有但停旧点）分支，私行 ECD 仍跳过；有更新点即采纳，`<=cur` 继续 NLC164 回查，精确查失败行为与原来一致；只改查漏补缺一处，不动主抓取；同步 5 份 md/守卫 a65/回归 336。
 - 新品预告每列先按发行机构、再按持有期升序排序（E309，2026-12-21）：`assets/dashboard.js` `renderNewProds()` 按日期列分桶后排序——先按发行机构中文名（待核实最后），同机构内按持有期升序（日开最前、天数递增、—最后）；同步文档/守卫 a66/回归 341。
 - 推送自动校验文档同步（E310，2026-12-21）：`tools/api_push.py` 新增 D 守卫——推送含页面/代码文件时必须同批更新 4 份规则 md（BUG_REGRESSION.md / 历史Bug汇总与分析.md / 抓取规则.md / README.md）且相对远端有变化，否则整批拒推；生成的数据 js 与 daily 数据 json 不误拦；同步守卫 a67/回归 346。
+- T+2 基线自动自检（E311，2026-12-21）：`daily/nav_gap_autofix.py` 比对 41 只基线，sourceLag 超出基线即写 `daily/nav_source_lag_new_report.html` 并标 `baselineNew`、打 `::warning::E311`；回归 350/守卫 a68。
+- E307 重试队列容错（E312，2026-12-21）：`daily/fetch_newproducts.py` pending 坏条目逐条跳过不炸整轮，`PDF 下载为空` 纳入可重试；回归 354/守卫 a68。
 
 - 私行份额判定（E292，2026-12-18 用户定案）：不再按份额字母 B 一刀切（实测信银/招银 B 份额无一个私行），改为按产品名「私行/私享/私人银行/高净值」字样 + `daily/private_ecd_list.json`（469 条私行 ECD 名单）判定；房贷/代工/医护等渠道专享不误伤，11 只信银公开 B 份额保留、注册表真私行 ECD=0。
 

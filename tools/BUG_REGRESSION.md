@@ -1786,3 +1786,17 @@
 - **修复**：`tools/api_push.py` 新增 D 守卫（`doc_sync_problems` / `is_code_change`）：推送含页面/代码文件（`.js/.html/.css/.py/.yml/.yaml/.sh/.mjs`，排除 `assets/data.js|library.js|newproducts.js|transactions.js` 这些生成数据文件）时，必须同批带上 `tools/BUG_REGRESSION.md`、`历史Bug汇总与分析.md`、`抓取规则.md`、`README.md` 且内容相对远端确有更新，否则整批拒推并列出缺哪份 md；纯数据推送（`daily/*.json` 等）不拦；逃生口仍为 `--force --reason` 留痕。
 - **验证**：`E310Tests` 5 条；回归 341→346 全过；守卫 a66→a67。
 - **勿回退**：代码/页面推送必须强制同批更新 4 份 md；不得把生成的数据 js（data/library/newproducts/transactions）误判为代码改动；`E310Tests` 与守卫 a67 不得减少。
+
+## E311（2026-12-21）：41 只 T+2 基线接入自动自检，超出基线写 HTML 核查报告
+
+- **需求**：用户确认的规则「41 只 T+2 基线固化；新增 T+2 必须核查原因出具 HTML 报告」此前只写在文档里，`daily/nav_source_lag_baseline.json` 没有任何脚本读取，新增 T+2 不会自动触发。
+- **修复**：`daily/nav_gap_autofix.py` 新增 `BASELINE_JSON`、`baseline_new_items()`、`write_baseline_new_report()`；main 末尾比对 sourceLag 与基线（跳过 `cwPending`），超出基线的条目写入 `report["baselineNew"]` 与 `summary["baselineNew"]`，并生成 `daily/nav_source_lag_new_report.html`（HTML 转义、原子写、失败不阻断），同时打印 `::warning::E311`。
+- **验证**：`E311Tests` 4 条；回归 346→350；守卫 a67→a68。
+- **勿回退**：新增 T+2 超出 41 只基线必须自动出 HTML 报告；基线内产品与 cwPending 不误报；HTML 写入失败不得影响查漏主流程。
+
+## E312（2026-12-21）：E307 重试队列逐条容错 + PDF 下载为空纳入可重试
+
+- **问题**：E307 `np_retry_pending.json` 某条字段格式损坏（firstSeen 非法、times 非数字、条目非对象）会让整轮新品构建抛异常中断；`PDF 下载为空` 不在可重试正则里，临时空包被当永久失败清出队列。
+- **修复**：`daily/fetch_newproducts.py`：`_RETRYABLE` 增加 `PDF 下载为空`；pending 并入循环逐条 try/except，坏条目打印后清理跳过，不中断整轮；二次仍失败写回时把 `times` 安全转 int。
+- **验证**：`E312Tests` 4 条；回归 350→354；守卫 a68。
+- **勿回退**：pending 单条损坏不得炸整轮；`PDF 下载为空` 必须可重试；E307 控制流标记（`meta.get("times", 0) >= MAX_RETRY_TIMES`、`age_days > RETRY_MAX_AGE_DAYS`、`"times": meta.get("times", 0) + 1`）不得改掉。

@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-18a67",
+  "version": "2026-12-18a68",
   "protected": {
     "index.html": [
       "mv-under",
@@ -1516,7 +1516,9 @@
       "E306",
       "E308",
       "E309",
-      "E310"
+      "E310",
+      "E311",
+      "E312"
     ],
     "daily/fetch_newproducts.py": [
       "pymupdf",
@@ -1583,7 +1585,9 @@
       "_load_retry_pending()",
       "time.sleep(RETRY_DELAY_S)",
       "_save_retry_pending(pending)",
-      "RETRY_MAX_AGE_DAYS"
+      "RETRY_MAX_AGE_DAYS",
+      "E312",
+      "PDF 下载为空"
     ],
     "assets/auth.js": [
       "wealth3.auth.session",
@@ -2120,7 +2124,9 @@
       "## E306",
       "## E308",
       "## E309",
-      "## E310"
+      "## E310",
+      "## E311",
+      "## E312"
     ],
     "daily/heal_data.py": [
       "CI 数据自愈：清除数据文件中的 git 冲突标记",
@@ -2407,7 +2413,10 @@
       "E306",
       "E308",
       "ecd_absent_verified",
-      "query_nlc165_by_ecd"
+      "query_nlc165_by_ecd",
+      "E311",
+      "BASELINE_JSON",
+      "def baseline_new_items"
     ],
     "daily/NAV_RULES.md": [
       "# 净值抓取与更新规则（唯一权威源）",
@@ -2558,7 +2567,9 @@
       "E308Tests",
       "test_e2e_first_404_then_success",
       "E309Tests",
-      "E310Tests"
+      "E310Tests",
+      "E311Tests",
+      "E312Tests"
     ],
     "daily/manual_nav_overrides.json": [
       "E210 官方截图人工核实净值覆盖表",

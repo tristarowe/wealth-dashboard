@@ -120,8 +120,8 @@ RETRY_PENDING = os.path.join(ROOT, "daily", "np_retry_pending.json")
 RETRY_DELAY_S = 8          # 同轮内二次重试延迟（秒）
 MAX_RETRY_TIMES = 6        # 跨轮最大重试次数（一天 3 轮 × 2 天）
 RETRY_MAX_AGE_DAYS = 3     # pending 保质期（天）
-# 可重试的临时性失败：详情页/PDF 尚未上传（404）、无附件、空响应、网络超时/连接错误。
-_RETRYABLE = re.compile(r"404|未找到 PDF|无可用说明书文本|空响应|timeout|timed out|"
+# 可重试的临时性失败：详情页/PDF 尚未上传（404）、无附件、空响应/空包、网络超时/连接错误。
+_RETRYABLE = re.compile(r"404|未找到 PDF|无可用说明书文本|空响应|PDF 下载为空|timeout|timed out|"
                         r"Connection|RemoteDisconnected|SSL|EOF|Max retries|RetryError", re.I)
 
 
@@ -817,14 +817,24 @@ def build():
             continue
         # firstSeen 是 naive 字符串（按北京时间写的）；用去掉 tzinfo 的北京时间now 与之相减，
         # 既避免 aware/naive 混减报错，又不依赖本机时区（CI 是 UTC）。
-        bj_naive = datetime.now(CN).replace(tzinfo=None)
-        age_days = (bj_naive - datetime.strptime(
-            meta.get("firstSeen", bj_naive.strftime("%Y-%m-%d %H:%M")), "%Y-%m-%d %H:%M"
-        )).days
-        if (meta.get("times", 0) >= MAX_RETRY_TIMES) or age_days > RETRY_MAX_AGE_DAYS:
-            pending.pop(url, None)          # 死链/过期：移出队列，不再重试
+        # E312：单条格式损坏只跳过该条并清理，不让整轮新品构建崩掉。
+        try:
+            if not isinstance(meta, dict):
+                raise ValueError("pending 条目不是对象")
+            bj_naive = datetime.now(CN).replace(tzinfo=None)
+            age_days = (bj_naive - datetime.strptime(
+                str(meta.get("firstSeen") or bj_naive.strftime("%Y-%m-%d %H:%M")),
+                "%Y-%m-%d %H:%M"
+            )).days
+            if (meta.get("times", 0) >= MAX_RETRY_TIMES) or age_days > RETRY_MAX_AGE_DAYS:
+                pending.pop(url, None)          # 死链/过期：移出队列，不再重试
+                continue
+            cand.append({"url": url, "title": str(meta.get("title") or "")})
+        except Exception as exc:
+            print("  ! E312 跳过损坏的 pending 条目 %s：%s"
+                  % (str(url)[:60], str(exc)[:80]), flush=True)
+            pending.pop(url, None)
             continue
-        cand.append({"url": url, "title": meta.get("title", "")})
         cand_urls.add(url)
         pending_added += 1
     if pending_added:
@@ -892,7 +902,13 @@ def build():
         now_s = datetime.now(CN).strftime("%Y-%m-%d %H:%M")
         for n, reason in still_failed:
             url = n.get("url")
-            meta = pending.get(url) or {"title": n.get("title", ""), "firstSeen": now_s, "times": 0}
+            cur_meta = pending.get(url)
+            meta = cur_meta if isinstance(cur_meta, dict) else {
+                "title": n.get("title", ""), "firstSeen": now_s, "times": 0}
+            try:
+                meta["times"] = int(meta.get("times", 0) or 0)
+            except Exception:
+                meta["times"] = 0
             meta.update({"title": n.get("title", ""), "lastSeen": now_s,
                          "reason": reason[:160], "times": meta.get("times", 0) + 1})
             pending[url] = meta
