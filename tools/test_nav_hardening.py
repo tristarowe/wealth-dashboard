@@ -4236,5 +4236,84 @@ class E304Tests(unittest.TestCase):
         self.assertIn("E304", self._read("README.md"))
 
 
+class E305Tests(unittest.TestCase):
+    """E305（2026-12-21）：招银增鑫30天4号改绑代工优享 E 份额 + 官网「未超过库内」不再误判 needsReview。"""
+
+    @staticmethod
+    def _read(rel):
+        return (ROOT / rel).read_text(encoding="utf-8", errors="ignore")
+
+    def test_zhaoyin_rebound_to_e_share(self):
+        reg = json.loads(self._read("daily/ecd_registry.json"))
+        b = reg["bindings"]["Z7001626001126"]
+        self.assertEqual(b["ecd"], "ZY667607E00000000")
+        self.assertNotEqual(b["ecd"], "ZY667607A00000000")
+        self.assertIn("代工优享", b.get("share", ""))
+        self.assertIn("代工优享", b.get("sourceName", ""))
+        cm = json.loads(self._read("daily/ccb_map.json"))
+        self.assertEqual(cm.get("Z7001626001126"), "ZY667607E00000000")
+
+    def test_zhaoyin_library_last_point_fixed(self):
+        lib = json.loads(self._read("daily/library.json"))
+        x = next(y for y in lib["items"] if y.get("regCode") == "Z7001626001126")
+        self.assertIn("2026-12-17", x["dates"])
+        i = x["dates"].index("2026-12-17")
+        self.assertEqual(x["nav"][i], 1.0023)
+        self.assertEqual(x["per10k"][i], 1.0)
+        self.assertEqual(x["latestNav"], x["nav"][-1])
+        raw = self._read("assets/library.js")
+        libjs = json.loads(raw[raw.find("{"):raw.rfind("}") + 1])
+        x2 = next(y for y in libjs["items"] if y.get("regCode") == "Z7001626001126")
+        self.assertEqual(x2["nav"][i], 1.0023)
+        self.assertEqual(x2["latestNav"], 1.0023)
+
+    def test_zhongyou_effective_binding_via_reg_alias(self):
+        ra = json.loads(self._read("daily/reg_alias.json"))
+        e = (ra.get("aliases") or {}).get("Z7001926001092", {}).get("ecd")
+        self.assertEqual(e, "2601NC023A0000000")
+        self.assertIn("reg_alias", self._read("daily/nav_gap_autofix.py"))
+
+    def test_site_source_hit_not_newer_returns_no_diag(self):
+        import nav_sites
+        old_sites, old_pick = nav_sites.SITES, nav_sites.pick_share
+        try:
+            nav_sites.SITES = [("中邮理财", lambda x: ([{"date": "2026-12-17", "nav": 1.0095}], 1))]
+            nav_sites.pick_share = lambda x, cands: (cands, "直连", "")
+            hit, note = ng.site_source_hit(
+                {"orgShort": "中邮理财", "regCode": "Z7001926001092"}, "2026-12-17", 1.0095)
+            self.assertIsNone(hit)
+            self.assertEqual(note, "")
+            # 多份额无法判定仍须保留 diag
+            nav_sites.pick_share = lambda x, cands: ([], "多份额", "多份额无法判定")
+            hit, note = ng.site_source_hit(
+                {"orgShort": "中邮理财", "regCode": "Z7001926001092"}, "2026-12-17", 1.0095)
+            self.assertIsNone(hit)
+            self.assertIn("未采纳", note)
+            # 缺净值仍须保留原因
+            nav_sites.SITES = [("中邮理财", lambda x: ([{"date": "2026-12-17", "nav": None}], 1))]
+            nav_sites.pick_share = lambda x, cands: (cands, "直连", "")
+            hit, note = ng.site_source_hit(
+                {"orgShort": "中邮理财", "regCode": "Z7001926001092"}, "2026-12-17", 1.0095)
+            self.assertIsNone(hit)
+            self.assertIn("未超过库内", note)
+        finally:
+            nav_sites.SITES, nav_sites.pick_share = old_sites, old_pick
+
+    def test_docs_and_guard_synced_e305(self):
+        g = json.loads(self._read("tools/code_guard_marks.json"))
+        self.assertRegex(g["version"], r"^2026-12-18a(6[2-9]|[7-9][0-9]|[1-9][0-9]{2,})$")
+        self.assertIn("E305Tests", g["protected"]["tools/test_nav_hardening.py"])
+        for f in ("daily/ecd_registry.json", "daily/nav_gap_autofix.py",
+                  "daily/NAV_RULES.md", "tools/BUG_REGRESSION.md", "README.md"):
+            self.assertTrue(any("E305" in m for m in g["protected"][f]),
+                            "%s 缺 E305 守卫标记" % f)
+        self.assertIn("ZY667607E00000000", g["protected"]["daily/ccb_map.json"])
+        self.assertIn("## E305", self._read("tools/BUG_REGRESSION.md"))
+        self.assertIn("v2026-12-21.8", self._read("抓取规则.md"))
+        self.assertIn("v2026-12-21.8", self._read("历史Bug汇总与分析.md"))
+        self.assertIn("## 66. ", self._read("daily/NAV_RULES.md"))
+        self.assertIn("E305", self._read("README.md"))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

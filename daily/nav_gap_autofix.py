@@ -195,7 +195,10 @@ def site_source_hit(x, cur, curnav, state=None):
     - state['site_fetch'] 可注入假实现供回归测试，签名 (x,cur,curnav)->((d,nav),label)；
     - 生产路径 lazy import nav_sites，按 orgShort 选 adapter，只用 pick_share 的
       「历史重叠点精确一致」结果，绝不按名称 contains 猜份额；
-    - 只返回比库内更新的点；取不到返回 (None, 原因)，绝不抛异常中断整轮查漏。
+    - 只返回比库内更新的点；取不到返回 (None, 原因)，绝不抛异常中断整轮查漏；
+    - E305：官网成功命中并返回有效日期但未超过库内（d <= cur）视为已核实源端
+      无更新，返回 (None, "") 不写 diag；只有未采纳/多份额无法判定等不确定情况
+      才返回原因，避免把真实 T+2 产品误推进 needsReview。
     """
     state = state or {}
     if state.get("site_fetch"):
@@ -219,8 +222,11 @@ def site_source_hit(x, cur, curnav, state=None):
         r = rows[-1]
         d = str(r.get("date") or "")
         nav = r.get("nav")
-        if not d or d <= cur or nav is None:
+        if not d or nav is None:
             return None, "%s官网最新 %s 未超过库内 %s" % (site[0], d or "-", cur or "-")
+        if d <= cur:
+            # E305：已命中有效最新点且未超过库内=官网确认无更新，不写 diag
+            return None, ""
         return (d, float(nav)), "%s官网(%s｜%s)" % (site[0], src or "直连", note)
     except Exception as exc:
         return None, "官网源异常：%s" % str(exc)[:60]

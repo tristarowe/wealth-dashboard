@@ -147,6 +147,7 @@
 - 小红书产品名称统一字号自然换行（E300，2026-12-21 用户反馈）：撤销 E291——`daily/xhs_note.py` 删除 `FIT_ORPHAN_SCRIPT` 及注入，所有 `.card .nm` 统一 `font-size:var(--d-nm)`、允许自然换行（含单字换行），不再为消除换行缩小字号；E290 两行高与名称/日期对齐保持。
 - api_push 二进制文件免 CRLF 规范化（E301，2026-12-21）：`tools/api_push.py` `workspace_bytes()` 对 `BINARY_EXTS`（png/jpg/jpeg/gif/webp/ico/pdf/zip）原样返回字节，不再做 CRLF→LF，避免 PNG 压缩流中 `0D 0A` 被删导致远端图片损坏；文本仍规范化。
 - 并发覆盖根治（E304，2026-12-21）：补记 10:59 线上 library.js 丢失续补 10 只（nav-ccb 并发覆盖，提交 a3b4777）并根治——新增 `daily/merge_remote_library.py` 与 `promote.merge_with_remote_library()`，按 regCode 语义合并 `origin/main` 与本地产品库（产品并集、远端独有保留、净值序列日期并集/同日取较新侧）；`nav_official.commit()`/`commit_in_ci()` 与 nav-ccb/daily-fetch 每轮 `rebase -X theirs` 前先 fetch+合并+提交，旧 checkout 不再整文件覆盖并发新增产品/净值点；nav-ccb push 失败重试；同步 5 份 md/守卫 a61/回归 313。
+- 招银增鑫30天4号改绑代工优享 E 份额 + 官网「未超过库内」不再误判 needsReview（E305，2026-12-21）：`Z7001626001126` 原绑 A 份额 `ZY667607A00000000` 改为代工优享 E 份额 `ZY667607E00000000`（NLC164 实测 19 点 18 同仅 12-17 分叉 E=1.0023/A=1.0022），`ccb_map` 同步，`library.js/json` 12-17 点订正 nav 1.0023/per10k 1.0；`nav_gap_autofix.site_source_hit()` 官网命中有效日期且 `d<=cur` 返回 `(None,"")` 不写 diag（仅未命中/多份额/缺净值写 diag），中邮 1092 经 `reg_alias` 已有效绑定（全库 280 只均有效绑定）；同步 5 份 md/守卫 a62/回归 318。
 
 - 私行份额判定（E292，2026-12-18 用户定案）：不再按份额字母 B 一刀切（实测信银/招银 B 份额无一个私行），改为按产品名「私行/私享/私人银行/高净值」字样 + `daily/private_ecd_list.json`（469 条私行 ECD 名单）判定；房贷/代工/医护等渠道专享不误伤，11 只信银公开 B 份额保留、注册表真私行 ECD=0。
 

@@ -1741,3 +1741,11 @@
 - **修复**：① `daily/promote_newproducts.py` 新增 `_series_map()`/`_merge_one_item()`/`merge_library_items()`/`load_library_from_git()`/`merge_with_remote_library()`：按 regCode 合并 `origin/main:daily/library.json` 与本地库（产品并集、远端独有保留、净值序列按日期并集、同日取 `latestDate` 较新一侧、元数据远端为底本地补空），重建 library.js/json，语义无变化不写盘。② 新增 `daily/merge_remote_library.py`（`--ref origin/main`）供 workflow 调用。③ `nav_official.commit()` 与 `promote.commit_in_ci()` 每轮 rebase 前 `git fetch origin main` + 合并远端产品库 + `commit --amend`，本地库成为远端超集后再 `rebase -X theirs origin/main`。④ `nav-ccb.yml`/`daily-fetch.yml` 循环内 rebase 前执行 `merge_remote_library.py` + `sync_nav_data.py` 并按需提交；nav-ccb push 失败纳入 3 次重试。
 - **验证**：`E304Tests` 4 条（合并保留远端独有/本地独有产品、净值序列日期并集与较新侧优先、两条 workflow 与两个脚本合并均在 rebase 之前、5 份 md/守卫 a61/回归同步）；回归 309→313 全过。
 - **勿回退**：任何写 `library.js/library.json` 的 `rebase -X theirs` 前必须先合并远端产品库；合并必须是产品并集（远端独有必须保留），不得整库二选一；同日净值优先较新 latestDate 一侧；`merge_remote_library.py` 必须在 workflow rebase 之前；E304Tests 与守卫 a61 不得减少。
+
+## E305（2026-12-21）：招银增鑫30天4号改绑代工优享 E 份额 + 官网「未超过库内」不再误判 needsReview
+
+- **现象**：用户截图 12-17（T-2）三只持仓无 +2 角标；08:07 `nav_gap_report.json` 把招银 Z7001626001126、交银 Z7000926002227、中邮 Z7001926001092 均判 needsReview。
+- **根因**：① 招银 Z7001626001126 原 E278 绑 A 份额 `ZY667607A00000000`，与用户持有的代工专享（代工优享）E 份额 12-17 净值分叉（A=1.0022 / E=1.0023）；② `site_source_hit()` 把官网成功命中且返回有效日期 `d <= cur` 也写成 diag（中邮「官网最新 2026-12-17 未超过库内 2026-12-17」），把已核实源端无更新误推进 needsReview；交银/中邮该报告生成于 E297（10:23 推送）之前，E297 已能抑制 `ecd_stale_in_main` 下的官网不确定备注，但无 ECD/NLC165 缺失时仍需本修复兜底。中邮 1092 并非缺 ECD（`reg_alias.json` 已登记 `2601NC023A0000000`，NLC164 77/77 与库内一致）。
+- **修复**：① `daily/ecd_registry.json` Z7001626001126 改绑 `ZY667607E00000000`（`share=E份额(代工优享)`、`mkt=0ZY1`/`sale=005`），`daily/ccb_map.json` 同步改 E；NLC164 实测 19 点中 18 点与 A 一致、仅 12-17 分叉，`daily/library.json`/`assets/library.js` 12-17 点订正为 nav 1.0023/per10k 1.0/latestNav 1.0023。② `daily/nav_gap_autofix.py` `site_source_hit()` 拆分条件：有效日期且 `d <= cur` 返回 `(None,"")` 不写 diag；未命中/多份额/日期或净值缺失仍返回原因。③ 同步 5 份 md、守卫 a62、`E305Tests` 5 条。
+- **验证**：`E305Tests` 5 条；回归 313→318 全过；守卫 a61→a62；NLC164 实测 `ZY667607E00000000` 名称含（代工优享）12-17=1.0023。
+- **勿回退**：Z7001626001126 必须绑 E 份额 `ZY667607E00000000`（代工优享），不得回退 A 份额 `ZY667607A00000000`；官网返回有效日期 `d <= cur` 不得写 diag；`E305Tests` 与守卫 a62 不得减少。
