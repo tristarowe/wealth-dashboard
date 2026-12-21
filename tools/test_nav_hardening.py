@@ -4724,8 +4724,80 @@ class E309Tests(unittest.TestCase):
         self.assertIn("先按发行机构", br)
         self.assertIn("持有期升序", br)
         hb = (ROOT / "历史Bug汇总与分析.md").read_text(encoding="utf-8")
-        self.assertIn("174 条", hb)
-        self.assertIn("341 条全过", hb)
+        self.assertIn("175 条", hb)
+        self.assertIn("346 条全过", hb)
+
+
+class E310Tests(unittest.TestCase):
+    """E310（2026-12-21）：推送自动校验文档同步——页面/代码改动必须同批更新 4 份 md。"""
+
+    @staticmethod
+    def _read(rel):
+        return (ROOT / rel).read_text(encoding="utf-8", errors="ignore")
+
+    @staticmethod
+    def _mod():
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("api_push_e310", ROOT / "tools" / "api_push.py")
+        m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(m)
+        return m
+
+    def test_guard_d_in_api_push(self):
+        src = self._read("tools/api_push.py")
+        for kw in ("E310", "DOC_SYNC_MDS", "def is_code_change", "def doc_sync_problems",
+                   "problems.extend(doc_sync_problems"):
+            self.assertIn(kw, src)
+        for md in ("tools/BUG_REGRESSION.md", "历史Bug汇总与分析.md", "抓取规则.md", "README.md"):
+            self.assertIn(md, src)
+
+    def test_code_change_detection(self):
+        m = self._mod()
+        self.assertTrue(m.is_code_change("assets/dashboard.js"))
+        self.assertTrue(m.is_code_change("index.html"))
+        self.assertTrue(m.is_code_change("daily/fetch_newproducts.py"))
+        self.assertTrue(m.is_code_change(".github/workflows/newprod-watch.yml"))
+        self.assertFalse(m.is_code_change("assets/newproducts.js"))
+        self.assertFalse(m.is_code_change("assets/library.js"))
+        self.assertFalse(m.is_code_change("daily/newproducts.json"))
+        self.assertFalse(m.is_code_change("tools/BUG_REGRESSION.md"))
+
+    def test_code_push_without_docs_is_blocked(self):
+        m = self._mod()
+        remote = {md: "r" for md in m.DOC_SYNC_MDS}
+        probs = m.doc_sync_problems(["assets/dashboard.js"], remote, {"assets/dashboard.js": "l"})
+        self.assertEqual(len(probs), 4)
+        self.assertTrue(all("E310" in p for p in probs))
+
+    def test_code_push_with_docs_synced_passes(self):
+        m = self._mod()
+        remote = {md: "r" for md in m.DOC_SYNC_MDS}
+        lsha = {"assets/dashboard.js": "l"}
+        lsha.update({md: "new" for md in m.DOC_SYNC_MDS})
+        paths = ["assets/dashboard.js"] + list(m.DOC_SYNC_MDS)
+        self.assertEqual(m.doc_sync_problems(paths, remote, lsha), [])
+        same = dict(lsha)
+        same[m.DOC_SYNC_MDS[0]] = "r"
+        probs = m.doc_sync_problems(paths, remote, same)
+        self.assertEqual(len(probs), 1)
+        self.assertIn(m.DOC_SYNC_MDS[0], probs[0])
+        self.assertEqual(m.doc_sync_problems(["daily/newproducts.json"], remote,
+                                             {"daily/newproducts.json": "l"}), [])
+
+    def test_guard_and_docs_synced_e310(self):
+        g = json.loads(self._read("tools/code_guard_marks.json"))
+        self.assertRegex(g["version"], r"^2026-12-18a(6[7-9]|[7-9][0-9]|[1-9][0-9]{2,})$")
+        self.assertIn("E310Tests", g["protected"]["tools/test_nav_hardening.py"])
+        self.assertIn("E310", g["protected"]["tools/api_push.py"])
+        self.assertIn("## E310", g["protected"]["tools/BUG_REGRESSION.md"])
+        self.assertIn("E310", g["protected"]["README.md"])
+        self.assertIn("## E310", self._read("tools/BUG_REGRESSION.md"))
+        self.assertIn("v2026-12-21.14", self._read("抓取规则.md"))
+        self.assertIn("v2026-12-21.14", self._read("历史Bug汇总与分析.md"))
+        self.assertIn("E310", self._read("README.md"))
+        hb = self._read("历史Bug汇总与分析.md")
+        self.assertIn("175 条", hb)
+        self.assertIn("346 条全过", hb)
 
 
 if __name__ == "__main__":

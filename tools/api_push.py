@@ -15,6 +15,8 @@
      没有基线时退回用本地 HEAD 比，防止拿旧副本覆盖远端。API 推送的 parent 是远端 HEAD，
      这类推送会把远端较新的内容盖掉，所以必须在推之前拦。
   C. 体量守卫：受保护文件行数比远端骤减（<60%）→ 判为旧版覆盖，整批拒推。
+  D. 文档同步守卫（E310）：推送含页面/代码改动时，必须同批更新 4 份规则 md 且相对远端有变化，
+     否则整批拒推（纯数据推送不拦）。
 
 推送内容来源（E215 勿回退）：读工作区当前字节（workspace_bytes），不是 `git cat-file HEAD:path`。
 2026-12-15 教训：旧实现读本地 git HEAD，改动只在工作区未 commit 时推的是旧内容，曾产生
@@ -108,6 +110,40 @@ def workspace_bytes(rel):
     if rel.lower().endswith(BINARY_EXTS):
         return raw
     return raw.replace(b"\r\n", b"\n")
+
+
+# E310（2026-12-21，用户要求）：文档同步守卫——任何页面/代码的修改修复都必须计入 md，
+# 自动更新同步，不再靠人工提醒。推送只要含页面/代码文件，就必须同批带上 4 份规则 md
+# 且内容相对远端确有更新，否则整批拒推（逃生口仍是 --force --reason 留痕）。
+DOC_SYNC_MDS = ("tools/BUG_REGRESSION.md", "历史Bug汇总与分析.md", "抓取规则.md", "README.md")
+# 每日抓数自动生成的数据 js 不算代码改动，否则每日数据推送会被误拦。
+CODE_EXEMPT = ("assets/data.js", "assets/library.js", "assets/newproducts.js", "assets/transactions.js")
+CODE_EXTS = (".js", ".html", ".css", ".py", ".yml", ".yaml", ".sh", ".mjs")
+
+
+def is_code_change(rel):
+    """E310：该路径是否属于页面/代码（生成的数据 js 与数据 json 不算）。"""
+    rel = rel.replace("\\", "/")
+    if rel in CODE_EXEMPT:
+        return False
+    return rel.endswith(CODE_EXTS)
+
+
+def doc_sync_problems(paths, remote, lsha_by_rel):
+    """E310：推送含页面/代码改动时，4 份规则 md 必须同批更新且相对远端有变化。"""
+    code = [p for p in paths if is_code_change(p)]
+    if not code:
+        return []
+    problems = []
+    for md in DOC_SYNC_MDS:
+        sha = lsha_by_rel.get(md)
+        if sha is None:
+            problems.append("含页面/代码改动（%s），未同步更新文档 %s（E310：改代码必须同步写入 md）"
+                            % (code[0], md))
+        elif sha == remote.get(md):
+            problems.append("含页面/代码改动（%s），文档 %s 与远端相同（未实际更新，E310）"
+                            % (code[0], md))
+    return problems
 
 
 def line_count(text):
@@ -238,6 +274,9 @@ def main():
                 if lo > 50 and ln < lo * SHRINK_RATIO:
                     problems.append("%s 行数骤减（远端 %d → 本地 %d，<%.0f%%），疑似旧版覆盖"
                                     % (rel, lo, ln, SHRINK_RATIO * 100))
+
+    lsha_by_rel = {rel.replace("\\", "/"): lsha for rel, _d, lsha in payload}
+    problems.extend(doc_sync_problems(paths, remote, lsha_by_rel))
 
     if problems:
         if force:

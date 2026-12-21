@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-18a66",
+  "version": "2026-12-18a67",
   "protected": {
     "index.html": [
       "mv-under",
@@ -1421,7 +1421,10 @@
       "data = workspace_bytes(rel)",
       "E301",
       "BINARY_EXTS",
-      "if rel.lower().endswith(BINARY_EXTS):"
+      "if rel.lower().endswith(BINARY_EXTS):",
+      "E310",
+      "DOC_SYNC_MDS",
+      "def doc_sync_problems"
     ],
     "tools/cloud_clock.py": [
       "E134",
@@ -1512,7 +1515,8 @@
       "E305",
       "E306",
       "E308",
-      "E309"
+      "E309",
+      "E310"
     ],
     "daily/fetch_newproducts.py": [
       "pymupdf",
@@ -2115,7 +2119,8 @@
       "## E305",
       "## E306",
       "## E308",
-      "## E309"
+      "## E309",
+      "## E310"
     ],
     "daily/heal_data.py": [
       "CI 数据自愈：清除数据文件中的 git 冲突标记",
@@ -2552,7 +2557,8 @@
       "E307Tests",
       "E308Tests",
       "test_e2e_first_404_then_success",
-      "E309Tests"
+      "E309Tests",
+      "E310Tests"
     ],
     "daily/manual_nav_overrides.json": [
       "E210 官方截图人工核实净值覆盖表",

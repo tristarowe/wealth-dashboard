@@ -1779,3 +1779,10 @@
 - **修复**：`assets/dashboard.js` `renderNewProds()` 在按日期列分桶后、渲染卡片前对 `buckets[di]` 排序：先按发行机构 `issuer` 中文名 `localeCompare('zh')`（「待核实」排最后），同机构内按 `termRank(termOf(p))` 升序（日开=0 最前，7天/14天/…递增，「—」排最后）。
 - **验证**：`E309Tests` 5 条；回归 336→341 全过；守卫 a65→a66。
 - **勿回退**：每列内排序必须保持「发行机构优先、持有期升序、待核实/—最后」；不得改回按抓取顺序渲染；`E309Tests` 与守卫 a66 不得减少。
+
+## E310（2026-12-21）：推送自动校验文档同步——页面/代码改动必须同批写入 md
+
+- **需求**：用户要求「任何页面/代码的修改修复都需要计入 md 里，自动更新同步，不要再人工提醒」。
+- **修复**：`tools/api_push.py` 新增 D 守卫（`doc_sync_problems` / `is_code_change`）：推送含页面/代码文件（`.js/.html/.css/.py/.yml/.yaml/.sh/.mjs`，排除 `assets/data.js|library.js|newproducts.js|transactions.js` 这些生成数据文件）时，必须同批带上 `tools/BUG_REGRESSION.md`、`历史Bug汇总与分析.md`、`抓取规则.md`、`README.md` 且内容相对远端确有更新，否则整批拒推并列出缺哪份 md；纯数据推送（`daily/*.json` 等）不拦；逃生口仍为 `--force --reason` 留痕。
+- **验证**：`E310Tests` 5 条；回归 341→346 全过；守卫 a66→a67。
+- **勿回退**：代码/页面推送必须强制同批更新 4 份 md；不得把生成的数据 js（data/library/newproducts/transactions）误判为代码改动；`E310Tests` 与守卫 a67 不得减少。
