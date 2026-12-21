@@ -389,8 +389,11 @@ def check_freshness():
     if (lw - asof_d).days > 2:
         add("数据新鲜度", "WARN", "asOf 落后最近工作日超过 2 天：" + detail)
         return True
-    if fetch_d < lw:
-        add("数据新鲜度", "WARN", "fetchedAt 早于最近工作日（A1 特征，需人工确认）：" + detail)
+    # E322（2026-12-22）：口径与 check_data.py 的 A1 第二道防线统一——只拦「长期停住」(>2天)。
+    # 原 `fetch_d < lw` 早 1 天就报：工作日当天抓取未跑(如早间排查 07:54、晚轮 21:50 才挂号)，
+    # fetchedAt 停在昨晚必然 < 今天(lw=今天)，天天误报。隔夜静默丢弃由「CI 状态」项捕捉，不在此拦。
+    if (lw - fetch_d).days > 2:
+        add("数据新鲜度", "WARN", "fetchedAt 落后最近工作日超过 2 天（A1 特征，需人工确认）：" + detail)
         return True
     lag = "；净值日 %s 为源端披露滞后，未伪造" % latest if latest and str(latest) < str(asof_d) else ""
     add("数据新鲜度", "OK", detail + lag)

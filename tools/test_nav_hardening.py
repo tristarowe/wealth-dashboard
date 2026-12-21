@@ -2219,15 +2219,14 @@ class E276NoticeTitleHoldPeriodTests(unittest.TestCase):
         future = [p for p in prods if (p.get("raiseStart") or "") > "2026-12-17"]
         days = [X.hold_period_days(p) for p in future]
         self.assertEqual(days, sorted(days))  # 全局持有期升序
-        names = [p["short"] for p in future]
-        # 日开组（0天）内按期号升序（27 < 28 < 29 < 48…），新期加入不硬编码名单（E303 恢复）
+        # E322（2026-12-22）：原断言写死「贝淳27期/28期/稳益日开48号」必须存在，
+        # 但 load_products 取实时快照（load_freshest_payload），哨兵滚动会移出旧期号
+        # ——12-21 19:20 快照里 27/28 期募集窗口已过被移出，致 E207 自检 FAIL。
+        # 改为结构性断言：日开组（0天）按期号生产函数升序 + 字段带入，不依赖具体产品名在不在快照里。
         daykai = [p for p in future if X.hold_period_days(p) == 0]
-        shorts = [p["short"] for p in daykai]
-        self.assertIn("贝淳27期", shorts)
-        self.assertIn("贝淳28期", shorts)
-        self.assertIn("安盈象固收稳益日开48号", shorts)
-        nums = [int(re.search(r"(\d+)(?:期|号)?$", s).group(1)) for s in shorts]
-        self.assertEqual(nums, sorted(nums))
+        nums = [X.issue_number(p) for p in daykai]
+        self.assertEqual(nums, sorted(nums))  # 日开组期号升序（用生产函数，不再 regex 解析 short）
+        self.assertTrue(all(X.hold_period_days(p) == 0 for p in daykai))  # 日开组持有期均为0
         self.assertTrue(all("noticeTitle" in p for p in prods))  # 字段必须带入
 
     def test_load_products_keeps_notice_title(self):
@@ -4727,7 +4726,11 @@ class E309Tests(unittest.TestCase):
         self.assertIn("持有期升序", br)
         hb = (ROOT / "历史Bug汇总与分析.md").read_text(encoding="utf-8")
         self.assertIn("185 条", hb)
-        self.assertIn("394 条全过", hb)
+        # E322：回归数随每次修复递增，不再写死具体数字（E296c 同类防复发）；只断言文档记录的回归全过数 >= 394
+        import re as _re
+        m = _re.search(r"(\d+) 条全过", hb)
+        self.assertIsNotNone(m, "历史Bug文档须记录回归全过数")
+        self.assertGreaterEqual(int(m.group(1)), 394)
 
 
 class E310Tests(unittest.TestCase):
@@ -4799,7 +4802,11 @@ class E310Tests(unittest.TestCase):
         self.assertIn("E310", self._read("README.md"))
         hb = self._read("历史Bug汇总与分析.md")
         self.assertIn("185 条", hb)
-        self.assertIn("394 条全过", hb)
+        # E322：回归数随每次修复递增，不再写死具体数字（E296c 同类防复发）；只断言文档记录的回归全过数 >= 394
+        import re as _re
+        m = _re.search(r"(\d+) 条全过", hb)
+        self.assertIsNotNone(m, "历史Bug文档须记录回归全过数")
+        self.assertGreaterEqual(int(m.group(1)), 394)
 
 
 class E311Tests(unittest.TestCase):
@@ -5343,6 +5350,80 @@ class E320Tests(unittest.TestCase):
         self.assertIn("v2026-12-21.24", self._read("抓取规则.md"))
         self.assertIn("v2026-12-21.24", self._read("历史Bug汇总与分析.md"))
         self.assertIn("## 73. 小红书标题改英文竖线并压到20字内（E320，2026-12-21）", self._read("daily/NAV_RULES.md"))
+
+
+class E322Tests(unittest.TestCase):
+    """E322（2026-12-22）：双 bug 修复防复发——① baichun 测试硬编码产品名致 E207 自检 FAIL；
+    ② cloud_bugcheck 数据新鲜度 A1 口径过严（fetch_d<lw 早1天即报）致工作日早上天天误报。"""
+
+    def _read(self, rel):
+        return (ROOT / rel).read_text(encoding="utf-8")
+
+    def test_baichun_no_hardcoded_product_names(self):
+        """防复发①：baichun 排序测试不得再写死贝淳27期/28期/48号——快照滚动必移出旧期号。"""
+        src = self._read("tools/test_nav_hardening.py")
+        # 定位该测试方法体（从方法名到下一个 def）
+        start = src.index("def test_baichun_2728_sorted_as_daykai")
+        end = src.index("\n    def ", start + 10)
+        body = src[start:end]
+        self.assertNotIn("assertIn(\"贝淳27期\"", body)
+        self.assertNotIn("assertIn(\"贝淳28期\"", body)
+        self.assertNotIn("assertIn(\"安盈象固收稳益日开48号\"", body)
+        self.assertIn("X.issue_number(p)", body)  # 用生产函数做结构性断言
+
+    def test_baichun_structural_assertion_still_valid(self):
+        """防复发①行为侧：合成快照（无贝淳27/28期）时排序断言仍成立，不依赖具体产品名。"""
+        import sys
+        sys.path.insert(0, str(ROOT / "daily"))
+        import xhs_note as xn
+        # 合成日开组：期号 48、29、27 乱序输入，与真实快照滚动无关
+        prods = [
+            {"name": "稳益日开48号", "noticeTitle": "每日开放", "raiseStart": "2026-12-28"},
+            {"name": "贝淳29期", "noticeTitle": "每日开放", "raiseStart": "2026-12-28"},
+        ]
+        daykai = [p for p in prods if xn.hold_period_days(p) == 0]
+        self.assertEqual(len(daykai), 2)
+        nums = [xn.issue_number(p) for p in daykai]
+        self.assertEqual(nums, [48, 29])  # 未排序时不相等→证明断言有区分力
+        self.assertEqual(sorted(nums), [29, 48])
+
+    def test_freshness_uses_stale_days_not_lt_workday(self):
+        """防复发②源码侧：cloud_bugcheck 不得再用 `fetch_d < lw`（早1天即报）。"""
+        src = self._read("daily/cloud_bugcheck.py")
+        self.assertNotIn("if fetch_d < lw:", src)
+        self.assertIn("(lw - fetch_d).days > 2", src)
+
+    def test_freshness_yesterday_not_warn(self):
+        """防复发②行为侧：fetchedAt=昨晚、今天工作日抓取未跑，不得报 A1 WARN。"""
+        import sys
+        sys.path.insert(0, str(ROOT / "daily"))
+        import cloud_bugcheck as cb
+        orig = cb.parse_data_ts
+        try:
+            # 今天周二，fetchedAt 停昨晚（差1天）——正常场景
+            cb.parse_data_ts = lambda: ("2026-12-21", "2026-12-21 22:06", "2026-12-21", "2026-12-21 22:06", "2026-12-20")
+            cb.results.clear()
+            cb.check_freshness()
+            statuses = [s for _, s, _ in cb.results]
+            self.assertNotIn("WARN", statuses)  # 不得误报
+            self.assertIn("OK", statuses)
+        finally:
+            cb.parse_data_ts = orig
+
+    def test_freshness_stale_3days_still_warn(self):
+        """防复发②行为侧：真 A1（时间戳停3天）仍须 WARN，修复不得掩盖真故障。"""
+        import sys
+        sys.path.insert(0, str(ROOT / "daily"))
+        import cloud_bugcheck as cb
+        orig = cb.parse_data_ts
+        try:
+            cb.parse_data_ts = lambda: ("2026-12-19", "2026-12-19 22:06", "2026-12-19", "2026-12-19 22:06", "2026-12-18")
+            cb.results.clear()
+            cb.check_freshness()
+            statuses = [s for _, s, _ in cb.results]
+            self.assertIn("WARN", statuses)  # 真 A1 必须报警
+        finally:
+            cb.parse_data_ts = orig
 
 
 if __name__ == "__main__":

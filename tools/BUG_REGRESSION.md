@@ -1877,3 +1877,20 @@
 - **背景**：本地改动原基于旧基线 d1576d5（E297/E298 两笔），推送时发现远端已前进至 E320（回归 394 / 守卫 a76 / 戳 20261221p）且水印仍为旧文案。为避免 rebase 大面积冲突与文档数字错乱，改为基于远端最新 fc58ede 重做，编号顺延为 E321；旧提交已存 patch 备份。
 - **验证**：旧文案源码/守卫零残留；标记守卫 2502 处 OK；出验证图（临时目录、未污染仓库 snapshots）右上角「From 美美FIRE了」与中间胶囊「📕meimeifire」均清晰、居中、无截断，位置/样式/透明度不变。
 - **勿回退**：① 两处水印文案以 `xhs_note.py` 源码为真值，`code_guard_marks.json` 必须同步；② 只改文本，不动 `.xhs-sign` 落款 CSS 与 `.xhs-wm` 分割线样式（flex:1 空白区居中）；③ 回归 394、守卫 a76 不得减少。
+
+
+## E322（2026-12-22）：双 bug——baichun 测试硬编码产品名致 E207 自检 FAIL + 数据新鲜度 A1 口径过严误报
+
+- **用户诉求**：「分析根因，修复bug。❌ CI 状态：daily-fetch.yml failure@21:52 ... ⚠️ 数据新鲜度：fetchedAt 早于最近工作日（A1 特征，需人工确认）」。
+- **根因（有据核验，非猜测）**：
+  1. **CI FAIL**：失败轮 `50907825423`（head `6d92642`，12-21 19:20 新品增量哨兵）失败步骤=「净值链路防回归自检（E207）」=`python tools/test_nav_hardening.py`。直接运行该轮代码复现：`FAIL: E276NoticeTitleHoldPeriodTests.test_baichun_2728_sorted_as_daykai`，`AssertionError: '贝淳27期' not found in ['贝淳29期','安盈象固收稳益日开48号']`。根因：该测试写死 `assertIn("贝淳27期"/"贝淳28期"/"稳益日开48号", shorts)`，但 `load_products()` 经 `load_freshest_payload()` 取**实时最新快照**，传固定日期 `2026-12-17` 只用于过滤 raiseStart、不取历史快照；哨兵滚动移出旧期号后断言必挂。git 史佐证：E302 曾删这三行，E303 又加回（注释还写「不硬编码名单」，自相矛盾）。
+  2. **数据新鲜度 WARN**：`daily/cloud_bugcheck.py:392` 用 `if fetch_d < lw`（早 1 天即报）；今天周二 12-22 07:54 早间排查，晚轮 21:50 才挂号，`lw=last_workday(today)=今天`，而 fetchedAt 停昨晚 22:06，必然 `< lw` → 天天误报。而项目同一 A1 事故的另一道防线 `tools/check_data.py:43,140` 用 `STALE_DAYS=2`、`fgap > 2` 才报（符合 A1「时间戳长期停住」本意）——两处口径不一致。
+- **修复（最小改动，2 处）**：
+  - `tools/test_nav_hardening.py` 的 `test_baichun_2728_sorted_as_daykai`：删三个硬编码 `assertIn`，改用生产函数 `X.issue_number(p)` 做结构性断言（日开组期号升序 + 持有期均0 + noticeTitle 带入），不依赖具体产品名在不在快照里；不再用 regex 解析 short。
+  - `daily/cloud_bugcheck.py` 的 `check_freshness`：`fetch_d < lw` → `(lw - fetch_d).days > 2`，与 `check_data.py` 的 A1 口径统一；隔夜静默丢弃由「CI 状态」项捕捉，不在新鲜度项重复拦。
+- **验证**：
+  - 全量回归 394→399 全过（E322Tests 5 条）；修复前失败轮代码复现 393/394 FAIL、修复后 399/399 OK。
+  - 数据新鲜度：当前数据（fetchedAt=昨晚、今天周二）由 WARN 转 OK；真 A1（时间戳停 3 天）仍 WARN（被 asOf 检查先拦，未掩盖真故障）；边界停 2 天 OK。
+  - 防复发：新增 E322Tests 5 条——源码侧断言不得再写死产品名/不得再用 `fetch_d < lw`；行为侧断言无贝淳27/28期的合成快照下排序仍成立、隔夜不报 WARN、真 A1 仍报 WARN。
+- **连带修复（bump 戳后暴露）**：bump 缓存戳到 20261222c 后全量回归出现 2 条 FAIL——`E309Tests.test_docs_record_issuer_first_and_term_asc` 与 `E310Tests.test_guard_and_docs_synced_e310` 写死 `assertIn("394 条全过", hb)`，文档回归数更新到 399 后失配（E296c 同类硬编码脆弱性）。改为动态正则提取文档回归数 + 断言 >=394（保证只增不减），不再随每次 +5 失效。
+- **勿回退**：① baichun 测试不得再 `assertIn` 具体产品名（快照滚动必移出旧期号），必须用 `issue_number` 结构性断言；② cloud_bugcheck 数据新鲜度 A1 判定必须与 `check_data.py` 的 `STALE_DAYS=2` 口径一致，不得改回 `fetch_d < lw`；③ 回归 399、守卫 a77 不得减少。
