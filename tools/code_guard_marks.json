@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-18a57",
+  "version": "2026-12-18a58",
   "protected": {
     "index.html": [
       "mv-under",
@@ -1034,7 +1034,8 @@
       "E285",
       "inception: m.inception",
       "E285：交易流水月份行悬停",
-      "hover-group"
+      "hover-group",
+      "E301"
     ],
     "assets/store.js": [
       "sbTombstones",
@@ -1751,7 +1752,8 @@
       "E253",
       "E257：force_compact 允许调用方强制紧凑版式",
       "E258：compact_guide 独立控制攻略区是否紧凑",
-      "E257：定案字号是用户逐档确认的长期口径"
+      "E257：定案字号是用户逐档确认的长期口径",
+      "E301"
     ],
     "assets/privacy.js": [
       "产品详情下钻页 2026-11-30",
@@ -2480,7 +2482,8 @@
       "E296bTests",
       "E297Tests",
       "E298Tests",
-      "E299Tests"
+      "E299Tests",
+      "E301Tests"
     ],
     "daily/manual_nav_overrides.json": [
       "E210 官方截图人工核实净值覆盖表",

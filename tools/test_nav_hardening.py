@@ -3930,5 +3930,60 @@ class E299Tests(unittest.TestCase):
         self.assertIn("E299 修正", self._read("tools/BUG_REGRESSION.md"))
 
 
+class E301Tests(unittest.TestCase):
+    """E301（2026-12-21）：简称持有期漏读公告标题——网页/小红书两处同步改 name+noticeTitle。"""
+
+    def setUp(self):
+        self._root = ROOT
+
+    def _read(self, rel):
+        return (self._root / rel).read_text(encoding="utf-8")
+
+    def test_prod_name_reads_notice_title_term(self):
+        sys.path.insert(0, str(ROOT / "daily"))
+        import xhs_note as X
+        p = {"name": "贝莱德建信理财贝嘉双债添利固定收益类理财产品",
+             "noticeTitle": "贝莱德建信理财贝嘉双债添利固定收益类理财产品（最低持有120天）风险揭示书与产品说明书",
+             "short": "贝嘉双债添利", "issuer": "贝莱德建信理财有限责任公司"}
+        self.assertEqual(X.hold_period_days(p), 120)
+        self.assertEqual(X.prod_name(p), "贝莱德建信贝嘉双债添利120天")
+        p2 = {"name": "光大理财阳光金增利稳健乐享天天购61号",
+              "noticeTitle": "光大理财阳光金增利稳健乐享天天购61号（90天最低持有）理财产品风险揭示书、产品说明书",
+              "short": "阳光金增利稳健乐享天天购61号", "issuer": "光大理财有限责任公司"}
+        self.assertIn("90天", X.prod_name(p2))
+        self.assertIn("180天", X.prod_name({"name": "阳光金增利稳健乐享天天购26号",
+             "noticeTitle": "…（180天最低持有）…", "short": "阳光金增利稳健乐享天天购26号", "issuer": "光大理财"}))
+
+    def test_prod_name_name_term_unchanged(self):
+        sys.path.insert(0, str(ROOT / "daily"))
+        import xhs_note as X
+        p = {"name": "招睿增瑞180天持有期12号增强型固收类理财", "noticeTitle": "",
+             "short": "招睿增瑞180天持有期12号", "issuer": "招银理财"}
+        self.assertEqual(X.prod_name(p), "招银招睿增瑞180天12号")
+
+    def test_frontend_reads_notice_title_and_matches(self):
+        js = self._read("assets/dashboard.js")
+        seg = js[js.index("function prodDispName"):js.index("function prodDispName") + 5200]
+        # 前端持有期提取必须读 name + noticeTitle，与小红书同口径
+        self.assertIn("(p && p.name) || ''", seg)
+        self.assertIn("(p && p.noticeTitle) || ''", seg)
+        self.assertIn("E301", seg)
+        py = self._read("daily/xhs_note.py")
+        self.assertIn("E301", py)
+        pylines = py[py.index("term_re = re.compile"):py.index("term_re = re.compile") + 600]
+        self.assertIn('p.get("noticeTitle")', pylines)
+
+    def test_docs_and_guard_synced_e301(self):
+        import json
+        g = json.loads(self._read("tools/code_guard_marks.json"))
+        self.assertRegex(g["version"], r"^2026-12-18a(5[8-9]|[6-9][0-9]|[1-9][0-9]{2,})$")
+        self.assertIn("E301Tests", g["protected"]["tools/test_nav_hardening.py"])
+        self.assertIn("E301", g["protected"]["daily/xhs_note.py"])
+        self.assertIn("E301", g["protected"]["assets/dashboard.js"])
+        self.assertIn("## E301", self._read("tools/BUG_REGRESSION.md"))
+        self.assertIn("v2026-12-21.4", self._read("抓取规则.md"))
+        self.assertIn("v2026-12-21.4", self._read("历史Bug汇总与分析.md"))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

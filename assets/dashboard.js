@@ -3540,7 +3540,10 @@
        ③ 简称已有持有期时也按全称原文与顺序校正（全称是怎样的就是怎样的）；简称无持有期时补一次。
        ④ 其余品类/系列清洗规则（E142/E147/E277 等）保持不变。 */
     var TERM_RE = /[0-9零一二三四五六七八九十百千万壹贰叁肆伍陆柒捌玖拾佰仟]+\s*天/;
-    var fullName = String((p && p.name) || '');
+    /* E301（2026-12-21 用户反馈）：持有期可能只写在公告标题（如贝嘉双债添利 noticeTitle 含「最低持有120天」、
+       name 无持有期）。E276 已让排序读 name+noticeTitle，但简称只读 name 漏补。改为同口径 name+noticeTitle，
+       与小红书 prod_name() 同步。 */
+    var fullName = String((p && p.name) || '') + ' ' + String((p && p.noticeTitle) || '');
     var m = fullName.match(/(?:最短持有|最低持有)?\s*([0-9零一二三四五六七八九十百千万壹贰叁肆伍陆柒捌玖拾佰仟]+\s*天)\s*(?:持有期|最低持有|持有)?/);
     var termText = m ? m[1].replace(/\s+/g, '') : '';
     if (termText) {
