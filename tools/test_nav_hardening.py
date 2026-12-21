@@ -1743,10 +1743,12 @@ class E264NightFailureTests(unittest.TestCase):
                          "到点收尾不得直接退出丢数据")
 
     def test_E264_nav_official_rebase_uses_theirs(self):
-        """nav_official.commit 的 pull --rebase 必须带 -X theirs 兜住 content 冲突。"""
+        """nav_official.commit 的 rebase 必须带 -X theirs，且 E304 前先合并远端产品库。"""
         src = self._src("daily/nav_official.py")
-        self.assertIn('"pull", "--rebase", "-X", "theirs"', src,
+        self.assertIn('"rebase", "-X", "theirs", "origin/main"', src,
                       "nav_official commit 的 rebase 缺 -X theirs")
+        self.assertIn("merge_with_remote_library", src,
+                      "nav_official 缺 E304 合并远端产品库")
 
     def test_E264_promote_push_rebases_before_push(self):
         """promote.commit_in_ci 的裸 git push 必须先 fetch + rebase -X theirs。"""
@@ -4143,6 +4145,95 @@ class E302Tests(unittest.TestCase):
         self.assertIn("## E302", self._read("tools/BUG_REGRESSION.md"))
         self.assertIn("v2026-12-21.5", self._read("抓取规则.md"))
         self.assertIn("v2026-12-21.5", self._read("历史Bug汇总与分析.md"))
+
+
+class E304Tests(unittest.TestCase):
+    """E304（2026-12-21）：并发覆盖根治——rebase -X theirs 前按 regCode 合并远端产品库。
+
+    10:59 线上 library.js 丢失续补 10 只：nav-ccb/daily-fetch 用旧 checkout 的
+    library.js/json 在 rebase -X theirs 中整文件覆盖并发轮次刚补进的产品/净值点。
+    """
+
+    @staticmethod
+    def _read(rel):
+        return (ROOT / rel).read_text(encoding="utf-8", errors="ignore")
+
+    def _promo(self):
+        sys.path.insert(0, str(ROOT / "daily"))
+        import promote_newproducts as P
+        return P
+
+    def test_merge_keeps_remote_only_products(self):
+        P = self._promo()
+        remote = [
+            {"regCode": "R_NEW", "name": "远端续补", "dates": ["2026-12-18"],
+             "nav": [1.01], "per10k": [0.1], "latestDate": "2026-12-18", "latestNav": 1.01},
+            {"regCode": "R_SHARED", "name": "共享", "dates": ["2026-12-17", "2026-12-18"],
+             "nav": [1.0, 1.02], "per10k": [0.0, 0.2], "latestDate": "2026-12-18",
+             "latestNav": 1.02, "noticeTitle": "远端标题"},
+        ]
+        local = [
+            {"regCode": "R_SHARED", "name": "共享", "dates": ["2026-12-18", "2026-12-19"],
+             "nav": [1.02, 1.03], "per10k": [0.2, 0.3], "latestDate": "2026-12-19",
+             "latestNav": 1.03, "short": "本地简称"},
+            {"regCode": "R_LOCAL", "name": "本地独有", "dates": ["2026-12-19"],
+             "nav": [1.1], "per10k": [0.5], "latestDate": "2026-12-19", "latestNav": 1.1},
+        ]
+        merged = {x["regCode"]: x for x in P.merge_library_items(remote, local)}
+        self.assertEqual(set(merged), {"R_NEW", "R_SHARED", "R_LOCAL"})
+        self.assertEqual(merged["R_NEW"]["nav"], [1.01])
+        self.assertEqual(merged["R_LOCAL"]["nav"], [1.1])
+        shared = merged["R_SHARED"]
+        self.assertEqual(shared["dates"], ["2026-12-17", "2026-12-18", "2026-12-19"])
+        self.assertEqual(shared["nav"], [1.0, 1.02, 1.03])
+        self.assertEqual(shared["latestDate"], "2026-12-19")
+        self.assertEqual(shared["noticeTitle"], "远端标题")
+        self.assertEqual(shared["short"], "本地简称")
+
+    def test_merge_series_prefers_newer_side(self):
+        P = self._promo()
+        remote = [{"regCode": "R1", "dates": ["2026-12-17", "2026-12-18", "2026-12-19"],
+                   "nav": [1.0, 1.05, 1.06], "per10k": [0.0, 0.5, 0.6],
+                   "latestDate": "2026-12-19", "latestNav": 1.06}]
+        local = [{"regCode": "R1", "dates": ["2026-12-17", "2026-12-18"],
+                  "nav": [1.0, 1.02], "per10k": [0.0, 0.2],
+                  "latestDate": "2026-12-18", "latestNav": 1.02}]
+        merged = P.merge_library_items(remote, local)[0]
+        self.assertEqual(merged["nav"], [1.0, 1.05, 1.06])
+        self.assertEqual(merged["latestDate"], "2026-12-19")
+        self.assertEqual(merged["latestNav"], 1.06)
+
+    def test_merge_wired_before_rebase(self):
+        for rel in (".github/workflows/nav-ccb.yml", ".github/workflows/daily-fetch.yml"):
+            txt = self._read(rel)
+            self.assertIn("merge_remote_library.py", txt, "%s 缺 E304 合并步骤" % rel)
+            self.assertLess(txt.index("merge_remote_library.py"),
+                            txt.index("rebase -X theirs origin/main"),
+                            "%s 合并必须在 rebase 之前" % rel)
+        for rel in ("daily/nav_official.py", "daily/promote_newproducts.py"):
+            txt = self._read(rel)
+            self.assertIn("merge_with_remote_library", txt, "%s 缺 E304 合并" % rel)
+            self.assertLess(txt.index("merge_with_remote_library"),
+                            txt.index('"rebase", "-X", "theirs", "origin/main"'),
+                            "%s 合并必须在 rebase 之前" % rel)
+        self.assertIn("E304", self._read("daily/merge_remote_library.py"))
+
+    def test_docs_and_guard_synced_e304(self):
+        import json
+        g = json.loads(self._read("tools/code_guard_marks.json"))
+        self.assertRegex(g["version"], r"^2026-12-18a(6[1-9]|[7-9][0-9]|[1-9][0-9]{2,})$")
+        self.assertIn("E304Tests", g["protected"]["tools/test_nav_hardening.py"])
+        for f in ("daily/nav_official.py", "daily/promote_newproducts.py",
+                  "daily/merge_remote_library.py", ".github/workflows/nav-ccb.yml",
+                  ".github/workflows/daily-fetch.yml", "daily/NAV_RULES.md",
+                  "tools/BUG_REGRESSION.md", "README.md"):
+            self.assertTrue(any("E304" in m for m in g["protected"][f]),
+                            "%s 缺 E304 守卫标记" % f)
+        self.assertIn("## E304", self._read("tools/BUG_REGRESSION.md"))
+        self.assertIn("v2026-12-21.7", self._read("抓取规则.md"))
+        self.assertIn("v2026-12-21.7", self._read("历史Bug汇总与分析.md"))
+        self.assertIn("## 65. ", self._read("daily/NAV_RULES.md"))
+        self.assertIn("E304", self._read("README.md"))
 
 
 if __name__ == "__main__":

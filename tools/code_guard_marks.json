@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-18a60",
+  "version": "2026-12-18a61",
   "protected": {
     "index.html": [
       "mv-under",
@@ -1248,12 +1248,19 @@
       "autostash 恢复冲突",
       "扫描范围 = 本次提交文件 + 全量前端数据文件",
       "\"--budget\"",
-      "\"pull\", \"--rebase\", \"-X\", \"theirs\"",
+      "\"rebase\", \"-X\", \"theirs\", \"origin/main\"",
+      "E304",
+      "merge_with_remote_library",
       "达到抓取预算",
       "future_nav_cutoff",
       "cutoff = future_nav_cutoff()",
       "if d > cutoff:",
       "future_fix = old > t1 and x[\"latestDate\"] <= t1"
+    ],
+    "daily/merge_remote_library.py": [
+      "E304",
+      "merge_with_remote_library",
+      "按 regCode 语义合并远端产品库"
     ],
     "tools/external_dispatch.py": [
       "GitHub 之外的早间调度器",
@@ -1278,6 +1285,8 @@
       "rebase 三次失败，数据未提交",
       "2026-12-08 E136 方案二：重写冲突解决",
       "git -c core.editor=true rebase -X theirs origin/main",
+      "E304",
+      "python daily/merge_remote_library.py --ref origin/main || true",
       "2026-12-08 E136 方案一：新品并入从「推送后」移回抓取阶段串行执行",
       "新品成立后并入产品库（E136：抓取阶段串行，随主提交一次落库）",
       "python daily/promote_newproducts.py --gap 1.2 --no-self-commit || true",
@@ -1494,7 +1503,8 @@
       "E290",
       "E291",
       "E300",
-      "E301"
+      "E301",
+      "E304"
     ],
     "daily/fetch_newproducts.py": [
       "pymupdf",
@@ -1604,6 +1614,9 @@
       "seeded = apply_inception_seeds(items, a.today)",
       "成立日打底 %d 只（入库即打底，无需等次日攻坚）",
       "\"rebase\", \"-X\", \"theirs\", \"origin/main\"",
+      "E304",
+      "merge_with_remote_library",
+      "merge_library_items",
       "E284：官方源优先抓净值",
       "_rows_from_sites",
       "_rows_from_ccb_chart",
@@ -1803,6 +1816,8 @@
       "git add -u",
       "timeout 600 python daily/nav_official.py",
       "rebase -X theirs origin/main",
+      "E304",
+      "python daily/merge_remote_library.py --ref origin/main || true",
       "python daily/newprod_watchdog.py || true",
       "新品哨兵漏触发看门狗",
       "--lag --limit ${{ inputs.limit || '26' }} --budget 480",
@@ -2081,7 +2096,8 @@
       "## E291",
       "## E296b",
       "## E300",
-      "## E301"
+      "## E301",
+      "## E304"
     ],
     "daily/heal_data.py": [
       "CI 数据自愈：清除数据文件中的 git 冲突标记",
@@ -2402,7 +2418,8 @@
       "E299",
       "E302",
       "## 63. 小红书产品名称统一字号自然换行（E300，2026-12-21）",
-      "## 64. api_push 二进制文件免 CRLF 规范化（E301，2026-12-21）"
+      "## 64. api_push 二进制文件免 CRLF 规范化（E301，2026-12-21）",
+      "## 65. 并发覆盖根治：rebase 前按 regCode 合并远端产品库（E304，2026-12-21）"
     ],
     "daily/nav_selfheal.py": [
       "E207",
@@ -2497,7 +2514,8 @@
       "E301ApiPushTests",
       "E301Tests",
       "E302Tests",
-      "E303Tests"
+      "E303Tests",
+      "E304Tests"
     ],
     "daily/manual_nav_overrides.json": [
       "E210 官方截图人工核实净值覆盖表",

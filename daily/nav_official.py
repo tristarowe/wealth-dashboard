@@ -208,6 +208,20 @@ def _strip_conflict_markers(files):
 def commit(files, message):
     if os.environ.get("GITHUB_ACTIONS") != "true":
         return
+    ident = ["git", "-c", "user.name=github-actions[bot]",
+             "-c", "user.email=41898282+github-actions[bot]@users.noreply.github.com"]
+
+    def fetch_and_merge(tag):
+        """E304：fetch 后按 regCode 合并 origin/main 产品库，防 rebase -X theirs 覆盖并发数据。"""
+        subprocess.run(["git", "fetch", "origin", "main"], check=False, timeout=120)
+        merged, added, changed = promo.merge_with_remote_library("origin/main")
+        if changed:
+            print("E304 %s合并远端产品库：共 %d 只（保留远端独有 %d 只）" % (
+                tag, merged, added), flush=True)
+        return changed
+
+    # E304（2026-12-21）：提交前先合并远端产品库（origin/main 独有产品/更新净值点先并入本地库）
+    fetch_and_merge("提交前")
     # A18 防线 1：add 之前清理冲突标记（防止上一轮已污染的工作区被再次提交）
     if _strip_conflict_markers(files):
         print("ERROR: 冲突标记无法清除，放弃提交（A18 防线）", file=sys.stderr)
@@ -216,19 +230,23 @@ def commit(files, message):
     diff = subprocess.run(["git", "diff", "--cached", "--quiet"], check=False)
     if diff.returncode == 0:
         return
-    subprocess.run(["git", "-c", "user.name=github-actions[bot]",
-                    "-c", "user.email=41898282+github-actions[bot]@users.noreply.github.com",
-                    "commit", "-m", message], check=False, timeout=120)
-    ident = ["git", "-c", "user.name=github-actions[bot]",
-             "-c", "user.email=41898282+github-actions[bot]@users.noreply.github.com"]
+    subprocess.run(ident + ["commit", "-m", message], check=False, timeout=120)
     for _ in range(3):
         # E264：加 -X theirs —— rebase 中 ours=origin/main、theirs=本轮本地提交，
         # 每个冲突文件自动保留本轮版本。此前不带策略时，残留的本地提交
         # （如 fetch_data 内部 promote 产生的「新品成立后并入产品库」）在 replay
         # 到 assets/newproducts.js 时 content 冲突直接 abort，数据丢弃。
-        # 与 workflow「提交数据」步骤 rebase -X theirs 保持同一策略。
-        r = subprocess.run(ident + ["pull", "--rebase", "-X", "theirs", "--autostash",
-                                    "origin", "main"],
+        # E304（2026-12-21）：并发覆盖根治——每轮 rebase 前先 fetch 并把 origin/main
+        # 产品库按 regCode 合并进本轮提交（amend），本地 library 成为远端超集后再
+        # rebase -X theirs，避免旧 checkout 整文件覆盖并发轮次刚补进的产品/净值点。
+        if fetch_and_merge("推送前"):
+            if _strip_conflict_markers(files):
+                print("ERROR: 合并远端产品库后仍有冲突标记，放弃提交（A18 防线）", file=sys.stderr)
+                return
+            subprocess.run(["git", "add"] + files, check=False, timeout=120)
+            if subprocess.run(["git", "diff", "--cached", "--quiet"], check=False).returncode != 0:
+                subprocess.run(ident + ["commit", "--amend", "--no-edit"], check=False, timeout=120)
+        r = subprocess.run(ident + ["rebase", "-X", "theirs", "origin/main"],
                            check=False, timeout=120)
         # A18 防线 2：rebase 冲突后 git 会把标记写进文件，必须先清标记再 continue/push。
         # 若 rebase 处于中间态，先解决为 ours（本轮已抓到的净值）再继续。

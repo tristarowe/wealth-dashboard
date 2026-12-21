@@ -1734,3 +1734,10 @@
 ## E302 复核备注（2026-12-21）
 
 - E302 的 `daily/promote_newproducts.py` `to_item()` 写 `noticeTitle` 已在本地合并保留；`daily/xhs_note.py` 的 E301 简称修复已恢复（见 E303）。
+
+## E304（2026-12-21）：并发覆盖根治——rebase -X theirs 前按 regCode 合并远端产品库（补记 10:59 丢失续补 10 只）
+
+- **事故**：10:59 提交 `a3b4777`「线上 library.js 丢失续补 10 只（nav-ccb 并发覆盖）恢复并 bump 缓存戳 20261221d」——`nav_official.commit()` 的 `pull --rebase -X theirs` 与 nav-ccb/daily-fetch 补提交的 `rebase -X theirs` 冲突时整文件保留本地（旧 checkout）的 `assets/library.js`/`daily/library.json`，覆盖并发轮次刚补进的产品与净值点。此前修复仅人工恢复数据并 bump 缓存戳，未根治。
+- **修复**：① `daily/promote_newproducts.py` 新增 `_series_map()`/`_merge_one_item()`/`merge_library_items()`/`load_library_from_git()`/`merge_with_remote_library()`：按 regCode 合并 `origin/main:daily/library.json` 与本地库（产品并集、远端独有保留、净值序列按日期并集、同日取 `latestDate` 较新一侧、元数据远端为底本地补空），重建 library.js/json，语义无变化不写盘。② 新增 `daily/merge_remote_library.py`（`--ref origin/main`）供 workflow 调用。③ `nav_official.commit()` 与 `promote.commit_in_ci()` 每轮 rebase 前 `git fetch origin main` + 合并远端产品库 + `commit --amend`，本地库成为远端超集后再 `rebase -X theirs origin/main`。④ `nav-ccb.yml`/`daily-fetch.yml` 循环内 rebase 前执行 `merge_remote_library.py` + `sync_nav_data.py` 并按需提交；nav-ccb push 失败纳入 3 次重试。
+- **验证**：`E304Tests` 4 条（合并保留远端独有/本地独有产品、净值序列日期并集与较新侧优先、两条 workflow 与两个脚本合并均在 rebase 之前、5 份 md/守卫 a61/回归同步）；回归 309→313 全过。
+- **勿回退**：任何写 `library.js/library.json` 的 `rebase -X theirs` 前必须先合并远端产品库；合并必须是产品并集（远端独有必须保留），不得整库二选一；同日净值优先较新 latestDate 一侧；`merge_remote_library.py` 必须在 workflow rebase 之前；E304Tests 与守卫 a61 不得减少。

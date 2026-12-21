@@ -118,16 +118,30 @@ jobs:
             ok=0
             for i in 1 2 3; do
               git fetch origin main
-              if git -c core.editor=true rebase -X theirs origin/main; then ok=1; break; fi
+              # 2026-12-21 E304：并发覆盖根治——rebase -X theirs 会用旧 checkout 的
+              # library.js/json 整文件覆盖并发轮次刚补进的产品/净值点（10:59 线上丢失
+              # 续补 10 只即此因）。rebase 前先按 regCode 语义合并 origin/main 产品库并
+              # 提交，再按合并后的库回填 data.js，确保本地库是远端超集。
+              python daily/merge_remote_library.py --ref origin/main || true
+              python daily/sync_nav_data.py || true
+              git add assets/library.js daily/library.json assets/data.js
+              if ! git diff --cached --quiet; then
+                git commit -m "chore(E304): 合并远端产品库 $(date -u +'%Y-%m-%d %H:%M')"
+              fi
+              if git -c core.editor=true rebase -X theirs origin/main; then
+                if git push origin HEAD:main; then ok=1; break; fi
+                echo "::warning::push 第 $i/3 次失败，重新合并远端后重试" >&2
+                sleep 3
+                continue
+              fi
               echo "::warning::rebase -X theirs 第 $i/3 次失败，abort 后重试" >&2
               git rebase --abort 2>/dev/null || true
               sleep 3
             done
             if [ "$ok" != 1 ]; then
-              echo "::error::rebase 三次失败，补抓数据未提交" >&2
+              echo "::error::rebase/push 三次失败，补抓数据未提交" >&2
               exit 1
             fi
-            git push origin HEAD:main
           fi
 
       - name: 早间 daily-fetch 漏触发看门狗

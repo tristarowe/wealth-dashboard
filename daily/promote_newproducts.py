@@ -220,6 +220,135 @@ def save(items):
         f.write("window.PRODUCT_LIBRARY = " + json.dumps(payload, ensure_ascii=False) + ";\n")
 
 
+# E304（2026-12-21）：并发覆盖根治——rebase 冲突时 -X theirs 会整文件保留本地
+# （旧 checkout）的 library.js/json，把并发轮次刚补进的产品/净值点覆盖掉（10:59
+# 线上丢失续补 10 只即此因）。提交/推送前先按 regCode 语义合并 origin/main 的
+# 远端产品库，再让 rebase 以本地（已是远端超集）为准，杜绝整文件覆盖丢数据。
+
+
+def _series_map(it):
+    ds = it.get("dates") or []
+    ns = it.get("nav") or []
+    ps = it.get("per10k") or []
+    out = {}
+    for i, d in enumerate(ds):
+        if not d:
+            continue
+        out[str(d)] = (ns[i] if i < len(ns) else None,
+                       ps[i] if i < len(ps) else None)
+    return out
+
+
+def _merge_one_item(remote, local):
+    out = dict(remote)
+    for k, v in local.items():
+        if k in ("dates", "nav", "per10k", "latestDate", "latestNav"):
+            continue
+        if k not in out or out[k] in (None, "", [], {}):
+            out[k] = v
+    rmap, lmap = _series_map(remote), _series_map(local)
+    r_latest = str(remote.get("latestDate") or "")
+    l_latest = str(local.get("latestDate") or "")
+    # 同日取值：latestDate 较新一侧优先；相同则本地优先（本轮刚抓）。
+    prefer_local = l_latest >= r_latest
+    dates = sorted(set(rmap) | set(lmap))
+    navs, pers = [], []
+    for d in dates:
+        first, second = (lmap, rmap) if prefer_local else (rmap, lmap)
+        nav, per = first.get(d, (None, None))
+        if nav is None:
+            nav, per = second.get(d, (None, None))
+        navs.append(nav)
+        pers.append(per)
+    out["dates"] = dates
+    out["nav"] = navs
+    out["per10k"] = pers
+    if dates:
+        out["latestDate"] = dates[-1]
+        out["latestNav"] = navs[-1]
+    else:
+        out["latestDate"] = l_latest or r_latest
+        ln = local.get("latestNav")
+        out["latestNav"] = ln if ln is not None else remote.get("latestNav")
+    return out
+
+
+def merge_library_items(remote_items, local_items):
+    """E304：按 regCode 合并远端与本地产品库（纯函数，可单测）。
+
+    - 产品并集：远端独有（并发轮次新增/续补）保留，本地独有保留；
+    - 同一产品净值序列按日期并集；同日取值优先 latestDate 较新一侧，
+      相同则本地优先；latestDate/latestNav 重算；
+    - 元数据以远端为底（远端可能更新），本地仅补空值。
+    """
+    def _key(it):
+        return str(it.get("regCode") or it.get("id") or "")
+
+    merged, order = {}, []
+    for it in remote_items or []:
+        k = _key(it)
+        if not k:
+            continue
+        if k not in merged:
+            merged[k] = dict(it)
+            order.append(k)
+        else:
+            merged[k] = _merge_one_item(merged[k], dict(it))
+    for it in local_items or []:
+        k = _key(it)
+        if not k:
+            continue
+        if k not in merged:
+            merged[k] = dict(it)
+            order.append(k)
+        else:
+            merged[k] = _merge_one_item(merged[k], dict(it))
+    return [merged[k] for k in order]
+
+
+def load_library_from_git(ref="origin/main"):
+    """E304：读取 git 引用上的远端 daily/library.json；无 git/无 ref 返回 None。"""
+    try:
+        r = subprocess.run(["git", "show", "%s:daily/library.json" % ref],
+                           cwd=ROOT, capture_output=True, text=True, timeout=60)
+        if r.returncode != 0 or not (r.stdout or "").strip():
+            return None
+        return json.loads(r.stdout)
+    except Exception:
+        return None
+
+
+def merge_with_remote_library(ref="origin/main", log=True):
+    """E304：把 ref 上的远端产品库按产品合并进本地 library.json 并重建 library.js。
+
+    返回 (合并后只数, 远端独有只数, 是否有变更)。语义无变化时不写盘（避免
+    fetchedAt 变化制造空提交）；非 git 环境/远端无产品时 no-op。
+    """
+    remote = load_library_from_git(ref)
+    if not remote:
+        return 0, 0, False
+    r_items = remote.get("items") or []
+    local = load_json(LIB_JSON, {"items": []})
+    l_items = local.get("items") or []
+    if not r_items:
+        return len(l_items), 0, False
+    l_keys = {str(x.get("regCode") or x.get("id") or "") for x in l_items}
+    added = sum(1 for x in r_items
+                if str(x.get("regCode") or x.get("id") or "") not in l_keys)
+    merged = merge_library_items(r_items, l_items)
+
+    def _norm(items):
+        return {str(x.get("regCode") or x.get("id") or ""): x for x in items}
+
+    changed = _norm(merged) != _norm(l_items)
+    if changed:
+        save(merged)
+        if log:
+            print("E304 并发合并远端产品库：远端 %d + 本地 %d → %d 只（保留远端独有 %d 只）" % (
+                len(r_items), len(l_items), len(merged), added), flush=True)
+    return len(merged), added, changed
+
+
 def commit_in_ci():
     """GitHub Actions 中自动提交产品库变更（工作流只提交净值文件，这里补齐）。"""
     if os.environ.get("GITHUB_ACTIONS") != "true":
@@ -236,16 +365,28 @@ def commit_in_ci():
                        check=False, timeout=120)
         # E264：push 前先 rebase -X theirs 到 origin/main，避免并发轮次下 push 被拒
         # 后留下未推送本地提交，后续 replay 撞 assets/newproducts.js 冲突。
-        subprocess.run(ident + ["fetch", "origin", "main"], check=False, timeout=120)
-        rb = subprocess.run(ident + ["rebase", "-X", "theirs", "origin/main"],
-                            check=False, timeout=120)
-        if rb.returncode != 0:
-            subprocess.run(ident + ["rebase", "--abort"], check=False, timeout=60)
-            print("CI rebase 失败，放弃推送交主提交步骤处理", flush=True)
-            return
-        if subprocess.run(ident + ["push", "origin", "HEAD:main"],
-                          check=False, timeout=180).returncode == 0:
-            print("已在 CI 中提交产品库变更", flush=True)
+        # E304（2026-12-21）：rebase 前先按 regCode 合并 origin/main 产品库并 amend 进
+        # 本轮提交，避免 -X theirs 用旧 checkout 的 library 整文件覆盖并发补进的数据。
+        for _ in range(3):
+            subprocess.run(ident + ["fetch", "origin", "main"], check=False, timeout=120)
+            _, _, changed = merge_with_remote_library("origin/main")
+            if changed:
+                subprocess.run(["git", "add"] + files, check=False, timeout=120)
+                if subprocess.run(["git", "diff", "--cached", "--quiet"],
+                                  check=False).returncode != 0:
+                    subprocess.run(ident + ["commit", "--amend", "--no-edit"],
+                                   check=False, timeout=120)
+            rb = subprocess.run(ident + ["rebase", "-X", "theirs", "origin/main"],
+                                check=False, timeout=120)
+            if rb.returncode != 0:
+                subprocess.run(ident + ["rebase", "--abort"], check=False, timeout=60)
+                print("CI rebase 失败，放弃推送交主提交步骤处理", flush=True)
+                return
+            if subprocess.run(ident + ["push", "origin", "HEAD:main"],
+                              check=False, timeout=180).returncode == 0:
+                print("已在 CI 中提交产品库变更", flush=True)
+                return
+            time.sleep(5)
     except Exception as exc:
         print("CI 提交产品库变更失败：%s" % exc, flush=True)
 

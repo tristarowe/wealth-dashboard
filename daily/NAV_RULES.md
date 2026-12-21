@@ -723,3 +723,9 @@ ecd_registry.json 唯一源注册表  >  reg_alias.json 别名  >  ccb_map.json 
 - **事故**：E300 重出图后用 `tools/api_push.py` 推送 `snapshots/xhs/xhs-20261221-01.png`，`workspace_bytes()` 对所有文件无条件 `replace(b"\r\n", b"\n")`；PNG 压缩流恰有 3 处 `0D 0A` 字节对被删 → 远端 208215→208212 字节，图片损坏（PIL 报 `UnidentifiedImageError`），`-w` 唯一图链同名覆盖文件同样损坏。
 - **规则（勿回退）**：`tools/api_push.py` 增加 `BINARY_EXTS = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".pdf", ".zip")`；`workspace_bytes()` 对 `rel.lower().endswith(BINARY_EXTS)` 原样返回字节，不做 CRLF→LF；文本文件仍规范化 CRLF→LF（E215 保持）。
 - **验证**：`E301ApiPushTests` 3 条（源码含 BINARY_EXTS 分支；临时目录 .png 含 `\r\n` 原样返回、.txt 仍转 LF）；重推新图后远端字节与本地 208215 字节逐字节一致、PIL 可读；回归 296→299、守卫 a58→a59。
+
+## 65. 并发覆盖根治：rebase 前按 regCode 合并远端产品库（E304，2026-12-21）
+
+- **事故（补记）**：10:59 提交 `a3b4777`「线上 library.js 丢失续补 10 只（nav-ccb 并发覆盖）恢复并 bump 缓存戳 20261221d」——`nav_official.commit()` 的 `pull --rebase -X theirs` 与 nav-ccb/daily-fetch 补提交的 `rebase -X theirs` 在冲突时整文件保留本地（旧 checkout）的 `assets/library.js` 与 `daily/library.json`，把并发轮次刚补进的 10 只产品/净值点整文件覆盖掉。
+- **根治**：① `daily/promote_newproducts.py` 新增 `merge_library_items()`/`merge_with_remote_library()`：按 regCode 语义合并 `origin/main:daily/library.json` 与本地库——产品并集（远端独有保留、本地独有保留）、同一产品净值序列按日期并集、同日取值优先 `latestDate` 较新一侧（相同本地优先）、元数据远端为底本地补空，并重建 library.js/json；语义无变化不写盘。② 新增 `daily/merge_remote_library.py` 供 workflow 调用。③ `nav_official.commit()` 与 `promote.commit_in_ci()` 每轮 rebase 前先 `git fetch origin main` + 合并远端产品库 + `git commit --amend --no-edit`，使本地库成为远端超集后再 `rebase -X theirs origin/main`。④ `nav-ccb.yml`/`daily-fetch.yml` 补提交循环内 rebase 前执行 `python daily/merge_remote_library.py --ref origin/main` + `python daily/sync_nav_data.py` 并按需提交；nav-ccb push 失败纳入 3 次重试。
+- **勿回退**：① 任何 `rebase -X theirs` 写 `library.js/library.json` 之前必须先合并远端产品库；② 合并必须保留远端独有产品（产品并集），不得整库二选一；③ 同日净值优先较新 latestDate 一侧；④ `merge_remote_library.py` 必须在两条 workflow 的 rebase 之前调用；⑤ E304Tests 4 条与守卫 a61 不得减少。

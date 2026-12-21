@@ -146,6 +146,7 @@
 - 小红书产品名称单字换行压单行（E291，2026-12-18 用户规则）：名称仅最后一个字换行时压为单行呈现——`daily/xhs_note.py` `FIT_ORPHAN_SCRIPT` 注入 `render_html_page()` 末尾，按字符测行，2 行且第 2 行仅 1 字时逐 1px 缩小字号（下限 0.78 倍）至单行；名称区两行高不变（单行下方仍留一行空白），E290 名称/日期对齐保持。**（E300，2026-12-21 已撤销：用户反馈「为什么要牺牲字体大小不换行」，删除缩字号脚本，产品名统一 `var(--d-nm)` 字号自然换行。）**
 - 小红书产品名称统一字号自然换行（E300，2026-12-21 用户反馈）：撤销 E291——`daily/xhs_note.py` 删除 `FIT_ORPHAN_SCRIPT` 及注入，所有 `.card .nm` 统一 `font-size:var(--d-nm)`、允许自然换行（含单字换行），不再为消除换行缩小字号；E290 两行高与名称/日期对齐保持。
 - api_push 二进制文件免 CRLF 规范化（E301，2026-12-21）：`tools/api_push.py` `workspace_bytes()` 对 `BINARY_EXTS`（png/jpg/jpeg/gif/webp/ico/pdf/zip）原样返回字节，不再做 CRLF→LF，避免 PNG 压缩流中 `0D 0A` 被删导致远端图片损坏；文本仍规范化。
+- 并发覆盖根治（E304，2026-12-21）：补记 10:59 线上 library.js 丢失续补 10 只（nav-ccb 并发覆盖，提交 a3b4777）并根治——新增 `daily/merge_remote_library.py` 与 `promote.merge_with_remote_library()`，按 regCode 语义合并 `origin/main` 与本地产品库（产品并集、远端独有保留、净值序列日期并集/同日取较新侧）；`nav_official.commit()`/`commit_in_ci()` 与 nav-ccb/daily-fetch 每轮 `rebase -X theirs` 前先 fetch+合并+提交，旧 checkout 不再整文件覆盖并发新增产品/净值点；nav-ccb push 失败重试；同步 5 份 md/守卫 a61/回归 313。
 
 - 私行份额判定（E292，2026-12-18 用户定案）：不再按份额字母 B 一刀切（实测信银/招银 B 份额无一个私行），改为按产品名「私行/私享/私人银行/高净值」字样 + `daily/private_ecd_list.json`（469 条私行 ECD 名单）判定；房贷/代工/医护等渠道专享不误伤，11 只信银公开 B 份额保留、注册表真私行 ECD=0。
 
