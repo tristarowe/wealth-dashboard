@@ -4726,8 +4726,8 @@ class E309Tests(unittest.TestCase):
         self.assertIn("先按发行机构", br)
         self.assertIn("持有期升序", br)
         hb = (ROOT / "历史Bug汇总与分析.md").read_text(encoding="utf-8")
-        self.assertIn("182 条", hb)
-        self.assertIn("379 条全过", hb)
+        self.assertIn("183 条", hb)
+        self.assertIn("384 条全过", hb)
 
 
 class E310Tests(unittest.TestCase):
@@ -4798,8 +4798,8 @@ class E310Tests(unittest.TestCase):
         self.assertIn("v2026-12-21.14", self._read("历史Bug汇总与分析.md"))
         self.assertIn("E310", self._read("README.md"))
         hb = self._read("历史Bug汇总与分析.md")
-        self.assertIn("182 条", hb)
-        self.assertIn("379 条全过", hb)
+        self.assertIn("183 条", hb)
+        self.assertIn("384 条全过", hb)
 
 
 class E311Tests(unittest.TestCase):
@@ -5202,6 +5202,46 @@ class E317Tests(unittest.TestCase):
         self.assertIn("v2026-12-21.21", self._read("历史Bug汇总与分析.md"))
         self.assertIn("## 70. 综合评分收益窗口权重改为 40/35/25（E317，2026-12-21）", self._read("daily/NAV_RULES.md"))
 
+
+class E318Tests(unittest.TestCase):
+    """E318（2026-12-21）：同类均值改全库固定基准；稳健分改净值日收益率标准差 + 样本门槛。"""
+
+    def _read(self, rel):
+        return (ROOT / rel).read_text(encoding="utf-8")
+
+    def test_peer_baseline_full_library_fixed(self):
+        src = self._read("assets/dashboard.js")
+        self.assertIn("MODEL.concat(LIB_MODEL).forEach", src)
+        self.assertIn("E318", src)
+        self.assertIn("全库固定基准", src)
+        # 不能再直接用传入的勾选子集 models 求均值
+        self.assertNotIn("return mean(models.map(function (x) { return blendedAnn(x.m).ann; })", src)
+
+    def test_stability_uses_nav_daily_return_std(self):
+        src = self._read("assets/dashboard.js")
+        self.assertIn("var SD_FLOOR = 0.10;", src)
+        self.assertIn("rets.push((cv / pv - 1) * 100)", src)
+        self.assertIn("if (rets.length >= 10) stabilityScore = clamp((1 - std(rets) / SD_FLOOR) * 10, 0, 10);", src)
+        self.assertIn("var stabilityScore = 5;", src)
+
+    def test_trend_still_per10k_and_weights_unchanged(self):
+        src = self._read("assets/dashboard.js")
+        self.assertIn("var recent = (p.per10k || []).slice(-30)", src)
+        self.assertIn("marketScore * 0.5 + peerScore * 0.2 + stabilityScore * 0.2 + trendScore * 0.1", src)
+
+    def test_tooltip_marks_fixed_peer_baseline(self):
+        src = self._read("assets/dashboard.js")
+        self.assertIn("同类 ' + sc.peerScore.toFixed(1) + '（全库固定基准）", src)
+
+    def test_guard_and_docs_synced_e318(self):
+        g = json.loads(self._read("tools/code_guard_marks.json"))
+        self.assertRegex(g["version"], r"^2026-12-18a(7[0-9]|[8-9][0-9]|[1-9][0-9]{2,})$")
+        self.assertIn("E318", g["protected"]["assets/dashboard.js"])
+        self.assertIn("E318Tests", g["protected"]["tools/test_nav_hardening.py"])
+        self.assertIn("## E318", self._read("tools/BUG_REGRESSION.md"))
+        self.assertIn("v2026-12-21.22", self._read("抓取规则.md"))
+        self.assertIn("v2026-12-21.22", self._read("历史Bug汇总与分析.md"))
+        self.assertIn("## 71. 评分同类基准固定全库、稳健分改净值日收益率标准差（E318，2026-12-21）", self._read("daily/NAV_RULES.md"))
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

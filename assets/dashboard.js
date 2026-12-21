@@ -1,7 +1,7 @@
 (function () {
   /* 版本标记：index.html 的 boot() 据此识别旧缓存脚本并强制以时间戳重载
      E138：产品数三处口径统一（顶部/持仓汇总/交易流水），缓存戳 20261216g */
-  window.__NP_LAYOUT_VERSION = '20261221k';
+  window.__NP_LAYOUT_VERSION = '20261221n';
   var DATA = window.REPORT_DATA;
   if (!DATA || !Array.isArray(DATA.products)) return;
 
@@ -1459,7 +1459,9 @@
   // 评分参数：市场利率基准（%，一年期定存参考），可自行调整
   var MARKET_RATE = 1.5;
   var RATE_TOP = 4.0;       // 收益分满分对应的年化
-  var SD_FLOOR = 2.5;       // 稳健分归零对应的日万收标准差
+  /* E318（2026-12-21）：稳健分改用净值日收益率标准差（单位 %），0.10% 对应 0 分；
+     原为日万收标准差 2.5，会把「披露平滑」误当「低风险」。 */
+  var SD_FLOOR = 0.10;      // 稳健分归零对应的净值日收益率标准差（%）
 
   function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
 
@@ -1524,8 +1526,18 @@
     var marketScore = clamp((aPerf - MARKET_RATE) / (RATE_TOP - MARKET_RATE) * 10, 0, 10);
     var peerScore = clamp(((aPerf - peerAvg) + 1) / 2 * 10, 0, 10);
 
-    var recent = p.per10k.slice(-30).filter(function (v) { return v !== null && v !== undefined; });
-    var stabilityScore = clamp((1 - std(recent) / SD_FLOOR) * 10, 0, 10);
+    /* E318：稳健分改用近 30 日净值日收益率标准差（最多 30 个日收益）；
+       有效收益点不足 10 个给中性 5 分，避免新品/稀疏披露被误判。趋势分仍看万份收益。 */
+    var nav = p.nav || [];
+    var rets = [];
+    for (var ri = Math.max(1, nav.length - 30); ri < nav.length; ri++) {
+      var pv = Number(nav[ri - 1]), cv = Number(nav[ri]);
+      if (pv > 0 && cv > 0 && isFinite(pv) && isFinite(cv)) rets.push((cv / pv - 1) * 100);
+    }
+    var stabilityScore = 5;
+    if (rets.length >= 10) stabilityScore = clamp((1 - std(rets) / SD_FLOOR) * 10, 0, 10);
+
+    var recent = (p.per10k || []).slice(-30).filter(function (v) { return v !== null && v !== undefined; });
     var trendScore = 5;
     if (recent.length >= 10) {
       var half = Math.floor(recent.length / 2);
@@ -1554,8 +1566,20 @@
   }
 
   function peerAvg30Of(models) {
-    /* 同类均值与收益分同源：用同一套多窗加权年化，口径一致才不会失真 */
-    return mean(models.map(function (x) { return blendedAnn(x.m).ann; }).filter(function (v) { return v !== null && v !== undefined; }));
+    /* 2026-11-26：同类均值与收益分同源，用同一套多窗加权年化，口径一致。
+       E318（2026-12-21）：基准改为全库固定——MODEL + LIB_MODEL 全部有加权年化的产品（按 regCode/id 去重），
+       不再随勾选子集变化，同一只产品换选择分数也稳定；参数 models 保留兼容调用点。 */
+    var seen = Object.create(null);
+    var vals = [];
+    MODEL.concat(LIB_MODEL).forEach(function (x) {
+      if (!x || !x.product) return;
+      var key = x.product.regCode || x.product.id;
+      if (seen[key]) return;
+      seen[key] = 1;
+      var a = blendedAnn(x.m).ann;
+      if (a !== null && a !== undefined) vals.push(a);
+    });
+    return mean(vals);
   }
 
   function scoreCell(row, cls, rowspan) {
@@ -1571,7 +1595,7 @@
     var wsumNote = sc.blendWsum < 0.999 ? '（部分窗口不足，已按剩余权重归一化）' : '';
     var tip = '收益表现加权年化 ' + sc.perfAnn.toFixed(2) + '% = ' + sc.blendParts.join(' + ') + wsumNote +
       ' · 市场利率 ' + MARKET_RATE.toFixed(1) + '% · 收益 ' + sc.marketScore.toFixed(1) +
-      ' / 同类 ' + sc.peerScore.toFixed(1) + ' / 稳健 ' + sc.stabilityScore.toFixed(1) +
+      ' / 同类 ' + sc.peerScore.toFixed(1) + '（全库固定基准） / 稳健 ' + sc.stabilityScore.toFixed(1) +
       ' / 趋势 ' + sc.trendScore.toFixed(1);
     return '<td' + rs + ' class="' + (cls || 'c') + ' st score-col ' + rating.cls + '" title="' + tip + '"><b>' +
       sc.score.toFixed(1) + '</b><i>' + rating.text + '</i></td>';
@@ -6203,7 +6227,7 @@
      口径=汰弱 + 资金效率：只从「当下真能赎回」的持仓里选（可卖份额>0、非在途申购、
      非清仓当日仍有份额者不重复）。
      E282（用户反馈：建议与收益汇总评分不一致、「占用资金最多」说法有误）：
-     改为与盈亏汇总同口径的综合评分（scoreFor + 同批所选产品 peerAvg30），按评分从低到高选，
+     改为与盈亏汇总同口径的综合评分（scoreFor + E318 全库固定基准 peerAvg30），按评分从低到高选，
      同分再按占用金额从大到小；评分缺失的排最后，仅此时才按占用金额选。
      文案只陈述真实数据：仅当选中者占用金额确实为可赎回候选里最大时才说「占用资金最多」。
      金额段统一 .sa-amt 交给隐私小眼睛打码；无可赎回持仓时不显示建议行。 */
