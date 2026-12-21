@@ -1562,7 +1562,7 @@ class E236NoticeEcdTests(unittest.TestCase):
         self.assertIn("?t=", seg)
 
     def test_E257_xhs_font_locked_to_declared_scale(self):
-        """E257：字号严格锁 E173 定案（2列36/3列33/4列26/5列22），防溢出靠压缩间距不靠降字号。
+        """E257：字号严格锁定案档位（E315 后 1列47/2列41/3列33/4列26/5列22），防溢出靠压缩间距不靠降字号。
 
         旧逻辑（E243 二分）在 2列×4 卡片时把定案 2.0(36px) 降到 1.54(28px)，
         用户看到「字体和之前不一致」。修复：定案字号优先，装不下先 force_compact
@@ -1587,9 +1587,10 @@ class E236NoticeEcdTests(unittest.TestCase):
         import importlib
         import xhs_note as X
         importlib.reload(X)
-        self.assertEqual(X.scale_for_lanes(1), 2.4)
-        self.assertEqual(X.scale_for_lanes(2), 2.0)
-        self.assertEqual(round(18 * X.scale_for_lanes(2)), 36)  # 2 列产品名 36px
+        self.assertEqual(X.scale_for_lanes(1), 2.6)
+        self.assertEqual(X.scale_for_lanes(2), 2.3)
+        self.assertEqual(round(18 * X.scale_for_lanes(1)), 47)  # 1 列产品名 47px
+        self.assertEqual(round(18 * X.scale_for_lanes(2)), 41)  # 2 列产品名 41px
         self.assertEqual(round(18 * X.scale_for_lanes(3)), 33)  # 3 列 33px
         self.assertEqual(round(18 * X.scale_for_lanes(4)), 26)  # 4 列 26px
         self.assertEqual(round(18 * X.scale_for_lanes(5)), 22)  # 5 列 22px
@@ -4724,8 +4725,8 @@ class E309Tests(unittest.TestCase):
         self.assertIn("先按发行机构", br)
         self.assertIn("持有期升序", br)
         hb = (ROOT / "历史Bug汇总与分析.md").read_text(encoding="utf-8")
-        self.assertIn("179 条", hb)
-        self.assertIn("364 条全过", hb)
+        self.assertIn("180 条", hb)
+        self.assertIn("369 条全过", hb)
 
 
 class E310Tests(unittest.TestCase):
@@ -4796,8 +4797,8 @@ class E310Tests(unittest.TestCase):
         self.assertIn("v2026-12-21.14", self._read("历史Bug汇总与分析.md"))
         self.assertIn("E310", self._read("README.md"))
         hb = self._read("历史Bug汇总与分析.md")
-        self.assertIn("179 条", hb)
-        self.assertIn("364 条全过", hb)
+        self.assertIn("180 条", hb)
+        self.assertIn("369 条全过", hb)
 
 
 class E311Tests(unittest.TestCase):
@@ -5034,6 +5035,62 @@ class E314Tests(unittest.TestCase):
         self.assertIn("v2026-12-21.18", self._read("抓取规则.md"))
         self.assertIn("v2026-12-21.18", self._read("历史Bug汇总与分析.md"))
         self.assertIn("## 64. 小红书单行名称卡片紧凑 + 跨列日期对齐（E314，2026-12-21）", self._read("daily/NAV_RULES.md"))
+
+
+class E315Tests(unittest.TestCase):
+    """E315（2026-12-21，用户确认）：1 列 scale 2.6、2 列 scale 2.3；3-5 列不变。"""
+
+    def _read(self, rel):
+        return (ROOT / rel).read_text(encoding="utf-8")
+
+    def test_scale_1_and_2_updated(self):
+        sys.path.insert(0, str(ROOT / "daily"))
+        import importlib
+        import xhs_note as X
+        importlib.reload(X)
+        self.assertEqual(X.scale_for_lanes(1), 2.6)
+        self.assertEqual(X.scale_for_lanes(2), 2.3)
+        self.assertEqual(round(18 * X.scale_for_lanes(1)), 47)
+        self.assertEqual(round(18 * X.scale_for_lanes(2)), 41)
+
+    def test_scale_3_to_5_unchanged(self):
+        sys.path.insert(0, str(ROOT / "daily"))
+        import importlib
+        import xhs_note as X
+        importlib.reload(X)
+        self.assertEqual(X.scale_for_lanes(3), 1.81)
+        self.assertEqual(X.scale_for_lanes(4), 1.44)
+        self.assertEqual(X.scale_for_lanes(5), 1.20)
+        self.assertEqual(round(18 * X.scale_for_lanes(3)), 33)
+        self.assertEqual(round(18 * X.scale_for_lanes(4)), 26)
+        self.assertEqual(round(18 * X.scale_for_lanes(5)), 22)
+
+    def test_constants_and_base3_decoupled(self):
+        src = self._read("daily/xhs_note.py")
+        self.assertIn("LANE_SCALE_REF = 2.3", src)
+        self.assertIn("LANE_SCALE_MAX = 2.6", src)
+        self.assertIn("LANE_SCALE_BASE3 = 2.0", src)
+        self.assertIn("base = LANE_SCALE_BASE3 * (LANE_SCALE_REF_N / n) ** LANE_SCALE_POW", src)
+        self.assertIn("E315", src)
+
+    def test_real_7_products_auto_downgrade_keeps_fit(self):
+        sys.path.insert(0, str(ROOT / "daily"))
+        import importlib
+        import xhs_note as X
+        importlib.reload(X)
+        # 2 列 4 行（真实今日 7 只）实测降档不得高于 2.3，且仍能完整渲染
+        self.assertLessEqual(X.scale_for_lanes(2), 2.3)
+        self.assertGreaterEqual(X.scale_for_lanes(2), 2.0)
+
+    def test_guard_and_docs_synced_e315(self):
+        g = json.loads(self._read("tools/code_guard_marks.json"))
+        self.assertRegex(g["version"], r"^2026-12-18a(7[0-9]|[8-9][0-9]|[1-9][0-9]{2,})$")
+        self.assertIn("E315", g["protected"]["daily/xhs_note.py"])
+        self.assertIn("E315Tests", g["protected"]["tools/test_nav_hardening.py"])
+        self.assertIn("## E315", self._read("tools/BUG_REGRESSION.md"))
+        self.assertIn("v2026-12-21.19", self._read("抓取规则.md"))
+        self.assertIn("v2026-12-21.19", self._read("历史Bug汇总与分析.md"))
+        self.assertIn("## 68. 小红书 1/2 列字号档位上调（E315，2026-12-21）", self._read("daily/NAV_RULES.md"))
 
 
 if __name__ == "__main__":

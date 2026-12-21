@@ -34,6 +34,8 @@
   注入，产品名统一 var(--d-nm) 自然换行（含单字换行），E290 名称区两行高与对齐保持。
   2026-12-21 E314（用户反馈）：取消 E247/E290/E300 遗留的名称区固定两行高（单行产品卡片更紧凑），
   .card 改 justify-content:space-between 让 meta 沉底 → 5 列等多列同行募集/成立日期对齐同一水平线。
+  2026-12-21 E315（用户确认）：字号档位只上调 1/2 列——1列 2.4→2.6（47px）、2列 2.0→2.3（41px）；
+  3 列起仍按 E173 原 2.0 基准计算（LANE_SCALE_BASE3），3-5 列档位不变。
 
 用法：
   python daily/xhs_note.py [--force] [--no-upload]
@@ -577,23 +579,24 @@ def render_html_cover(date_cn, count, org_count, day_range):
 # E173：A 清爽卡片——字号档位定案（用户逐档确认）：2 列固定 ×2.0（产品名 36px），
 # 3 列起在列宽等比基础上 ×1.25 → 3列1.81(33px) / 4列1.44(26px) / 5列1.20(22px)；1 列 ×2.4(43px)。
 LANE_SCALE_REF_N = 2      # 基准列数
-LANE_SCALE_REF = 2.0      # 2 列基准档位（产品名 36px）
+LANE_SCALE_REF = 2.3      # E315：2 列基准档位（产品名 41px；原 E173 为 2.0/36px）
 LANE_SCALE_POW = 0.8      # 按列宽等比衰减（列越少字越大，但不像 1/n 那样线性暴增）
-LANE_SCALE_MAX = 2.4      # 单列上限，超出交给 measure_bottom 实测降档
+LANE_SCALE_MAX = 2.6      # E315：单列上限（产品名 47px；原 E173 为 2.4/43px），超出交给 measure_bottom 实测降档
 LANE_SCALE_WIDE = 1.25    # E173：3 列起放大系数（2→3 列原落差 10px 太陡，用户定 3/4/5 列用 ×1.25）
+LANE_SCALE_BASE3 = 2.0    # E315：3 列起仍按 E173 原 2.0 基准计算（只上调 1/2 列，3-5 列档位不变）
 FONT_BASE = {"day": 20, "cnt": 14, "nm": 18, "rk": 12, "meta": 13, "tag": 12}
 
 
 def scale_for_lanes(n_lanes):
-    """按泳道列数取字号档位（E173 定案）：
-    1列×2.4(43px) / 2列×2.0(36px) / 3列×1.81(33px) / 4列×1.44(26px) / 5列×1.20(22px)。
-    2 列固定基准；3 列起在列宽等比基础上 ×LANE_SCALE_WIDE，下限 0.5。"""
+    """按泳道列数取字号档位（E173 定案，E315 上调 1/2 列）：
+    1列×2.6(47px) / 2列×2.3(41px) / 3列×1.81(33px) / 4列×1.44(26px) / 5列×1.20(22px)。
+    2 列取 LANE_SCALE_REF；3 列起仍按 E173 原 2.0 基准（LANE_SCALE_BASE3）×LANE_SCALE_WIDE，下限 0.5。"""
     n = max(n_lanes, 1)
     if n == 1:
         return LANE_SCALE_MAX
     if n == 2:
         return LANE_SCALE_REF
-    base = LANE_SCALE_REF * (LANE_SCALE_REF_N / n) ** LANE_SCALE_POW
+    base = LANE_SCALE_BASE3 * (LANE_SCALE_REF_N / n) ** LANE_SCALE_POW
     return round(max(0.5, LANE_SCALE_WIDE * base), 2)
 
 
@@ -608,7 +611,7 @@ def render_html_page(lane_rows, date_cn, total_count, today="", scale_override=N
     """E170 A 清爽卡片页：lane_rows = [(募集起始日, [产品...]), ...]，只保留有产品的日期列。
     表头行 + 卡片行按列对齐（grid-column/grid-row 显式定位），同行卡片等高；
     产品名独占整行宽度、R 角标落在「募集·成立」行右端，字号按列数等比放大
-    （1列×2.4 / 2列×2.0 / 3列×1.42 …），调用方可传 scale_override 实测降档。
+    （1列×2.6 / 2列×2.3 / 3列×1.81 …），调用方可传 scale_override 实测降档。
     E257：force_compact 允许调用方强制紧凑版式——溢出时优先压缩间距而非降字号，保住 E173 字号定案。
     E258：compact_guide 独立控制攻略区是否紧凑（None=跟随 force_compact）。压卡片不等于压攻略，
           攻略默认保持 E180 W1 舒展档（步骤25px/行距1.44/间距9），只在极端多卡片场景才压缩。"""
