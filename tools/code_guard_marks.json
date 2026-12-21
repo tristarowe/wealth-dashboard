@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-18a62",
+  "version": "2026-12-18a63",
   "protected": {
     "index.html": [
       "mv-under",
@@ -1225,7 +1225,10 @@
       "_normalize_series_by_date",
       "_boc_pk_cache",
       "E299",
-      "for d, nav in hist:"
+      "for d, nav in hist:",
+      "E306",
+      "query_nlc165_by_ecd",
+      "NLC165_ECD_LOOKUP_CACHE"
     ],
     "daily/sources/ccb.py": [
       "E294",
@@ -1505,7 +1508,8 @@
       "E300",
       "E301",
       "E304",
-      "E305"
+      "E305",
+      "E306"
     ],
     "daily/fetch_newproducts.py": [
       "pymupdf",
@@ -2099,7 +2103,8 @@
       "## E300",
       "## E301",
       "## E304",
-      "## E305"
+      "## E305",
+      "## E306"
     ],
     "daily/heal_data.py": [
       "CI 数据自愈：清除数据文件中的 git 冲突标记",
@@ -2382,7 +2387,10 @@
       "E284：中国理财网兜底默认关闭",
       "default=0",
       "E297",
-      "E305"
+      "E305",
+      "E306",
+      "ecd_absent_verified",
+      "query_nlc165_by_ecd"
     ],
     "daily/NAV_RULES.md": [
       "# 净值抓取与更新规则（唯一权威源）",
@@ -2425,7 +2433,10 @@
       "## 63. 小红书产品名称统一字号自然换行（E300，2026-12-21）",
       "## 64. api_push 二进制文件免 CRLF 规范化（E301，2026-12-21）",
       "## 65. 并发覆盖根治：rebase 前按 regCode 合并远端产品库（E304，2026-12-21）",
-      "E305"
+      "E305",
+      "## 66. 招银增鑫30天4号改绑代工优享 E 份额 + 官网「未超过库内」不再误判 needsReview（E305，2026-12-21）",
+      "## 67. NLC165 展示列表缺失 ECD 时按 ECD 精确查询核实（E306，2026-12-21）",
+      "E306"
     ],
     "daily/nav_selfheal.py": [
       "E207",
@@ -2522,7 +2533,8 @@
       "E302Tests",
       "E303Tests",
       "E304Tests",
-      "E305Tests"
+      "E305Tests",
+      "E306Tests"
     ],
     "daily/manual_nav_overrides.json": [
       "E210 官方截图人工核实净值覆盖表",

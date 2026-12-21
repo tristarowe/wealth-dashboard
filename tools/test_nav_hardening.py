@@ -241,6 +241,10 @@ class ChinawealthFallbackTests(unittest.TestCase):
         old = nh.nlc164_fallback
         nh.nlc164_fallback = lambda *a, **k: (None, "mock NLC164无记录")
         self.addCleanup(lambda: setattr(nh, "nlc164_fallback", old))
+        # E306：精确 ECD 查询也隔离，未命中保持原 needsReview 诊断
+        oldq = nh.query_nlc165_by_ecd
+        nh.query_nlc165_by_ecd = lambda ecd: None
+        self.addCleanup(lambda: setattr(nh, "query_nlc165_by_ecd", oldq))
         hit, src, diag = ng.find_source(x, "2026-12-10", 1.0001,
                                         "Z7006926001769", st)
         self.assertIsNone(hit)
@@ -444,6 +448,9 @@ class ManualOverrideTests(unittest.TestCase):
         old = nh.nlc164_fallback
         nh.nlc164_fallback = lambda *a, **k: (None, "mock NLC164无记录")
         self.addCleanup(lambda: setattr(nh, "nlc164_fallback", old))
+        oldq = nh.query_nlc165_by_ecd
+        nh.query_nlc165_by_ecd = lambda ecd: None
+        self.addCleanup(lambda: setattr(nh, "query_nlc165_by_ecd", oldq))
         hit, _, diag = ng.find_source(x, "2026-12-10", 1.0001, self.REG, st)
         self.assertIsNone(hit, "程序化源仍应如实报取不到，不能假装抓到了")
         self.assertTrue(diag, "E209 unverified 诊断仍保留，供报告追溯")
@@ -4313,6 +4320,141 @@ class E305Tests(unittest.TestCase):
         self.assertIn("v2026-12-21.8", self._read("历史Bug汇总与分析.md"))
         self.assertIn("## 66. ", self._read("daily/NAV_RULES.md"))
         self.assertIn("E305", self._read("README.md"))
+
+
+class E306Tests(unittest.TestCase):
+    """E306（2026-12-21）：NLC165 展示列表缺失 ECD 时按 ECD 精确查询核实。"""
+
+    REG = "Z7001626001376"
+    ECD = "ZY667723A00000000"
+
+    @staticmethod
+    def _read(rel):
+        return (ROOT / rel).read_text(encoding="utf-8", errors="ignore")
+
+    def _state(self):
+        return {
+            "ecd_reg": {self.REG: self.ECD}, "alias": {}, "cmap": {},
+            "cash_nav": {}, "excluded": [], "bocom": {}, "psbc": {},
+            "by_name": {}, "by_ecd": {"OTHER000000000001": ("2026-12-17", 1.0)},
+            "ident_idx": {}, "loose_idx": {},
+            "cw_budget": 0, "cw_gap": 0, "cw_calls": 0, "cw_blocked": 0, "cw_stop": False,
+        }
+
+    def _x(self):
+        return {"name": "（喜财优享）招银理财招睿增瑞180天持有期11号增强型固收类理财计划",
+                "short": "招睿增瑞180天持有期11号", "orgShort": "招银理财",
+                "inception": "2026-12-16"}
+
+    def test_query_nlc165_by_ecd_parses_row(self):
+        payload = {"SUCCESS": "true", "PROD_MARKET_LIST": [
+            {"Fnd_Nm": "（喜财优享）招银理财招睿增瑞180天持有期11号增强型固收类理财计划",
+             "IvsmPd_ECD": self.ECD, "Valt_Dt": "20261217", "Unit_Ast_NetVal": "1.0001"}]}
+        old = nh.http_get
+        seen = []
+
+        def fake(url, **kw):
+            seen.append(url)
+            return 200, json.dumps(payload, ensure_ascii=False)
+
+        nh.http_get = fake
+        nh.NLC165_ECD_LOOKUP_CACHE.clear()
+        try:
+            q = nh.query_nlc165_by_ecd(self.ECD)
+        finally:
+            nh.http_get = old
+            nh.NLC165_ECD_LOOKUP_CACHE.clear()
+        self.assertEqual(q, ("2026-12-17", 1.0001))
+        self.assertIn("IvsmPd_ECD=" + self.ECD, seen[0])
+
+    def test_query_nlc165_by_ecd_miss_returns_none(self):
+        old = nh.http_get
+        nh.http_get = lambda url, **kw: (
+            200, json.dumps({"SUCCESS": "true", "PROD_MARKET_LIST": []}))
+        nh.NLC165_ECD_LOOKUP_CACHE.clear()
+        try:
+            self.assertIsNone(nh.query_nlc165_by_ecd(self.ECD, tries=1))
+        finally:
+            nh.http_get = old
+            nh.NLC165_ECD_LOOKUP_CACHE.clear()
+
+    def test_absent_ecd_exact_newer_point_adopted(self):
+        st = self._state()
+        oldq, oldfb = nh.query_nlc165_by_ecd, nh.nlc164_fallback
+        nh.query_nlc165_by_ecd = lambda ecd: ("2026-12-18", 1.0002)
+        nh.nlc164_fallback = lambda *a, **k: (None, "mock NLC164无更新")
+        try:
+            hit, src, diag = ng.find_source(self._x(), "2026-12-17", 1.0001, self.REG, st)
+        finally:
+            nh.query_nlc165_by_ecd, nh.nlc164_fallback = oldq, oldfb
+        self.assertEqual(hit, ("2026-12-18", 1.0002))
+        self.assertIn("ECD精确查询", src)
+
+    def test_absent_ecd_verified_same_point_is_source_lag(self):
+        st = self._state()
+        oldq, oldfb = nh.query_nlc165_by_ecd, nh.nlc164_fallback
+        nh.query_nlc165_by_ecd = lambda ecd: ("2026-12-17", 1.0001)
+        nh.nlc164_fallback = lambda *a, **k: (None, "NLC164无更新（mock）")
+        try:
+            hit, src, diag = ng.find_source(self._x(), "2026-12-17", 1.0001, self.REG, st)
+        finally:
+            nh.query_nlc165_by_ecd, nh.nlc164_fallback = oldq, oldfb
+        self.assertIsNone(hit)
+        self.assertEqual(diag, [])
+
+    def test_absent_ecd_verified_but_nlc164_rejected_keeps_diag(self):
+        st = self._state()
+        oldq, oldfb = nh.query_nlc165_by_ecd, nh.nlc164_fallback
+        nh.query_nlc165_by_ecd = lambda ecd: ("2026-12-17", 1.0001)
+        nh.nlc164_fallback = lambda *a, **k: (None, "量级异常（mock）")
+        try:
+            hit, src, diag = ng.find_source(self._x(), "2026-12-17", 1.0001, self.REG, st)
+        finally:
+            nh.query_nlc165_by_ecd, nh.nlc164_fallback = oldq, oldfb
+        self.assertIsNone(hit)
+        self.assertTrue(any("NLC164" in str(d.get("src")) for d in diag))
+
+    def test_absent_ecd_exact_miss_keeps_needs_review(self):
+        st = self._state()
+        oldq, oldfb = nh.query_nlc165_by_ecd, nh.nlc164_fallback
+        nh.query_nlc165_by_ecd = lambda ecd: None
+        nh.nlc164_fallback = lambda *a, **k: (None, "NLC164无记录(0ZY1/005)")
+        try:
+            hit, src, diag = ng.find_source(self._x(), "2026-12-17", 1.0001, self.REG, st)
+        finally:
+            nh.query_nlc165_by_ecd, nh.nlc164_fallback = oldq, oldfb
+        self.assertIsNone(hit)
+        self.assertTrue(any("NLC165主源无此产品" in d.get("reject", "") for d in diag))
+
+    def test_private_share_ecd_skips_lookup(self):
+        st = self._state()
+        called = []
+        oldq, oldp, oldfb = nh.query_nlc165_by_ecd, nh.is_private_share_ecd, nh.nlc164_fallback
+        nh.query_nlc165_by_ecd = lambda ecd: called.append(ecd) or ("2026-12-17", 1.0001)
+        nh.is_private_share_ecd = lambda ecd, name=None: True
+        nh.nlc164_fallback = lambda *a, **k: (None, "mock NLC164无记录")
+        try:
+            hit, src, diag = ng.find_source(self._x(), "2026-12-17", 1.0001, self.REG, st)
+        finally:
+            nh.query_nlc165_by_ecd, nh.is_private_share_ecd, nh.nlc164_fallback = oldq, oldp, oldfb
+        self.assertEqual(called, [])
+        self.assertTrue(diag)
+
+    def test_docs_and_guard_synced_e306(self):
+        g = json.loads(self._read("tools/code_guard_marks.json"))
+        self.assertRegex(g["version"], r"^2026-12-18a(6[3-9]|[7-9][0-9]|[1-9][0-9]{2,})$")
+        self.assertIn("E306Tests", g["protected"]["tools/test_nav_hardening.py"])
+        for f in ("daily/nav_holdings_t1.py", "daily/nav_gap_autofix.py",
+                  "daily/NAV_RULES.md", "tools/BUG_REGRESSION.md", "README.md"):
+            self.assertTrue(any("E306" in m for m in g["protected"][f]),
+                            "%s 缺 E306 守卫标记" % f)
+        self.assertIn("query_nlc165_by_ecd", self._read("daily/nav_holdings_t1.py"))
+        self.assertIn("query_nlc165_by_ecd", self._read("daily/nav_gap_autofix.py"))
+        self.assertIn("## E306", self._read("tools/BUG_REGRESSION.md"))
+        self.assertIn("v2026-12-21.9", self._read("抓取规则.md"))
+        self.assertIn("v2026-12-21.9", self._read("历史Bug汇总与分析.md"))
+        self.assertIn("## 67. ", self._read("daily/NAV_RULES.md"))
+        self.assertIn("E306", self._read("README.md"))
 
 
 if __name__ == "__main__":

@@ -296,6 +296,22 @@ def find_source(x, cur, curnav, reg, state):
     # NLC164 单产品接口（建行 APP 同源）。12-21 早轮浦银 24 只即因此被误判
     # needsReview：08:00 NLC165 停在 12-17，NLC164 随后已到 12-18。
     ecd_stale_in_main = bool(ecd and by_ecd and ecd in by_ecd and by_ecd[ecd][0] <= cur)
+    # E306（2026-12-21）：NLC165 全量列表是展示子集，但同一接口支持
+    # &IvsmPd_ECD=<ecd> 精确查询。6 只 needsReview 实测均不在列表、按 ECD
+    # 却能查到 12-17 同点（招银1376/建信2821/光大2623/光大2197/交银1471/1549）。
+    # ECD 不在主列表时先按 ECD 精确核实：有更新点即补；确认最新=库内则归
+    # SOURCE_LAG，不再一律当「疑似下架」报人工。私行 ECD 仍按 E292 跳过。
+    ecd_absent_verified = False
+    if ecd_absent_in_main and not nh.is_private_share_ecd(ecd):
+        q = nh.query_nlc165_by_ecd(ecd)
+        if q:
+            r = consider(q, "建行官网ECD精确查询(%s)" % ecd)
+            if r:
+                got = accept(r[0], r[1])
+                if got:
+                    return got[0], got[1], diag
+            elif q[0] <= cur:
+                ecd_absent_verified = True
     # E211（2026-12-14）：NLC165 只是展示子集，NLC164 才是按 ECD 取单产品历史
     # 净值的完整通道。ECD 在册但列表缺失/停在旧点时，先走 NLC164 兜底真正取数；
     # 取不到才写 unverified diag 报人工。177号 12-11=1.000200 即由此通道取得。
@@ -310,8 +326,15 @@ def find_source(x, cur, curnav, reg, state):
             if got:
                 return got[0], got[1], diag
         if ecd_absent_in_main:
-            diag.append({"src": "建行NLC164单价", "date": "", "nav": None,
-                         "reject": "NLC164兜底未取到更新点：%s" % fsrc})
+            if not ecd_absent_verified:
+                diag.append({"src": "建行NLC164单价", "date": "", "nav": None,
+                             "reject": "NLC164兜底未取到更新点：%s" % fsrc})
+            elif not fb and not str(fsrc).startswith((
+                    "NLC164无更新", "NLC164无记录", "无唯一源ECD", "募集期1.0占位")):
+                # E306：ECD 精确查询已确认产品存在，但 NLC164 取到更新点被校验拒绝，
+                # 保留 diag 进 NEEDS_REVIEW，不能当「源端无更新」。
+                diag.append({"src": "建行NLC164单价", "date": "", "nav": None,
+                             "reject": "NLC164兜底取到更新点但未采纳：%s" % fsrc})
         elif not fb and not str(fsrc).startswith((
                 "NLC164无更新", "NLC164无记录", "无唯一源ECD", "募集期1.0占位")):
             # E297：stale-present 时 NLC164 取到更新点但被校验拒绝（量级/万份异常等），
@@ -427,7 +450,7 @@ def find_source(x, cur, curnav, reg, state):
     # 后者包括：① 绑了唯一ECD但主源无此条（产品下架/编码变更）；② 理财网限频未查成。
     # 这两种都不足以断定「源端最新=库内」，必须进 NEEDS_REVIEW 提示人工核对官方
     # 历史净值（建行APP），绝不能当 SOURCE_LAG 正常不补——这正是浦银177号被误判的根因。
-    if ecd_absent_in_main:
+    if ecd_absent_in_main and not ecd_absent_verified:
         diag.append({"src": "建行官网ECD(%s)" % ecd, "date": "", "nav": None,
                      "reject": "唯一ECD已绑定但NLC165主源无此产品（疑似下架/编码变更），"
                                "本轮无法核实源端，勿当源端无更新；请核对建行APP历史净值"})
@@ -444,8 +467,16 @@ def find_source(x, cur, curnav, reg, state):
     # E297（2026-12-21）：主源 NLC165 有该 ECD 且停在旧日期，NLC164 也已回查无更新
     # （且无 NLC164/ECD 校验拦截）→ 建行通道最新点=库内，属已核实源端未更新
     # （SOURCE_LAG），不因官网 adapter「搜索未命中/多份额无法判定」等不确定备注
-    # 误判成 NEEDS_REVIEW。招银等主源无此产品（ecd_absent_in_main）仍走 needsReview。
+    # 误判成 NEEDS_REVIEW。
     if ecd_stale_in_main and not any(
+            ("NLC164" in str(d.get("src")) or "建行官网ECD" in str(d.get("src")))
+            for d in diag):
+        return None, None, []
+
+    # E306（2026-12-21）：ECD 不在主列表，但 NLC165 按 ECD 精确查询确认产品存在
+    # 且最新点=库内（<=cur），NLC164 回查也无更新（无校验拦截）→ 已核实源端未更新，
+    # 归 SOURCE_LAG；官网 adapter 的「未命中/多份额」不确定备注不再压成 needsReview。
+    if ecd_absent_verified and not any(
             ("NLC164" in str(d.get("src")) or "建行官网ECD" in str(d.get("src")))
             for d in diag):
         return None, None, []

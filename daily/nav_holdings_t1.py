@@ -40,6 +40,7 @@ import ssl
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
 
@@ -922,6 +923,46 @@ def fetch_nlc165_page(page, size, tries=3):
         if attempt + 1 < tries:
             time.sleep(0.3 * (attempt + 1))
     return None, last
+
+
+# E306（2026-12-21）：NLC165 全量翻页列表只是展示子集，但同一接口支持
+# &IvsmPd_ECD=<ecd> 精确查询单产品最新一条（实测 6 只列表缺失产品全部命中）。
+# 用于「ECD 不在主列表」时先向官网核实：有更新点就补，确认最新=库内就归 SOURCE_LAG。
+NLC165_ECD_LOOKUP_CACHE = {}
+
+
+def query_nlc165_by_ecd(ecd, tries=2, timeout=30):
+    """E306：NLC165 按 ECD 精确查询单产品最新净值，返回 (date, nav) 或 None。
+
+    与全量列表同源同字段，不依赖 NLC164 的 NHY000 会话。只缓存成功结果，
+    失败/未命中不缓存，避免一次网络抖动被长期记住。
+    """
+    ecd = str(ecd or "").strip()
+    if not ecd:
+        return None
+    if ecd in NLC165_ECD_LOOKUP_CACHE:
+        return NLC165_ECD_LOOKUP_CACHE[ecd]
+    url = nlc165_url(1, 30) + "&IvsmPd_ECD=" + urllib.parse.quote(ecd, safe="")
+    for attempt in range(tries):
+        code, text = http_get(url, referer=NLC165_REF, timeout=timeout, legacy=True)
+        if code == 200 and text and not looks_like_ccb_error(text):
+            try:
+                j = json.loads(text)
+            except json.JSONDecodeError:
+                j = None
+            if j is not None and str(j.get("SUCCESS")).lower() == "true":
+                for row in (j.get("PROD_MARKET_LIST") or []):
+                    if str(row.get("IvsmPd_ECD") or "").strip() != ecd:
+                        continue
+                    nd = norm_date(row.get("Valt_Dt"))
+                    nav = fnum(row.get("Unit_Ast_NetVal"))
+                    if nd and nav is not None and nav > 0:
+                        NLC165_ECD_LOOKUP_CACHE[ecd] = (nd, nav)
+                        return NLC165_ECD_LOOKUP_CACHE[ecd]
+                return None
+        if attempt + 1 < tries:
+            time.sleep(0.3 * (attempt + 1))
+    return None
 
 
 def _nlc165_cache_read():

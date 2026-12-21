@@ -1749,3 +1749,11 @@
 - **修复**：① `daily/ecd_registry.json` Z7001626001126 改绑 `ZY667607E00000000`（`share=E份额(代工优享)`、`mkt=0ZY1`/`sale=005`），`daily/ccb_map.json` 同步改 E；NLC164 实测 19 点中 18 点与 A 一致、仅 12-17 分叉，`daily/library.json`/`assets/library.js` 12-17 点订正为 nav 1.0023/per10k 1.0/latestNav 1.0023。② `daily/nav_gap_autofix.py` `site_source_hit()` 拆分条件：有效日期且 `d <= cur` 返回 `(None,"")` 不写 diag；未命中/多份额/日期或净值缺失仍返回原因。③ 同步 5 份 md、守卫 a62、`E305Tests` 5 条。
 - **验证**：`E305Tests` 5 条；回归 313→318 全过；守卫 a61→a62；NLC164 实测 `ZY667607E00000000` 名称含（代工优享）12-17=1.0023。
 - **勿回退**：Z7001626001126 必须绑 E 份额 `ZY667607E00000000`（代工优享），不得回退 A 份额 `ZY667607A00000000`；官网返回有效日期 `d <= cur` 不得写 diag；`E305Tests` 与守卫 a62 不得减少。
+
+## E306（2026-12-21）：NLC165 展示列表缺失 ECD 时按 ECD 精确查询核实
+
+- **现象**：12-21 14:22 `nav_gap_report.json` 剩 6 只 needsReview：招银 Z7001626001376（增瑞180天11号）、建信 Z7000726002821（睿鑫全球配置180天3期）、光大 Z7001426002623（天天购52号D）、光大 Z7001426002197（乐盈日开18号D）、交银 Z7000926001471（慧选36号）、交银 Z7000926001549（慧选5号）。6 只 ECD 都不在 NLC165 全量翻页列表（m=1 8038 条、m=2 2590 条）。
+- **原因**：NLC165 全量列表只是官网「净值列表」的展示子集（招银增瑞只列 12号、交银慧选 14 只不含 36/5 号、光大 52号只列 I 份额、乐盈日开无 18号、建信睿鑫无全球配置），不是 ECD 失效/下架。NLC165 同一接口支持 `&IvsmPd_ECD=<ecd>` 精确查询，6 只全部返回 1 条 12-17 净值，与库内、NLC164 完全一致；原 `ecd_absent_in_main` 分支不查这条通道，一律写 diag 进 needsReview。
+- **修复**：① `daily/nav_holdings_t1.py` 新增 `query_nlc165_by_ecd(ecd)`：`REC_IN_PAGE=30&PAGE_JUMP=1&IvsmPd_ECD=<ecd>` 精确查单产品最新一条，返回 `(date, nav)`，只缓存成功结果。② `daily/nav_gap_autofix.py` `find_source()`：ECD 不在主列表且非私行 ECD（E292）时先按 ECD 精确查；有更新点（`d > cur`）走 `consider/accept` 正常补点；`d <= cur` 记 `ecd_absent_verified`，随后 NLC164 回查也无更新则不再写「主源无此产品」diag，归 SOURCE_LAG（+2）；NLC164 取到更新点被校验拒绝仍保留 diag 进 needsReview；未命中/失败保持原 needsReview 路径。
+- **验证**：`E306Tests` 8 条；NLC165 按 ECD 实测 6 只 12-17 与库内一致；本地跑一轮 daily-fetch 两步，needsReview 6→0、sourceLag 35→41；回归 318→326 全过；守卫 a62→a63。
+- **勿回退**：ECD 不在 NLC165 主列表时不得直接写 needsReview，必须先走 `query_nlc165_by_ecd`；私行 ECD（E292）不得查；精确查未命中或 NLC164 拒绝更新点不得归 sourceLag；`E306Tests` 与守卫 a63 不得减少。
