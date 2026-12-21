@@ -1,6 +1,6 @@
 {
   "asOf": "2026-12-21",
-  "fetchedAt": "2026-12-21 14:42",
+  "fetchedAt": "2026-12-21 15:23",
   "source": "六大行及股份制银行新品公告 · 销售文件要素表",
   "window": {
     "start": "2026-12-21",
@@ -194,6 +194,57 @@
       "risk": "R2",
       "riskRaw": "R2 中低风险",
       "mode": "开放式",
+      "saleChannel": "建设银行",
+      "source": "建行官网新品公告·销售文件要素表"
+    },
+    {
+      "name": "建信理财嘉鑫（增利）固收类最低持有100天产品第2期",
+      "issuer": "建信理财有限责任公司",
+      "short": "嘉鑫（增利）固收类最低持有100天产品第2期",
+      "regCode": "Z7000726003084",
+      "noticeCode": "",
+      "noticeTitle": "建信理财嘉鑫（增利）固收类最低持有100天产品第2期风险揭示书和说明书-2026年第1版",
+      "raiseStart": "2026-12-23",
+      "raiseEnd": "2026-12-23",
+      "establish": "2026-12-24",
+      "quotaWan": null,
+      "risk": "R2",
+      "riskRaw": "R2 中低风险",
+      "mode": "",
+      "saleChannel": "建设银行",
+      "source": "建行官网新品公告·销售文件要素表"
+    },
+    {
+      "name": "建信理财嘉鑫(增利)固收类最低持有180天产品第6期",
+      "issuer": "建信理财有限责任公司",
+      "short": "嘉鑫(增利)固收类最低持有180天产品第6期",
+      "regCode": "Z7000726003086",
+      "noticeCode": "",
+      "noticeTitle": "建信理财嘉鑫(增利)固收类最低持有180天产品第6期风险揭示书和说明书-2026年第1版",
+      "raiseStart": "2026-12-23",
+      "raiseEnd": "2026-12-23",
+      "establish": "2026-12-24",
+      "quotaWan": null,
+      "risk": "R2",
+      "riskRaw": "R2 中低风险",
+      "mode": "",
+      "saleChannel": "建设银行",
+      "source": "建行官网新品公告·销售文件要素表"
+    },
+    {
+      "name": "建信理财嘉鑫(增利)固收类最低持有120天产品第1期",
+      "issuer": "建信理财有限责任公司",
+      "short": "嘉鑫(增利)固收类最低持有120天产品第1期",
+      "regCode": "Z7000726003090",
+      "noticeCode": "",
+      "noticeTitle": "建信理财嘉鑫(增利)固收类最低持有120天产品第1期风险揭示书和说明书-2026年第1版",
+      "raiseStart": "2026-12-23",
+      "raiseEnd": "2026-12-23",
+      "establish": "2026-12-24",
+      "quotaWan": null,
+      "risk": "R2",
+      "riskRaw": "R2 中低风险",
+      "mode": "",
       "saleChannel": "建设银行",
       "source": "建行官网新品公告·销售文件要素表"
     },
@@ -475,6 +526,57 @@
           "source": "建行官网新品公告·销售文件要素表"
         },
         {
+          "name": "建信理财嘉鑫（增利）固收类最低持有100天产品第2期",
+          "issuer": "建信理财有限责任公司",
+          "short": "嘉鑫（增利）固收类最低持有100天产品第2期",
+          "regCode": "Z7000726003084",
+          "noticeCode": "",
+          "noticeTitle": "建信理财嘉鑫（增利）固收类最低持有100天产品第2期风险揭示书和说明书-2026年第1版",
+          "raiseStart": "2026-12-23",
+          "raiseEnd": "2026-12-23",
+          "establish": "2026-12-24",
+          "quotaWan": null,
+          "risk": "R2",
+          "riskRaw": "R2 中低风险",
+          "mode": "",
+          "saleChannel": "建设银行",
+          "source": "建行官网新品公告·销售文件要素表"
+        },
+        {
+          "name": "建信理财嘉鑫(增利)固收类最低持有180天产品第6期",
+          "issuer": "建信理财有限责任公司",
+          "short": "嘉鑫(增利)固收类最低持有180天产品第6期",
+          "regCode": "Z7000726003086",
+          "noticeCode": "",
+          "noticeTitle": "建信理财嘉鑫(增利)固收类最低持有180天产品第6期风险揭示书和说明书-2026年第1版",
+          "raiseStart": "2026-12-23",
+          "raiseEnd": "2026-12-23",
+          "establish": "2026-12-24",
+          "quotaWan": null,
+          "risk": "R2",
+          "riskRaw": "R2 中低风险",
+          "mode": "",
+          "saleChannel": "建设银行",
+          "source": "建行官网新品公告·销售文件要素表"
+        },
+        {
+          "name": "建信理财嘉鑫(增利)固收类最低持有120天产品第1期",
+          "issuer": "建信理财有限责任公司",
+          "short": "嘉鑫(增利)固收类最低持有120天产品第1期",
+          "regCode": "Z7000726003090",
+          "noticeCode": "",
+          "noticeTitle": "建信理财嘉鑫(增利)固收类最低持有120天产品第1期风险揭示书和说明书-2026年第1版",
+          "raiseStart": "2026-12-23",
+          "raiseEnd": "2026-12-23",
+          "establish": "2026-12-24",
+          "quotaWan": null,
+          "risk": "R2",
+          "riskRaw": "R2 中低风险",
+          "mode": "",
+          "saleChannel": "建设银行",
+          "source": "建行官网新品公告·销售文件要素表"
+        },
+        {
           "name": "贝莱德建信理财贝嘉双债添利固定收益类理财产品",
           "issuer": "贝莱德建信理财有限责任公司",
           "short": "贝嘉双债添利",
@@ -563,43 +665,25 @@
     }
   ],
   "stats": {
-    "notices": 124,
-    "candidates": 39,
-    "kept": 16,
+    "notices": 149,
+    "candidates": 41,
+    "kept": 19,
     "dropped": 19,
-    "failed": 6,
+    "failed": 2,
     "quotaRejected": 0
   },
   "failed": [
     {
-      "title": "建信理财嘉鑫（增利）固收类最低持有100天产品第2期风险揭示书和说明书-2026年第1版",
-      "url": "https://wealth.ccb.com/chn/finance/productnews/newsdetail/20261221_1797833319.html",
-      "reason": "详情页未找到 PDF 附件"
+      "title": "光大理财阳光金增利稳健乐享天天购62号（90天最低持有）理财产品风险揭示书、产品说明书",
+      "url": "https://wealth.ccb.com/chn/finance/productnews/newsdetail/20261221_1797836368.html",
+      "reason": "GET 失败 https://wealth.ccb.com/chn/finance/productnews/newsdetail/20261221_1797836368.html : HTTP Error 404: Not Found",
+      "retry": 1
     },
     {
-      "title": "建信理财嘉鑫（增利）固收类最低持有100天产品第2期风险揭示书和说明书-2026年第1版",
-      "url": "https://wealth.ccb.com/chn/finance/productnews/newsdetail/20261221_1797833319.html",
-      "reason": "无可用说明书文本"
-    },
-    {
-      "title": "建信理财嘉鑫(增利)固收类最低持有180天产品第6期风险揭示书和说明书-2026年第1版",
-      "url": "https://wealth.ccb.com/chn/finance/productnews/newsdetail/20261221_1797833247.html",
-      "reason": "详情页未找到 PDF 附件"
-    },
-    {
-      "title": "建信理财嘉鑫(增利)固收类最低持有180天产品第6期风险揭示书和说明书-2026年第1版",
-      "url": "https://wealth.ccb.com/chn/finance/productnews/newsdetail/20261221_1797833247.html",
-      "reason": "无可用说明书文本"
-    },
-    {
-      "title": "建信理财嘉鑫(增利)固收类最低持有120天产品第1期风险揭示书和说明书-2026年第1版",
-      "url": "https://wealth.ccb.com/chn/finance/productnews/newsdetail/20261221_1797833174.html",
-      "reason": "详情页未找到 PDF 附件"
-    },
-    {
-      "title": "建信理财嘉鑫(增利)固收类最低持有120天产品第1期风险揭示书和说明书-2026年第1版",
-      "url": "https://wealth.ccb.com/chn/finance/productnews/newsdetail/20261221_1797833174.html",
-      "reason": "无可用说明书文本"
+      "title": "光大理财阳光金增利稳健乐享天天购110号（7天最低持有）理财产品风险揭示书、产品说明书",
+      "url": "https://wealth.ccb.com/chn/finance/productnews/newsdetail/20261221_1797836295.html",
+      "reason": "GET 失败 https://wealth.ccb.com/chn/finance/productnews/newsdetail/20261221_1797836295.html : HTTP Error 404: Not Found",
+      "retry": 1
     }
   ],
   "established": [
