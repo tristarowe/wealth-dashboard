@@ -1,16 +1,1 @@
-{
-  "https://wealth.ccb.com/chn/finance/productnews/newsdetail/20261221_1797836368.html": {
-    "title": "光大理财阳光金增利稳健乐享天天购62号（90天最低持有）理财产品风险揭示书、产品说明书",
-    "firstSeen": "2026-12-21 15:23",
-    "times": 1,
-    "lastSeen": "2026-12-21 15:23",
-    "reason": "GET 失败 https://wealth.ccb.com/chn/finance/productnews/newsdetail/20261221_1797836368.html : HTTP Error 404: Not Found"
-  },
-  "https://wealth.ccb.com/chn/finance/productnews/newsdetail/20261221_1797836295.html": {
-    "title": "光大理财阳光金增利稳健乐享天天购110号（7天最低持有）理财产品风险揭示书、产品说明书",
-    "firstSeen": "2026-12-21 15:23",
-    "times": 1,
-    "lastSeen": "2026-12-21 15:23",
-    "reason": "GET 失败 https://wealth.ccb.com/chn/finance/productnews/newsdetail/20261221_1797836295.html : HTTP Error 404: Not Found"
-  }
-}
+{}

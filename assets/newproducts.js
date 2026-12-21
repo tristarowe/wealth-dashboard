@@ -1,6 +1,6 @@
 window.NEW_PRODUCTS = {
   "asOf": "2026-12-21",
-  "fetchedAt": "2026-12-21 15:23",
+  "fetchedAt": "2026-12-21 17:43",
   "source": "六大行及股份制银行新品公告 · 销售文件要素表",
   "window": {
     "start": "2026-12-21",
@@ -198,6 +198,23 @@ window.NEW_PRODUCTS = {
       "source": "建行官网新品公告·销售文件要素表"
     },
     {
+      "name": "阳光金增利稳健乐享天天购62号",
+      "issuer": "光大理财有限责任公司",
+      "short": "阳光金增利稳健乐享天天购62号",
+      "regCode": "Z7001426003226",
+      "noticeCode": "",
+      "noticeTitle": "光大理财阳光金增利稳健乐享天天购62号（90天最低持有）理财产品风险揭示书、产品说明书",
+      "raiseStart": "2026-12-23",
+      "raiseEnd": "2026-12-29",
+      "establish": "2026-12-30",
+      "quotaWan": null,
+      "risk": "R2",
+      "riskRaw": "",
+      "mode": "开放式",
+      "saleChannel": "建设银行",
+      "source": "建行官网新品公告·销售文件要素表"
+    },
+    {
       "name": "建信理财嘉鑫（增利）固收类最低持有100天产品第2期",
       "issuer": "建信理财有限责任公司",
       "short": "嘉鑫（增利）固收类最低持有100天产品第2期",
@@ -261,6 +278,23 @@ window.NEW_PRODUCTS = {
       "quotaWan": null,
       "risk": "R2",
       "riskRaw": "R2 中低风险",
+      "mode": "开放式",
+      "saleChannel": "建设银行",
+      "source": "建行官网新品公告·销售文件要素表"
+    },
+    {
+      "name": "阳光金增利稳健乐享天天购110号",
+      "issuer": "光大理财有限责任公司",
+      "short": "阳光金增利稳健乐享天天购110号",
+      "regCode": "Z7001426003232",
+      "noticeCode": "",
+      "noticeTitle": "光大理财阳光金增利稳健乐享天天购110号（7天最低持有）理财产品风险揭示书、产品说明书",
+      "raiseStart": "2026-12-24",
+      "raiseEnd": "2026-12-28",
+      "establish": "2026-12-29",
+      "quotaWan": null,
+      "risk": "R2",
+      "riskRaw": "",
       "mode": "开放式",
       "saleChannel": "建设银行",
       "source": "建行官网新品公告·销售文件要素表"
@@ -526,6 +560,23 @@ window.NEW_PRODUCTS = {
           "source": "建行官网新品公告·销售文件要素表"
         },
         {
+          "name": "阳光金增利稳健乐享天天购62号",
+          "issuer": "光大理财有限责任公司",
+          "short": "阳光金增利稳健乐享天天购62号",
+          "regCode": "Z7001426003226",
+          "noticeCode": "",
+          "noticeTitle": "光大理财阳光金增利稳健乐享天天购62号（90天最低持有）理财产品风险揭示书、产品说明书",
+          "raiseStart": "2026-12-23",
+          "raiseEnd": "2026-12-29",
+          "establish": "2026-12-30",
+          "quotaWan": null,
+          "risk": "R2",
+          "riskRaw": "",
+          "mode": "开放式",
+          "saleChannel": "建设银行",
+          "source": "建行官网新品公告·销售文件要素表"
+        },
+        {
           "name": "建信理财嘉鑫（增利）固收类最低持有100天产品第2期",
           "issuer": "建信理财有限责任公司",
           "short": "嘉鑫（增利）固收类最低持有100天产品第2期",
@@ -589,6 +640,23 @@ window.NEW_PRODUCTS = {
           "quotaWan": null,
           "risk": "R2",
           "riskRaw": "R2 中低风险",
+          "mode": "开放式",
+          "saleChannel": "建设银行",
+          "source": "建行官网新品公告·销售文件要素表"
+        },
+        {
+          "name": "阳光金增利稳健乐享天天购110号",
+          "issuer": "光大理财有限责任公司",
+          "short": "阳光金增利稳健乐享天天购110号",
+          "regCode": "Z7001426003232",
+          "noticeCode": "",
+          "noticeTitle": "光大理财阳光金增利稳健乐享天天购110号（7天最低持有）理财产品风险揭示书、产品说明书",
+          "raiseStart": "2026-12-24",
+          "raiseEnd": "2026-12-28",
+          "establish": "2026-12-29",
+          "quotaWan": null,
+          "risk": "R2",
+          "riskRaw": "",
           "mode": "开放式",
           "saleChannel": "建设银行",
           "source": "建行官网新品公告·销售文件要素表"
@@ -667,9 +735,9 @@ window.NEW_PRODUCTS = {
   "stats": {
     "notices": 149,
     "candidates": 41,
-    "kept": 19,
+    "kept": 21,
     "dropped": 19,
-    "failed": 2,
+    "failed": 0,
     "quotaRejected": 0
   }
 };
