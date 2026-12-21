@@ -713,10 +713,10 @@ def render_html_page(lane_rows, date_cn, total_count, today="", scale_override=N
         f'<div class="pagehead"><div><h2>建行新品 · <em>{total_count}</em> 只预售</h2></div></div>'
         + '<div class="title-rule"></div>'
         + lanes
-        + '<div class="wm-slot"><div class="xhs-wm"><span>📕95088452077</span></div></div>'
+        + '<div class="wm-slot"><div class="xhs-wm"><span>📕meimeifire</span></div></div>'
         + guide
         + f'<div class="{warn_cls}">理财非存款 · 投资须谨慎 · 以产品说明书为准</div>'
-        + '<div class="xhs-sign">From 美美吃上了</div>'
+        + '<div class="xhs-sign">From 美美FIRE了</div>'
     )
     return f"<!doctype html><html><head><meta charset=utf-8><style>{CSS}{vars_css}</style></head><body>{body}</body></html>"
 
