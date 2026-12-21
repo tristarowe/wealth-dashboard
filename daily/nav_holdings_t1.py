@@ -1768,8 +1768,17 @@ def main():
             if reg in cash_nav:
                 continue
             ecd = ecd_reg.get(reg) or (alias.get(reg) or {}).get("ecd") or cmap.get(reg)
-            if not ecd or ecd in nlc_by_ecd:
-                continue  # 命中 NLC165 ECD 的不会走 NLC164 兜底
+            if not ecd:
+                continue
+            cur = str(x.get("latestDate") or "")
+            h165 = nlc_by_ecd.get(ecd)
+            # E297（2026-12-21）：NLC165 命中但停在旧点（h165[0] <= cur）时也必须预取
+            # NLC164——展示列表更新常滞后于单产品接口（建行 APP 同源），12-21 早轮
+            # 浦银 24 只的 12-18 新点即因「命中 NLC165 就跳过兜底」被漏抓。
+            if cur >= (t1 or "9999"):
+                continue  # 库内已达 T-1，无需兜底
+            if h165 and h165[0] > cur:
+                continue  # NLC165 已比库内新，主循环会直接用，无需兜底
             key = (reg, str(ecd))
             if key not in fb_seen:
                 fb_seen.add(key)
@@ -1996,10 +2005,13 @@ def main():
             # E211：NLC165 展示列表缺失（但唯一源 ECD 在册）时，用 NLC164 单产品
             # 接口兜底。177号/286号等不在 NLC165 列表，但 NLC164 能取到完整序列；
             # 此前只把它用于现金类，导致这类产品被误判「源端取不到」。
-            if hit is None and ecd:
+            # E297（2026-12-21）：不只在 hit is None 时兜底——NLC165 命中但未达 T-1
+            # （含 hit[0] <= cur 停在旧点）时也要用 NLC164 回查并取较新点；NLC165 展示
+            # 列表常滞后于 NLC164（建行 APP 同源），否则 hit[0] <= cur 会直接跳过新点。
+            if ecd and cur < (t1 or "9999") and (hit is None or hit[0] <= cur):
                 fb, fsrc = nlc164_prefetched.get((str(reg), str(ecd))) or nlc164_fallback(
                     x, reg, ecd_bindings, ecd=ecd)
-                if fb:
+                if fb and (hit is None or fb[0] > hit[0]):
                     hit = fb
                     src = fsrc
             # 首点打底覆盖（全库）：源端披露成立日真实首点时替换打底 1.0。

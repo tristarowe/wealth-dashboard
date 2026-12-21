@@ -285,10 +285,15 @@ def find_source(x, cur, curnav, reg, state):
     # 这是「产品不在官网展示列表」的强信号，绝不能静默跳过、更不能据此断定
     # 「源端无更新」。写入 diag 让它进 NEEDS_REVIEW，而不是误判 SOURCE_LAG。
     ecd_absent_in_main = bool(ecd and by_ecd and ecd not in by_ecd)
+    # E297（2026-12-21）：NLC165 展示列表里已有该 ECD、但净值日停在旧点
+    # （by_ecd[ecd][0] <= cur）时也不能就此收口——NLC165 列表更新常滞后于
+    # NLC164 单产品接口（建行 APP 同源）。12-21 早轮浦银 24 只即因此被误判
+    # needsReview：08:00 NLC165 停在 12-17，NLC164 随后已到 12-18。
+    ecd_stale_in_main = bool(ecd and by_ecd and ecd in by_ecd and by_ecd[ecd][0] <= cur)
     # E211（2026-12-14）：NLC165 只是展示子集，NLC164 才是按 ECD 取单产品历史
-    # 净值的完整通道。ECD 在册但列表缺失时，先走 NLC164 兜底真正取数；取不到
-    # 才写 unverified diag 报人工。177号 12-11=1.000200 即由此通道取得。
-    if ecd_absent_in_main:
+    # 净值的完整通道。ECD 在册但列表缺失/停在旧点时，先走 NLC164 兜底真正取数；
+    # 取不到才写 unverified diag 报人工。177号 12-11=1.000200 即由此通道取得。
+    if ecd_absent_in_main or ecd_stale_in_main:
         # E219（2026-12-15）：必须把已按 ecd_registry>reg_alias>ccb_map 算出的有效
         # ecd 传入兜底，否则只读 bindings 会把 ccb_map 命中的产品误报「无唯一源ECD」。
         fb, fsrc = nh.nlc164_fallback(x, reg, state.get("bindings"), ecd=ecd)
@@ -298,8 +303,15 @@ def find_source(x, cur, curnav, reg, state):
             got = accept(fb, fsrc)
             if got:
                 return got[0], got[1], diag
-        diag.append({"src": "建行NLC164单价", "date": "", "nav": None,
-                     "reject": "NLC164兜底未取到更新点：%s" % fsrc})
+        if ecd_absent_in_main:
+            diag.append({"src": "建行NLC164单价", "date": "", "nav": None,
+                         "reject": "NLC164兜底未取到更新点：%s" % fsrc})
+        elif not fb and not str(fsrc).startswith((
+                "NLC164无更新", "NLC164无记录", "无唯一源ECD", "募集期1.0占位")):
+            # E297：stale-present 时 NLC164 取到更新点但被校验拒绝（量级/万份异常等），
+            # 必须保留 diag 进 NEEDS_REVIEW，不能被末尾「已核实无更新」抑制成 sourceLag。
+            diag.append({"src": "建行NLC164单价", "date": "", "nav": None,
+                         "reject": "NLC164兜底取到更新点但未采纳：%s" % fsrc})
     # 1.5) E225 理财子官网 adapter：农银/信银/兴银/民生/中邮有直连通道时必须查。
     # 12-15 事故：农银 3 只停在 12-11，官网已挂 12-14，但 find_source 只走
     # ECD 发现失败 -> 判待重试，官网通道留空。纳入同一新鲜度级联后，到 T-1 即收口，
@@ -422,6 +434,15 @@ def find_source(x, cur, curnav, reg, state):
     # （「全网没抓到 T-1 就按能抓到的最新落地」，不伪造、不空手而归）。
     if best[0]:
         return best[0], best[1], diag
+
+    # E297（2026-12-21）：主源 NLC165 有该 ECD 且停在旧日期，NLC164 也已回查无更新
+    # （且无 NLC164/ECD 校验拦截）→ 建行通道最新点=库内，属已核实源端未更新
+    # （SOURCE_LAG），不因官网 adapter「搜索未命中/多份额无法判定」等不确定备注
+    # 误判成 NEEDS_REVIEW。招银等主源无此产品（ecd_absent_in_main）仍走 needsReview。
+    if ecd_stale_in_main and not any(
+            ("NLC164" in str(d.get("src")) or "建行官网ECD" in str(d.get("src")))
+            for d in diag):
+        return None, None, []
 
     # 无可采纳候选：判断是「源端也没更新」还是「有疑似更新但被拦截」
     if diag:

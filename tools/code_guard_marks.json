@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-18a54",
+  "version": "2026-12-18a55",
   "protected": {
     "index.html": [
       "mv-under",
@@ -1217,7 +1217,8 @@
       "E294",
       "prefetch_nlc164_fallbacks",
       "NLC164_WORKERS",
-      "nlc164_prefetched.get("
+      "nlc164_prefetched.get(",
+      "E297"
     ],
     "daily/sources/ccb.py": [
       "E294",
@@ -2340,7 +2341,8 @@
       "def workday_gap",
       "t[\"disclosureLag\"] = want",
       "E284：中国理财网兜底默认关闭",
-      "default=0"
+      "default=0",
+      "E297"
     ],
     "daily/NAV_RULES.md": [
       "# 净值抓取与更新规则（唯一权威源）",
@@ -2373,7 +2375,9 @@
       "## 53. B 份额剔除扩展至所有发行机构 + 简称规则重申（E289，2026-12-18）",
       "## 54. 小红书泳道布局对齐（E290，2026-12-18）",
       "## 55. 小红书产品名称单字换行压单行（E291，2026-12-18）",
-      "## 58. 建信官网超前标注未来净值日必须过滤到 T-1"
+      "## 58. 建信官网超前标注未来净值日必须过滤到 T-1",
+      "## 59.",
+      "E297"
     ],
     "daily/nav_selfheal.py": [
       "E207",
@@ -2461,7 +2465,8 @@
       "E293Tests",
       "E294Tests",
       "E295Tests",
-      "E296bTests"
+      "E296bTests",
+      "E297Tests"
     ],
     "daily/manual_nav_overrides.json": [
       "E210 官方截图人工核实净值覆盖表",

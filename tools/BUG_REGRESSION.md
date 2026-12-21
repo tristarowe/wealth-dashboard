@@ -1668,3 +1668,19 @@
   - 防复发实测：模拟未来戳 c 场景，正则替换仍命中 6 个缓存戳标记（≥5），证明不再随 bump 失效。
   - 生产逻辑未改（无需改 bump_asset_stamp.py）。
 - **勿回退**：① 该测试不得再写死任何具体戳值（当前戳随每次 bump 变化），必须用 `20\d{6}[a-z]` 正则匹配；② `normalize_guard_stamps()` 的「骨架真值对齐」逻辑不得改回依赖当前戳；③ 回归 281 条不得减少。
+
+## E297（2026-12-21）：NLC165 旧点挡住 NLC164 回查 → 浦银 24 只漏抓新点并误判 needsReview
+
+- **用户诉求**：「需要现在修复」——复核结论已确认：needsReview 40 只中 24 只浦银属抓取 bug 可补（NLC164 实测 23 只到 12-18、天添利现金宝219号到 12-20），另 16 只（中邮 11/招银 2/民生 2/交银 1）NLC164 与官网仍 12-17 属源端未更新。
+- **根因**：
+  1. `daily/nav_gap_autofix.py` `find_source` 只在 `ecd_absent_in_main`（NLC165 主源整条缺失）时才走 `nlc164_fallback`；当 NLC165 展示列表**有该 ECD 但净值日停在旧点**（`by_ecd[ecd][0] <= cur`）时直接跳过 NLC164，只留下官网 adapter 的不确定备注 → 误判 NEEDS_REVIEW。
+  2. `daily/nav_holdings_t1.py` 预取循环 `if not ecd or ecd in nlc_by_ecd: continue`、`--all` 主循环 `if hit is None and ecd:` 同样「命中 NLC165 即不查 NLC164」。12-21 早轮 08:00 NLC165 停在 12-17（6160 只含浦银），NLC164 单产品接口（建行 APP 同源）随后已到 12-18 → 24 只浦银 12-18/12-20 新点全部漏抓。
+- **修复**：
+  1. `nav_gap_autofix.py` 新增 `ecd_stale_in_main = bool(ecd and by_ecd and ecd in by_ecd and by_ecd[ecd][0] <= cur)`，与 `ecd_absent_in_main` 一起走 `nlc164_fallback`；NLC164 取到更新点且通过校验立即采纳。stale-present 时若 NLC164 取到点但被量级/万份校验拒绝，保留 diag 进 NEEDS_REVIEW（不被抑制成 SOURCE_LAG）；若 NLC164 确认无更新（`NLC164无更新/无记录/无唯一源ECD/募集期1.0占位`）且无 NLC164/ECD 拦截 diag，返回 `(None, None, [])` 归 SOURCE_LAG，不再因官网 adapter 不确定备注误判 needsReview。`ecd_absent_in_main`（招银等主源无此产品）行为不变。
+  2. `nav_holdings_t1.py` 预取条件改为：库内已达 T-1 才跳过；`h165 and h165[0] > cur` 才跳过；否则（含命中但停在旧点）预取 NLC164。`--all` 主循环改为 `if ecd and cur < (t1 or "9999") and (hit is None or hit[0] <= cur):`，NLC164 取到比 NLC165 更新的点才替换 `hit/src`。
+- **验证**：
+  - 回归新增 `E297Tests` 5 条（stale 仍查 NLC164 并采纳 / stale+无更新归 sourceLag / NLC164 校验拒绝保留 diag / 预取与主循环源码断言 / 文档守卫同步），全量 281→286 全过；顺带把 `E288Tests` 写死旧快照的数据断言（p133 已被 E203 补到 12-18/71 点、p127 到 12-17）改为不回退断言，消除数据滚动导致的 1 条假红。
+  - 守卫 `version` a54→a55，protected 新增 E297 / E297Tests / NAV_RULES `## 59.` 标记。
+  - 用 NLC164 补齐 24 只浦银新点（23 只到 12-18，天添利现金宝219号到 12-20），推送 library.json + assets/library.js。
+  - 报告 `净值新鲜度自检报告_2026-12-21.html` 按补数后口径重生成。
+- **勿回退**：① `find_source` 不得只在 `ecd_absent_in_main` 时查 NLC164，必须同时覆盖 `ecd_stale_in_main`；② stale-present 下 NLC164 校验拒绝必须保留 diag，不得被末尾抑制逻辑误归 SOURCE_LAG；③ `nav_holdings_t1.py` 预取/主循环不得恢复「命中 NLC165 即跳过 NLC164」，必须按 `cur < T-1` 且 `hit[0] <= cur` 回查并取较新点；④ `ecd_absent_in_main`（主源无此产品）仍走 needsReview，不得放宽为 sourceLag；⑤ 回归 286 条、守卫 a55 不得减少。

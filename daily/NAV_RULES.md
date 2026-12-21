@@ -681,3 +681,13 @@ ecd_registry.json 唯一源注册表  >  reg_alias.json 别名  >  ccb_map.json 
 - **规则（勿回退）**：① 建信官网 chart 的净值日上限 = **T-1（北京时间今天-1）**，不是 today，更不是官网返回值本身——官网会超前标注未披露净值；② 过去的周末点（如 12-13 六 / 12-14 日）是真实披露，不能因为「周末」就过滤，只过滤 `date > T-1`；③ 写入端需两道防线：`chart_rows()` 入库前过滤 + `apply()` 合并后统一截断（覆盖 chart/NLC/库内残留）；④ 三数组 dates/nav/per10k 必须同步截断，latestDate/latestNav 同步修正；⑤ 回退检查须允许「未来日修正回 T-1」的自愈（future_fix），但拦截合法数据倒退。
 - **实现**：`daily/nav_official.py` 新增 `future_nav_cutoff()`（返回 T-1，独立可注入）；`chart_rows()` 与 `apply()` 均按其过滤；main 回退检查加 `future_fix` 放行条件。回归 `E296bTests` 5 条。
 
+## 59. NLC165 展示列表旧点不得挡住 NLC164 回查（E297，2026-12-21）
+
+- **事故**：12-21 早轮 08:00 NLC165 展示列表 6160 只含浦银但停在 12-17；NLC164 单产品接口（建行 APP 同源）随后已到 12-18（天添利现金宝219号到 12-20）。旧逻辑「NLC165 命中该 ECD 就跳过 NLC164」导致浦银 24 只漏抓 12-18/12-20 新点，并被误判 `needsReview`。
+- **规则（勿回退）**：
+  1. `daily/nav_gap_autofix.py` `find_source`：`ecd_stale_in_main = bool(ecd and by_ecd and ecd in by_ecd and by_ecd[ecd][0] <= cur)`，与 `ecd_absent_in_main` 一并走 `nlc164_fallback`；NLC164 取到更新点且校验通过立即采纳。
+  2. stale-present 时 NLC164 取到点但被量级/万份校验拒绝，必须保留 diag 进 NEEDS_REVIEW，不得被末尾「已核实无更新」抑制成 SOURCE_LAG。
+  3. NLC164 确认无更新（`NLC164无更新/无记录/无唯一源ECD/募集期1.0占位`）且无 NLC164/ECD 拦截 diag → 返回 `(None, None, [])` 归 SOURCE_LAG，不因官网 adapter 不确定备注误判 needsReview；`ecd_absent_in_main`（主源无此产品，如招银）仍走 needsReview。
+  4. `daily/nav_holdings_t1.py`：预取循环按「库内未达 T-1 且（NLC165 缺失或 `h165[0] <= cur`）」预取 NLC164；`--all` 主循环按 `cur < (t1 or "9999") and (hit is None or hit[0] <= cur)` 回查 NLC164，取到比 `hit` 更新的点才替换。
+- **实现与验证**：回归新增 `E297Tests` 5 条（281→286 全过）、守卫 a54→a55；NLC164 补齐 24 只浦银新点并推送 library.json + assets/library.js。
+

@@ -3032,15 +3032,18 @@ class E288Tests(unittest.TestCase):
         self.assertIn('"Z7000926002487": "5811226902"', src)
         lib = json.loads(self._read("daily/library.json"))
         by = {it.get("regCode"): it for it in lib.get("items", [])}
+        # E297（2026-12-21）：库内净值随后续 E203 自动查漏滚动前进（p133 已到 12-18/71 点），
+        # 数据断言不再写死旧快照日期/点数/来源标记，只校验不回退。
         p133 = by.get("Z7000926001562") or {}
-        self.assertEqual(p133.get("latestDate"), "2026-12-17")
-        self.assertEqual(p133.get("latestNav"), 1.0103)
-        self.assertEqual(len(p133.get("dates") or []), 70)
-        self.assertIn("E288", p133.get("source", ""))
+        self.assertGreaterEqual(p133.get("latestDate") or "", "2026-12-17")
+        self.assertGreaterEqual(p133.get("latestNav") or 0, 1.0103)
+        self.assertGreaterEqual(len(p133.get("dates") or []), 70)
+        self.assertTrue(p133.get("source"))
         p127 = by.get("Z7000926002487") or {}
-        self.assertEqual(p127.get("dates"), ["2026-12-16"])
+        self.assertEqual((p127.get("dates") or [])[:1], ["2026-12-16"])
+        self.assertIn("2026-12-17", p127.get("dates") or [])
         self.assertEqual(p127.get("latestNav"), 1.0)
-        self.assertIn("E288", p127.get("source", ""))
+        self.assertTrue(p127.get("source"))
         p12 = by.get("Z7001626001421") or {}
         self.assertEqual(p12.get("dates"), [])
 
@@ -3699,6 +3702,111 @@ class E296bTests(unittest.TestCase):
         src = self._read("daily/nav_official.py")
         self.assertIn("future_fix = old > t1 and x[\"latestDate\"] <= t1", src)
         self.assertIn("if not future_fix:", src)
+
+
+class E297Tests(unittest.TestCase):
+    """E297（2026-12-21）：NLC165 展示列表有该 ECD 但停在旧点，不得挡住 NLC164 回查。
+
+    12-21 早轮浦银 24 只：08:00 NLC165 停在 12-17、NLC164（建行 APP 同源）已到 12-18，
+    旧逻辑「命中 NLC165 就跳过 NLC164」把 24 只误判 needsReview 且漏抓新点。
+    """
+
+    @staticmethod
+    def _read(rel):
+        return (ROOT / rel).read_text(encoding="utf-8", errors="ignore")
+
+    def _state(self, by_ecd, site_note=""):
+        return {
+            "ecd_reg": {}, "alias": {}, "cmap": {}, "cash_nav": {},
+            "excluded": [], "bocom": {}, "psbc": {},
+            "by_name": {}, "by_ecd": by_ecd,
+            "ident_idx": {}, "loose_idx": {},
+            "cw_budget": 0, "cw_gap": 0, "cw_calls": 0,
+            "cw_blocked": 0, "cw_stop": False,
+            "cw_fetch": lambda reg: ([], {}),
+            "site_fetch": lambda x, cur, curnav: (None, site_note),
+        }
+
+    def test_stale_nlc165_still_queries_nlc164(self):
+        """主源有 ECD 但停在旧点 -> 仍查 NLC164 并采纳更新点。"""
+        ecd = "PY250126155000000"
+        st = self._state({ecd: ("2026-12-17", 1.0003)})
+        st["ecd_reg"]["Z7006926002518"] = ecd
+        calls = []
+
+        def fake_fb(product, reg, bindings=None, ecd=None, **kw):
+            calls.append(ecd)
+            return ("2026-12-18", 1.0004), "建行NLC164单价(066/005)"
+
+        old = nh.nlc164_fallback
+        nh.nlc164_fallback = fake_fb
+        self.addCleanup(lambda: setattr(nh, "nlc164_fallback", old))
+        x = {"name": "浦银理财月月鑫最短持有期215号理财产品", "short": "月月鑫215号"}
+        hit, src, diag = ng.find_source(x, "2026-12-17", 1.0003,
+                                        "Z7006926002518", st)
+        self.assertEqual(hit, ("2026-12-18", 1.0004))
+        self.assertIn("NLC164", src)
+        self.assertEqual(calls, [ecd])
+        self.assertEqual(diag, [])
+
+    def test_stale_main_and_nlc164_no_update_is_source_lag(self):
+        """主源停在旧点 + NLC164 回查也确认无更新 -> 归 SOURCE_LAG，不误报 needsReview。"""
+        ecd = "2601PX001A0000000"
+        st = self._state({ecd: ("2026-12-17", 1.0003)}, site_note="官网搜索未命中")
+        st["ecd_reg"]["Z7001926001636"] = ecd
+        old = nh.nlc164_fallback
+        nh.nlc164_fallback = lambda *a, **k: (None, "NLC164无更新")
+        self.addCleanup(lambda: setattr(nh, "nlc164_fallback", old))
+        x = {"name": "中邮理财惠农14天9号", "short": "惠农14天9号"}
+        hit, src, diag = ng.find_source(x, "2026-12-17", 1.0003,
+                                        "Z7001926001636", st)
+        self.assertIsNone(hit)
+        self.assertEqual(diag, [])
+
+    def test_stale_main_with_rejected_nlc164_keeps_diag(self):
+        """NLC164 取到更新点但被量级/万份校验拒绝 -> 保留 diag 进 NEEDS_REVIEW。"""
+        ecd = "PY250126155000000"
+        st = self._state({ecd: ("2026-12-17", 1.0003)})
+        st["ecd_reg"]["Z7006926002518"] = ecd
+        old = nh.nlc164_fallback
+        nh.nlc164_fallback = lambda *a, **k: (None, "量级异常1.2000 vs 1.0003")
+        self.addCleanup(lambda: setattr(nh, "nlc164_fallback", old))
+        x = {"name": "浦银理财月月鑫最短持有期215号理财产品", "short": "月月鑫215号"}
+        hit, src, diag = ng.find_source(x, "2026-12-17", 1.0003,
+                                        "Z7006926002518", st)
+        self.assertIsNone(hit)
+        self.assertTrue(any("NLC164" in str(d.get("src", "")) or
+                            "NLC164" in str(d.get("reject", "")) for d in diag))
+
+    def test_prefetch_does_not_skip_stale_nlc165(self):
+        """nav_holdings_t1：NLC165 命中但停在旧点时也必须预取并回查 NLC164。"""
+        src = self._read("daily/nav_holdings_t1.py")
+        self.assertIn("E297", src)
+        self.assertNotIn("if not ecd or ecd in nlc_by_ecd:", src)
+        self.assertIn("if h165 and h165[0] > cur:", src)
+        self.assertIn('if ecd and cur < (t1 or "9999") and (hit is None or hit[0] <= cur):', src)
+        self.assertIn("if fb and (hit is None or fb[0] > hit[0]):", src)
+
+    def test_docs_and_guard_synced_e297(self):
+        import json
+        g = json.loads(self._read("tools/code_guard_marks.json"))
+        self.assertRegex(g["version"], r"^2026-12-18a(5[5-9]|[6-9][0-9]|[1-9][0-9]{2,})$")
+        self.assertIn("E297", g["protected"]["daily/nav_gap_autofix.py"])
+        self.assertIn("E297", g["protected"]["daily/nav_holdings_t1.py"])
+        self.assertIn("E297", g["protected"]["daily/NAV_RULES.md"])
+        self.assertIn("## 59.", g["protected"]["daily/NAV_RULES.md"])
+        self.assertIn("E297Tests", g["protected"]["tools/test_nav_hardening.py"])
+        self.assertIn("## E297", self._read("tools/BUG_REGRESSION.md"))
+        rules = self._read("抓取规则.md")
+        self.assertIn("v2026-12-21.1", rules)
+        self.assertIn("E297", rules)
+        nav = self._read("daily/NAV_RULES.md")
+        self.assertIn("## 59.", nav)
+        self.assertIn("E297", nav)
+        hist = self._read("历史Bug汇总与分析.md")
+        self.assertIn("v2026-12-21.1", hist)
+        self.assertIn("E297", hist)
+        self.assertIn("286 条全过", hist)
 
 
 if __name__ == "__main__":
