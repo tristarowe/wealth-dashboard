@@ -182,6 +182,9 @@ def to_item(p, rows):
         "id": "L" + p["regCode"],
         "name": p.get("name") or "",
         "short": p.get("short") or p.get("name") or "",
+        # E302：公告标题携带持有期（如「…（90天最低持有）」「…（最低持有120天）」），
+        # 部分产品持有期只写在公告标题、全称没有——前端 termOf 需读它才能正确显示持有期。
+        "noticeTitle": p.get("noticeTitle") or p.get("title") or "",
         "org": issuer,
         "orgShort": p.get("orgShort") or _org_short(issuer),
         "regCode": p["regCode"],

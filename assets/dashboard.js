@@ -3288,14 +3288,19 @@
   var termCache = Object.create(null);
   function termOf(p) {
     var key = String((p && p.regCode) || '') ||
-      ('N|' + String((p && p.short) || '') + '|' + String((p && p.name) || ''));
+      ('N|' + String((p && p.short) || '') + '|' + String((p && p.name) || '') +
+       '|' + String((p && p.noticeTitle) || ''));  /* E302: noticeTitle 纳入 key，防同名不同公告标题串缓存 */
     if (Object.prototype.hasOwnProperty.call(termCache, key)) return termCache[key];
     return (termCache[key] = termOfRaw(p));
   }
   function termOfRaw(p) {
     var reg = String((p && p.regCode) || '');
     if (TERM_BY_REG[reg]) return TERM_BY_REG[reg];   /* E204 精确绑定优先（名称写法多变，regCode 最稳） */
-    var s = String((p.short || '') + (p.name || ''))
+    /* E302（2026-12-21）：持有期可能只写在公告标题（阳光金61号「（90天最低持有）」、
+       贝嘉双债添利「（最低持有120天）」），全称没有。E276/E301 已让排序与简称读 name+noticeTitle，
+       这里主表持有期列此前只读 short+name → 阳光金被「天天购」误判日开、贝嘉双债显示 —。
+       改为与后端 hold_period_days 同口径：name+noticeTitle，且明确天数优先于日开关键词。 */
+    var s = String((p.noticeTitle || '') + ' ' + (p.short || '') + ' ' + (p.name || ''))
       .replace(/一百八十/g, '180')
       .replace(/二十一/g, '21')
       .replace(/十四/g, '14')

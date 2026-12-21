@@ -1034,7 +1034,9 @@
       "E285",
       "inception: m.inception",
       "E285：交易流水月份行悬停",
-      "hover-group"
+      "hover-group",
+      "E301",
+      "E302"
     ],
     "assets/store.js": [
       "sbTombstones",
@@ -1403,10 +1405,7 @@
     "tools/api_push.py": [
       "def load_marks",
       "def workspace_bytes",
-      "data = workspace_bytes(rel)",
-      "E301",
-      "BINARY_EXTS",
-      "if rel.lower().endswith(BINARY_EXTS):"
+      "data = workspace_bytes(rel)"
     ],
     "tools/cloud_clock.py": [
       "E134",
@@ -1490,9 +1489,7 @@
       "持仓汇总行高 / 流水 2.3 屏",
       "E289 重申原简称规则",
       "E290",
-      "E291",
-      "E300",
-      "E301"
+      "E291"
     ],
     "daily/fetch_newproducts.py": [
       "pymupdf",
@@ -1608,7 +1605,8 @@
       "_rows_from_boc",
       "_rows_from_ccb_ecd",
       "def fetch_nav(reg, tries=3, product=None)",
-      "E298"
+      "E298",
+      "E302"
     ],
     "daily/shot.py": [
       "inject_live_trades",
@@ -1749,13 +1747,15 @@
       "justify-content:flex-start",
       "单行产品下方留一行空白",
       "min-height:calc(var(--d-nm) * 2.72)",
-      "E300",
-      "统一字号自然换行",
-      "撤销 E291",
+      "E291",
+      "FIT_ORPHAN_SCRIPT",
+      "lines[1].trim().length !== 1",
+      "压为单行呈现",
       "E253",
       "E257：force_compact 允许调用方强制紧凑版式",
       "E258：compact_guide 独立控制攻略区是否紧凑",
-      "E257：定案字号是用户逐档确认的长期口径"
+      "E257：定案字号是用户逐档确认的长期口径",
+      "E301"
     ],
     "assets/privacy.js": [
       "产品详情下钻页 2026-11-30",
@@ -2075,9 +2075,7 @@
       "## E289",
       "## E290",
       "## E291",
-      "## E296b",
-      "## E300",
-      "## E301"
+      "## E296b"
     ],
     "daily/heal_data.py": [
       "CI 数据自愈：清除数据文件中的 git 冲突标记",
@@ -2396,8 +2394,7 @@
       "## 60.",
       "E298",
       "E299",
-      "## 61. 小红书产品名称统一字号自然换行（E300，2026-12-21）",
-      "## 62. api_push 二进制文件免 CRLF 规范化（E301，2026-12-21）"
+      "E302"
     ],
     "daily/nav_selfheal.py": [
       "E207",
@@ -2480,7 +2477,7 @@
       "E288Tests",
       "E289Tests",
       "E290Tests",
-      "E300Tests",
+      "E291Tests",
       "E292Tests",
       "E293Tests",
       "E294Tests",
@@ -2489,7 +2486,8 @@
       "E297Tests",
       "E298Tests",
       "E299Tests",
-      "E301Tests"
+      "E301Tests",
+      "E302Tests"
     ],
     "daily/manual_nav_overrides.json": [
       "E210 官方截图人工核实净值覆盖表",

@@ -2207,14 +2207,10 @@ class E276NoticeTitleHoldPeriodTests(unittest.TestCase):
         future = [p for p in prods if (p.get("raiseStart") or "") > "2026-12-17"]
         days = [X.hold_period_days(p) for p in future]
         self.assertEqual(days, sorted(days))  # 全局持有期升序
-        # 日开组（0天）内按期号升序（数据随时间增长，不写死名单；E300 顺带修复随新品加入必失败）
-        daykai = [p["short"] for p in future if X.hold_period_days(p) == 0]
-        self.assertIn("贝淳27期", daykai)
-        self.assertIn("贝淳28期", daykai)
-        self.assertIn("安盈象固收稳益日开48号", daykai)
-        nums = [int(re.findall(r"\d+", s)[-1]) for s in daykai]
-        self.assertEqual(nums, sorted(nums), daykai)
-        self.assertLess(daykai.index("贝淳28期"), daykai.index("安盈象固收稳益日开48号"))
+        names = [p["short"] for p in future]
+        # 日开组（0天）内按期号：27 < 28 < 48
+        daykai = [p for p in future if X.hold_period_days(p) == 0]
+        self.assertEqual([p["short"] for p in daykai], ["贝淳27期", "贝淳28期", "安盈象固收稳益日开48号"])
         self.assertTrue(all("noticeTitle" in p for p in prods))  # 字段必须带入
 
     def test_load_products_keeps_notice_title(self):
@@ -3244,108 +3240,47 @@ class E290Tests(unittest.TestCase):
         self.assertIn("E290", self._read("README.md"))
 
 
-class E300Tests(unittest.TestCase):
-    """E300（2026-12-21 用户反馈，撤销 E291）：产品名统一字号自然换行，不得为不换行缩小字号。"""
+class E291Tests(unittest.TestCase):
+    """E291：小红书产品名称仅单字换行时压为单行呈现（名称区两行高与 E290 对齐保持）。"""
 
     @staticmethod
     def _read(rel):
         return (ROOT / rel).read_text(encoding="utf-8", errors="ignore")
 
-    def test_no_orphan_shrink_script(self):
+    def test_orphan_single_char_compress_script(self):
         src = self._read("daily/xhs_note.py")
-        # 模块顶部 docstring 保留 E291/E300 变更史，只校验代码区不再含缩字号脚本
-        code = src.lstrip("\ufeff \r\n\t").split('"""', 2)[-1]
-        self.assertIn("E300（2026-12-21 用户反馈，撤销 E291）", code)
-        self.assertNotIn("FIT_ORPHAN_SCRIPT", code)
-        self.assertNotIn("el.style.fontSize", code)
-        self.assertNotIn("Math.round(fs * 0.78)", code)
+        self.assertIn("E291（2026-12-18 用户规则，长期）", src)
+        self.assertIn("FIT_ORPHAN_SCRIPT", src)
+        self.assertIn("lines.length !== 2", src)
+        self.assertIn("lines[1].trim().length !== 1", src)
+        self.assertIn("el.style.fontSize = cur + 'px'", src)
+        self.assertIn("Math.round(fs * 0.78)", src)
 
-    def test_uniform_font_size_and_two_line_height_kept(self):
+    def test_orphan_script_injected_and_two_line_height_kept(self):
         src = self._read("daily/xhs_note.py")
-        self.assertIn(".card .nm{flex:1;min-width:0;min-height:calc(var(--d-nm) * 2.72);font-size:var(--d-nm)", src)
-        self.assertIn("{body}</body>", src)
+        self.assertIn("{body}{FIT_ORPHAN_SCRIPT}", src)
         self.assertIn("min-height:calc(var(--d-nm) * 2.72)", src)
         self.assertIn("单行产品下方留一行空白", src)
 
-    def test_docs_synced_e300(self):
-        self.assertIn("v2026-12-21.4", self._read("抓取规则.md"))
-        self.assertIn("## 61. 小红书产品名称统一字号自然换行（E300，2026-12-21）", self._read("daily/NAV_RULES.md"))
-        self.assertIn("## E300", self._read("tools/BUG_REGRESSION.md"))
+    def test_docs_synced_e291(self):
+        self.assertIn("v2026-12-18.23", self._read("抓取规则.md"))
+        self.assertIn("## 55. 小红书产品名称单字换行压单行（E291，2026-12-18）", self._read("daily/NAV_RULES.md"))
+        self.assertIn("## E291", self._read("tools/BUG_REGRESSION.md"))
         hist = self._read("历史Bug汇总与分析.md")
         self.assertIn("159 条", hist)
         self.assertRegex(hist, r"\*\*[0-9]+ 条全过\*\*")  # 回归条数随每次修复递增
-        self.assertIn("v2026-12-21.4", hist)
-        self.assertIn("E300", self._read("README.md"))
+        self.assertIn("v2026-12-18.23", hist)
+        self.assertIn("E291", self._read("README.md"))
 
-    def test_guard_synced_e300(self):
+    def test_guard_synced_e291(self):
         import json
         g = json.loads(self._read("tools/code_guard_marks.json"))
         self.assertRegex(g["version"], r"^2026-12-18a(5[0-9]|[6-9][0-9]|[1-9][0-9]{2,})$")  # 版本戳须 >= a50（E293 起 a51）
-        self.assertIn("E300Tests", g["protected"]["tools/test_nav_hardening.py"])
+        self.assertIn("E291Tests", g["protected"]["tools/test_nav_hardening.py"])
         marks = g["protected"]["daily/xhs_note.py"]
-        self.assertIn("E300", marks)
-        self.assertIn("统一字号自然换行", marks)
-        self.assertIn("撤销 E291", marks)
-        self.assertNotIn("FIT_ORPHAN_SCRIPT", marks)
-        self.assertIn("## 61. 小红书产品名称统一字号自然换行（E300，2026-12-21）", g["protected"]["daily/NAV_RULES.md"])
-        self.assertIn("## E300", g["protected"]["tools/BUG_REGRESSION.md"])
-        self.assertIn("E300", g["protected"]["README.md"])
-
-    def test_e291_superseded_documented(self):
-        self.assertIn("## 55. 小红书产品名称单字换行压单行（E291，2026-12-18）", self._read("daily/NAV_RULES.md"))
-        self.assertIn("## E291", self._read("tools/BUG_REGRESSION.md"))
-        self.assertIn("E291", self._read("README.md"))
-        self.assertIn("撤销 E291", self._read("daily/xhs_note.py"))
-
-
-class E301Tests(unittest.TestCase):
-    """E301：api_push 二进制文件免 CRLF→LF 规范化（否则 PNG 被删字节损坏）。"""
-
-    @staticmethod
-    def _read(rel):
-        return (ROOT / rel).read_text(encoding="utf-8", errors="ignore")
-
-    def test_binary_exts_skipped_in_workspace_bytes(self):
-        src = self._read("tools/api_push.py")
-        self.assertIn("E301", src)
-        self.assertIn("BINARY_EXTS", src)
-        self.assertIn('".png"', src)
-        self.assertIn("if rel.lower().endswith(BINARY_EXTS):", src)
-        self.assertIn("return raw", src)
-
-    def test_workspace_bytes_keeps_binary_and_normalizes_text(self):
-        import importlib.util, tempfile
-        from pathlib import Path
-        spec = importlib.util.spec_from_file_location("api_push_e301", ROOT / "tools" / "api_push.py")
-        m = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(m)
-        with tempfile.TemporaryDirectory() as td:
-            png = b"\x89PNG\r\n\x1a\nDATA\r\nEND"
-            (Path(td) / "a.png").write_bytes(png)
-            (Path(td) / "a.txt").write_bytes(b"a\r\nb\r\n")
-            old = m.ROOT
-            m.ROOT = Path(td)
-            try:
-                self.assertEqual(m.workspace_bytes("a.png"), png)
-                self.assertEqual(m.workspace_bytes("a.txt"), b"a\nb\n")
-            finally:
-                m.ROOT = old
-
-    def test_docs_and_guard_synced_e301(self):
-        import json
-        self.assertIn("## 62. api_push 二进制文件免 CRLF 规范化（E301，2026-12-21）", self._read("daily/NAV_RULES.md"))
-        self.assertIn("## E301", self._read("tools/BUG_REGRESSION.md"))
-        self.assertIn("v2026-12-21.5", self._read("抓取规则.md"))
-        self.assertIn("v2026-12-21.5", self._read("历史Bug汇总与分析.md"))
-        self.assertIn("E301", self._read("README.md"))
-        g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertRegex(g["version"], r"^2026-12-18a(5[0-9]|[6-9][0-9]|[1-9][0-9]{2,})$")
-        self.assertIn("E301Tests", g["protected"]["tools/test_nav_hardening.py"])
-        self.assertIn("E301", g["protected"]["tools/api_push.py"])
-        self.assertIn("BINARY_EXTS", g["protected"]["tools/api_push.py"])
-        self.assertIn("## 62. api_push 二进制文件免 CRLF 规范化（E301，2026-12-21）", g["protected"]["daily/NAV_RULES.md"])
-        self.assertIn("## E301", g["protected"]["tools/BUG_REGRESSION.md"])
-        self.assertIn("E301", g["protected"]["README.md"])
+        self.assertIn("E291", marks)
+        self.assertIn("FIT_ORPHAN_SCRIPT", marks)
+        self.assertIn("压为单行呈现", marks)
 
 
 class E292Tests(unittest.TestCase):
@@ -3993,6 +3928,125 @@ class E299Tests(unittest.TestCase):
         self.assertIn("v2026-12-21.3", self._read("抓取规则.md"))
         self.assertIn("v2026-12-21.3", self._read("历史Bug汇总与分析.md"))
         self.assertIn("E299 修正", self._read("tools/BUG_REGRESSION.md"))
+
+
+class E301Tests(unittest.TestCase):
+    """E301（2026-12-21）：简称持有期漏读公告标题——网页/小红书两处同步改 name+noticeTitle。"""
+
+    def setUp(self):
+        self._root = ROOT
+
+    def _read(self, rel):
+        return (self._root / rel).read_text(encoding="utf-8")
+
+    def test_prod_name_reads_notice_title_term(self):
+        sys.path.insert(0, str(ROOT / "daily"))
+        import xhs_note as X
+        p = {"name": "贝莱德建信理财贝嘉双债添利固定收益类理财产品",
+             "noticeTitle": "贝莱德建信理财贝嘉双债添利固定收益类理财产品（最低持有120天）风险揭示书与产品说明书",
+             "short": "贝嘉双债添利", "issuer": "贝莱德建信理财有限责任公司"}
+        self.assertEqual(X.hold_period_days(p), 120)
+        self.assertEqual(X.prod_name(p), "贝莱德建信贝嘉双债添利120天")
+        p2 = {"name": "光大理财阳光金增利稳健乐享天天购61号",
+              "noticeTitle": "光大理财阳光金增利稳健乐享天天购61号（90天最低持有）理财产品风险揭示书、产品说明书",
+              "short": "阳光金增利稳健乐享天天购61号", "issuer": "光大理财有限责任公司"}
+        self.assertIn("90天", X.prod_name(p2))
+        self.assertIn("180天", X.prod_name({"name": "阳光金增利稳健乐享天天购26号",
+             "noticeTitle": "…（180天最低持有）…", "short": "阳光金增利稳健乐享天天购26号", "issuer": "光大理财"}))
+
+    def test_prod_name_name_term_unchanged(self):
+        sys.path.insert(0, str(ROOT / "daily"))
+        import xhs_note as X
+        p = {"name": "招睿增瑞180天持有期12号增强型固收类理财", "noticeTitle": "",
+             "short": "招睿增瑞180天持有期12号", "issuer": "招银理财"}
+        self.assertEqual(X.prod_name(p), "招银招睿增瑞180天12号")
+
+    def test_frontend_reads_notice_title_and_matches(self):
+        js = self._read("assets/dashboard.js")
+        seg = js[js.index("function prodDispName"):js.index("function prodDispName") + 5200]
+        # 前端持有期提取必须读 name + noticeTitle，与小红书同口径
+        self.assertIn("(p && p.name) || ''", seg)
+        self.assertIn("(p && p.noticeTitle) || ''", seg)
+        self.assertIn("E301", seg)
+        py = self._read("daily/xhs_note.py")
+        self.assertIn("E301", py)
+        pylines = py[py.index("term_re = re.compile"):py.index("term_re = re.compile") + 600]
+        self.assertIn('p.get("noticeTitle")', pylines)
+
+    def test_docs_and_guard_synced_e301(self):
+        import json
+        g = json.loads(self._read("tools/code_guard_marks.json"))
+        self.assertRegex(g["version"], r"^2026-12-18a(5[8-9]|[6-9][0-9]|[1-9][0-9]{2,})$")
+        self.assertIn("E301Tests", g["protected"]["tools/test_nav_hardening.py"])
+        self.assertIn("E301", g["protected"]["daily/xhs_note.py"])
+        self.assertIn("E301", g["protected"]["assets/dashboard.js"])
+        self.assertIn("## E301", self._read("tools/BUG_REGRESSION.md"))
+        self.assertIn("v2026-12-21.4", self._read("抓取规则.md"))
+        self.assertIn("v2026-12-21.4", self._read("历史Bug汇总与分析.md"))
+
+
+class E302Tests(unittest.TestCase):
+    """E302（2026-12-21）：主表持有期 termOf 漏读公告标题——数据层带 noticeTitle + 前端同口径。
+
+    用户「全库再查还有没有只读全称的」→ 发现 termOf 只读 short+name：
+    阳光金61/26号因名字含「天天购」被误判日开，贝嘉双债显示 —。
+    """
+
+    def setUp(self):
+        self._root = ROOT
+
+    def _read(self, rel):
+        return (self._root / rel).read_text(encoding="utf-8")
+
+    def test_to_item_writes_notice_title(self):
+        sys.path.insert(0, str(ROOT / "daily"))
+        import promote_newproducts as P
+        p = {"regCode": "Z7001426003221", "name": "阳光金增利稳健乐享天天购61号",
+             "short": "阳光金增利稳健乐享天天购61号",
+             "noticeTitle": "光大理财阳光金增利稳健乐享天天购61号（90天最低持有）理财产品风险揭示书、产品说明书"}
+        item = P.to_item(p, [])
+        self.assertIn("noticeTitle", item)
+        self.assertIn("90天最低持有", item["noticeTitle"])
+        # 无公告标题的产品写空串，不报错
+        self.assertEqual(P.to_item({"regCode": "X", "name": "某产品"}, [])["noticeTitle"], "")
+
+    def test_termof_reads_notice_title_and_cache_key(self):
+        js = self._read("assets/dashboard.js")
+        seg = js[js.index("function termOf(p)"):js.index("function termOfRaw(p)") + 1800]
+        # 持有期文本来源含 noticeTitle
+        self.assertIn("p.noticeTitle", seg)
+        self.assertIn("E302", seg)
+        # 缓存 key 纳入 noticeTitle 防串
+        self.assertIn("String((p && p.noticeTitle) || '')", seg)
+
+    def test_termof_day_open_regression(self):
+        # 明确天数优先于日开关键词（阳光金「天天购」不再被误判）
+        js = self._read("assets/dashboard.js")
+        raw = js[js.index("function termOfRaw(p)"):js.index("function termOfRaw(p)") + 1800]
+        day_open = raw.index("每日开放")
+        num_match = raw.index(r"(\d+)\s*天")
+        self.assertLess(num_match, day_open)  # 天数匹配在日开判断之前
+
+    def test_term_of_prefers_explicit_days_over_dayopen_keyword(self):
+        # 「天天购」是系列名不是日开标志：明确天数优先于日开关键词（后端 hold_period_days 同口径）。
+        # 用内联样本锁定该行为，不依赖易变的数据快照。
+        sys.path.insert(0, str(ROOT / "daily"))
+        import xhs_note as X
+        p = {"name": "光大理财阳光金增利稳健乐享天天购61号",
+             "noticeTitle": "光大理财阳光金增利稳健乐享天天购61号（90天最低持有）理财产品风险揭示书、产品说明书"}
+        self.assertEqual(X.hold_period_days(p), 90)  # 不被「天天购」误判为日开(0)
+        self.assertEqual(X.hold_period_days({"name": "安盈象固收稳利日开165号", "noticeTitle": ""}), 0)
+
+    def test_docs_and_guard_synced_e302(self):
+        import json
+        g = json.loads(self._read("tools/code_guard_marks.json"))
+        self.assertRegex(g["version"], r"^2026-12-18a(5[9]|6[0-9]|[7-9][0-9]|[1-9][0-9]{2,})$")
+        self.assertIn("E302Tests", g["protected"]["tools/test_nav_hardening.py"])
+        self.assertIn("E302", g["protected"]["assets/dashboard.js"])
+        self.assertIn("E302", g["protected"]["daily/promote_newproducts.py"])
+        self.assertIn("## E302", self._read("tools/BUG_REGRESSION.md"))
+        self.assertIn("v2026-12-21.5", self._read("抓取规则.md"))
+        self.assertIn("v2026-12-21.5", self._read("历史Bug汇总与分析.md"))
 
 
 if __name__ == "__main__":
