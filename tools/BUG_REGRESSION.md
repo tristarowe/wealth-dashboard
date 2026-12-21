@@ -1710,3 +1710,27 @@
 - **修复**：① 数据层 `promote_newproducts.to_item()` 写 noticeTitle 进 library 条目（新入库产品自带）；② 存量 library.js/library.json 从 newproducts 源回填 4 条公告标题；③ `termOfRaw` 文本来源改 name+noticeTitle，**明确天数匹配置于日开判断之前**（与后端 hold_period_days 同口径），修「天天购」误判；④ `termOf` 缓存 key 纳入 noticeTitle 防同名串缓存。
 - **回归**：新增 E302Tests 5 条（299→304）；守卫 a58→a59；文档版本戳 v2026-12-21.5。node 实测三只产品 termOf 输出 120/90/180 天、日开/普通持有期无回归。
 - **勿回退**：① 持有期提取必须读 name+noticeTitle（排序/简称/主表三处口径一致）；② 明确天数优先于日开关键词，「天天购」是系列名不是日开标志；③ 数据层 to_item 必须写 noticeTitle；④ 缓存 key 必须含 noticeTitle。
+
+## E300（2026-12-21）：撤销 E291 压单行缩字号，小红书产品名称统一字号自然换行
+
+- **用户反馈**：「小红书最新推送的图片，为什么要牺牲字体大小不换行啊？现在看有些字体大有些字体小，请调整」。E291 的 `FIT_ORPHAN_SCRIPT` 只对「第 2 行仅 1 字」的产品名缩字号压单行，导致 12-21 推送图里 `招银招睿丰和7天15号` 33→30px、`贝莱德建信贝淳29期` 33→32px，与其余卡片 33px 不一致。
+- **修复（`daily/xhs_note.py`）**：删除 `FIT_ORPHAN_SCRIPT` 及其注入，`render_html_page()` 返回 `<body>{body}</body>`；所有 `.card .nm` 统一 `font-size:var(--d-nm)`，允许自然换行（含孤字换行）；E290 名称区两行高 `min-height:calc(var(--d-nm) * 2.72)` 与顶对齐保持。
+- **验证**：Playwright 实测 12-21 泳道图（3 列，基准 33px）修复前 30/32/33px 三种字号 → 修复后 5 张卡片全部 33px、无 inline 字号；重新生成 `snapshots/xhs/xhs-20261221-01.png`（含 `-w` 唯一图链同名覆盖）并更新 `daily/xhs_note.md` / `xhs_note_meta.json`。回归新增 `E300Tests` 5 条（替换 E291Tests 4 条）；守卫 a57→a58。
+- **勿回退**：不得重新引入任何按名称长度/换行情况缩小字号的脚本或样式；不得删除名称区两行高；E291 历史条目保留但行为已撤销；回归 `E300Tests` 5 条与守卫标记不得减少。
+
+## E301（2026-12-21）：api_push 二进制文件免 CRLF→LF 规范化，防 PNG 被删字节损坏
+
+- **事故**：E300 重出图后 `tools/api_push.py` 推送 `snapshots/xhs/xhs-20261221-01.png`（含 `-w` 唯一图链同名覆盖），`workspace_bytes()` 对所有文件无条件 `replace(b"\r\n", b"\n")`；PNG 压缩流恰好含 3 处 `0D 0A` 字节对被删（208215→208212 字节），远端图片损坏（PIL `UnidentifiedImageError`）。
+- **修复（`tools/api_push.py`）**：新增 `BINARY_EXTS = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".pdf", ".zip")`；`workspace_bytes()` 对二进制扩展名原样返回字节，文本文件仍规范化 CRLF→LF（E215 保持）。
+- **验证**：`E301ApiPushTests` 3 条（源码分支 + 临时目录实测 .png 保留 `\r\n`、.txt 转 LF + 文档/守卫同步）；重推后远端 PNG 字节 = 本地 208215 字节（逐字节一致、PIL 可读）。
+- **勿回退**：`workspace_bytes` 不得对 BINARY_EXTS 做任何换行/编码改写；新增二进制扩展名须同步加入 BINARY_EXTS；`E301ApiPushTests` 3 条与守卫标记不得减少。
+
+## E303（2026-12-21）：E302 提交覆盖回退 E300/E301 文档守卫回归 + xhs_note.py 恢复 E301 简称修复并重新出图
+
+- **事故**：E302 提交（2a7bdae）基于旧工作区覆盖回退了 E300（小红书统一字号）与 E301（api_push 二进制免规范化）的文档/守卫/回归条目；同时 E300 提交（440da2c）基于旧文件覆盖回退了 E301 简称修复（`daily/xhs_note.py` `prod_name()` 只读 `name` 未读 `noticeTitle`）→ 12-21 推送图「贝莱德建信贝嘉双债添利」缺「120天」，用户反馈「产品名称有变更，请重新出图」。
+- **修复**：① `daily/xhs_note.py` `prod_name()` 恢复 `full = name + " " + noticeTitle`（E301 同口径）；② 合并保留 E301（简称）/E302（termOf）条目，并恢复 E300/E301（api_push）文档、守卫标记（a59→a60）与回归类（`E300Tests`、`E301ApiPushTests`）；③ 重新生成 12-21 小红书图并推送。
+- **勿回退**：E300/E301/E302 三组条目必须同时存在；`prod_name()` 必须读 `name + noticeTitle`；推送前先拉取远端最新避免旧工作区覆盖。
+
+## E302 复核备注（2026-12-21）
+
+- E302 的 `daily/promote_newproducts.py` `to_item()` 写 `noticeTitle` 已在本地合并保留；`daily/xhs_note.py` 的 E301 简称修复已恢复（见 E303）。

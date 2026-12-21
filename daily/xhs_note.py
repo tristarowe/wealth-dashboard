@@ -251,7 +251,10 @@ def prod_name(p):
     # ② 全称数字写法原样保留（阿拉伯/中文/大写数字不互转，七天不写7天、十四天不写14天）；
     # ③ 简称已有持有期时也按全称原文与顺序校正；简称无持有期时补一次；其余品类清洗规则不变。
     term_re = re.compile(r"[0-9零一二三四五六七八九十百千万壹贰叁肆伍陆柒捌玖拾佰仟]+\s*天")
-    full = str(p.get("name") or "")
+    # E301（2026-12-21 用户反馈）：持有期可能只写在公告标题（如贝嘉双债添利 noticeTitle="…（最低持有120天）…"、
+    # name 无持有期）。E276 已让排序 hold_period_days 读 name+noticeTitle，但简称这里只读 name 导致
+    # 持有期漏补。改为与排序同口径：name + noticeTitle 合并提取，网页 prodDispName 同步改。
+    full = str(p.get("name") or "") + " " + str(p.get("noticeTitle") or "")
     m = re.search(r"(?:最短持有|最低持有)?\s*([0-9零一二三四五六七八九十百千万壹贰叁肆伍陆柒捌玖拾佰仟]+\s*天)\s*(?:持有期|最低持有|持有)?", full)
     term_text = re.sub(r"\s+", "", m.group(1)) if m else ""
     if term_text:

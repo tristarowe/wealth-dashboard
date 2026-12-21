@@ -711,3 +711,15 @@ ecd_registry.json 唯一源注册表  >  reg_alias.json 别名  >  ccb_map.json 
 - **根因**：全库 4 处持有期逻辑，排序 `hold_period_days()`（§57/E276）与简称 `prod_name()`/`prodDispName()`（§61/E301）已读 `name + noticeTitle`，唯独前端产品库主表持有期 `termOf()`（`assets/dashboard.js`）只读 `short + name`。持有期只写在公告标题的产品：阳光金天天购61/26号因 name 含「天天购」被日开关键词误判成日开（应 90/180 天）、贝嘉双债添利显示 —（应 120 天）。影响主表持有期列、持有期筛选/排序、详情页标签。且产品库 `library.js` 不带 noticeTitle 字段，前端想读也读不到。
 - **修复**：① 数据层 `promote_newproducts.to_item()` 写 `noticeTitle` 进 library 条目（新入库产品自带）；存量 library.js/library.json 从 newproducts 源回填公告标题。② `termOfRaw()` 文本来源改 `noticeTitle + short + name`，且**明确天数匹配置于日开判断之前**（与后端 `hold_period_days` 同口径）——「天天购」是系列名不是日开标志。③ `termOf()` 缓存 key 纳入 noticeTitle 防同名不同公告标题串缓存。
 - **勿回退**：① 持有期提取三处（排序/简称/主表）必须统一读 name+noticeTitle；② 明确天数优先于日开关键词；③ 数据层 to_item 必须写 noticeTitle；④ 缓存 key 必须含 noticeTitle；⑤ 存量回填基于远端最新数据、不推本地旧 library 覆盖 CI 净值更新。
+
+## 63. 小红书产品名称统一字号自然换行（E300，2026-12-21）
+
+- **用户反馈**：「为什么要牺牲字体大小不换行啊？现在看有些字体大有些字体小」。E291 的 `FIT_ORPHAN_SCRIPT` 对「第 2 行仅 1 字」的产品名逐 1px 缩字号压单行（下限 0.78 倍），导致同图内部分卡片 33px、部分 30~32px，字号大小不一。
+- **规则（勿回退）**：① 撤销 E291——删除 `FIT_ORPHAN_SCRIPT` 及其注入，`render_html_page()` 返回 `<body>{body}</body>`；② 所有 `.card .nm` 一律使用统一字号 `var(--d-nm)`，允许自然换行（含单字换行），不得用任何脚本/样式按名称长度或换行情况缩小字号；③ E290 名称区两行高 `min-height:calc(var(--d-nm) * 2.72)` 与顶对齐保持（单行产品下方仍留一行空白），跨列对齐不受影响。
+- **验证**：2026-12-21 泳道图（3 列 scale=1.81，基准字号 33px）Playwright 实测——修复前 `招银招睿丰和7天15号` 33→30px、`贝莱德建信贝淳29期` 33→32px；修复后 5 张卡片 `.nm` 计算字号全部 33px（0 个 inline 字号），`招银招睿丰和7天15号` 自然换行 2 行；重新出图 `snapshots/xhs/xhs-20261221-01.png`。
+
+## 64. api_push 二进制文件免 CRLF 规范化（E301，2026-12-21）
+
+- **事故**：E300 重出图后用 `tools/api_push.py` 推送 `snapshots/xhs/xhs-20261221-01.png`，`workspace_bytes()` 对所有文件无条件 `replace(b"\r\n", b"\n")`；PNG 压缩流恰有 3 处 `0D 0A` 字节对被删 → 远端 208215→208212 字节，图片损坏（PIL 报 `UnidentifiedImageError`），`-w` 唯一图链同名覆盖文件同样损坏。
+- **规则（勿回退）**：`tools/api_push.py` 增加 `BINARY_EXTS = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".pdf", ".zip")`；`workspace_bytes()` 对 `rel.lower().endswith(BINARY_EXTS)` 原样返回字节，不做 CRLF→LF；文本文件仍规范化 CRLF→LF（E215 保持）。
+- **验证**：`E301ApiPushTests` 3 条（源码含 BINARY_EXTS 分支；临时目录 .png 含 `\r\n` 原样返回、.txt 仍转 LF）；重推新图后远端字节与本地 208215 字节逐字节一致、PIL 可读；回归 296→299、守卫 a58→a59。
