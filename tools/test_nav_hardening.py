@@ -4724,8 +4724,8 @@ class E309Tests(unittest.TestCase):
         self.assertIn("先按发行机构", br)
         self.assertIn("持有期升序", br)
         hb = (ROOT / "历史Bug汇总与分析.md").read_text(encoding="utf-8")
-        self.assertIn("177 条", hb)
-        self.assertIn("354 条全过", hb)
+        self.assertIn("178 条", hb)
+        self.assertIn("359 条全过", hb)
 
 
 class E310Tests(unittest.TestCase):
@@ -4796,8 +4796,8 @@ class E310Tests(unittest.TestCase):
         self.assertIn("v2026-12-21.14", self._read("历史Bug汇总与分析.md"))
         self.assertIn("E310", self._read("README.md"))
         hb = self._read("历史Bug汇总与分析.md")
-        self.assertIn("177 条", hb)
-        self.assertIn("354 条全过", hb)
+        self.assertIn("178 条", hb)
+        self.assertIn("359 条全过", hb)
 
 
 class E311Tests(unittest.TestCase):
@@ -4929,6 +4929,64 @@ class E312Tests(unittest.TestCase):
         self.assertIn("## E312", self._read("tools/BUG_REGRESSION.md"))
         self.assertIn("v2026-12-21.15", self._read("抓取规则.md"))
         self.assertIn("v2026-12-21.15", self._read("历史Bug汇总与分析.md"))
+
+
+class E313Tests(unittest.TestCase):
+    """E313（2026-12-21，用户规则）：9 点前只推当日新品；标题按【今日9点】/【未来一周】。"""
+
+    def _read(self, rel):
+        return (ROOT / rel).read_text(encoding="utf-8")
+
+    def test_title_templates(self):
+        sys.path.insert(0, str(ROOT / "daily"))
+        import xhs_note as xn
+        self.assertEqual(xn.xhs_title("2026-12-21", 7, before9=True),
+                         "12.21建行理财【今日9点】新品速览|7只预售")
+        self.assertEqual(xn.xhs_title("2026-12-21", 8, before9=False),
+                         "12.21建行理财【未来一周】新品速览|8只预售")
+
+    def test_only_today_products_filter(self):
+        sys.path.insert(0, str(ROOT / "daily"))
+        import xhs_note as xn
+        ps = [{"raiseStart": "2026-12-21", "short": "A"},
+              {"raiseStart": "2026-12-22", "short": "B"},
+              {"raiseStart": "2026-12-21", "short": "C"},
+              {"raiseStart": "2026-12-25", "short": "D"}]
+        got = xn.only_today_products(ps, "2026-12-21")
+        self.assertEqual([p["short"] for p in got], ["A", "C"])
+
+    def test_compose_note_uses_mode_title(self):
+        sys.path.insert(0, str(ROOT / "daily"))
+        import xhs_note as xn
+        t1, b1 = xn.compose_note([], [], "2026-12-21", before9=True)
+        self.assertEqual(t1, "12.21建行理财【今日9点】新品速览|0只预售")
+        self.assertIn("# " + t1, b1)
+        t2, _ = xn.compose_note([], [], "2026-12-21", before9=False)
+        self.assertEqual(t2, "12.21建行理财【未来一周】新品速览|0只预售")
+
+    def test_morning_branch_and_legacy_tokens(self):
+        xs = self._read("daily/xhs_note.py")
+        main = xs[xs.index("def main("):]
+        for token in ("E313", "before9 = (not args.drop_today) and base_date == today_str() and now_bj.hour < 9",
+                      "today_items = only_today_products(products, base_date)",
+                      "products = today_items",
+                      "compose_note(products, urls, base_date, before9=before9)",
+                      "keep_today = args.keep_today or (base_date == today_str() and now_bj.hour < 9)",
+                      "if args.drop_today:", "keep_today = False"):
+            self.assertIn(token, main, "E313 缺：%s" % token)
+        fn = xs[xs.index("def xhs_title("):xs.index("def only_today_products(")]
+        self.assertNotIn("一周新品速览", fn)
+        self.assertIn("【今日9点】", fn)
+        self.assertIn("【未来一周】", fn)
+
+    def test_guard_and_docs_synced_e313(self):
+        g = json.loads(self._read("tools/code_guard_marks.json"))
+        self.assertRegex(g["version"], r"^2026-12-18a(6[9]|[7-9][0-9]|[1-9][0-9]{2,})$")
+        self.assertIn("E313", g["protected"]["daily/xhs_note.py"])
+        self.assertIn("E313Tests", g["protected"]["tools/test_nav_hardening.py"])
+        self.assertIn("## E313", self._read("tools/BUG_REGRESSION.md"))
+        self.assertIn("v2026-12-21.17", self._read("抓取规则.md"))
+        self.assertIn("v2026-12-21.17", self._read("历史Bug汇总与分析.md"))
 
 
 if __name__ == "__main__":

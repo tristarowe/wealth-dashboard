@@ -1800,3 +1800,12 @@
 - **修复**：`daily/fetch_newproducts.py`：`_RETRYABLE` 增加 `PDF 下载为空`；pending 并入循环逐条 try/except，坏条目打印后清理跳过，不中断整轮；二次仍失败写回时把 `times` 安全转 int。
 - **验证**：`E312Tests` 4 条；回归 350→354；守卫 a68。
 - **勿回退**：pending 单条损坏不得炸整轮；`PDF 下载为空` 必须可重试；E307 控制流标记（`meta.get("times", 0) >= MAX_RETRY_TIMES`、`age_days > RETRY_MAX_AGE_DAYS`、`"times": meta.get("times", 0) + 1`）不得改掉。
+
+## E313（2026-12-21，用户规则）：9 点前只推当日新品；小红书标题按【今日9点】/【未来一周】
+
+- **需求**：9 点前新品推送图片和文案只保留当日新品，其他未来日期新品剔除；小红书标题模板改为：
+  - 9 点前：`12.21建行理财【今日9点】新品速览|7只预售`
+  - 9 点后：`12.21建行理财【未来一周】新品速览|8只预售`
+- **修复**：`daily/xhs_note.py` 新增 `xhs_title()`、`only_today_products()`；main 判定 `before9 = (not args.drop_today) and base_date == today_str() and now_bj.hour < 9`，为真时 `products = only_today_products(products, base_date)`（仅 `raiseStart == 当日`），无当日新品则直接跳过不推送；`compose_note(..., before9=before9)` 用新标题。9 点后哨兵（`--drop-today`）仍只推未来日期新品，标题自动为【未来一周】。
+- **验证**：`E313Tests` 5 条；回归 354→359；守卫 a68→a69。
+- **勿回退**：9 点前不得再带未来日期泳道/文案；标题分隔符为 `|`；E253/E272 的 `--drop-today` 与 9 点阈值标记不得改掉。

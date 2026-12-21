@@ -749,11 +749,22 @@ def shoot(pages_html, out_dir, date_compact):
     return made
 
 
-def compose_note(products, image_urls, base_date):
-    # E206：标题日期由「12月14日」改「12.14」点号格式（与图片泳道 lane_day_label 一致）
+def xhs_title(base_date, count, before9=False):
+    """E313（2026-12-21，用户规则）：9 点前标题【今日9点】（只推当日新品），9 点后标题【未来一周】。"""
     date_cn = datetime.strptime(base_date, "%Y-%m-%d").strftime("%m.%d")
-    # E177：标题改「建行理财一周新品速览」（覆盖一周窗口内的预售新品，不是单日）
-    title = f"{date_cn}建行理财一周新品速览｜{len(products)}只预售"
+    tag = "【今日9点】" if before9 else "【未来一周】"
+    return f"{date_cn}建行理财{tag}新品速览|{count}只预售"
+
+
+def only_today_products(products, base_date):
+    """E313：9 点前只保留当日募集起始的新品，未来日期新品剔除（图片和文案同步）。"""
+    return [p for p in products if (p.get("raiseStart") or "") == base_date]
+
+
+def compose_note(products, image_urls, base_date, before9=False):
+    # E206：标题日期由「12月14日」改「12.14」点号格式（与图片泳道 lane_day_label 一致）
+    # E313：标题模板改「【今日9点】/【未来一周】新品速览|N只预售」
+    title = xhs_title(base_date, len(products), before9=before9)
     lines = [
         f"# {title}",
         "",
@@ -849,7 +860,18 @@ def main():
     if args.drop_today:
         keep_today = False
     future = [p for p in products if (p.get("raiseStart") or "") > base_date]
-    if keep_today:
+    # E313（2026-12-21，用户规则）：9 点前只推当日新品，其他未来日期新品剔除（图片+文案同步）；
+    # 9 点后（哨兵/补跑）仍按 E253/E272 只推未来日期新品，标题用【未来一周】。
+    before9 = (not args.drop_today) and base_date == today_str() and now_bj.hour < 9
+    if before9:
+        today_items = only_today_products(products, base_date)
+        print("E313 9点前只推当日新品：保留 %d 只当日，剔除 %d 只未来日期"
+              % (len(today_items), len(products) - len(today_items)), file=sys.stderr)
+        if not today_items:
+            print("当日无新品，9点前不推送（未来日期新品留到 9 点后哨兵轮次）", file=sys.stderr)
+            return 0
+        products = today_items
+    elif keep_today:
         print("保留今日泳道（当天 9:00 前 / --keep-today）", file=sys.stderr)
     elif future:
         if args.drop_today:
@@ -937,7 +959,7 @@ def main():
         except Exception as exc:  # noqa: BLE001
             print("图床上传异常（图仍落本地）：", exc, file=sys.stderr)
 
-    title, body = compose_note(products, urls, base_date)
+    title, body = compose_note(products, urls, base_date, before9=before9)
     NOTE.write_text(body, encoding="utf-8")
     print("saved", NOTE, len(body), "chars", flush=True)
 
