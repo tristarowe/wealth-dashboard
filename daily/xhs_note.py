@@ -36,6 +36,8 @@
   .card 改 justify-content:space-between 让 meta 沉底 → 5 列等多列同行募集/成立日期对齐同一水平线。
   2026-12-21 E315（用户确认）：字号档位只上调 1/2 列——1列 2.4→2.6（47px）、2列 2.0→2.3（41px）；
   3 列起仍按 E173 原 2.0 基准计算（LANE_SCALE_BASE3），3-5 列档位不变。
+  2026-12-21 E316（用户建议）：单泳道拆分阈值 5→4（>4 即拆）；拆组改为「产品数最多的发行机构
+  单独一组、其余零散机构合并一组」（5 只 2+3，避免 E274 信银优先造成的 1+4 失衡）；同机构则按数量对半分。
 
 用法：
   python daily/xhs_note.py [--force] [--no-upload]
@@ -343,7 +345,7 @@ def group_lanes(products):
     return sorted(groups.items(), key=lambda kv: (kv[0] == "日期待定", kv[0]))
 
 
-LANE_SPLIT_THRESHOLD = 5  # E274：单泳道产品数 >5（不含5）时自动拆成 2 组；表头/日期泳道不变
+LANE_SPLIT_THRESHOLD = 4  # E274：单泳道拆 2 组；E316（2026-12-21）：阈值 5→4（>4 即拆），表头/日期泳道不变
 
 
 def issuer_short(issuer):
@@ -355,10 +357,11 @@ def issuer_short(issuer):
 
 
 def split_wide_lanes(lane_rows):
-    """E274（2026-12-17，用户「信银一组、贝莱德一组 / 单列>5自动拆2组，表头不动」）：
-    日期泳道保持不变、表头仍是日期；仅当某日期泳道产品数 >5（不含5）时，
-    在该泳道内按机构拆成 2 组并排展示（信银一组、贝莱德一组），避免单列过长把字号压小。
-    返回 [(同一日期, [产品...]), ...]；≤5 只的泳道原样返回，行为与 E154/E155 完全一致。"""
+    """E274（2026-12-17）+ E316（2026-12-21，用户建议「发行机构多的为一组、其他零散为一组」）：
+    日期泳道保持不变、表头仍是日期；仅当某日期泳道产品数 >LANE_SPLIT_THRESHOLD（>4）时拆成 2 组：
+    产品数最多的发行机构单独一组，其余零散机构合并为另一组（5 只时如 2+3，比 1+4 平衡）；
+    并列时信银优先、其次贝莱德；若全部同一发行机构，则按数量对半分。
+    返回 [(同一日期, [产品...]), ...]；≤4 只的泳道原样返回。"""
     out = []
     for day, items in lane_rows:
         if len(items) <= LANE_SPLIT_THRESHOLD:
@@ -368,12 +371,17 @@ def split_wide_lanes(lane_rows):
         for p in items:
             k = issuer_short(p.get("issuer"))
             by_issuer.setdefault(k, []).append(p)
-        groups = sorted(by_issuer.items(),
-                        key=lambda kv: (0 if "信银" in kv[0] else 1 if "贝莱德" in kv[0] else 2, kv[0]))
-        if len(groups) <= 2:
-            parts = [g[1] for g in groups]
-        else:  # 机构>2 时并成 2 组（信银单独，其余合并），保证固定 2 组不超宽
-            parts = [groups[0][1], [p for _, g in groups[1:] for p in g]]
+        if len(by_issuer) == 1:
+            half = (len(items) + 1) // 2
+            parts = [items[:half], items[half:]]
+        else:
+            groups = sorted(
+                by_issuer.items(),
+                key=lambda kv: (-len(kv[1]), 0 if "信银" in kv[0] else 1 if "贝莱德" in kv[0] else 2, kv[0]),
+            )
+            main_group = groups[0][1]
+            rest = [p for _, g in groups[1:] for p in g]
+            parts = [main_group, rest]
         for part in parts:
             out.append((day, part))  # 表头沿用同一日期，不动
     return out

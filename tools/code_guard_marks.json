@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-18a71",
+  "version": "2026-12-18a72",
   "protected": {
     "index.html": [
       "mv-under",
@@ -1521,7 +1521,8 @@
       "E312",
       "E313",
       "E314",
-      "E315"
+      "E315",
+      "E316"
     ],
     "daily/fetch_newproducts.py": [
       "pymupdf",
@@ -1686,7 +1687,6 @@
       "E274（2026-12-17，用户「表头不用分列成 2 组，共用一个即可」）",
       "col_css = f\"grid-column:{li + 1}\"",
       "head_info[_i] = (_j - _i,",
-      "LANE_SPLIT_THRESHOLD = 5",
       "def split_wide_lanes",
       "def load_freshest_payload",
       "chosen = head if ts_h > ts_l else local",
@@ -1806,7 +1806,10 @@
       "E315",
       "LANE_SCALE_BASE3 = 2.0",
       "LANE_SCALE_REF = 2.3",
-      "LANE_SCALE_MAX = 2.6"
+      "LANE_SCALE_MAX = 2.6",
+      "E316",
+      "LANE_SPLIT_THRESHOLD = 4",
+      "产品数最多的发行机构单独一组"
     ],
     "assets/privacy.js": [
       "产品详情下钻页 2026-11-30",
@@ -2141,7 +2144,8 @@
       "## E312",
       "## E313",
       "## E314",
-      "## E315"
+      "## E315",
+      "## E316"
     ],
     "daily/heal_data.py": [
       "CI 数据自愈：清除数据文件中的 git 冲突标记",
@@ -2481,7 +2485,8 @@
       "E308",
       "## 70. 列表有但停在旧点时也先按 ECD 精确查询核实（E308，2026-12-21）",
       "## 64. 小红书单行名称卡片紧凑 + 跨列日期对齐（E314，2026-12-21）",
-      "## 68. 小红书 1/2 列字号档位上调（E315，2026-12-21）"
+      "## 68. 小红书 1/2 列字号档位上调（E315，2026-12-21）",
+      "## 69. 小红书单日>4 只按最多机构 vs 零散拆两列（E316，2026-12-21）"
     ],
     "daily/nav_selfheal.py": [
       "E207",
@@ -2589,7 +2594,8 @@
       "E312Tests",
       "E313Tests",
       "E314Tests",
-      "E315Tests"
+      "E315Tests",
+      "E316Tests"
     ],
     "daily/manual_nav_overrides.json": [
       "E210 官方截图人工核实净值覆盖表",

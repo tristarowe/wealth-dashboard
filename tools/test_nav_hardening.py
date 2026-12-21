@@ -2067,30 +2067,30 @@ class E274WideLaneSplitTests(unittest.TestCase):
         return {"name": name, "issuer": issuer, "raiseStart": "2026-12-21", "establish": "2026-12-24"}
 
     def test_stale_lane_leaves_untouched(self):
-        """≤5 只（含5）泳道原样返回，不拆——护 E154/E155 与早间主轮。"""
+        """≤4 只（含4）泳道原样返回，不拆；E316 后 5 只起拆。"""
         X = self._import_x()
-        items5 = [self._p(X, f"n{i}", "信银理财有限责任公司") for i in range(5)]
-        lanes = X.split_wide_lanes([("2026-12-21", items5)])
+        items4 = [self._p(X, f"n{i}", "信银理财有限责任公司") for i in range(4)]
+        lanes = X.split_wide_lanes([("2026-12-21", items4)])
         self.assertEqual(len(lanes), 1)
-        self.assertEqual(len(lanes[0][1]), 5)
+        self.assertEqual(len(lanes[0][1]), 4)
         self.assertEqual(lanes[0][0], "2026-12-21")
 
     def test_wide_lane_splits_into_two_groups(self):
-        """>5 只按机构拆成 2 组，日期表头保持相同（不动），信银在前。"""
+        """>4 只拆成 2 组，日期表头保持相同（不动）；E316：产品数最多的机构在前。"""
         X = self._import_x()
         xy = [self._p(X, f"信银{i}", "信银理财有限责任公司") for i in range(3)]
         bl = [self._p(X, f"贝淳{i}", "贝莱德建信理财有限责任公司") for i in range(4)]
         lanes = X.split_wide_lanes([("2026-12-21", bl + xy)])
         self.assertEqual(len(lanes), 2)
         self.assertEqual([d for d, _ in lanes], ["2026-12-21", "2026-12-21"])  # 表头日期不变
-        self.assertEqual(len(lanes[0][1]), 3)  # 信银 3
-        self.assertEqual(len(lanes[1][1]), 4)  # 贝莱德 4
-        self.assertTrue(all("信银" in p["name"] for p in lanes[0][1]))
+        self.assertEqual(len(lanes[0][1]), 4)  # 贝莱德 4（最多机构在前）
+        self.assertEqual(len(lanes[1][1]), 3)  # 信银 3
+        self.assertTrue(all("贝淳" in p["name"] for p in lanes[0][1]))
 
     def test_threshold_and_default_flow(self):
-        """阈值=5（不含5，即6只起拆）；main 自动拆、无 --group-by-issuer 参数。"""
+        """E316：阈值=4（>4 即拆，5只起拆）；main 自动拆、无 --group-by-issuer 参数。"""
         X = self._import_x()
-        self.assertEqual(X.LANE_SPLIT_THRESHOLD, 5)
+        self.assertEqual(X.LANE_SPLIT_THRESHOLD, 4)
         xs = (ROOT / "daily" / "xhs_note.py").read_text(encoding='utf-8')
         main_src = xs[xs.index("def main("):]
         self.assertIn("lane_rows = split_wide_lanes(lane_rows)", main_src)
@@ -4725,8 +4725,8 @@ class E309Tests(unittest.TestCase):
         self.assertIn("先按发行机构", br)
         self.assertIn("持有期升序", br)
         hb = (ROOT / "历史Bug汇总与分析.md").read_text(encoding="utf-8")
-        self.assertIn("180 条", hb)
-        self.assertIn("369 条全过", hb)
+        self.assertIn("181 条", hb)
+        self.assertIn("374 条全过", hb)
 
 
 class E310Tests(unittest.TestCase):
@@ -4797,8 +4797,8 @@ class E310Tests(unittest.TestCase):
         self.assertIn("v2026-12-21.14", self._read("历史Bug汇总与分析.md"))
         self.assertIn("E310", self._read("README.md"))
         hb = self._read("历史Bug汇总与分析.md")
-        self.assertIn("180 条", hb)
-        self.assertIn("369 条全过", hb)
+        self.assertIn("181 条", hb)
+        self.assertIn("374 条全过", hb)
 
 
 class E311Tests(unittest.TestCase):
@@ -5091,6 +5091,74 @@ class E315Tests(unittest.TestCase):
         self.assertIn("v2026-12-21.19", self._read("抓取规则.md"))
         self.assertIn("v2026-12-21.19", self._read("历史Bug汇总与分析.md"))
         self.assertIn("## 68. 小红书 1/2 列字号档位上调（E315，2026-12-21）", self._read("daily/NAV_RULES.md"))
+
+
+class E316Tests(unittest.TestCase):
+    """E316（2026-12-21，用户建议）：阈值 5→4；最多机构的为一组、其他零散为一组。"""
+
+    def _read(self, rel):
+        return (ROOT / rel).read_text(encoding="utf-8")
+
+    def _x(self):
+        sys.path.insert(0, str(ROOT / "daily"))
+        import importlib
+        import xhs_note as X
+        importlib.reload(X)
+        return X
+
+    @staticmethod
+    def _p(name, issuer):
+        return {"name": name, "issuer": issuer, "raiseStart": "2026-12-21", "establish": "2026-12-24"}
+
+    def test_five_items_split_largest_issuer_vs_rest(self):
+        """5 只：光大 2 只一组，其余 3 家零散合并一组 → 2+3，不再是 1+4。"""
+        X = self._x()
+        items = [
+            self._p("信银1", "信银理财有限责任公司"),
+            self._p("中邮1", "中邮理财有限责任公司"),
+            self._p("光大1", "光大理财有限责任公司"),
+            self._p("光大2", "光大理财有限责任公司"),
+            self._p("招银1", "招银理财有限责任公司"),
+        ]
+        lanes = X.split_wide_lanes([("2026-12-21", items)])
+        self.assertEqual(len(lanes), 2)
+        self.assertEqual([len(g) for _, g in lanes], [2, 3])
+        self.assertTrue(all("光大" in p["name"] for p in lanes[0][1]))
+        self.assertEqual({p["name"] for p in lanes[1][1]}, {"信银1", "中邮1", "招银1"})
+
+    def test_threshold_is_4(self):
+        X = self._x()
+        self.assertEqual(X.LANE_SPLIT_THRESHOLD, 4)
+        four = [self._p(f"n{i}", "信银理财有限责任公司") for i in range(4)]
+        self.assertEqual(len(X.split_wide_lanes([("2026-12-21", four)])), 1)
+        five = [self._p(f"n{i}", "信银理财有限责任公司") for i in range(5)]
+        self.assertEqual(len(X.split_wide_lanes([("2026-12-21", five)])), 2)
+
+    def test_single_issuer_splits_evenly_by_count(self):
+        """全部同一机构（5 只）无法按机构分 → 按数量 3+2 对半拆。"""
+        X = self._x()
+        five = [self._p(f"n{i}", "信银理财有限责任公司") for i in range(5)]
+        lanes = X.split_wide_lanes([("2026-12-21", five)])
+        self.assertEqual([len(g) for _, g in lanes], [3, 2])
+
+    def test_tie_prefers_xinyin_then_blackrock(self):
+        X = self._x()
+        items = [self._p(f"信{i}", "信银理财有限责任公司") for i in range(2)] + \
+                [self._p(f"贝{i}", "贝莱德建信理财有限责任公司") for i in range(2)] + \
+                [self._p("招1", "招银理财有限责任公司")]
+        lanes = X.split_wide_lanes([("2026-12-21", items)])
+        self.assertEqual([len(g) for _, g in lanes], [2, 3])
+        self.assertTrue(all("信" in p["name"] for p in lanes[0][1]))
+
+    def test_guard_and_docs_synced_e316(self):
+        g = json.loads(self._read("tools/code_guard_marks.json"))
+        self.assertRegex(g["version"], r"^2026-12-18a(7[0-9]|[8-9][0-9]|[1-9][0-9]{2,})$")
+        self.assertIn("E316", g["protected"]["daily/xhs_note.py"])
+        self.assertIn("E316Tests", g["protected"]["tools/test_nav_hardening.py"])
+        self.assertIn("## E316", self._read("tools/BUG_REGRESSION.md"))
+        self.assertIn("v2026-12-21.20", self._read("抓取规则.md"))
+        self.assertIn("v2026-12-21.20", self._read("历史Bug汇总与分析.md"))
+        self.assertIn("## 69. 小红书单日>4 只按最多机构 vs 零散拆两列（E316，2026-12-21）", self._read("daily/NAV_RULES.md"))
 
 
 if __name__ == "__main__":
