@@ -22,6 +22,7 @@ import json
 import os
 import re
 import sys
+import time
 from datetime import datetime, timedelta, timezone
 
 # GitHub Actions runner 是 UTC，早间北京时间 8 点前后 UTC 仍是前一日；
@@ -104,6 +105,52 @@ FOREIGN = re.compile(r"美元|欧元|港币|英镑|日元|澳元|外币|QDII", r
 CLOSED = re.compile(r"封闭式")
 OPEN_KW = re.compile(r"开放|持有期|现金管理|日开|月开|季开|定开|定期开放|最短持有|天天|日日|滚续|"
                      r"\d+\s*天|周周|月月|半年|一年")
+
+# E307（2026-12-21，用户要求）：详情页 404 延迟重试，根治「公告列表先挂标题、PDF 后上传」的
+# 发布时序差导致漏抓。12-21 建信嘉鑫三只（100/180/120 天）14:42 抓取时详情页 HTTP 404，
+# 当场丢弃；15:00 复测已 200 可解析——若非 17:30 哨兵再抓一轮就会漏一整天。
+# 设计：
+#   ① 失败分类：只有「详情页 404 / 无 PDF 附件 / 空响应 / 超时」这类临时性失败才重试，
+#      白名单外、解析逻辑错误等永久失败不重试（避免浪费与死链反复抓）。
+#   ② 同轮延迟重试：第一批解析后对可重试失败延迟 RETRY_DELAY_S 秒再抓一次，PDF 常在几分钟内
+#      上传完成，同轮内二次尝试即可救回，不必等下一时段。
+#   ③ 跨轮 pending 持久化：仍失败的写 daily/np_retry_pending.json，下一轮 build 自动并入重抓；
+#      成功即清除，超过 MAX_RETRY_TIMES 次或 RETRY_MAX_AGE_DAYS 天移出，避免死链永久重试。
+RETRY_PENDING = os.path.join(ROOT, "daily", "np_retry_pending.json")
+RETRY_DELAY_S = 8          # 同轮内二次重试延迟（秒）
+MAX_RETRY_TIMES = 6        # 跨轮最大重试次数（一天 3 轮 × 2 天）
+RETRY_MAX_AGE_DAYS = 3     # pending 保质期（天）
+# 可重试的临时性失败：详情页/PDF 尚未上传（404）、无附件、空响应、网络超时/连接错误。
+_RETRYABLE = re.compile(r"404|未找到 PDF|无可用说明书文本|空响应|timeout|timed out|"
+                        r"Connection|RemoteDisconnected|SSL|EOF|Max retries|RetryError", re.I)
+
+
+def _is_retryable_failure(reason):
+    """E307：判断失败是否属于「详情页尚未就绪」这类可延迟重试的临时性错误。"""
+    return bool(_RETRYABLE.search(str(reason or "")))
+
+
+def _load_retry_pending():
+    """E307：读取跨轮重试队列；格式损坏返回空，不阻断抓取。"""
+    try:
+        with open(RETRY_PENDING, encoding="utf-8") as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except Exception:
+        return {}
+
+
+def _save_retry_pending(pending):
+    """E307：原子写回跨轮重试队列。"""
+    try:
+        os.makedirs(os.path.dirname(RETRY_PENDING), exist_ok=True)
+        tmp = RETRY_PENDING + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(pending, f, ensure_ascii=False, indent=2)
+            f.write("\n")
+        os.replace(tmp, RETRY_PENDING)
+    except Exception as exc:
+        print("  ! E307 重试队列写回失败（不阻断）：%s" % str(exc)[:120])
 
 
 def session():
@@ -759,30 +806,101 @@ def build():
         print("E284 增量：复用已解析公告 %d 条（跳过详情页/PDF），本轮新解析 %d 条"
               % (len(cand_all) - len(cand), len(cand)))
 
-    rows = []
-    failed = []
-    for i, n in enumerate(cand, 1):
+    # E307：跨轮重试队列——把上轮因详情页 404 挂起的公告并入本轮重抓（按 url 去重）。
+    # 这些公告标题还挂在列表页、仍会被 is_candidate 预筛命中并落在 cand 里，这里显式并入
+    # 是为了给「已成功入库/已过期」的 pending 一个清理出口，并记录重试次数。
+    pending = _load_retry_pending()
+    cand_urls = {n.get("url") for n in cand}
+    pending_added = 0
+    for url, meta in list(pending.items()):
+        if url in cand_urls:
+            continue
+        # firstSeen 是 naive 字符串（按北京时间写的）；用去掉 tzinfo 的北京时间now 与之相减，
+        # 既避免 aware/naive 混减报错，又不依赖本机时区（CI 是 UTC）。
+        bj_naive = datetime.now(CN).replace(tzinfo=None)
+        age_days = (bj_naive - datetime.strptime(
+            meta.get("firstSeen", bj_naive.strftime("%Y-%m-%d %H:%M")), "%Y-%m-%d %H:%M"
+        )).days
+        if (meta.get("times", 0) >= MAX_RETRY_TIMES) or age_days > RETRY_MAX_AGE_DAYS:
+            pending.pop(url, None)          # 死链/过期：移出队列，不再重试
+            continue
+        cand.append({"url": url, "title": meta.get("title", "")})
+        cand_urls.add(url)
+        pending_added += 1
+    if pending_added:
+        print("E307 跨轮重试：并入上轮挂起公告 %d 条" % pending_added)
+
+    def parse_one(n):
+        """E307：解析单条公告 → (recs, flat, reason)；reason 为空表示成功。"""
         nid = _nid_of(n["url"])
-        print("[%d/%d] %s" % (i, len(cand), n["title"][:40]))
         recs = []
+        reason = ""
         try:
             recs = process_url(n["url"], CACHE, a.gap, R)
         except Exception as exc:
-            print("  ! 解析器失败：%s" % str(exc)[:160])
+            reason = str(exc)[:160]
+            print("  ! 解析器失败：%s" % reason)
         flat = read_cached_text(nid)
         if not flat:
             try:
                 flat = own_detail_text(n["url"], nid)
                 print("  · 已用兜底链路取到说明书文本")
             except Exception as exc:
+                if not reason:
+                    reason = str(exc)[:160]
                 print("  ! 兜底取数失败：%s" % str(exc)[:120])
-                failed.append({"title": n["title"], "url": n["url"], "reason": str(exc)[:160]})
         if not recs and flat:
             recs = [{"公告ID": nid, "产品名称": ""}]
         if not recs:
-            failed.append({"title": n["title"], "url": n["url"], "reason": "无可用说明书文本"})
+            reason = reason or "无可用说明书文本"
+        return recs, flat, reason
+
+    rows = []
+    failed = []
+    retry_queue = []   # E307：可重试（临时性失败）的公告，同轮延迟后二次尝试
+    for i, n in enumerate(cand, 1):
+        nid = _nid_of(n["url"])
+        print("[%d/%d] %s" % (i, len(cand), n["title"][:40]))
+        recs, flat, reason = parse_one(n)
+        if not recs:
+            if _is_retryable_failure(reason):
+                retry_queue.append((n, reason))
+            else:
+                failed.append({"title": n["title"], "url": n["url"], "reason": reason})
+                pending.pop(n.get("url"), None)   # 永久失败：清掉历史 pending
+            continue
         for r in recs:
             rows.append((n, r, flat))
+        pending.pop(n.get("url"), None)           # 成功：清掉历史 pending
+
+    # E307：同轮延迟重试——首批解析后等待片刻再抓一次，救回「刚挂标题、PDF 稍后上传」的公告。
+    if retry_queue:
+        print("E307 同轮重试：%d 条临时性失败，延迟 %ds 后二次尝试"
+              % (len(retry_queue), RETRY_DELAY_S), flush=True)
+        time.sleep(RETRY_DELAY_S)
+        still_failed = []
+        for n, first_reason in retry_queue:
+            print("  ↻ 重试 %s" % n["title"][:40])
+            recs, flat, reason = parse_one(n)
+            if not recs:
+                still_failed.append((n, reason or first_reason))
+                continue
+            for r in recs:
+                rows.append((n, r, flat))
+            pending.pop(n.get("url"), None)
+        # 二次仍失败：写入跨轮 pending（带次数/时间），下一轮 build 自动并入重抓。
+        now_s = datetime.now(CN).strftime("%Y-%m-%d %H:%M")
+        for n, reason in still_failed:
+            url = n.get("url")
+            meta = pending.get(url) or {"title": n.get("title", ""), "firstSeen": now_s, "times": 0}
+            meta.update({"title": n.get("title", ""), "lastSeen": now_s,
+                         "reason": reason[:160], "times": meta.get("times", 0) + 1})
+            pending[url] = meta
+            failed.append({"title": n["title"], "url": url, "reason": reason, "retry": meta["times"]})
+        print("E307 重试结果：救回 %d 条，仍失败 %d 条（已入跨轮队列）"
+              % (len(retry_queue) - len(still_failed), len(still_failed)), flush=True)
+
+    _save_retry_pending(pending)
 
     items, established, dropped = [], [], 0
     seen = set()

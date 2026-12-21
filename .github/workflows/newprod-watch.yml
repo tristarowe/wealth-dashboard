@@ -135,6 +135,8 @@ jobs:
         run: python daily/newprod_watchdog.py --slot-mark "${{ steps.gate.outputs.slot_key }}"
 
       - name: 提交本轮数据（新品库/图文基线/ECD注册表，若有变化）
+        # E307：np_retry_pending.json 是详情页404延迟重试的跨轮失败队列，必须随本轮提交，
+        # 否则下一轮 worktree 读不到上轮挂起公告，跨轮重试形同虚设。
         if: steps.gate.outputs.skip != 'true' && inputs.dry_run != 'true'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -142,7 +144,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add daily/newproducts.json assets/newproducts.js daily/newprod_seen.json \
-                  daily/newprod_slot_done.json \
+                  daily/newprod_slot_done.json daily/np_retry_pending.json \
                   daily/ecd_registry.json daily/xhs_note_meta.json daily/xhs_note.md \
                   snapshots/xhs/xhs-*.png 2>/dev/null || true
           if git diff --cached --quiet; then

@@ -4457,5 +4457,128 @@ class E306Tests(unittest.TestCase):
         self.assertIn("E306", self._read("README.md"))
 
 
+class E307Tests(unittest.TestCase):
+    """E307 详情页404延迟重试——根治公告列表先挂标题、PDF后上传的时序差漏抓。"""
+
+    def _read(self, rel):
+        return (ROOT / rel).read_text(encoding="utf-8")
+
+    def test_retryable_failure_classification(self):
+        sys.path.insert(0, str(ROOT / "daily"))
+        import fetch_newproducts as f
+        for reason in ("GET 失败 https://x : HTTP Error 404: Not Found",
+                       "详情页未找到 PDF 附件", "无可用说明书文本", "空响应",
+                       "Read timed out.", "RemoteDisconnected", "SSL EOF"):
+            self.assertTrue(f._is_retryable_failure(reason), reason)
+        for reason in ("PDF 解析失败：请安装 pymupdf", "不在白名单", "登记编码格式错误"):
+            self.assertFalse(f._is_retryable_failure(reason), reason)
+
+    def test_pending_persist_and_expiry(self):
+        sys.path.insert(0, str(ROOT / "daily"))
+        import fetch_newproducts as f
+        old = f.RETRY_PENDING
+        with tempfile.TemporaryDirectory() as td:
+            f.RETRY_PENDING = os.path.join(td, "np_retry_pending.json")
+            try:
+                self.assertEqual(f._load_retry_pending(), {})
+                sample = {"https://x/a.html": {"title": "a", "firstSeen": "2026-12-21 15:00", "times": 1}}
+                f._save_retry_pending(sample)
+                self.assertEqual(f._load_retry_pending(), sample)
+                with open(f.RETRY_PENDING, "w", encoding="utf-8") as fh:
+                    fh.write("not json")
+                self.assertEqual(f._load_retry_pending(), {})
+            finally:
+                f.RETRY_PENDING = old
+
+    def test_retry_control_flow_in_source(self):
+        src = self._read("daily/fetch_newproducts.py")
+        for token in ("def _is_retryable_failure(", "pending = _load_retry_pending()",
+                      "time.sleep(RETRY_DELAY_S)", "for n, first_reason in retry_queue:",
+                      "_save_retry_pending(pending)", "age_days > RETRY_MAX_AGE_DAYS",
+                      "meta.get(\"times\", 0) >= MAX_RETRY_TIMES",
+                      "\"times\": meta.get(\"times\", 0) + 1"):
+            self.assertIn(token, src, "重试控制流缺：%s" % token)
+        self.assertIn("import time", src)
+
+    def test_e2e_first_404_then_success(self):
+        """首轮 process_url+兜底都404 → 同轮重试救回 → 入库、pending清空。"""
+        sys.path.insert(0, str(ROOT / "daily"))
+        import fetch_newproducts as f
+        from unittest import mock
+        td = tempfile.mkdtemp()
+        old = (f.RETRY_PENDING, f.CACHE, f.RAW_OUT, f.JS_OUT)
+        f.RETRY_PENDING = os.path.join(td, "np_retry_pending.json")
+        f.CACHE = os.path.join(td, "cache")
+        os.makedirs(f.CACHE, exist_ok=True)
+        f.RAW_OUT = os.path.join(td, "newproducts.json")
+        f.JS_OUT = os.path.join(td, "newproducts.js")
+        U = "https://wealth.ccb.com/chn/finance/productnews/newsdetail/20261221_1797833319.html"
+        N = {"url": U, "title": "建信理财嘉鑫100天"}
+        calls = {"n": 0}
+
+        def fake_pu(url, cache, gap, R):
+            calls["n"] += 1
+            if calls["n"] == 1:
+                raise RuntimeError("GET 失败 %s : HTTP Error 404: Not Found" % url)
+            return [{"公告ID": "20261221_1797833319", "产品名称": "建信理财嘉鑫100天",
+                     "募集起始日期": "2026-12-23", "成立日": "2026-12-24",
+                     "产品管理人": "建信理财有限责任公司", "风险等级_R级": "R2",
+                     "产品运作模式": "开放式", "投资及收益币种": "人民币",
+                     "产品销售机构_简称": "建设银行"}]
+
+        def fake_own(url, nid):
+            if calls["n"] == 1:
+                raise RuntimeError("详情页未找到 PDF 附件")
+            return "建信理财嘉鑫100天 募集起始日 2026-12-23"
+
+        patches = [
+            mock.patch.object(f, "crawl_notices", return_value=[N]),
+            mock.patch.object(f, "load_existing_by_title", return_value={}),
+            mock.patch.object(f, "process_url", side_effect=fake_pu),
+            mock.patch.object(f, "own_detail_text", side_effect=fake_own),
+            mock.patch.object(f, "extract_dates", return_value=("2026-12-23", "2026-12-23", "2026-12-24")),
+            mock.patch.object(f, "enable_date_of", return_value=""),
+            mock.patch.object(f, "extract_manager", return_value="建信理财有限责任公司"),
+            mock.patch.object(f, "extract_product_name", return_value="建信理财嘉鑫100天"),
+            mock.patch.object(f, "sanitize_product_name", side_effect=lambda s: s),
+            mock.patch.object(f, "tidy_name", side_effect=lambda s: s),
+            mock.patch.object(f, "flat_reg_code", return_value=""),
+            mock.patch.object(f, "flat_field", return_value="人民币"),
+            mock.patch.object(f, "extract_risk", return_value="R2"),
+            mock.patch.object(f, "product_mode_of", return_value="开放式"),
+            mock.patch.object(f, "sale_channel_fallback", return_value="建设银行"),
+            mock.patch.object(f, "clean_channels", side_effect=lambda s: s),
+            mock.patch.object(f, "add_workdays", return_value="2026-12-29"),
+            mock.patch.object(f.time, "sleep"),
+            mock.patch.object(sys, "argv", ["fetch_newproducts.py"]),
+        ]
+        try:
+            for p in patches:
+                p.start()
+            try:
+                f.build()
+            finally:
+                for p in reversed(patches):
+                    p.stop()
+            with open(f.RAW_OUT, encoding="utf-8") as fh:
+                payload = json.load(fh)
+            self.assertEqual(calls["n"], 2)
+            self.assertTrue(any("嘉鑫" in i.get("name", "") for i in payload["items"]))
+            self.assertEqual(payload["stats"]["failed"], 0)
+            with open(f.RETRY_PENDING, encoding="utf-8") as fh:
+                self.assertEqual(json.load(fh), {})
+        finally:
+            f.RETRY_PENDING, f.CACHE, f.RAW_OUT, f.JS_OUT = old
+
+    def test_docs_and_guard_synced_e307(self):
+        g = json.loads(self._read("tools/code_guard_marks.json"))
+        self.assertRegex(g["version"], r"^2026-12-18a(6[4-9]|[7-9][0-9]|[1-9][0-9]{2,})$")
+        self.assertIn("E307Tests", g["protected"]["tools/test_nav_hardening.py"])
+        self.assertIn("E307", g["protected"]["daily/fetch_newproducts.py"])
+        self.assertIn("## E307", self._read("tools/BUG_REGRESSION.md"))
+        self.assertIn("v2026-12-21.11", self._read("抓取规则.md"))
+        self.assertIn("v2026-12-21.11", self._read("历史Bug汇总与分析.md"))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

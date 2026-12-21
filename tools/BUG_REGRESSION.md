@@ -1757,3 +1757,11 @@
 - **修复**：① `daily/nav_holdings_t1.py` 新增 `query_nlc165_by_ecd(ecd)`：`REC_IN_PAGE=30&PAGE_JUMP=1&IvsmPd_ECD=<ecd>` 精确查单产品最新一条，返回 `(date, nav)`，只缓存成功结果。② `daily/nav_gap_autofix.py` `find_source()`：ECD 不在主列表且非私行 ECD（E292）时先按 ECD 精确查；有更新点（`d > cur`）走 `consider/accept` 正常补点；`d <= cur` 记 `ecd_absent_verified`，随后 NLC164 回查也无更新则不再写「主源无此产品」diag，归 SOURCE_LAG（+2）；NLC164 取到更新点被校验拒绝仍保留 diag 进 needsReview；未命中/失败保持原 needsReview 路径。
 - **验证**：`E306Tests` 8 条；NLC165 按 ECD 实测 6 只 12-17 与库内一致；本地跑一轮 daily-fetch 两步，needsReview 6→0、sourceLag 35→41；回归 318→326 全过；守卫 a62→a63。
 - **勿回退**：ECD 不在 NLC165 主列表时不得直接写 needsReview，必须先走 `query_nlc165_by_ecd`；私行 ECD（E292）不得查；精确查未命中或 NLC164 拒绝更新点不得归 sourceLag；`E306Tests` 与守卫 a63 不得减少。
+
+## E307（2026-12-21）：详情页 404 延迟重试——根治新品公告列表与 PDF 发布时序差漏抓
+
+- **现象**：用户截图 12-21 建行官网 14 条新品公告，库里只入库 4 条（贝淳金元90天3期/添元14天4期/贝淳29期/贝嘉双债添利）。核对：7 条按规则设计剔除（封闭式/外币，符合长期约定）；4 条正常入库；**3 条建信嘉鑫增利（最低持有100天第2期/180天第6期/120天第1期）真漏抓**——标题过 `is_candidate`、开放式人民币、建信理财在白名单内，本应入库。
+- **根因**：建行公告列表先把标题挂出来、详情页/PDF 附件延迟上传。14:42 哨兵抓取时这 3 条详情页 HTTP 404（`process_url` 的 `http_get` 抛 404，兜底 `own_detail_text` 也报「详情页未找到 PDF 附件」）→ `fetch_newproducts.py` 当场 `failed.append` 丢弃，**没有同轮重试、没有跨轮失败队列**。15:00 复测同样 URL 已 HTTP 200、能解析（募集12-23/成立12-24/R2），证实就是发布时序差；若非 17:30 哨兵再抓一轮就会漏一整天。
+- **修复**（`daily/fetch_newproducts.py`）：① 新增 `_is_retryable_failure(reason)` 只把「404/无PDF附件/无文本/空响应/超时/连接错误」判为可重试临时失败，白名单/解析逻辑等永久失败不重试；② `parse_one(n)` 统一单条解析（process_url + 兜底），`build()` 首轮解析后对可重试失败延迟 `RETRY_DELAY_S=8s` 二次尝试，救回「刚挂标题、PDF 稍后上传」的公告；③ 二次仍失败的写 `daily/np_retry_pending.json`（带 title/firstSeen/lastSeen/reason/times），下一轮 `build()` 自动并入重抓，成功即清除，`times>=MAX_RETRY_TIMES=6` 或首见超 `RETRY_MAX_AGE_DAYS=3` 天移出，避免死链永久重试；④ 跨轮 age 计算用去 tzinfo 的北京时间，避免 aware/naive 混减报错（CI 是 UTC）；⑤ 新增 `import time`。
+- **验证**：`E307Tests` 5 条（失败分类/pending持久化/控制流/端到端首404次轮救回/文档守卫）；端到端 mock 实测首轮 process_url+兜底都404→同轮重试救回→入库、failed=0、pending清空；pending 实测写入+次数累加封顶6+过期清理；回归 326→331 全过；守卫 a63→a64。
+- **勿回退**：详情页404/无PDF附件必须走延迟重试，不得当场永久丢弃；重试只针对可重试的临时失败，永久失败不得入队；pending 必须成功清除、次数封顶、过期移出；`E307Tests` 与守卫 a64 不得减少。

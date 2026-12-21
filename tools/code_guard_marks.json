@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-18a63",
+  "version": "2026-12-18a64",
   "protected": {
     "index.html": [
       "mv-under",
@@ -1570,7 +1570,13 @@
       "圆括号（南极星）",
       "def load_existing_by_title",
       "E284 增量",
-      "E284：#18 增量"
+      "E284：#18 增量",
+      "E307",
+      "def _is_retryable_failure(",
+      "_load_retry_pending()",
+      "time.sleep(RETRY_DELAY_S)",
+      "_save_retry_pending(pending)",
+      "RETRY_MAX_AGE_DAYS"
     ],
     "assets/auth.js": [
       "wealth3.auth.session",
@@ -2534,7 +2540,9 @@
       "E303Tests",
       "E304Tests",
       "E305Tests",
-      "E306Tests"
+      "E306Tests",
+      "E307Tests",
+      "test_e2e_first_404_then_success"
     ],
     "daily/manual_nav_overrides.json": [
       "E210 官方截图人工核实净值覆盖表",
@@ -2646,7 +2654,9 @@
       "newprod_watchdog.py --slot-check",
       "newprod_watchdog.py --slot-mark",
       "daily/newprod_slot_done.json",
-      "force:"
+      "force:",
+      "E307",
+      "daily/np_retry_pending.json"
     ],
     "daily/newprod_watch.py": [
       "E237",
