@@ -742,3 +742,8 @@ ecd_registry.json 唯一源注册表  >  reg_alias.json 别名  >  ccb_map.json 
 - **原因**：NLC165 全量列表只是官网「净值列表」的展示子集（招银增瑞只列 12号、交银慧选 14 只不含 36/5 号、光大 52号只列 I 份额、乐盈日开无 18号、建信睿鑫无全球配置），不是 ECD 失效/下架。NLC165 同一接口支持 `&IvsmPd_ECD=<ecd>` 精确查询，6 只全部返回 1 条 12-17 净值，与库内、NLC164 完全一致。原 `ecd_absent_in_main` 分支不查这条通道，一律写 diag 进 needsReview。
 - **修复（勿回退）**：① `daily/nav_holdings_t1.py` 新增 `query_nlc165_by_ecd(ecd)`：NLC165 `REC_IN_PAGE=30&PAGE_JUMP=1&IvsmPd_ECD=<ecd>` 精确查单产品最新一条，返回 `(date, nav)`，只缓存成功结果。② `daily/nav_gap_autofix.py` `find_source()`：ECD 不在主列表且非私行 ECD（E292）时先按 ECD 精确查；有更新点（`d > cur`）走 `consider/accept` 正常补点；`d <= cur` 记 `ecd_absent_verified`，随后 NLC164 回查也无更新则不再写「主源无此产品」diag，归 SOURCE_LAG（+2）；NLC164 取到更新点被校验拒绝仍保留 diag 进 needsReview；未命中/失败保持原 needsReview 路径。③ 今天 12-21 六只均为 T+2，12-17 属正常披露节奏，修复后归 sourceLag 显示 +2；12-18 披露后按精确查询或 NLC164 自动补点。
 - **验证**：`E306Tests` 8 条；NLC165 按 ECD 实测 6 只 12-17 与库内一致；本地跑一轮 `nav_holdings_t1 --all --gap 0.15 --psbc-pages 60` + `nav_gap_autofix --gap 0.15 --psbc-pages 60`，needsReview 6→0、sourceLag 35→41；回归 318→326 全过、守卫 a62→a63。
+
+## 68. 41 只源端 T+2 滞后基线 + 新增 T+2 必须核查并出 HTML 报告（2026-12-21 用户确认）
+
+- **基线**：2026-12-21 `nav_gap_report.json` 的 41 只 `sourceLag` 已逐只核实：官网披露节奏本来就是 T+2，最新净值 12-17，T-1=12-18 官网尚未披露，属正常不补，保留 +2 角标；名单固化在 `daily/nav_source_lag_baseline.json`（41 条，按 regCode）。
+- **次日规则（必须执行）**：若后续 `nav_gap_report.json` 的 `sourceLag` 出现不在基线名单里的新产品（或基线产品滞后加深超过 T+2），不得直接当 T+2 放过，必须逐只核查原因（先走 E306 的 NLC165 按 ECD 精确查询 + NLC164 + 各行官网核实，区分「官网披露节奏本来就是 T+2」还是「代码漏抓/绑定错误」），并出具 HTML 报告（含逐只证据、根因、处理结论）。报告文件放工作区并在结论中给出链接。
