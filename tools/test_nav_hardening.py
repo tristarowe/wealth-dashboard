@@ -4726,8 +4726,8 @@ class E309Tests(unittest.TestCase):
         self.assertIn("先按发行机构", br)
         self.assertIn("持有期升序", br)
         hb = (ROOT / "历史Bug汇总与分析.md").read_text(encoding="utf-8")
-        self.assertIn("183 条", hb)
-        self.assertIn("384 条全过", hb)
+        self.assertIn("184 条", hb)
+        self.assertIn("389 条全过", hb)
 
 
 class E310Tests(unittest.TestCase):
@@ -4798,8 +4798,8 @@ class E310Tests(unittest.TestCase):
         self.assertIn("v2026-12-21.14", self._read("历史Bug汇总与分析.md"))
         self.assertIn("E310", self._read("README.md"))
         hb = self._read("历史Bug汇总与分析.md")
-        self.assertIn("183 条", hb)
-        self.assertIn("384 条全过", hb)
+        self.assertIn("184 条", hb)
+        self.assertIn("389 条全过", hb)
 
 
 class E311Tests(unittest.TestCase):
@@ -4943,9 +4943,9 @@ class E313Tests(unittest.TestCase):
         sys.path.insert(0, str(ROOT / "daily"))
         import xhs_note as xn
         self.assertEqual(xn.xhs_title("2026-12-21", 7, before9=True),
-                         "12.21建行理财【今日9点】新品速览|7只预售")
+                         "12.21最新建行【今日9点】新品首发｜7只预售")
         self.assertEqual(xn.xhs_title("2026-12-21", 8, before9=False),
-                         "12.21建行理财【未来一周】新品速览|8只预售")
+                         "12.21最新建行【未来一周】新品速览｜8只预售")
 
     def test_only_today_products_filter(self):
         sys.path.insert(0, str(ROOT / "daily"))
@@ -4961,10 +4961,10 @@ class E313Tests(unittest.TestCase):
         sys.path.insert(0, str(ROOT / "daily"))
         import xhs_note as xn
         t1, b1 = xn.compose_note([], [], "2026-12-21", before9=True)
-        self.assertEqual(t1, "12.21建行理财【今日9点】新品速览|0只预售")
+        self.assertEqual(t1, "12.21最新建行【今日9点】新品首发｜0只预售")
         self.assertIn("# " + t1, b1)
         t2, _ = xn.compose_note([], [], "2026-12-21", before9=False)
-        self.assertEqual(t2, "12.21建行理财【未来一周】新品速览|0只预售")
+        self.assertEqual(t2, "12.21最新建行【未来一周】新品速览｜0只预售")
 
     def test_morning_branch_and_legacy_tokens(self):
         xs = self._read("daily/xhs_note.py")
@@ -5242,6 +5242,52 @@ class E318Tests(unittest.TestCase):
         self.assertIn("v2026-12-21.22", self._read("抓取规则.md"))
         self.assertIn("v2026-12-21.22", self._read("历史Bug汇总与分析.md"))
         self.assertIn("## 71. 评分同类基准固定全库、稳健分改净值日收益率标准差（E318，2026-12-21）", self._read("daily/NAV_RULES.md"))
+
+class E319Tests(unittest.TestCase):
+    """E319（2026-12-21，用户确认）：小红书标题改「最新建行」+全角｜+9点前「新品首发」。"""
+
+    def _read(self, rel):
+        return (ROOT / rel).read_text(encoding="utf-8")
+
+    def test_before9_title(self):
+        sys.path.insert(0, str(ROOT / "daily"))
+        import xhs_note as xn
+        self.assertEqual(xn.xhs_title("2026-12-22", 5, before9=True),
+                         "12.22最新建行【今日9点】新品首发｜5只预售")
+
+    def test_after9_title(self):
+        sys.path.insert(0, str(ROOT / "daily"))
+        import xhs_note as xn
+        self.assertEqual(xn.xhs_title("2026-12-22", 10, before9=False),
+                         "12.22最新建行【未来一周】新品速览｜10只预售")
+
+    def test_compose_note_uses_new_titles(self):
+        sys.path.insert(0, str(ROOT / "daily"))
+        import xhs_note as xn
+        t1, b1 = xn.compose_note([], [], "2026-12-22", before9=True)
+        self.assertEqual(t1, "12.22最新建行【今日9点】新品首发｜0只预售")
+        self.assertIn("# " + t1, b1)
+        t2, _ = xn.compose_note([], [], "2026-12-22", before9=False)
+        self.assertEqual(t2, "12.22最新建行【未来一周】新品速览｜0只预售")
+
+    def test_old_template_removed(self):
+        xs = self._read("daily/xhs_note.py")
+        fn = xs[xs.index("def xhs_title("):xs.index("def only_today_products(")]
+        self.assertNotIn("建行理财{tag}", fn)
+        self.assertNotIn("新品速览|", fn)
+        self.assertIn("最新建行", fn)
+        self.assertIn("新品首发｜", fn)
+        self.assertIn("新品速览｜", fn)
+
+    def test_guard_and_docs_synced_e319(self):
+        g = json.loads(self._read("tools/code_guard_marks.json"))
+        self.assertRegex(g["version"], r"^2026-12-18a(7[0-9]|[8-9][0-9]|[1-9][0-9]{2,})$")
+        self.assertIn("E319", g["protected"]["daily/xhs_note.py"])
+        self.assertIn("E319Tests", g["protected"]["tools/test_nav_hardening.py"])
+        self.assertIn("## E319", self._read("tools/BUG_REGRESSION.md"))
+        self.assertIn("v2026-12-21.23", self._read("抓取规则.md"))
+        self.assertIn("v2026-12-21.23", self._read("历史Bug汇总与分析.md"))
+        self.assertIn("## 72. 小红书标题改为最新建行+全角竖线+9点前新品首发（E319，2026-12-21）", self._read("daily/NAV_RULES.md"))
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -11,7 +11,7 @@
   产品多时自动分页，每页固定 3:4，生成 01/02… 多张；首图为封面（标题+日期+数量+提示）。
   2026-12-09 E145：内容页改「泳道模式」——按募集起始日分泳道，只列有新品的日子（剔除空日期）。
   2026-12-09 E146：去掉封面页；泳道页标题「建行新品」；产品名用简称（prodDispName 口径）；
-  文案标题「X月X日建行理财一周新品速览｜N只预售」（E177），正文按募集起始日分段、删去来源说明句。
+  文案标题 9点前「MM.DD最新建行【今日9点】新品首发｜N只预售」、9点后「MM.DD最新建行【未来一周】新品速览｜N只预售」（E319），正文按募集起始日分段、删去来源说明句。
   2026-12-09 E147：简称与网页新品卡片 npShortName() 完全一致（保留机构前缀、去「人民币」）；
   泳道改为日期横向成列、列内卡片竖排（对齐网页新品预告）；16 只新品压进一张图、去掉右上角品牌水印。
   2026-12-09 E148：今日募集日泳道高亮并标「今日」；下半段新增 9:00 抢购建议流程图（盘前准备/9:00 抢购两列），
@@ -761,10 +761,14 @@ def shoot(pages_html, out_dir, date_compact):
 
 
 def xhs_title(base_date, count, before9=False):
-    """E313（2026-12-21，用户规则）：9 点前标题【今日9点】（只推当日新品），9 点后标题【未来一周】。"""
+    """E313（2026-12-21，用户规则）：9 点前只推当日新品，9 点后推未来一周。
+    E319（2026-12-21，用户确认）：标题改为
+      9 点前：12.22最新建行【今日9点】新品首发｜5只预售
+      9 点后：12.22最新建行【未来一周】新品速览｜10只预售"""
     date_cn = datetime.strptime(base_date, "%Y-%m-%d").strftime("%m.%d")
-    tag = "【今日9点】" if before9 else "【未来一周】"
-    return f"{date_cn}建行理财{tag}新品速览|{count}只预售"
+    if before9:
+        return f"{date_cn}最新建行【今日9点】新品首发｜{count}只预售"
+    return f"{date_cn}最新建行【未来一周】新品速览｜{count}只预售"
 
 
 def only_today_products(products, base_date):
@@ -774,7 +778,7 @@ def only_today_products(products, base_date):
 
 def compose_note(products, image_urls, base_date, before9=False):
     # E206：标题日期由「12月14日」改「12.14」点号格式（与图片泳道 lane_day_label 一致）
-    # E313：标题模板改「【今日9点】/【未来一周】新品速览|N只预售」
+    # E313/E319：标题模板 9点前「最新建行【今日9点】新品首发｜N只预售」，9点后「最新建行【未来一周】新品速览｜N只预售」
     title = xhs_title(base_date, len(products), before9=before9)
     lines = [
         f"# {title}",
