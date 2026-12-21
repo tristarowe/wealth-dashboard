@@ -88,4 +88,8 @@ def fetch(params, start, end):
     rows = client.history(
         params["ecd"], params["mkt"], params.get("sale", "005"), start, end
     )
+    # E298（2026-12-21）：建行 NLC164 接口部分 ECD 返回「新→旧」降序，直接透传会让
+    # 下游 to_item 把最旧点当最新（latestDate=dates[-1]）、apply_point 判重 date<=dates[-1]
+    # 拒绝新点。源头统一按日期升序，作为第一道防线（下游仍各自归一，防其它来源）。
+    rows = sorted(rows, key=lambda r: r["date"])
     return [r for r in rows if start <= r["date"] <= end]

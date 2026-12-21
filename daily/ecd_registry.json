@@ -7,31 +7,36 @@
       "ecd": "ZYLXTT50A00000000",
       "mkt": "0Y3",
       "sale": "005",
-      "short": "乐享天天50号"
+      "short": "乐享天天50号",
+      "boc_share": "LXTT50A"
     },
     "Z7001026001184": {
       "ecd": "ZYLXTT51A00000000",
       "mkt": "0Y3",
       "sale": "005",
-      "short": "乐享天天51号"
+      "short": "乐享天天51号",
+      "boc_share": "LXTT51A"
     },
     "Z7001026001173": {
       "ecd": "ZYLXTT52A00000000",
       "mkt": "0Y3",
       "sale": "005",
-      "short": "乐享天天52号"
+      "short": "乐享天天52号",
+      "boc_share": "LXTT52A"
     },
     "Z7001026001180": {
       "ecd": "ZYLXTT53A00000000",
       "mkt": "0Y3",
       "sale": "005",
-      "short": "乐享天天53号"
+      "short": "乐享天天53号",
+      "boc_share": "LXTT53A"
     },
     "Z7001026001176": {
       "ecd": "ZYLXTT54A00000000",
       "mkt": "0Y3",
       "sale": "005",
-      "short": "乐享天天54号"
+      "short": "乐享天天54号",
+      "boc_share": "LXTT54A"
     }
   },
   "_excluded_note": "以下现金管理类产品仍在 excluded 中仅为让 --audit-source 唯一源审计跳过（避免误报名称漏抓）；其净值推进改由上表 cash_nav 专用路径负责，不再是「无脚本持续更新」。E201 已纠正：单位净值 1.0 是真实值（非占位、非虚亏），不再维持旧折算曲线。",

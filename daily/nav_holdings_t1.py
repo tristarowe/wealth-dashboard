@@ -880,6 +880,8 @@ NLC165_INST_BY_ECD = {}
 # E202：NLC165 抓取时顺带记录每个 ECD 最新日的每万份收益（现金类专用）。
 # 用模块级索引避免改 pull_nlc165 返回签名（backfill_byname/nav_official 也调用它）。
 NLC_PER10K_BY_ECD = {}
+# E298：中银官网每万份收益进程内缓存（boc_share -> {date: 万收}），5 只现金类各取一次。
+_boc_pk_cache = {}
 # E207：每次抓取的健康画像；任何调用方都可据此判断主源是否真的抓到了数据。
 NLC165_HEALTH = {
     "source": "NLC165", "healthy": False, "page_size": 30, "pages": 0,
@@ -1473,8 +1475,43 @@ def override_seed_base(product, date, nav, src=""):
     return True
 
 
+def _normalize_series_by_date(product, cash=False):
+    """E298（2026-12-21）：把可能倒序的 dates/nav/per10k 三数组按日期升序归一。
+
+    历史倒序残留（建行 NLC164 部分 ECD 返回新→旧，早期 to_item 未排序直接落库）会让
+    apply_point 的判重 date<=dates[-1] 把新点当旧点拒绝、latestDate 停在旧点。追加前
+    统一归一，保证判重与 latest 都基于「末位=最新」。
+
+    普通产品 per10k 是相邻净值差，排序后必须重算；现金类 per10k 是官网披露的真实万收、
+    与日期一一对应，排序时跟随日期整体移动，不可从净值差重算（恒1.0差恒为0）。
+    """
+    dates = list(product.get("dates") or [])
+    if len(dates) < 2 or dates == sorted(dates):
+        return False
+    navs = list(product.get("nav") or [])
+    per = list(product.get("per10k") or [])
+    if cash:
+        triples = sorted(zip(dates, navs, per), key=lambda t: t[0])
+        dates = [t[0] for t in triples]
+        navs = [t[1] for t in triples]
+        per = [t[2] for t in triples]
+    else:
+        pairs = sorted(zip(dates, navs), key=lambda t: t[0])
+        dates = [t[0] for t in pairs]
+        navs = [t[1] for t in pairs]
+        per = [None] + [round((navs[k] - navs[k - 1]) * 10000, 2) if navs[k - 1] else None
+                        for k in range(1, len(navs))]
+    product["dates"] = dates
+    product["nav"] = navs
+    product["per10k"] = per
+    product["latestDate"] = dates[-1]
+    product["latestNav"] = navs[-1]
+    return True
+
+
 def apply_point(product, date, nav):
     """把单个净值点追加到产品序列，返回是否真的更新。"""
+    _normalize_series_by_date(product, cash=False)  # E298：先归一历史倒序序列
     dates = list(product.get("dates") or [])
     navs = list(product.get("nav") or [])
     per = list(product.get("per10k") or [])
@@ -1507,6 +1544,7 @@ def apply_cash_point(product, date, nav, per10k):
     per10k 直接写 NLC165 官网披露的真实每万份收益（保留 4 位小数），
     不从净值差折算——单位净值恒 1.0 时差恒为 0，折算会丢失真实万收。
     中间日源端未披露万收时 per10k=None（前端今日万收会按披露值/净值差兜底）。"""
+    _normalize_series_by_date(product, cash=True)  # E298：先归一历史倒序序列
     dates = list(product.get("dates") or [])
     navs = list(product.get("nav") or [])
     per = list(product.get("per10k") or [])
@@ -1529,11 +1567,17 @@ def apply_cash_point(product, date, nav, per10k):
     return True
 
 
-def refresh_cash_nav(product, cfg, pk_info):
-    """E202：用 NLC164 单位净值序列推进现金类产品日期；返回待补点 [(date, nav, per10k)]。
+def refresh_cash_nav(product, cfg, pk_info, boc_pk=None):
+    """E202/E299：现金类产品日期推进 + 真实万份收益写入；返回 [(date, nav, per10k)]。
 
-    只接受单位净值恒 1.0 的点（现金类特征，防串到非现金份额/打回折算曲线）；
-    真实万份收益仅写在 NLC165 披露日，其余中间日 None（不伪造）。
+    E202：单位净值恒 1.0 是现金类真实值（非占位），用 NLC164 校验。
+    E299（2026-12-21）按用户原则修正 E298 的「日期锚定万收日」：
+    日期与收益是两条独立事实，不再互相牵制。
+      - 日期：**忠实反映建行 NLC164 披露的净值日**——披露到哪就写到哪（含周末），
+        是什么时候就是什么时候，不因万收未披露而回退、也不凭恒1.0 空推。
+      - 万收：走中银官网 eachTenThousandProfit（boc_pk，NLC165 pk_info 兜底），
+        当天有真实万收就写入，没有（周末/未披露）则写 None，由前端标「待披露」。
+    这样 latestDate 始终是官方真实披露的净值日，收益缺失如实标注而不篡改日期。
     """
     cur = product.get("latestDate") or ""
     start = (datetime.now(CN) - timedelta(days=30)).strftime("%Y-%m-%d")
@@ -1541,12 +1585,16 @@ def refresh_cash_nav(product, cfg, pk_info):
     hist = pull_ccb_history_nav(cfg["ecd"], cfg["mkt"], cfg["sale"], start, end)
     if not hist:
         return []
+    # 真实万收：中银官网（boc_pk）优先，NLC165（pk_info）兜底；只作收益值，不决定日期
+    pk_map = dict(boc_pk or {})
     pk_date, pk_val = pk_info if pk_info else ("", None)
+    if pk_date and pk_val is not None and pk_date not in pk_map:
+        pk_map[pk_date] = pk_val
     out = []
-    for d, nav in hist:
-        if d <= cur or abs(nav - 1.0) > 1e-6:
+    for d, nav in hist:                        # 日期以建行披露的净值日为准，是什么时候就是什么时候
+        if d <= cur or abs(nav - 1.0) > 1e-6:   # 只推进更新的、恒1.0 的现金类净值日
             continue
-        perval = pk_val if (d == pk_date and pk_val is not None) else None
+        perval = pk_map.get(d)                  # 有真实万收就写，没有就 None（前端标待披露）
         out.append((d, nav, perval))
     return out
 
@@ -1921,15 +1969,27 @@ def main():
             # 现金类单位净值是真实值（非占位），通用路径见 nav=1.0 会跳过，故必须单独处理。
             if reg in cash_nav:
                 cfg = cash_nav[reg]
-                pk = NLC_PER10K_BY_ECD.get(cfg["ecd"])  # (date, 每万份收益)
-                pts = refresh_cash_nav(x, cfg, pk)
+                pk = NLC_PER10K_BY_ECD.get(cfg["ecd"])  # (date, 每万份收益) NLC165 兜底
+                # E298：中银现金产品真实万收走中银官网 eachTenThousandProfit（NLC165
+                # 展示列表不含中银现金产品）。进程内缓存，5 只共享索引、份额各取一次。
+                boc_pk = {}
+                if cfg.get("boc_share"):
+                    _bk = (cfg["boc_share"],)
+                    if _bk not in _boc_pk_cache:
+                        try:
+                            import nav_boc
+                            _boc_pk_cache[_bk] = nav_boc.fetch_per10k(cfg["boc_share"])
+                        except Exception:
+                            _boc_pk_cache[_bk] = {}
+                    boc_pk = _boc_pk_cache[_bk]
+                pts = refresh_cash_nav(x, cfg, pk, boc_pk=boc_pk)
                 if pts:
                     for d, nav, perval in pts:
                         if not a.dry_run:
                             apply_cash_point(x, d, nav, perval)
                     if not a.dry_run:
-                        x["source"] = ("现金管理类·建行单位净值口径（NLC164单位净值恒1.0 + "
-                                       "NLC165每万份收益；E202自动路径）")
+                        x["source"] = ("现金管理类（E299：中银官网每万份收益 + "
+                                       "建行NLC164披露净值日照实推进；无万收标待披露）")
                     all_changed += 1
                     changed_lib = True
                     print("  %-18s %-22s %s -> %s  nav=1.0  万收=%s  [现金类NLC164单位净值]" %

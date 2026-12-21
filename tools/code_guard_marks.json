@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-18a55",
+  "version": "2026-12-18a57",
   "protected": {
     "index.html": [
       "mv-under",
@@ -1218,12 +1218,19 @@
       "prefetch_nlc164_fallbacks",
       "NLC164_WORKERS",
       "nlc164_prefetched.get(",
-      "E297"
+      "E297",
+      "E298",
+      "_normalize_series_by_date",
+      "_boc_pk_cache",
+      "E299",
+      "for d, nav in hist:"
     ],
     "daily/sources/ccb.py": [
       "E294",
       "threading.local",
-      "def _get_client("
+      "def _get_client(",
+      "E298",
+      "rows = sorted(rows, key=lambda r: r[\"date\"])"
     ],
     "daily/sync_nav_data.py": [],
     "daily/backfill_byname.py": [],
@@ -1595,7 +1602,8 @@
       "_rows_from_ccb_chart",
       "_rows_from_boc",
       "_rows_from_ccb_ecd",
-      "def fetch_nav(reg, tries=3, product=None)"
+      "def fetch_nav(reg, tries=3, product=None)",
+      "E298"
     ],
     "daily/shot.py": [
       "inject_live_trades",
@@ -2290,7 +2298,8 @@
       "PY250126155000000",
       "PY250126165000000",
       "GDEW10376D0000000",
-      "GDEW10378D0000000"
+      "GDEW10378D0000000",
+      "boc_share"
     ],
     "daily/nav_gap_autofix.py": [
       "E203 全库 T-2 滞后自动查漏补缺",
@@ -2377,7 +2386,10 @@
       "## 55. 小红书产品名称单字换行压单行（E291，2026-12-18）",
       "## 58. 建信官网超前标注未来净值日必须过滤到 T-1",
       "## 59.",
-      "E297"
+      "E297",
+      "## 60.",
+      "E298",
+      "E299"
     ],
     "daily/nav_selfheal.py": [
       "E207",
@@ -2466,7 +2478,9 @@
       "E294Tests",
       "E295Tests",
       "E296bTests",
-      "E297Tests"
+      "E297Tests",
+      "E298Tests",
+      "E299Tests"
     ],
     "daily/manual_nav_overrides.json": [
       "E210 官方截图人工核实净值覆盖表",
@@ -2628,6 +2642,11 @@
       "\"私行\"",
       "\"高净值\"",
       "ecds"
+    ],
+    "daily/nav_boc.py": [
+      "E298",
+      "def fetch_per10k",
+      "eachTenThousandProfit"
     ]
   },
   "min_counts": {

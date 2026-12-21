@@ -691,3 +691,11 @@ ecd_registry.json 唯一源注册表  >  reg_alias.json 别名  >  ccb_map.json 
   4. `daily/nav_holdings_t1.py`：预取循环按「库内未达 T-1 且（NLC165 缺失或 `h165[0] <= cur`）」预取 NLC164；`--all` 主循环按 `cur < (t1 or "9999") and (hit is None or hit[0] <= cur)` 回查 NLC164，取到比 `hit` 更新的点才替换。
 - **实现与验证**：回归新增 `E297Tests` 5 条（281→286 全过）、守卫 a54→a55；NLC164 补齐 24 只浦银新点并推送 library.json + assets/library.js。
 
+## 60. 日期倒序写入归一 + 现金类万收走中银官网（E298，2026-12-21；E299 修正日期口径）
+
+- **根因 A（日期倒序）**：建行 NLC164 部分 ECD 返回「新→旧」降序，早期新品并入 `to_item()` 不排序直接落库，把最旧点当最新（`latestDate=dates[-1]`）、万份收益算成负数；`apply_point()` 判重 `date<=dates[-1]` 又拒新点。存量 5 只已清（b759970）但三处代码未改，每天新品并入可能复发。
+- **根因 B（现金类万收接错通道）**：中银乐享天天 50~54 号单位净值恒 1.0（NLC164 连周末都返回、无万收字段），NLC165 展示列表又不含中银现金产品——`cash_nav` 只接这两条通道，取不到万收。真实万收源其实是**中银官网** `eachTenThousandProfit`（productType=03 只有这个字段），此前漏接。
+- **修复 A**：`sources/ccb.py:fetch()` 源头按日期升序；`promote_newproducts.py:to_item()` 入口排序；`nav_holdings_t1.py:_normalize_series_by_date()` 在 apply_point/apply_cash_point 判重前归一历史倒序（普通产品重算万收差、现金类万收跟随日期移动）。
+- **修复 B（万收源）**：`nav_boc.py:fetch_per10k(share)` 取中银官网真实每万收；`ecd_registry.json` cash_nav 5 只加 `boc_share`(LXTT50A~54A)。
+- **E299 修正（2026-12-21，用户定案「净值日期是什么时候就是什么时候」）**：E298 一度把「日期锚定真实万收披露日、无万收不推进」——这等于用收益去改日期，方向错。改为**日期与收益彻底解耦**：`refresh_cash_nav` 遍历建行 NLC164 披露的净值日（`for d, nav in hist`），披露到哪就写到哪（含周末），是什么时候就是什么时候，不因万收未披露而回退、也不凭恒1.0 空推；万收按当天查 `pk_map`（中银官网优先），有就写真值、没有就写 `None` 由前端标「待披露」。
+- **勿回退**：① 现金类万收必须走中银官网 `eachTenThousandProfit`；② **日期只认官方披露的净值日，不得按真实收益回退/卡住日期**（E299 核心）；③ 无万收日写 None 标待披露，不伪造、不篡改日期；④ 三处排序归一不得删；⑤ 回归条数、守卫版本不得减少。存量 5 只库内 12-20 日期保持不动（本就是官方披露日），不主动回退。

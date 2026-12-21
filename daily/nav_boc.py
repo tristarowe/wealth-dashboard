@@ -94,6 +94,34 @@ def fetch_nav(share):
     return rows
 
 
+def fetch_per10k(share):
+    """E298（2026-12-21）：现金管理类取真实每万份收益 -> {date: 万收}。
+
+    中银官网 productType=03 的产品 shareNetWorth 全空、只有 eachTenThousandProfit，
+    这才是现金类的真实收益源。建行 NLC164 对这类产品只返回单位净值恒 1.0（含周末）、
+    无万收字段；建行 NLC165 展示列表又不含中银现金产品——此前 cash_nav 只接了这两条
+    通道，取不到万收却用恒1.0 空推日期，造成「日期新、收益全空」的假新鲜。
+    直接按份额代码取中银官网原始行，返回日期->万收（升序 dict），失败返回 {}。
+    """
+    try:
+        raw = fetch_nav(share)
+    except Exception:
+        return {}
+    out = {}
+    for it in raw or []:
+        dt = str(it.get("releaseDate") or "")[:10]
+        if not dt:
+            continue
+        v = it.get("eachTenThousandProfit")
+        if v is None or v == "":
+            continue
+        try:
+            out[dt] = round(float(v), 4)
+        except (TypeError, ValueError):
+            continue
+    return out
+
+
 def to_rows(raw):
     """原始行 → [{'date','nav'}]（升序）。现金管理类按每万份收益累计折算。"""
     clean = {}

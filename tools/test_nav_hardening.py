@@ -3806,7 +3806,128 @@ class E297Tests(unittest.TestCase):
         hist = self._read("历史Bug汇总与分析.md")
         self.assertIn("v2026-12-21.1", hist)
         self.assertIn("E297", hist)
-        self.assertIn("286 条全过", hist)
+        import re
+        self.assertRegex(hist, r"\d+ 条全过")  # E231 复盘：不写死条数，随修复递增不失效
+
+
+class E298Tests(unittest.TestCase):
+    """E298（2026-12-21）：①日期倒序写入链归一；②现金类万收改走中银官网。"""
+
+    def _read(self, rel):
+        return (ROOT / rel).read_text(encoding="utf-8")
+
+    def test_ccb_fetch_sorts_ascending(self):
+        src = self._read("daily/sources/ccb.py")
+        self.assertIn("E298", src)
+        self.assertIn("rows = sorted(rows, key=lambda r: r[\"date\"])", src)
+
+    def test_to_item_sorts_descending_rows(self):
+        sys.path.insert(0, str(ROOT / "daily"))
+        import promote_newproducts as pn
+        rows = [{"date": "2026-12-20", "nav": 1.0100},
+                {"date": "2026-12-19", "nav": 1.0090},
+                {"date": "2026-12-18", "nav": 1.0080}]
+        it = pn.to_item({"regCode": "Z1", "name": "t"}, rows)
+        self.assertEqual(it["dates"], ["2026-12-18", "2026-12-19", "2026-12-20"])
+        self.assertEqual(it["latestDate"], "2026-12-20")
+        self.assertGreater(it["per10k"][1], 0)  # 万份收益不得为负
+        src = self._read("daily/promote_newproducts.py")
+        self.assertIn("E298", src)
+        self.assertIn("rows = sorted(rows, key=lambda r: r[\"date\"])", src)
+
+    def test_apply_point_normalizes_legacy_descending(self):
+        sys.path.insert(0, str(ROOT / "daily"))
+        import nav_holdings_t1 as nh
+        p = {"dates": ["2026-12-20", "2026-12-19", "2026-12-18"],
+             "nav": [1.010, 1.009, 1.008], "per10k": [None, 10.0, 10.0],
+             "latestDate": "2026-12-20", "latestNav": 1.010}
+        self.assertTrue(nh.apply_point(p, "2026-12-21", 1.011))
+        self.assertEqual(p["dates"], sorted(p["dates"]))
+        self.assertEqual(p["latestDate"], "2026-12-21")
+        self.assertTrue(all(p["per10k"][1:]))
+
+    def test_cash_normalize_keeps_per10k_with_date(self):
+        sys.path.insert(0, str(ROOT / "daily"))
+        import nav_holdings_t1 as nh
+        c = {"dates": ["2026-12-20", "2026-12-19", "2026-12-18"],
+             "nav": [1.0, 1.0, 1.0], "per10k": [None, None, 0.2905],
+             "latestDate": "2026-12-20"}
+        nh._normalize_series_by_date(c, cash=True)
+        self.assertEqual(c["dates"], ["2026-12-18", "2026-12-19", "2026-12-20"])
+        self.assertEqual(c["per10k"][0], 0.2905)  # 万收跟随日期，不从净值差重算
+
+    def test_fetch_per10k_and_boc_share_config(self):
+        import json
+        sys.path.insert(0, str(ROOT / "daily"))
+        import nav_boc
+        self.assertTrue(hasattr(nav_boc, "fetch_per10k"))
+        src = self._read("daily/nav_boc.py")
+        self.assertIn("E298", src)
+        self.assertIn("eachTenThousandProfit", src)
+        reg = json.loads(self._read("daily/ecd_registry.json"))
+        for rk, sh in [("Z7001026001175", "LXTT50A"), ("Z7001026001184", "LXTT51A"),
+                       ("Z7001026001173", "LXTT52A"), ("Z7001026001180", "LXTT53A"),
+                       ("Z7001026001176", "LXTT54A")]:
+            self.assertEqual(reg["cash_nav"][rk].get("boc_share"), sh)
+
+    def test_docs_and_guard_synced_e298(self):
+        import json
+        g = json.loads(self._read("tools/code_guard_marks.json"))
+        self.assertRegex(g["version"], r"^2026-12-18a(5[7-9]|[6-9][0-9]|[1-9][0-9]{2,})$")
+        self.assertIn("E298Tests", g["protected"]["tools/test_nav_hardening.py"])
+        self.assertIn("E298", g["protected"]["daily/nav_boc.py"])
+        self.assertIn("## 60.", g["protected"]["daily/NAV_RULES.md"])
+        self.assertIn("## E298", self._read("tools/BUG_REGRESSION.md"))
+        self.assertIn("v2026-12-21.2", self._read("抓取规则.md"))
+
+
+class E299Tests(unittest.TestCase):
+    """E299（2026-12-21）：按用户原则修正 E298——日期是什么时候就是什么时候，
+    不按真实收益回退；万收缺失标待披露，日期与收益彻底解耦。"""
+
+    def _read(self, rel):
+        return (ROOT / rel).read_text(encoding="utf-8")
+
+    def test_refresh_cash_date_follows_disclosure_not_per10k(self):
+        sys.path.insert(0, str(ROOT / "daily"))
+        import nav_holdings_t1 as nh
+        from unittest import mock
+        cfg = {"ecd": "X", "mkt": "0Y3", "sale": "005"}
+        hist = [(f"2026-12-{d}", 1.0) for d in range(10, 21)]  # NLC164 披露到 20（含周末）
+        boc_pk = {f"2026-12-{d}": 0.25 for d in range(10, 17)}  # 中银官网万收只到 16
+        with mock.patch.object(nh, "pull_ccb_history_nav", return_value=hist):
+            pts = nh.refresh_cash_nav({"latestDate": "2026-12-09"}, cfg, None, boc_pk=boc_pk)
+        self.assertEqual(pts[-1][0], "2026-12-20")  # 日期是什么时候就是什么时候，不回退到 12-16
+        self.assertEqual(len(pts), 11)  # 12-10~20 全部照官方披露推进
+        self.assertTrue(all(p[2] is not None for p in pts if p[0] <= "2026-12-16"))  # 披露了的写真实万收
+        self.assertTrue(all(p[2] is None for p in pts if p[0] > "2026-12-16"))  # 没披露的标 None（待披露）
+
+    def test_no_backfill_before_cur_and_nav_guard(self):
+        sys.path.insert(0, str(ROOT / "daily"))
+        import nav_holdings_t1 as nh
+        from unittest import mock
+        cfg = {"ecd": "X", "mkt": "0Y3", "sale": "005"}
+        # 库内已到 12-18；源端历史含更早 12-10~17 与一个非现金 nav=1.01 的脏点
+        hist = [(f"2026-12-{d}", 1.0) for d in range(10, 19)] + [("2026-12-19", 1.01)]
+        with mock.patch.object(nh, "pull_ccb_history_nav", return_value=hist):
+            pts = nh.refresh_cash_nav({"latestDate": "2026-12-18"}, cfg, None, boc_pk={})
+        self.assertEqual(pts, [])  # 不回退补旧点、也不收非恒1.0 脏点
+
+    def test_docs_and_guard_synced_e299(self):
+        import json
+        g = json.loads(self._read("tools/code_guard_marks.json"))
+        self.assertRegex(g["version"], r"^2026-12-18a(5[7-9]|[6-9][0-9]|[1-9][0-9]{2,})$")
+        self.assertIn("E299Tests", g["protected"]["tools/test_nav_hardening.py"])
+        self.assertIn("E299", g["protected"]["daily/nav_holdings_t1.py"])
+        src = self._read("daily/nav_holdings_t1.py")
+        self.assertIn("for d, nav in hist:", src)  # 日期遍历建行披露净值日
+        self.assertIn("pk_map.get(d)", src)  # 万收按当天查、无则 None
+        rules = self._read("daily/NAV_RULES.md")
+        self.assertIn("E299", rules)
+        self.assertIn("是什么时候就是什么时候", rules)
+        self.assertIn("v2026-12-21.3", self._read("抓取规则.md"))
+        self.assertIn("v2026-12-21.3", self._read("历史Bug汇总与分析.md"))
+        self.assertIn("E299 修正", self._read("tools/BUG_REGRESSION.md"))
 
 
 if __name__ == "__main__":

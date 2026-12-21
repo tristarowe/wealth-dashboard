@@ -168,6 +168,10 @@ def meta_risk(reg):
 
 
 def to_item(p, rows):
+    # E298（2026-12-21）：rows 可能来自降序源（建行 NLC164 部分 ECD 返回新→旧），
+    # 必须先按日期升序再生成序列——否则 latestDate=dates[-1] 取到最旧点、万份收益
+    # 全算成负数。这是新品并入链路的写入归一化，不依赖上游是否已排序。
+    rows = sorted(rows, key=lambda r: r["date"])
     dates = [r["date"] for r in rows]
     nav = [round(float(r["nav"]), 6) for r in rows]
     per10k = [None]
