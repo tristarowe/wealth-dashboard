@@ -184,3 +184,31 @@ products[i] = {
 - [ ] 中银官方接口只到 T-2，需确认是否有更快的详情页接口
 - [ ] 首次 GitHub Actions 手动运行需核对境外 IP 下各官网可达性（失败会自动回落，不会中断）
 - [ ] 电脑关机当天不会补跑，依赖云端流水线兜底
+
+## 11. 新品小红书图与收益矩阵竖版图（E332，2026-12-22，其他端修改前必读）
+
+> 规则与实现已写入 README.md / 抓取规则.md / 历史Bug汇总与分析.md / tools/BUG_REGRESSION.md / daily/NAV_RULES.md（§83 E332），守卫清单 `tools/code_guard_marks.json` 版本 a87。改代码后跑 `python tools/test_nav_hardening.py`（含 E332Tests），并用 `python tools/api_push.py` 推送，禁止 force-push。
+
+### 文件与职责
+| 路径 | 职责 |
+| --- | --- |
+| `daily/xhs_heatmap.py` | 读 `daily/library.json`，计算并渲染「机构×持有期·近一月平均收益矩阵」：`portrait`=1080×1440 竖版（随新品推送用）、`landscape`=1440×1080 横版（仅本地预览）；Pillow 2× 超采样 + LANCZOS，天蓝配色同新品图；`generate(asof, upload, out_dir, variant)` 返回 images / portraitUrl 等 |
+| `daily/xhs_note.py` | 生成新品图文时同步调用 `xhs_heatmap.generate()`，写 meta 的 `heatmapImage/heatmapImageUrl`；`expected_names()` 含 `xhs-heatmap-YYYYMMDD-01.png`（缺图自动补生成） |
+| `daily/notify.py` | `heatmap_today()` 读当日竖版图直链（缺失现传本地图兜底）；`xhs_today()` 返回三元组 `(主图, 文案, 收益矩阵图)`；`append_heatmap(desp, url)` 追加图片块；`compose_xhs_push(image_url, note_body, heatmap_url=None)` 保持旧调用兼容；兜底文字版新品预告也附图 |
+| `daily/newprod_watch.py` | `build_desp(new_items, note_body, image_url, heatmap_url=None)` 在「本轮新增」清单后附 heatmap；增量轮把 heatmap 复制成 `*-w<stamp>.png` 再上传（E256 防微信缓存旧图） |
+| `tools/push_xhs_preview.py` | 人工验证入口，同步校验并附 heatmap（`verify_image_url(u, expect_bytes=...)`） |
+
+### 固定口径与文案（勿回退）
+- 样本：**全部持有期**、成立**满 1 个月且不超过 4 个月**（`months_before(asof, 4) ~ months_before(asof, 1)`）、**剔除现金管理类**（名称含 现金管理/现金宝，或中银「乐享天天」；光大「乐享天天购」不算）、近一月净值可算。基准日取 `library.json` 的 `asOf`。
+- 收益公式（图内公式框必须保留）：`近一月收益 =（最新净值 ÷ 30天前净值 − 1）× 100%`；30天前净值 = 最新净值日往前 30 天当日或之前最近一个净值；图上注明窗口（如 11-20/21 → 12-21）。
+- 图内**不得出现**「数据来源」行、**不得出现**「格子颜色 = 列内位置 + 行内位置各占一半…」这句；底部必须保留「样本口径：…」亮蓝前缀行 + 免责声明「理财非存款 · 投资须谨慎 · 以产品说明书为准」。
+- 比色：每格深浅 = 列内相对位置（同持有期跨机构）+ 行内相对位置（同机构跨持有期）各占一半；正收益蓝色（越深越高），负收益橙色；空值「—」。
+- 推送：只在**同一条**「建行新品」推送末尾附图，**不新增推送条数**；heatmap 生成/上传失败必须静默跳过，不得阻断新品图文与推送；哨兵增量轮 heatmap 必须换本轮唯一文件名。
+- 风格：与新品小红书图一致——背景 `#F4F7FA`、白卡、墨蓝 `#173B57` + 亮蓝 `#2B7AC7`、浅蓝胶囊表头 `#D2E9F7`、右上角「From 美美FIRE了」、竖版水印胶囊「📕meimeifire」。
+
+### 常见修改入口
+- 改图表样式/文案/样本筛选/公式：只改 `daily/xhs_heatmap.py`（常量 `FORMULA_MAIN/FORMULA_NOTE/DISCLAIMER`、`collect_rows()`、`build_model()`、`render()`）。
+- 改推送里图的位置/文案：`daily/notify.py` 的 `append_heatmap()` 与 `daily/newprod_watch.py` 的 `build_desp()`。
+- 本地预览/复现（不上传、不推送）：
+  `python daily/xhs_heatmap.py --variant both --no-upload --out-dir <输出目录>`；默认 `python daily/xhs_heatmap.py` 只出竖版并上传图床。
+- 回归基线：452 条（E332Tests 6 条）；守卫版本 a87；改完同步 4 份规则 md + `daily/NAV_RULES.md` + 守卫标记再推送。

@@ -258,4 +258,5 @@
 ### 收益矩阵竖版图随新品推送一起推（E332，2026-12-22）
 - 新增 `daily/xhs_heatmap.py`：读 `daily/library.json`，样本=全部持有期、成立满 1 个月且不超过 4 个月、剔除现金管理类、近一月净值可算；图内展示公式「近一月收益 =（最新净值 ÷ 30天前净值 − 1）× 100%」与样本口径，不展示来源说明、不展示比色说明句；沿用新品小红书图天蓝风格（1080×1440 竖版，2× 超采样）。
 - `daily/xhs_note.py` 每次生成新品图文时同步生成竖版图并写入 meta 的 `heatmapImage/heatmapImageUrl`；`daily/notify.py` 早间新品推送、`daily/newprod_watch.py` 哨兵增量推送都在同一条推送末尾附图（哨兵轮换本轮唯一文件名，避免微信缓存旧图），不新增推送条数；生成/上传失败不阻断新品图文。
+- 修改入口：样式/文案/样本口径/公式都在 `daily/xhs_heatmap.py`（`FORMULA_MAIN/FORMULA_NOTE/DISCLAIMER`、`collect_rows()`、`build_model()`、`render()`）；本地复现：`python daily/xhs_heatmap.py --variant both --no-upload --out-dir <目录>`；其他端交接细则见 `PROJECT_NOTES.md` 第 11 节。
 - 回归 446→452（E332Tests 6 条）；守卫 a86→a87。
