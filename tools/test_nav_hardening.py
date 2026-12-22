@@ -6718,9 +6718,72 @@ class E338Tests(unittest.TestCase):
         self.assertIn("E338", g["protected"]["daily/newprod_watch.py"])
         self.assertIn("E338Tests", g["protected"]["tools/test_nav_hardening.py"])
         self.assertIn("## E338", self._read("tools/BUG_REGRESSION.md"))
-        self.assertIn("v2026-12-22.18", self._read("抓取规则.md"))
-        self.assertIn("v2026-12-22.18", self._read("历史Bug汇总与分析.md"))
+        # 历史行稳定断言（不钉死最新版本戳，避免后续版本推进撞断言）
+        self.assertIn("| 2026-12-22 | v2026-12-22.18 | E338 |", self._read("抓取规则.md"))
+        self.assertIn("**E338**", self._read("历史Bug汇总与分析.md"))
         self.assertIn("## 89. E338", self._read("daily/NAV_RULES.md"))
+
+
+class E339Tests(unittest.TestCase):
+    """E339（2026-12-22，用户要求「小红书文案生成一个 md 发这」）：
+    一键把收益矩阵的小红书标题 + 正文导出成 Markdown 文件。
+    要求：文案必须由 heat_note() 自动生成（与图上格子同源，不得手写第二份）。"""
+
+    @staticmethod
+    def _read(rel):
+        return (ROOT / rel).read_text(encoding="utf-8", errors="ignore")
+
+    @staticmethod
+    def _script():
+        import importlib.util
+        p = ROOT / "tools" / "export_xhs_caption_md.py"
+        spec = importlib.util.spec_from_file_location("export_xhs_caption_md", p)
+        m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(m)
+        return m
+
+    def test_script_writes_md_with_title_and_body(self):
+        m = self._script()
+        with tempfile.TemporaryDirectory() as td:
+            out = os.path.join(td, "cap.md")
+            self.assertEqual(m.main(["--no-image", "--out", out]), 0)
+            s = open(out, encoding="utf-8").read()
+        self.assertIn("## 标题", s)
+        self.assertIn("## 正文（可直接复制发布）", s)
+        self.assertIn("【收益矩阵】", s)
+        self.assertIn("横轴=持有期，纵轴=发行机构", s)
+        self.assertIn("#收益矩阵", s)
+        # --no-image 时不应出现配图段
+        self.assertNotIn("## 配图", s)
+
+    def test_md_body_matches_heat_note_output(self):
+        import importlib
+        import xhs_heatmap as H
+        importlib.reload(H)
+        m = self._script()
+        lib = json.loads(H.LIB.read_text(encoding="utf-8"))
+        a = H.date.fromisoformat((lib.get("asOf") or "").strip())
+        rows = H.collect_rows(lib, a)
+        model = H.build_model(rows)
+        model["asof"] = a.isoformat()
+        note = H.heat_note(model)
+        with tempfile.TemporaryDirectory() as td:
+            out = os.path.join(td, "cap.md")
+            m.main(["--no-image", "--out", out])
+            s = open(out, encoding="utf-8").read()
+        # md 里的标题/正文必须与 heat_note() 逐字一致（同一来源，不允许另写一份文案）
+        self.assertIn(note["title"], s)
+        self.assertIn(note["body"], s)
+
+    def test_guard_and_docs_synced_e339(self):
+        g = json.loads((ROOT / "tools" / "code_guard_marks.json").read_text(encoding="utf-8"))
+        self.assertRegex(g["version"], r"^2026-12-18a(9[0-9]|[1-9][0-9]{2,})$")
+        self.assertIn("E339", g["protected"]["tools/export_xhs_caption_md.py"])
+        self.assertIn("E339Tests", g["protected"]["tools/test_nav_hardening.py"])
+        self.assertIn("## E339", self._read("tools/BUG_REGRESSION.md"))
+        self.assertIn("| 2026-12-22 | v2026-12-22.19 | E339 |", self._read("抓取规则.md"))
+        self.assertIn("**E339**", self._read("历史Bug汇总与分析.md"))
+        self.assertIn("## 90. E339", self._read("daily/NAV_RULES.md"))
 
 
 if __name__ == "__main__":

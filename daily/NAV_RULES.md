@@ -908,3 +908,10 @@ ecd_registry.json 唯一源注册表  >  reg_alias.json 别名  >  ccb_map.json 
 - **实现**：`xhs_heatmap.heat_note(model)` 自动生成标题+文案（数字全来自当轮矩阵）；`generate()` 回 `note`；`xhs_note.py` 写 `meta.heatmapNote`；`notify.heatmap_note_today()/heatmap_caption()` 统一区块文案，早间主轮 `compose_xhs_push` 与哨兵 `build_desp` 同源复用。
 - **验证**：`E338Tests` 3 条；实跑文案与过审稿逐字一致。回归 464→467；守卫 a92→a93。
 - **勿回退**：矩阵图必须带自己的标题+文案；文案数字不得写死；标题 ≤20 字且保留「N家机构谁更强」；早间与哨兵必须共用 `notify.heatmap_caption()`；meta 字段名固定 `heatmapNote`；不得因本条自动推送。
+
+## 90. E339 一键导出收益矩阵小红书文案 md（2026-12-22，用户要求）
+
+- **需求/现象**：用户要一份 md 承载收益矩阵的小红书文案（E338 只把文案放进推送正文与 `meta.heatmapNote`）。
+- **实现**：新增 `tools/export_xhs_caption_md.py`——标题与正文一律由 `heat_note()` 生成（与图上格子同源），连同竖版配图写成 `小红书文案_<YYYYMMDD>_收益矩阵.md`（标题/正文/配图三段 + 推送链路说明）；参数 `--date/--out/--out-dir/--no-image`。
+- **验证**：`E339Tests` 3 条（出 md 且无图段、正文与 `heat_note()` 逐字一致、守卫文档同步）；实跑产出 12.22 文案 md + 配图，与图逐格一致。回归 467→470；守卫 a93→a94。
+- **勿回退**：文案必须由 `heat_note()` 生成，不得另写模板；md 三段结构不得删段；`--no-image` 不得改走渲染路径；推送仍需当轮显式授权。
