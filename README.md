@@ -260,3 +260,4 @@
 - `daily/xhs_note.py` 每次生成新品图文时同步生成竖版图并写入 meta 的 `heatmapImage/heatmapImageUrl`；`daily/notify.py` 早间新品推送、`daily/newprod_watch.py` 哨兵增量推送都在同一条推送末尾附图（哨兵轮换本轮唯一文件名，避免微信缓存旧图），不新增推送条数；生成/上传失败不阻断新品图文。
 - 修改入口：样式/文案/样本口径/公式都在 `daily/xhs_heatmap.py`（`FORMULA_MAIN/FORMULA_NOTE/DISCLAIMER`、`collect_rows()`、`build_model()`、`render()`）；本地复现：`python daily/xhs_heatmap.py --variant both --no-upload --out-dir <目录>`；其他端交接细则见 `PROJECT_NOTES.md` 第 11 节。
 - 回归 446→452（E332Tests 6 条）；守卫 a86→a87。
+- **E333（2026-12-22）**：格子数值 = 同「机构×持有期」多只产品近一月收益的**算术平均（非中位数）**，`n` 为样本数；收益口径（公式 + 30天前净值定义 + 算术平均说明）已统一移到底部图例之后，以「收益口径：」与「样本口径：」集中呈现；竖版/横版同步。修改入口仍为 `daily/xhs_heatmap.py`（`FORMULA_MAIN/FORMULA_NOTE/AGG_NOTE`、`render()`）。回归 452→455（E333Tests 3 条）；守卫 a87→a88。

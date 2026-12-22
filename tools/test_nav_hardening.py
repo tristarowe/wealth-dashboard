@@ -6342,5 +6342,67 @@ class E332Tests(unittest.TestCase):
         self.assertIn("E332", self._read("README.md"))
 
 
+class E333Tests(unittest.TestCase):
+    """E333（2026-12-22，用户要求）：收益矩阵格子为算术平均（非中位数），收益口径统一放底部。"""
+
+    @staticmethod
+    def _read(rel):
+        return (ROOT / rel).read_text(encoding="utf-8", errors="ignore")
+
+    @staticmethod
+    def _hm():
+        import importlib
+        import xhs_heatmap as H
+        importlib.reload(H)
+        return H
+
+    def test_cell_value_is_arithmetic_mean_not_median(self):
+        from datetime import date
+        H = self._hm()
+        # 三只同机构同持有期产品：0.10%、0.10%、1.00% → 均值 0.40%，中位数 0.10%
+        lib = {"items": [
+            {"short": "稳富7天持有期%d号" % i, "orgShort": "建信理财", "inception": "2026-10-01",
+             "dates": ["2026-10-01", "2026-11-20", "2026-12-21"],
+             "nav": [1.0, 1.0, 1.0 + r / 100.0]}
+            for i, r in enumerate([0.10, 0.10, 1.00], 1)
+        ]}
+        rows = H.collect_rows(lib, date(2026, 12, 22))
+        self.assertEqual(len(rows), 3)
+        model = H.build_model(rows)
+        cell = model["cells"]["建信理财"][7]
+        self.assertEqual(cell["n"], 3)
+        self.assertAlmostEqual(cell["v"], 0.40, places=2)
+        self.assertNotAlmostEqual(cell["v"], 0.10, places=2)
+        self.assertIn("算术平均（非中位数）", H.AGG_NOTE)
+
+    def test_formula_box_moved_to_bottom(self):
+        H = self._hm()
+        src = self._read("daily/xhs_heatmap.py")
+        self.assertIn("E333", src)
+        self.assertIn("收益口径：", src)
+        # 收益口径必须在表格绘制之后、底部说明区，不得再放表格上方
+        self.assertGreater(src.index("收益口径："), src.index("# 表格"))
+        self.assertGreater(src.index("收益口径："), src.index("# 图例"))
+        self.assertLess(src.index("收益口径："), src.index("样本口径："))
+        self.assertNotIn("# 收益计算公式", src)
+        self.assertIn("# E333：收益口径放底部", src)
+        self.assertIn(H.FORMULA_MAIN, src)
+
+    def test_render_both_variants_with_bottom_formula(self):
+        H = self._hm()
+        import tempfile
+        with tempfile.TemporaryDirectory() as td:
+            for variant, H_px in (("portrait", 1440), ("landscape", 1080)):
+                res = H.generate(asof="2026-12-22", upload=False, out_dir=td, variant=variant)
+                self.assertGreater(res["count"], 0)
+                self.assertTrue(res["portrait"])
+                self.assertIn(H.FORMULA_MAIN, res["formula"])
+        src = self._read("daily/xhs_heatmap.py")
+        self.assertIn("AGG_NOTE", src)
+        g = json.loads(self._read("tools/code_guard_marks.json"))
+        self.assertIn("E333", g["protected"]["daily/xhs_heatmap.py"])
+        self.assertIn("E333Tests", g["protected"]["tools/test_nav_hardening.py"])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

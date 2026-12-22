@@ -66,6 +66,7 @@ FORMULA_BD = (175, 216, 238)
 
 FORMULA_MAIN = "近一月收益 =（最新净值 ÷ 30天前净值 − 1）× 100%"
 FORMULA_NOTE = "30天前净值 = 最新净值日往前 30 天当日或之前最近一个净值"
+AGG_NOTE = "同机构×持有期多只产品取算术平均（非中位数），n 为该格样本数"
 DISCLAIMER = "理财非存款 · 投资须谨慎 · 以产品说明书为准"
 SIGN_TEXT = "From 美美FIRE了"
 
@@ -329,7 +330,7 @@ def render(model, W, H, portrait, out_path):
         v_size, n_size = 16, 10
         org_size = 14.5
         head_size, head_n_size, corner_size = 13.5, 10.5, 13.5
-        formula_h, formula_main, formula_note = 68, 17, 13.5
+        formula_h, formula_main, formula_note = 86, 17, 13.5
         legend_gap, note_size, note_lh = 14, 16, 29
     else:
         ty0, t_size, sub_size = 54, 44, 18
@@ -337,7 +338,7 @@ def render(model, W, H, portrait, out_path):
         v_size, n_size = 18, 11
         org_size = 16
         head_size, head_n_size, corner_size = 16, 11.5, 15
-        formula_h, formula_main, formula_note = 60, 16, 13
+        formula_h, formula_main, formula_note = 78, 16, 13
         legend_gap, note_size, note_lh = 14, 15.5, 28
 
     # 标题（墨蓝 + 亮蓝强调）
@@ -352,19 +353,7 @@ def render(model, W, H, portrait, out_path):
     gradient_line(c, x0, x1, y, ACCENT, 0.22, h=2)
     y += 16
 
-    # 收益计算公式（E332：替代原来源说明行，放在表格上方更醒目）
-    c.rr([x0, y, x1, y + formula_h], 14, fill=FORMULA_BG, outline=FORMULA_BD, width=2)
-    fy = y + (12 if portrait else 10)
-    fx = x0 + 18
-    lab = "近一月收益"
-    c.text(fx, fy, lab, formula_main, ACCENT, bold=True, anchor="lt")
-    fx += c.tw(lab, formula_main, bold=True)
-    rest = " =（最新净值 ÷ 30天前净值 − 1）× 100%"
-    c.text(fx, fy, rest, formula_main, INK_STRONG, bold=True, anchor="lt")
-    win = window_text(rows)
-    note_line = f"{FORMULA_NOTE}　·　窗口 {win}" if win else FORMULA_NOTE
-    c.text(x0 + 18, fy + (27 if portrait else 24), note_line, formula_note, INK_SOFT, bold=True, anchor="lt")
-    y += formula_h + (14 if portrait else 12)
+    # E333：收益口径统一放底部（原表格上方公式框移至下方，与样本口径集中呈现）
 
     # 表格
     ncols = len(holds)
@@ -426,8 +415,23 @@ def render(model, W, H, portrait, out_path):
     c.text(lx + 36, y + 11, "橙色=下跌", lf, INK_SOFT, bold=True, anchor="lm")
     y += 22
 
+    # E333：收益口径放底部（计算公式 + 30天前净值定义 + 多产品算术平均口径）
+    y += legend_gap + 4
+    c.rr([x0, y, x1, y + formula_h], 14, fill=FORMULA_BG, outline=FORMULA_BD, width=2)
+    fy = y + (10 if portrait else 9)
+    fx = x0 + 18
+    lab = "收益口径："
+    c.text(fx, fy, lab, formula_main, ACCENT, bold=True, anchor="lt")
+    fx += c.tw(lab, formula_main, bold=True)
+    c.text(fx, fy, FORMULA_MAIN, formula_main, INK_STRONG, bold=True, anchor="lt")
+    win = window_text(rows)
+    note_line = f"{FORMULA_NOTE}　·　窗口 {win}" if win else FORMULA_NOTE
+    c.text(x0 + 18, fy + (28 if portrait else 25), note_line, formula_note, INK_SOFT, bold=True, anchor="lt")
+    c.text(x0 + 18, fy + (49 if portrait else 45), AGG_NOTE, formula_note, INK_SOFT, bold=True, anchor="lt")
+    y += formula_h + (10 if portrait else 8)
+
     # 读图说明（E332 用户要求：去掉比色说明句，单独呈现样本口径）
-    y += 18 if portrait else 16
+    y += 12 if portrait else 10
     if portrait:
         notes = [
             "竖着看一列：同一持有期下，各机构谁高谁低",
