@@ -1913,3 +1913,12 @@
   - 新防止复发：E323Tests 断言 ① 早间槽已错峰到非整点且旧半点 cron 无残留、② 守卫精确匹配早间 schedule 且不误伤晚轮、③ ≥08:00 守卫 wait 逻辑未被破坏、④ 文档/守卫留痕「错峰=弱冗余、主投仍外部 07:58」。
 - **文档/规则同步**：`抓取规则.md`（§2.1 时刻表清为真实 2 槽 + 版本行 v2026-12-22.3）、`daily/NAV_RULES.md`（规则正文早抓时间 + 新增条款 74）、`每日任务SOP时间轴.html`（4 处 07:30→07:20）、`code_guard_marks.json`（version a78 + 3 标记）、`BUG_REGRESSION.md` E323、`历史Bug汇总与分析.md` 版本戳。
 - **勿回退**：① 早间原生 cron 不得改回整点/半点（争抢调度槽致 0 准时）；② 改早间 cron 时间必须同步守卫 `github.event.schedule` 匹配值，否则错峰落点早于 08:00 抓空（E82）；③ 外部 07:58 主投 + 09:00 兜底 + 看门狗 08:10 三道不得删，GitHub 原生槽仅弱冗余；④ 回归 403、守卫 a78 不得减少。
+
+
+## E324（2026-12-22，用户确认）：同步 sourceName + 空源链改文案 + 基线补入稳享慧选日开51号
+
+- **现象**：① 中国理财网 E284 已停用，但 `stats.json` 里中邮鸿锦7天45号来源仍显示「中国理财网」；② `stats.json` 把它标成「所有数据源均失败」，实际它的 12-18 点来自中邮官网；③ 稳享慧选日开51号超出 41 只基线触发 E311 baselineNew 告警。
+- **根因**：① `daily/sync_nav_data.py` 回填 library 新点时只追加 `dates/nav/per10k/latestDate`，不改 `sourceName`，旧标签一直残留；② `daily/sources_config.json` 里 `p1090` 源链为 `[]`（E284 有意留空，依赖 `nav_sites` + `sync_nav_data`），`fetch_data.py` 把空链当抓取失败；③ 51号昨日 12-18 不算滞后、未进 41 只名单，今日 T-1 推到 12-21 后进入 sourceLag。
+- **修复**：① `sync_nav_data.py` 新增 `short_source()`（把 library 长 source 归一为「中邮理财官网」等短名），回填新点时同步更新 `sourceName`；② `fetch_data.py` 空源链不再标「所有数据源均失败」，改标「空源链，由产品库链路更新」；③ `nav_source_lag_baseline.json` 补入 `Z7000926002539` 稳享慧选日开51号，41→42（交银 T+2 已核实）。
+- **验证**：新增 `E324Tests` 5 条，更新 E311Tests 基线数 41→42；回归 403→408；守卫 a78→a79。
+- **勿回退**：回填新点必须同步 `sourceName`；空源链不得再报「所有数据源均失败」；基线不得删回 41 只。

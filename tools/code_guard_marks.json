@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-18a78",
+  "version": "2026-12-18a79",
   "protected": {
     "index.html": [
       "mv-under",
@@ -1242,7 +1242,11 @@
       "E298",
       "rows = sorted(rows, key=lambda r: r[\"date\"])"
     ],
-    "daily/sync_nav_data.py": [],
+    "daily/sync_nav_data.py": [
+      "E324",
+      "def short_source",
+      "产品库同步"
+    ],
     "daily/backfill_byname.py": [],
     "daily/nav_official.py": [
       "def nlc_point",
@@ -1533,7 +1537,8 @@
       "E317",
       "E318",
       "E319",
-      "E320"
+      "E320",
+      "E324"
     ],
     "daily/fetch_newproducts.py": [
       "pymupdf",
@@ -2166,7 +2171,8 @@
       "## E317",
       "## E318",
       "## E319",
-      "## E320"
+      "## E320",
+      "## E324"
     ],
     "daily/heal_data.py": [
       "CI 数据自愈：清除数据文件中的 git 冲突标记",
@@ -2511,7 +2517,8 @@
       "## 70. 综合评分收益窗口权重改为 40/35/25（E317，2026-12-21）",
       "## 71. 评分同类基准固定全库、稳健分改净值日收益率标准差（E318，2026-12-21）",
       "## 72. 小红书标题改为最新建行+全角竖线+9点前新品首发（E319，2026-12-21）",
-      "## 73. 小红书标题改英文竖线并压到20字内（E320，2026-12-21）"
+      "## 73. 小红书标题改英文竖线并压到20字内（E320，2026-12-21）",
+      "## 75. E324 同步来源名+空源链文案+基线补入稳享慧选日开51号（2026-12-22）"
     ],
     "daily/nav_selfheal.py": [
       "E207",
@@ -2628,7 +2635,8 @@
       "test_title_templates",
       "E322Tests",
       "test_baichun_no_hardcoded_product_names",
-      "test_freshness_stale_3days_still_warn"
+      "test_freshness_stale_3days_still_warn",
+      "E324Tests"
     ],
     "daily/manual_nav_overrides.json": [
       "E210 官方截图人工核实净值覆盖表",
@@ -2785,7 +2793,9 @@
     "daily/fetch_data.py": [
       "--allow-cw",
       "_ALLOW_CW",
-      "E284（2026-12-18）：默认停用中国理财网净值兜底"
+      "E284（2026-12-18）：默认停用中国理财网净值兜底",
+      "E324",
+      "空源链，由产品库链路更新"
     ],
     "daily/private_ecd_list.json": [
       "private_keywords",

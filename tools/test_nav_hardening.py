@@ -4829,7 +4829,7 @@ class E311Tests(unittest.TestCase):
 
     def test_baseline_new_items_uses_repo_baseline(self):
         base = json.loads(self._read("daily/nav_source_lag_baseline.json"))
-        self.assertEqual(len(base.get("items") or []), 41)
+        self.assertEqual(len(base.get("items") or []), 42)
         known = base["items"][0]["regCode"]
         report = {"sourceLag": [{"id": "X", "regCode": known, "short": "x"},
                                 {"id": "Y", "regCode": "NEW999", "short": "y"}]}
@@ -5467,6 +5467,73 @@ class E323Tests(unittest.TestCase):
         blob = json.dumps(marks, ensure_ascii=False)
         self.assertIn("E323", blob)
         self.assertIn("github.event.schedule == '20 23 * * *'", blob)
+
+
+class E324Tests(unittest.TestCase):
+    """E324（2026-12-22）：sync_nav_data 同步 sourceName；fetch_data 空源链改文案；基线补入稳享慧选日开51号。"""
+
+    def _read(self, rel):
+        return (ROOT / rel).read_text(encoding="utf-8")
+
+    def test_short_source_normalization(self):
+        sys.path.insert(0, str(ROOT / "daily"))
+        import sync_nav_data as snd
+        self.assertEqual(
+            snd.short_source("E203自动查漏补缺·中邮理财官网(中邮官网:Z7001926001090｜一致 0/0)"),
+            "中邮理财官网")
+        self.assertEqual(snd.short_source("E297补抓·建行NLC164单价(066/005)"), "建设银行代销净值")
+        self.assertEqual(snd.short_source("E203自动查漏补缺·交银理财官网(交银官网:5811226898)"), "交银理财官网")
+        self.assertEqual(snd.short_source(""), "")
+
+    def test_sync_updates_source_name(self):
+        sys.path.insert(0, str(ROOT / "daily"))
+        import sync_nav_data as snd
+        data = {"products": [{
+            "id": "p1090", "regCode": "Z7001926001090",
+            "dates": ["2026-12-17"], "nav": [1.0021], "per10k": [1.0],
+            "latestDate": "2026-12-17", "sourceName": "中国理财网"}]}
+        lib = {"items": [{
+            "regCode": "Z7001926001090", "latestDate": "2026-12-18",
+            "dates": ["2026-12-17", "2026-12-18"], "nav": [1.0021, 1.0021],
+            "per10k": [1.0, 0.0],
+            "source": "E203自动查漏补缺·中邮理财官网(中邮官网:Z7001926001090｜一致 0/0)"}]}
+        changed, _details = snd.sync(data, lib)
+        self.assertEqual(changed, 1)
+        p = data["products"][0]
+        self.assertEqual(p["latestDate"], "2026-12-18")
+        self.assertEqual(p["sourceName"], "中邮理财官网")
+
+    def test_fetch_data_empty_chain_wording(self):
+        src = self._read("daily/fetch_data.py")
+        self.assertIn('if not (config.get(p["id"]) or []):', src)
+        self.assertIn("空源链，由产品库链路更新", src)
+        self.assertIn("E324", src)
+        self.assertIn('"所有数据源均失败"', src)
+
+    def test_baseline_includes_51_and_not_flagged(self):
+        base = json.loads(self._read("daily/nav_source_lag_baseline.json"))
+        self.assertEqual(base.get("count"), 42)
+        self.assertEqual(len(base.get("items") or []), 42)
+        regs = [x["regCode"] for x in base["items"]]
+        self.assertIn("Z7000926002539", regs)
+        sys.path.insert(0, str(ROOT / "daily"))
+        import nav_gap_autofix as ng
+        report = {"sourceLag": [{"id": "LZ7000926002539", "regCode": "Z7000926002539",
+                                 "short": "稳享慧选日开51号", "latestDate": "2026-12-18"}]}
+        self.assertEqual(ng.baseline_new_items(report), [])
+
+    def test_guard_and_docs_synced_e324(self):
+        g = json.loads(self._read("tools/code_guard_marks.json"))
+        self.assertRegex(g["version"], r"^2026-12-18a(7[0-9]|[8-9][0-9]|[1-9][0-9]{2,})$")
+        self.assertIn("E324", g["protected"]["daily/sync_nav_data.py"])
+        self.assertIn("E324", g["protected"]["daily/fetch_data.py"])
+        self.assertIn("E324Tests", g["protected"]["tools/test_nav_hardening.py"])
+        self.assertIn("## E324", self._read("tools/BUG_REGRESSION.md"))
+        self.assertIn("v2026-12-22.4", self._read("抓取规则.md"))
+        self.assertIn("v2026-12-22.4", self._read("历史Bug汇总与分析.md"))
+        self.assertIn("## 75. E324 同步来源名+空源链文案+基线补入稳享慧选日开51号（2026-12-22）",
+                      self._read("daily/NAV_RULES.md"))
+        self.assertIn("E324", self._read("README.md"))
 
 
 if __name__ == "__main__":

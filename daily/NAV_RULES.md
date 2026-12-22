@@ -808,3 +808,9 @@ ecd_registry.json 唯一源注册表  >  reg_alias.json 别名  >  ccb_map.json 
 - 配套把「早间落点守卫」`if` 从只认 `inputs.wait_for_nav == 'true'` 扩展到 `inputs.wait_for_nav == 'true' || github.event.schedule == '20 23 * * *'`：错峰后 schedule 轮落点若早于 08:00，自动等到源端披露 T-1 后再抓（E82：07:42 落点 T-1 达标 0/104），避免错峰反而抓空。晚轮 `50 13 * * *` 与手动轮不受影响。
 - **早间准点主投仍是外部 cron-job.org**：CJC-MORNING-1 07:58（wait_for_nav=true）+ CJC-MORNING-2 09:00 + 看门狗 08:10 补发三道；GitHub 原生 07:20 槽只作第四层弱冗余，不得因其 0 准时而误删外部主投或看门狗。
 - 回归 403（E323Tests 4 条）；守卫 a78；数据源/净值口径/查漏/推送规则未触及。
+
+## 75. E324 同步来源名+空源链文案+基线补入稳享慧选日开51号（2026-12-22）
+
+- `daily/sync_nav_data.py` 新增 `short_source()`：按 library 的 `source` 归一为短来源名（如「中邮理财官网」「建设银行代销净值」「交银理财官网」），回填新点时同步写 `data.js` 的 `sourceName`，不再残留停用前的「中国理财网」。
+- `daily/fetch_data.py`：`sources_config.json` 中源链为空的持仓（如 p1090）不再记「所有数据源均失败」，改记「空源链，由产品库链路更新」；真正源失败仍用原文案。
+- `daily/nav_source_lag_baseline.json`：41→42，补入 `Z7000926002539` 稳享慧选日开51号（latestDate 12-18，交银 T+2 已核实，正常不补）；`baselineNew` 不再重复告警。

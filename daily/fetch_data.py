@@ -210,6 +210,11 @@ def main():
     failed = []
     for p in data["products"]:
         print("[抓取] %s" % p["short"], flush=True)
+        # E324：空源链（如 p1090 由 nav_sites + sync_nav_data 链路更新）不算抓取失败
+        if not (config.get(p["id"]) or []):
+            failed.append({"short": p["short"], "error": "空源链，由产品库链路更新"})
+            print("  空源链，由产品库链路更新（保留旧数据）", flush=True)
+            continue
         fetched = fetch_product(p, config, today)
         if not fetched:
             failed.append({"short": p["short"], "error": "所有数据源均失败"})

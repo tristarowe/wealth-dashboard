@@ -55,6 +55,37 @@ def _append_point(product, date, nav, per10k):
     return True
 
 
+def short_source(src):
+    """E324：把 library 的 source 长描述归一为页面/统计用的短来源名。
+
+    例：'E203自动查漏补缺·中邮理财官网(中邮官网:Z7001926001090｜一致 0/0)'
+        → '中邮理财官网'；不再沿用 data.js 里停用前的旧 sourceName。
+    """
+    s = (src or "").strip()
+    if not s:
+        return ""
+    for key, label in (
+        ("中邮", "中邮理财官网"),
+        ("交银", "交银理财官网"),
+        ("信银", "信银理财官网"),
+        ("农银", "农银理财官网"),
+        ("兴银", "兴银理财官网"),
+        ("民生", "民生理财官网"),
+        ("中银", "中银理财官网"),
+        ("光大", "光大理财官网"),
+        ("招银", "招银理财官网"),
+        ("浦银", "浦银理财官网"),
+        ("贝莱德", "贝莱德建信理财官网"),
+        ("建设银行", "建设银行代销净值"),
+        ("建行", "建设银行代销净值"),
+    ):
+        if key in s:
+            return label
+    s = s.split("·")[-1]
+    s = s.split("(")[0].split("（")[0].strip()
+    return s[:24] or "产品库同步"
+
+
 def sync(data, lib):
     """把 lib 中较新的净值按 regCode 回填到 data。返回 (变更只数, 明细列表)。"""
     items = (lib or {}).get("items", [])
@@ -104,6 +135,8 @@ def sync(data, lib):
                     n += 1
             if n:
                 changed += 1
+                # E324：回填新点时同步来源名，避免 data.js 一直挂着停用前的旧来源（如中国理财网）
+                p["sourceName"] = short_source(src.get("source")) or "产品库同步"
                 details.append((p.get("id"), reg, "%s -> %s (+%d 点)" % (before, p["latestDate"], n)))
     return changed, details
 
