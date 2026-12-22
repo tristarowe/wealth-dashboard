@@ -1,6 +1,6 @@
 {
   "asOf": "2026-12-22",
-  "fetchedAt": "2026-12-22 14:39",
+  "fetchedAt": "2026-12-22 17:40",
   "source": "六大行及股份制银行新品公告 · 销售文件要素表",
   "window": {
     "start": "2026-12-22",
@@ -91,6 +91,23 @@
       "quotaWan": null,
       "risk": "R2",
       "riskRaw": "PR2",
+      "mode": "开放式",
+      "saleChannel": "建设银行",
+      "source": "建行官网新品公告·销售文件要素表"
+    },
+    {
+      "name": "交银理财稳享灵动慧利日开78号（180天持有期）理财产品",
+      "issuer": "交银理财有限责任公司",
+      "short": "稳享灵动慧利日开78号",
+      "regCode": "Z7000926002784",
+      "noticeCode": "",
+      "noticeTitle": "交银理财稳享灵动慧利日开78号180天持有期理财产品（喜财优享）风险揭示书和说明书",
+      "raiseStart": "2026-12-23",
+      "raiseEnd": "2026-12-29",
+      "establish": "2026-12-30",
+      "quotaWan": null,
+      "risk": "R2",
+      "riskRaw": "",
       "mode": "开放式",
       "saleChannel": "建设银行",
       "source": "建行官网新品公告·销售文件要素表"
@@ -356,6 +373,23 @@
           "source": "建行官网新品公告·销售文件要素表"
         },
         {
+          "name": "交银理财稳享灵动慧利日开78号（180天持有期）理财产品",
+          "issuer": "交银理财有限责任公司",
+          "short": "稳享灵动慧利日开78号",
+          "regCode": "Z7000926002784",
+          "noticeCode": "",
+          "noticeTitle": "交银理财稳享灵动慧利日开78号180天持有期理财产品（喜财优享）风险揭示书和说明书",
+          "raiseStart": "2026-12-23",
+          "raiseEnd": "2026-12-29",
+          "establish": "2026-12-30",
+          "quotaWan": null,
+          "risk": "R2",
+          "riskRaw": "",
+          "mode": "开放式",
+          "saleChannel": "建设银行",
+          "source": "建行官网新品公告·销售文件要素表"
+        },
+        {
           "name": "阳光金增利稳健乐享天天购62号",
           "issuer": "光大理财有限责任公司",
           "short": "阳光金增利稳健乐享天天购62号",
@@ -529,9 +563,9 @@
     }
   ],
   "stats": {
-    "notices": 112,
-    "candidates": 27,
-    "kept": 15,
+    "notices": 114,
+    "candidates": 28,
+    "kept": 16,
     "dropped": 6,
     "failed": 0,
     "quotaRejected": 0
