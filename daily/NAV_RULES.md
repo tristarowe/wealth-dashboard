@@ -814,3 +814,10 @@ ecd_registry.json 唯一源注册表  >  reg_alias.json 别名  >  ccb_map.json 
 - `daily/sync_nav_data.py` 新增 `short_source()`：按 library 的 `source` 归一为短来源名（如「中邮理财官网」「建设银行代销净值」「交银理财官网」），回填新点时同步写 `data.js` 的 `sourceName`，不再残留停用前的「中国理财网」。
 - `daily/fetch_data.py`：`sources_config.json` 中源链为空的持仓（如 p1090）不再记「所有数据源均失败」，改记「空源链，由产品库链路更新」；真正源失败仍用原文案。
 - `daily/nav_source_lag_baseline.json`：41→42，补入 `Z7000926002539` 稳享慧选日开51号（latestDate 12-18，交银 T+2 已核实，正常不补）；`baselineNew` 不再重复告警。
+
+## 76. E325 9点前无当日新品跳过新品预告位（2026-12-22）
+
+- 背景：E313 只在 `xhs_note.py` 做了「9 点前只推当日新品」，`notify.py` 的新品预告兜底没接入，12-22 08:30 无当日新品仍把未来日期未成立新品拼成文字版新品预告推出。
+- `daily/notify.py` 新增 `_today_new_products()`（按北京时间当天筛 `raiseStart == 今天` 的未成立新品）；`skip_newprod_before9 = datetime.now(BJ_TZ).hour < 9 and not _today_new_products()` 为真时，跳过图片上传/小红书图文/页面底稿回退，直接 `mark_skipped("newprod", "9点前无当日新品")`。
+- 9 点前有当日新品仍走小红书图文；9 点后哨兵轮次仍推未来一周；`fallback_groups()` 的 `today` 同步改北京时间。
+- 回归 413（E325Tests 5 条）；守卫 a80。

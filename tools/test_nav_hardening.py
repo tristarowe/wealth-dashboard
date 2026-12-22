@@ -5536,5 +5536,72 @@ class E324Tests(unittest.TestCase):
         self.assertIn("E324", self._read("README.md"))
 
 
+class E325Tests(unittest.TestCase):
+    """E325（2026-12-22，用户确认）：notify.py 9 点前无当日新品直接跳过新品预告位并 mark_skipped。"""
+
+    def _read(self, rel):
+        return (ROOT / rel).read_text(encoding="utf-8")
+
+    def test_today_new_products_helper(self):
+        sys.path.insert(0, str(ROOT / "daily"))
+        import tempfile
+        import notify as nt
+        old_root = nt.ROOT
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                (Path(td) / "assets").mkdir()
+                fixture = {
+                    "items": [
+                        {"short": "当日A", "raiseStart": "2026-12-22"},
+                        {"short": "未来B", "raiseStart": "2026-12-23"},
+                    ]
+                }
+                (Path(td) / "assets" / "newproducts.js").write_text(
+                    "window.NEW_PRODUCTS = " + json.dumps(fixture, ensure_ascii=False) + ";",
+                    encoding="utf-8")
+                nt.ROOT = Path(td)
+                self.assertEqual(len(nt._today_new_products("2026-12-22")), 1)
+                self.assertEqual(nt._today_new_products("2026-12-22")[0]["short"], "当日A")
+                self.assertEqual(len(nt._today_new_products("2026-12-21")), 0)
+                self.assertEqual(len(nt._today_new_products("2026-12-23")), 1)
+        finally:
+            nt.ROOT = old_root
+
+    def test_before9_gate_and_mark_skipped(self):
+        src = self._read("daily/notify.py")
+        self.assertIn("E325", src)
+        self.assertIn("skip_newprod_before9 = datetime.now(BJ_TZ).hour < 9 and not _today_new_products()", src)
+        self.assertIn('mark_skipped("newprod", "9点前无当日新品")', src)
+        self.assertIn("if not skip_newprod_before9:", src)
+
+    def test_before9_gate_precedes_upload_and_fallback(self):
+        src = self._read("daily/notify.py")
+        i_gate = src.index("skip_newprod_before9 = datetime.now(BJ_TZ).hour < 9")
+        i_upload = src.index('newprod = ROOT / "snapshots"')
+        i_fb = src.index("np_items = fallback_groups()")
+        self.assertLess(i_gate, i_upload)
+        self.assertLess(i_gate, i_fb)
+        self.assertIn("if xhs or np_items:", src)
+
+    def test_fallback_groups_uses_beijing_date(self):
+        src = self._read("daily/notify.py")
+        self.assertIn('today = datetime.now(BJ_TZ).strftime("%Y-%m-%d")', src)
+        self.assertNotIn('today = time.strftime("%Y-%m-%d")', src)
+
+    def test_guard_and_docs_synced_e325(self):
+        g = json.loads(self._read("tools/code_guard_marks.json"))
+        self.assertRegex(g["version"], r"^2026-12-18a(7[0-9]|[8-9][0-9]|[1-9][0-9]{2,})$")
+        self.assertIn("E325", g["protected"]["daily/notify.py"])
+        self.assertIn("def _today_new_products", g["protected"]["daily/notify.py"])
+        self.assertIn("9点前无当日新品", g["protected"]["daily/notify.py"])
+        self.assertIn("E325Tests", g["protected"]["tools/test_nav_hardening.py"])
+        self.assertIn("## E325", self._read("tools/BUG_REGRESSION.md"))
+        self.assertIn("v2026-12-22.5", self._read("抓取规则.md"))
+        self.assertIn("v2026-12-22.5", self._read("历史Bug汇总与分析.md"))
+        self.assertIn("## 76. E325 9点前无当日新品跳过新品预告位（2026-12-22）",
+                      self._read("daily/NAV_RULES.md"))
+        self.assertIn("E325", self._read("README.md"))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

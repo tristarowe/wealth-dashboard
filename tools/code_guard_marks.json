@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-18a79",
+  "version": "2026-12-18a80",
   "protected": {
     "index.html": [
       "mv-under",
@@ -1538,7 +1538,8 @@
       "E318",
       "E319",
       "E320",
-      "E324"
+      "E324",
+      "E325"
     ],
     "daily/fetch_newproducts.py": [
       "pymupdf",
@@ -1910,7 +1911,10 @@
       "早间新品推送改用小红书图文（E158）",
       "mark_sent(\"newprod\", \"建行新品图文已推送\" if xhs else \"新品预告已推送\")",
       "import mailer",
-      "if mailer.send(rp_title, rp_desp):"
+      "if mailer.send(rp_title, rp_desp):",
+      "E325",
+      "def _today_new_products",
+      "9点前无当日新品"
     ],
     "daily/notify_report.py": [
       "from mailer import send",
@@ -2172,7 +2176,8 @@
       "## E318",
       "## E319",
       "## E320",
-      "## E324"
+      "## E324",
+      "## E325"
     ],
     "daily/heal_data.py": [
       "CI 数据自愈：清除数据文件中的 git 冲突标记",
@@ -2518,7 +2523,8 @@
       "## 71. 评分同类基准固定全库、稳健分改净值日收益率标准差（E318，2026-12-21）",
       "## 72. 小红书标题改为最新建行+全角竖线+9点前新品首发（E319，2026-12-21）",
       "## 73. 小红书标题改英文竖线并压到20字内（E320，2026-12-21）",
-      "## 75. E324 同步来源名+空源链文案+基线补入稳享慧选日开51号（2026-12-22）"
+      "## 75. E324 同步来源名+空源链文案+基线补入稳享慧选日开51号（2026-12-22）",
+      "## 76. E325 9点前无当日新品跳过新品预告位（2026-12-22）"
     ],
     "daily/nav_selfheal.py": [
       "E207",
@@ -2636,7 +2642,8 @@
       "E322Tests",
       "test_baichun_no_hardcoded_product_names",
       "test_freshness_stale_3days_still_warn",
-      "E324Tests"
+      "E324Tests",
+      "E325Tests"
     ],
     "daily/manual_nav_overrides.json": [
       "E210 官方截图人工核实净值覆盖表",

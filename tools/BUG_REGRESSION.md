@@ -1922,3 +1922,12 @@
 - **修复**：① `sync_nav_data.py` 新增 `short_source()`（把 library 长 source 归一为「中邮理财官网」等短名），回填新点时同步更新 `sourceName`；② `fetch_data.py` 空源链不再标「所有数据源均失败」，改标「空源链，由产品库链路更新」；③ `nav_source_lag_baseline.json` 补入 `Z7000926002539` 稳享慧选日开51号，41→42（交银 T+2 已核实）。
 - **验证**：新增 `E324Tests` 5 条，更新 E311Tests 基线数 41→42；回归 403→408；守卫 a78→a79。
 - **勿回退**：回填新点必须同步 `sourceName`；空源链不得再报「所有数据源均失败」；基线不得删回 41 只。
+
+
+## E325（2026-12-22，用户确认）：9 点前无当日新品跳过新品预告位
+
+- **现象**：12-22 08:30 轮没有当日新品，`xhs_note.py` 已按 E313 正确返回「当日无新品，9点前不推送」，但用户仍收到一条文字版「新品预告」（内容为未来日期未成立新品，且带「图片生成失败，本条仅文字」）。
+- **根因**：E313 的「9 点前只推当日新品」只加在 `xhs_note.py`；`notify.py` 的新品预告位没接入该门禁，看不到当日小红书图文就回退 `xhs_note_meta.json` / `assets/newproducts.js` 的未成立新品，把未来日期产品推了出去，并把 `newprod` 标记为已推，导致 09:00 轮被幂等闸门跳过。
+- **修复**：`notify.py` 新增 `_today_new_products()`（按北京时间当天筛 `raiseStart == 今天` 的未成立新品）；`skip_newprod_before9 = datetime.now(BJ_TZ).hour < 9 and not _today_new_products()` 为真时，不上传/拼装新品预告，直接 `mark_skipped("newprod", "9点前无当日新品")`；9 点前有当日新品、9 点后未来一周逻辑均不变；`fallback_groups()` 的 `today` 改北京时间。
+- **验证**：新增 `E325Tests` 5 条（helper 单测、门禁与文案、门禁先于上传/回退、北京时间口径、守卫/文档同步）；回归 408→413；守卫 a79→a80。
+- **勿回退**：9 点前无当日新品不得再回退未来日期新品推送；门禁必须在图片上传和 `fallback_groups()` 之前；`mark_skipped` 原因必须是「9点前无当日新品」。

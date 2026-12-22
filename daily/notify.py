@@ -149,6 +149,20 @@ def compose_xhs_push(image_url, note_body):
     return "建行新品", desp
 
 
+def _today_new_products(today=None):
+    """E325：9 点前门禁——返回 raiseStart == 北京时间今天的未成立新品（与 xhs_note E313 同口径）。"""
+    path = ROOT / "assets" / "newproducts.js"
+    if not path.exists():
+        return []
+    try:
+        text = path.read_text(encoding="utf-8")
+        data = json.loads(text[text.index("=") + 1:].strip().rstrip(";"))
+    except (ValueError, OSError):
+        return []
+    today = today or datetime.now(BJ_TZ).strftime("%Y-%m-%d")
+    return [p for p in (data.get("items") or []) if (p.get("raiseStart") or "") == today]
+
+
 def fallback_groups():
     """截图元数据缺失时，用页面底稿拼出新品预告分组（只保留未成立的产品）。"""
     path = ROOT / "assets" / "newproducts.js"
@@ -159,7 +173,7 @@ def fallback_groups():
         data = json.loads(text[text.index("=") + 1:].strip().rstrip(";"))
     except ValueError:
         return []
-    today = time.strftime("%Y-%m-%d")
+    today = datetime.now(BJ_TZ).strftime("%Y-%m-%d")
     groups = []
     for lane in data.get("lanes") or []:
         items = []
@@ -345,47 +359,54 @@ def main():
         # 2026-11-24：长图缺失时已回退文字推送且 Server酱 返回成功，不应再判整体失败
         return 0
 
-    newprod_url = None
-    newprod_link = None
-    newprod = ROOT / "snapshots" / f"newprod-{stats['asOf']}.png"
-    if newprod.exists():
-        newprod_url, newprod_link = upload(newprod)
-        if newprod_url:
-            newprod_url = f"{newprod_url}?t={int(time.time())}"
+    # E325（2026-12-22，用户规则）：9 点前只推当日新品；当日无新品直接跳过新品预告位，
+    # 不再回退未来日期/未成立新品（E313 只改了 xhs_note，notify 兜底漏改）。
+    skip_newprod_before9 = datetime.now(BJ_TZ).hour < 9 and not _today_new_products()
+    if not skip_newprod_before9:
+        newprod_url = None
+        newprod_link = None
+        newprod = ROOT / "snapshots" / f"newprod-{stats['asOf']}.png"
+        if newprod.exists():
+            newprod_url, newprod_link = upload(newprod)
+            if newprod_url:
+                newprod_url = f"{newprod_url}?t={int(time.time())}"
+            else:
+                print("新品预告图上传失败，跳过该条推送", file=sys.stderr)
         else:
-            print("新品预告图上传失败，跳过该条推送", file=sys.stderr)
-    else:
-        print("缺少新品预告图：", newprod, file=sys.stderr)
+            print("缺少新品预告图：", newprod, file=sys.stderr)
 
-    # E158：早间第二条推送位改推小红书图文（标题「建行新品」），仍是原来那一条，
-    # 不新增推送、不额外花 Server酱 额度；当日图文缺失时回退原新品预告，避免空推送。
-    xhs = xhs_today()
-    np_items = []
-    if not xhs:
-        if META.exists():
-            np_items = json.loads(META.read_text(encoding="utf-8")).get("newProducts") or []
-        if not np_items:
-            np_items = fallback_groups()
-            if np_items:
-                print("截图元数据缺失，改用页面底稿生成新品预告", file=sys.stderr)
-    if xhs or np_items:
-        if xhs:
-            np_title, np_desp = compose_xhs_push(*xhs)
-            print("早间新品推送改用小红书图文（E158）：", np_title, file=sys.stderr)
+        # E158：早间第二条推送位改推小红书图文（标题「建行新品」），仍是原来那一条，
+        # 不新增推送、不额外花 Server酱 额度；当日图文缺失时回退原新品预告，避免空推送。
+        xhs = xhs_today()
+        np_items = []
+        if not xhs:
+            if META.exists():
+                np_items = json.loads(META.read_text(encoding="utf-8")).get("newProducts") or []
+            if not np_items:
+                np_items = fallback_groups()
+                if np_items:
+                    print("截图元数据缺失，改用页面底稿生成新品预告", file=sys.stderr)
+        if xhs or np_items:
+            if xhs:
+                np_title, np_desp = compose_xhs_push(*xhs)
+                print("早间新品推送改用小红书图文（E158）：", np_title, file=sys.stderr)
+            else:
+                np_title, np_desp = compose_new_products(np_items, newprod_url, newprod_link)
+                if not newprod_url:
+                    np_desp += "\n\n（新品预告图片生成失败，本条仅文字）"
+            if "--test" in sys.argv:
+                np_title = "【测试】" + np_title
+            if send(np_title, np_desp):
+                mark_sent("newprod", "建行新品图文已推送" if xhs else "新品预告已推送")
+            else:
+                _queue_pending("新品预告", np_title, np_desp)
+                print("Server酱额度用尽：新品预告已入队待补推", file=sys.stderr)
         else:
-            np_title, np_desp = compose_new_products(np_items, newprod_url, newprod_link)
-            if not newprod_url:
-                np_desp += "\n\n（新品预告图片生成失败，本条仅文字）"
-        if "--test" in sys.argv:
-            np_title = "【测试】" + np_title
-        if send(np_title, np_desp):
-            mark_sent("newprod", "建行新品图文已推送" if xhs else "新品预告已推送")
-        else:
-            _queue_pending("新品预告", np_title, np_desp)
-            print("Server酱额度用尽：新品预告已入队待补推", file=sys.stderr)
+            print("无新品预告数据，跳过该条推送", file=sys.stderr)
+            mark_skipped("newprod", "无新品预告数据")
     else:
-        print("无新品预告数据，跳过该条推送", file=sys.stderr)
-        mark_skipped("newprod", "无新品预告数据")
+        print("E325 9点前无当日新品，跳过新品预告位（未来日期新品留到 9 点后哨兵轮次）", file=sys.stderr)
+        mark_skipped("newprod", "9点前无当日新品")
 
     # E128：同一天只推一次，收益 + 新品之后把排查报告作为第三条一起发出。
     # E233：排查报告改走邮件；收益/新品仍走微信。若 09:00 云端已推过报告则跳过，避免重复。
