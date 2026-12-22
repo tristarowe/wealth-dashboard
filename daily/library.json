@@ -1,6 +1,6 @@
 {
   "asOf": "2026-12-22",
-  "fetchedAt": "2026-12-22 08:30",
+  "fetchedAt": "2026-12-22 08:48",
   "source": "建行新品公告·销售文件要素表 + 中国理财网净值",
   "window": {
     "start": "2026-08-01",
@@ -22,9 +22,7 @@
       "raiseEnd": "2026-12-23",
       "dates": [],
       "nav": [],
-      "per10k": [
-        null
-      ],
+      "per10k": [],
       "latestDate": "",
       "latestNav": null
     },
@@ -43,9 +41,7 @@
       "raiseEnd": "2026-12-23",
       "dates": [],
       "nav": [],
-      "per10k": [
-        null
-      ],
+      "per10k": [],
       "latestDate": "",
       "latestNav": null
     },
@@ -64,9 +60,7 @@
       "raiseEnd": "2026-12-23",
       "dates": [],
       "nav": [],
-      "per10k": [
-        null
-      ],
+      "per10k": [],
       "latestDate": "",
       "latestNav": null
     },
@@ -9325,7 +9319,7 @@
         1.0047,
         1.0048,
         1.0049,
-        1.0056
+        1.005553
       ],
       "per10k": [
         null,
@@ -9374,10 +9368,10 @@
         0.0,
         1.0,
         1.0,
-        7.0
+        6.53
       ],
       "latestDate": "2026-12-21",
-      "latestNav": 1.0056,
+      "latestNav": 1.005553,
       "navTried": "2026-11-22",
       "source": "E203自动查漏补缺·民生理财官网(民生官网:FBAE31023E｜一致 45/45)"
     },
