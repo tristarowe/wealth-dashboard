@@ -5,8 +5,9 @@
   剔除现金管理类（净值恒 1.0000 按万份收益计）、近一月净值可算；分组按产品名称解析持有期。
 - 口径：近一月收益 =（最新净值 ÷ 30天前净值 − 1）× 100%；30天前净值 = 最新净值日往前 30 天当日
   或之前最近一个净值日。图上只展示该公式与样本口径，不展示来源说明。
-- 视觉：沿用新品小红书图的天蓝配色与版式（1080×1440 竖版 3:4；横版 1440×1080 4:3 供预览），
-  Pillow 2× 超采样后 LANCZOS 缩回，保证小字清晰、圆点/文字居中对齐。
+- 视觉：沿用新品小红书图的天蓝配色与版式（设计稿 1080×1440 竖版 3:4；横版 1440×1080 4:3 供预览），
+  Pillow 2× 超采样绘制；E341 起不再缩回 1x，直接输出 2x 原生分辨率
+  （竖版 2160×2880 / 横版 2880×2160），小红书放大查看文字边缘保持锐利。
 - 比色：每个格子的深浅 = 列内相对位置（同持有期跨机构）与行内相对位置（同机构跨持有期）各占一半；
   正收益蓝色（越深越高），负收益橙色。
 - 上传：复用 img_host.upload_self（GitHub CDN/Pages），返回直链写进 xhs_note_meta.json。
@@ -372,7 +373,11 @@ class Canvas:
         return size
 
     def save(self, path):
-        self.img.resize((self.W, self.H), Image.LANCZOS).save(path, optimize=True)
+        # E341（2026-12-22，用户反馈「小红书图片放大看模糊」）：不再把 2x 画布缩回 1x，
+        # 直接输出 2x 原生分辨率（竖版 2160×2880 / 横版 2880×2160）。
+        # 布局坐标不受影响（内部本来就按 2x 绘制），小红书上传二次压缩后
+        # 放大查看仍比 1x 源图清晰得多；PNG 无损 + optimize。
+        self.img.save(path, optimize=True)
 
 
 def gradient_line(c, x0, x1, y, color, max_a, h=2):
@@ -388,7 +393,7 @@ def gradient_line(c, x0, x1, y, color, max_a, h=2):
 
 
 def render(model, W, H, portrait, out_path):
-    """渲染一张收益矩阵图（portrait=True 1080×1440，False 1440×1080）。"""
+    """渲染一张收益矩阵图（设计稿 portrait=True 1080×1440，False 1440×1080；E341 输出 2x：2160×2880 / 2880×2160）。"""
     rows, orgs, holds = model["rows"], model["orgs"], model["holds"]
     by_group, cells = model["by_group"], model["cells"]
     c = Canvas(W, H)

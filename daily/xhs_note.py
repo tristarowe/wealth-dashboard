@@ -8,6 +8,7 @@
 - 输入：daily/newproducts.json（原始库 items，未成立新品）或 assets/newproducts.js 兜底；
   与 notify.py 的 fallback_groups 同源，只保留未成立（establish >= 今天）的产品。
 - 图片：Playwright 渲染内嵌 HTML，视口 1080×1440（3:4），中文字体走系统栈；
+  E341：截图 device_scale_factor=2，实际输出 2160×2880，放大查看清晰；
   产品多时自动分页，每页固定 3:4，生成 01/02… 多张；首图为封面（标题+日期+数量+提示）。
   2026-12-09 E145：内容页改「泳道模式」——按募集起始日分泳道，只列有新品的日子（剔除空日期）。
   2026-12-09 E146：去掉封面页；泳道页标题「建行新品」；产品名用简称（prodDispName 口径）；
@@ -743,7 +744,10 @@ def measure_bottom(doc):
 
 
 def shoot(pages_html, out_dir, date_compact):
-    """Playwright 逐页渲染并截图为 1080×1440 PNG，返回生成的文件列表。"""
+    """Playwright 逐页渲染并截图为 PNG，返回生成的文件列表。
+    E341（2026-12-22，用户反馈「小红书图片放大看模糊」）：device_scale_factor 1→2，
+    CSS 布局仍是 1080×1440，实际输出 2160×2880（2x 原生），放大查看文字锐利；
+    measure_bottom 仍用 DSF=1（只测 DOM 布局，与画质无关，省一半渲染开销）。"""
     from playwright.sync_api import sync_playwright
 
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -751,7 +755,7 @@ def shoot(pages_html, out_dir, date_compact):
     with sync_playwright() as p:
         channel = os.environ.get("PW_CHANNEL", "").strip()
         browser = p.chromium.launch(channel=channel) if channel else p.chromium.launch()
-        page = browser.new_page(viewport={"width": 1080, "height": 1440}, device_scale_factor=1)
+        page = browser.new_page(viewport={"width": 1080, "height": 1440}, device_scale_factor=2)
         for i, doc in enumerate(pages_html):
             page.set_content(doc, wait_until="load")
             page.wait_for_timeout(250)

@@ -6280,9 +6280,9 @@ class E332Tests(unittest.TestCase):
             self.assertEqual(len(res["images"]), 2)
             self.assertEqual(res["window"], "11-20/21 → 12-21")
             with Image.open(res["portrait"]) as im:
-                self.assertEqual(im.size, (1080, 1440))
+                self.assertEqual(im.size, (2160, 2880))
             with Image.open(res["images"][1]) as im2:
-                self.assertEqual(im2.size, (1440, 1080))
+                self.assertEqual(im2.size, (2880, 2160))
         xs = self._read("daily/xhs_note.py")
         for s in ["E332", "xhs_heatmap.generate", '"heatmapImage"', '"heatmapImageUrl"',
                   "xhs-heatmap-{date_compact}-01.png"]:
@@ -6489,7 +6489,7 @@ class E334Tests(unittest.TestCase):
             res = H.generate(asof="2026-12-22", upload=False, out_dir=td, variant="both")
             self.assertGreater(res["count"], 0)
             with Image.open(res["portrait"]) as im:
-                self.assertEqual(im.size, (1080, 1440))
+                self.assertEqual(im.size, (2160, 2880))
 
 
 class E335Tests(unittest.TestCase):
@@ -6535,7 +6535,7 @@ class E335Tests(unittest.TestCase):
             res = H.generate(asof="2026-12-22", upload=False, out_dir=td, variant="both")
             self.assertGreater(res["count"], 0)
             with Image.open(res["portrait"]) as im:
-                self.assertEqual(im.size, (1080, 1440))
+                self.assertEqual(im.size, (2160, 2880))
 
 
 class E336Tests(unittest.TestCase):
@@ -6575,9 +6575,9 @@ class E336Tests(unittest.TestCase):
             self.assertGreater(res["count"], 0)
             self.assertEqual(len(res["images"]), 2)
             with Image.open(res["images"][0]) as im:
-                self.assertEqual(im.size, (1080, 1440))
+                self.assertEqual(im.size, (2160, 2880))
             with Image.open(res["images"][1]) as im:
-                self.assertEqual(im.size, (1440, 1080))
+                self.assertEqual(im.size, (2880, 2160))
 
 
 class E337Tests(unittest.TestCase):
@@ -6628,9 +6628,9 @@ class E337Tests(unittest.TestCase):
             self.assertGreater(res["count"], 0)
             self.assertEqual(len(res["images"]), 2)
             with Image.open(res["images"][0]) as im:
-                self.assertEqual(im.size, (1080, 1440))
+                self.assertEqual(im.size, (2160, 2880))
             with Image.open(res["images"][1]) as im:
-                self.assertEqual(im.size, (1440, 1080))
+                self.assertEqual(im.size, (2880, 2160))
 
 
 class E338Tests(unittest.TestCase):
@@ -6858,6 +6858,54 @@ class E340Tests(unittest.TestCase):
         self.assertIn("| 2026-12-22 | v2026-12-22.20 | E340 |", self._read("抓取规则.md"))
         self.assertIn("**E340**", self._read("历史Bug汇总与分析.md"))
         self.assertIn("## 91. E340", self._read("daily/NAV_RULES.md"))
+
+
+class E341Tests(unittest.TestCase):
+    """E341（2026-12-22，用户反馈「小红书图片放大看会有点模糊」）：
+    两类小红书图改为 2x 原生分辨率输出——收益矩阵图不再把 2x 画布缩回 1x
+    （2160×2880 / 2880×2160），新品泳道图 Playwright 截图 DSF 1→2。
+    小红书上传会二次压缩，2x 源图压缩后放大查看仍保持文字锐利。"""
+
+    @staticmethod
+    def _read(rel):
+        return (ROOT / rel).read_text(encoding="utf-8", errors="ignore")
+
+    def test_heatmap_outputs_2x(self):
+        import importlib
+        import xhs_heatmap as H
+        importlib.reload(H)
+        res = H.generate(asof="2026-12-22", upload=False, out_dir=tempfile.mkdtemp(), variant="both")
+        from PIL import Image
+        with Image.open(res["images"][0]) as im:
+            self.assertEqual(im.size, (2160, 2880))
+        with Image.open(res["images"][1]) as im:
+            self.assertEqual(im.size, (2880, 2160))
+        # save() 不得再缩回 1x
+        hm = self._read("daily/xhs_heatmap.py")
+        self.assertIn("self.img.save(path, optimize=True)", hm)
+        self.assertNotIn("self.img.resize((self.W, self.H), Image.LANCZOS)", hm)
+
+    def test_newprod_screenshot_dsf2(self):
+        xs = self._read("daily/xhs_note.py")
+        # shoot() 必须 DSF=2（2x 输出）；measure_bottom 保持 DSF=1（只测 DOM 布局）
+        shoot = xs[xs.index("def shoot("):xs.index("def xhs_title(")]
+        self.assertIn("device_scale_factor=2", shoot)
+        self.assertNotIn("device_scale_factor=1", shoot)
+        mb = xs[xs.index("def measure_bottom("):xs.index("def shoot(")]
+        self.assertIn("device_scale_factor=1", mb)
+        # E341 留痕
+        self.assertIn("E341", xs)
+
+    def test_guard_and_docs_synced_e341(self):
+        g = json.loads((ROOT / "tools" / "code_guard_marks.json").read_text(encoding="utf-8"))
+        self.assertRegex(g["version"], r"^2026-12-18a(9[0-9]|[1-9][0-9]{2,})$")
+        self.assertIn("E341", g["protected"]["daily/xhs_heatmap.py"])
+        self.assertIn("E341", g["protected"]["daily/xhs_note.py"])
+        self.assertIn("E341Tests", g["protected"]["tools/test_nav_hardening.py"])
+        self.assertIn("## E341", self._read("tools/BUG_REGRESSION.md"))
+        self.assertIn("| 2026-12-22 | v2026-12-22.21 | E341 |", self._read("抓取规则.md"))
+        self.assertIn("**E341**", self._read("历史Bug汇总与分析.md"))
+        self.assertIn("## 92. E341", self._read("daily/NAV_RULES.md"))
 
 
 if __name__ == "__main__":
