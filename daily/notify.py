@@ -103,7 +103,7 @@ def compose_new_products(groups, img_url, img_link=None):
 
 
 def heatmap_today():
-    """E332：读取当天「机构×持有期·近一月平均收益矩阵」竖版图直链（meta.asOf 须为北京时间当天）。
+    """E332：读取当天「机构×持有期·近一月典型收益矩阵」竖版图直链（meta.asOf 须为北京时间当天）。
     直链缺失时现传本地图兜底；当天没有/上传失败返回空串（不阻断新品推送）。"""
     if not XHS_META.exists():
         return ""
@@ -169,12 +169,12 @@ def md_hard_breaks(text):
 
 
 def append_heatmap(desp, heatmap_url):
-    """E332：把「机构×持有期·近一月平均收益矩阵」竖版图附在推送末尾（同一条推送，不新增条数）。"""
+    """E332：把「机构×持有期·近一月典型收益矩阵」竖版图附在推送末尾（同一条推送，不新增条数）。"""
     if not heatmap_url:
         return desp
     return (
         desp + f"\n\n{DIVIDER}\n\n"
-        f"![机构×持有期·近一月平均收益矩阵]({heatmap_url})\n\n"
+        f"![机构×持有期·近一月典型收益矩阵]({heatmap_url})\n\n"
         f"[点此查看原图（可放大）]({heatmap_url})"
     )
 

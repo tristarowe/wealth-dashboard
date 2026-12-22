@@ -6223,7 +6223,8 @@ class E332Tests(unittest.TestCase):
         src = self._read("daily/xhs_heatmap.py")
         self.assertIn("E332", src)
         self.assertIn("近一月收益 =（最新净值 ÷ 30天前净值 − 1）× 100%", H.FORMULA_MAIN)
-        self.assertIn("30天前净值 = 最新净值日往前 30 天当日或之前最近一个净值", H.FORMULA_NOTE)
+        # E334：底部说明融合为单一模块，中位数口径行替代原 30 天净值定义行
+        self.assertIn("格子值 = 同格产品收益的中位数（典型收益，非均值）", H.NOTE_MEDIAN)
         # 用户要求：不展示来源说明；删除「格子颜色 = 列内位置 + 行内位置各占一半」这句；呈现样本口径
         self.assertNotIn("数据来源", src)
         self.assertNotIn("格子颜色", src)
@@ -6286,7 +6287,7 @@ class E332Tests(unittest.TestCase):
         title, desp = N.compose_xhs_push("http://img/a.png", "正文", "http://img/hm.png")
         self.assertEqual(title, "建行新品")
         self.assertIn("![建行新品](http://img/a.png)", desp)
-        self.assertIn("![机构×持有期·近一月平均收益矩阵](http://img/hm.png)", desp)
+        self.assertIn("![机构×持有期·近一月典型收益矩阵](http://img/hm.png)", desp)
         self.assertIn("[点此查看原图（可放大）](http://img/hm.png)", desp)
         self.assertLess(desp.index("正文"), desp.index("http://img/hm.png"))
         _, desp2 = N.compose_xhs_push("http://img/a.png", "正文")
@@ -6323,7 +6324,7 @@ class E332Tests(unittest.TestCase):
         desp = W.build_desp([{"short": "稳富7天持有期6号", "establish": "2026-12-24"}],
                             "正文", "http://img/a.png", "http://img/hm.png")
         self.assertIn("本轮新增 1 只", desp)
-        self.assertIn("![机构×持有期·近一月平均收益矩阵](http://img/hm.png)", desp)
+        self.assertIn("![机构×持有期·近一月典型收益矩阵](http://img/hm.png)", desp)
         self.assertLess(desp.index("本轮新增"), desp.index("http://img/hm.png"))
         self.assertNotIn("收益矩阵", W.build_desp([{"short": "x"}], "正文", "http://img/a.png"))
 
@@ -6343,7 +6344,8 @@ class E332Tests(unittest.TestCase):
 
 
 class E333Tests(unittest.TestCase):
-    """E333（2026-12-22，用户要求）：收益矩阵格子为算术平均（非中位数），收益口径统一放底部。"""
+    """E333→E334（2026-12-22，用户确认）：格子主数值由算术平均改为中位数（典型收益）；
+    收益口径统一放底部；E334 融合底部说明为单一模块。"""
 
     @staticmethod
     def _read(rel):
@@ -6356,10 +6358,10 @@ class E333Tests(unittest.TestCase):
         importlib.reload(H)
         return H
 
-    def test_cell_value_is_arithmetic_mean_not_median(self):
+    def test_cell_value_is_median_not_mean(self):
         from datetime import date
         H = self._hm()
-        # 三只同机构同持有期产品：0.10%、0.10%、1.00% → 均值 0.40%，中位数 0.10%
+        # 三只同机构同持有期产品：0.10%、0.10%、1.00% → 中位数 0.10%，均值 0.40%（不再用）
         lib = {"items": [
             {"short": "稳富7天持有期%d号" % i, "orgShort": "建信理财", "inception": "2026-10-01",
              "dates": ["2026-10-01", "2026-11-20", "2026-12-21"],
@@ -6371,9 +6373,9 @@ class E333Tests(unittest.TestCase):
         model = H.build_model(rows)
         cell = model["cells"]["建信理财"][7]
         self.assertEqual(cell["n"], 3)
-        self.assertAlmostEqual(cell["v"], 0.40, places=2)
-        self.assertNotAlmostEqual(cell["v"], 0.10, places=2)
-        self.assertIn("算术平均（非中位数）", H.AGG_NOTE)
+        self.assertAlmostEqual(cell["v"], 0.10, places=2)
+        self.assertNotAlmostEqual(cell["v"], 0.40, places=2)
+        self.assertTrue(cell["reliable"])
 
     def test_formula_box_moved_to_bottom(self):
         H = self._hm()
@@ -6385,7 +6387,7 @@ class E333Tests(unittest.TestCase):
         self.assertGreater(src.index("收益口径："), src.index("# 图例"))
         self.assertLess(src.index("收益口径："), src.index("样本口径："))
         self.assertNotIn("# 收益计算公式", src)
-        self.assertIn("# E333：收益口径放底部", src)
+        self.assertIn("# E333：收益口径统一放底部", src)
         self.assertIn(H.FORMULA_MAIN, src)
 
     def test_render_both_variants_with_bottom_formula(self):
@@ -6398,10 +6400,83 @@ class E333Tests(unittest.TestCase):
                 self.assertTrue(res["portrait"])
                 self.assertIn(H.FORMULA_MAIN, res["formula"])
         src = self._read("daily/xhs_heatmap.py")
-        self.assertIn("AGG_NOTE", src)
+        self.assertIn("NOTE_MEDIAN", src)
         g = json.loads(self._read("tools/code_guard_marks.json"))
         self.assertIn("E333", g["protected"]["daily/xhs_heatmap.py"])
         self.assertIn("E333Tests", g["protected"]["tools/test_nav_hardening.py"])
+
+
+class E334Tests(unittest.TestCase):
+    """E334（2026-12-22，用户确认）：胜率★ + n≤2 可靠性灰框 + 机构产品数 + 底部说明融合。"""
+
+    @staticmethod
+    def _read(rel):
+        return (ROOT / rel).read_text(encoding="utf-8", errors="ignore")
+
+    @staticmethod
+    def _hm():
+        import importlib
+        import xhs_heatmap as H
+        importlib.reload(H)
+        return H
+
+    def test_win_rate_and_reliability_marks(self):
+        from datetime import date
+        H = self._hm()
+        # 建信7天 3 只（0.10/0.10/1.00）+ 中银7天 3 只（0.60/0.70/0.80）：
+        # 同持有期全样本中位数 = (0.60+0.70)/2 = 0.65；建信胜率 = 1/3（无★），中银胜率 = 2/3（无★）
+        lib = {"items": [
+            {"short": "稳富7天持有期%d号" % i, "orgShort": "建信理财", "inception": "2026-10-01",
+             "dates": ["2026-10-01", "2026-11-20", "2026-12-21"],
+             "nav": [1.0, 1.0, 1.0 + r / 100.0]}
+            for i, r in enumerate([0.10, 0.10, 1.00], 1)
+        ] + [
+            {"short": "日鑫7天持有期%d号" % i, "orgShort": "中银理财", "inception": "2026-10-01",
+             "dates": ["2026-10-01", "2026-11-20", "2026-12-21"],
+             "nav": [1.0, 1.0, 1.0 + r / 100.0]}
+            for i, r in enumerate([0.60, 0.70, 0.80], 1)
+        ]}
+        rows = H.collect_rows(lib, date(2026, 12, 22))
+        model = H.build_model(rows)
+        self.assertAlmostEqual(model["by_group"][7]["median"], 0.65, places=4)
+        ccb = model["cells"]["建信理财"][7]
+        boc = model["cells"]["中银理财"][7]
+        self.assertAlmostEqual(ccb["win"], 1 / 3, places=4)
+        self.assertAlmostEqual(boc["win"], 2 / 3, places=4)
+        self.assertTrue(ccb["reliable"] and boc["reliable"])
+        # n≤2 可靠性：单只产品格子 reliable=False 且降饱和
+        lib2 = {"items": lib["items"] + [
+            {"short": "单只60天持有1号", "orgShort": "浦银理财", "inception": "2026-10-01",
+             "dates": ["2026-10-01", "2026-11-20", "2026-12-21"], "nav": [1.0, 1.0, 1.006]},
+        ]}
+        model2 = H.build_model(H.collect_rows(lib2, date(2026, 12, 22)))
+        solo = model2["cells"]["浦银理财"][60]
+        self.assertFalse(solo["reliable"])
+        self.assertLessEqual(solo["alpha"], 0.9 * 0.55 + 1e-9)
+
+    def test_star_threshold_and_layout_anchors(self):
+        H = self._hm()
+        src = self._read("daily/xhs_heatmap.py")
+        # ★ 条件：样本≥3 且胜率≥0.75
+        self.assertIn('cell["reliable"] and cell["win"] >= 0.75', src)
+        # 机构名下方产品数
+        self.assertIn('cnt = "共%d只" % model["org_totals"].get(o, 0)', src)
+        # 不可靠样本灰框
+        self.assertIn('outline=(188, 202, 216) if not cell["reliable"] else None', src)
+        # 底部融合模块：读图说明已删，★/灰框/— 一行带过
+        self.assertIn("NOTE_MARKS", src)
+        self.assertNotIn("读图说明", src)
+        self.assertIn("胜率≥75%", H.NOTE_MARKS)
+        self.assertIn("灰框 = 样本≤2 仅供参考", H.NOTE_MARKS)
+
+    def test_org_label_and_bottom_module_render(self):
+        from PIL import Image
+        H = self._hm()
+        with tempfile.TemporaryDirectory() as td:
+            res = H.generate(asof="2026-12-22", upload=False, out_dir=td, variant="both")
+            self.assertGreater(res["count"], 0)
+            with Image.open(res["portrait"]) as im:
+                self.assertEqual(im.size, (1080, 1440))
 
 
 if __name__ == "__main__":

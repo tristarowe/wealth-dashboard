@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-18a88",
+  "version": "2026-12-18a89",
   "protected": {
     "index.html": [
       "mv-under",
@@ -1555,7 +1555,8 @@
       "E330",
       "E331",
       "E332",
-      "E333"
+      "E333",
+      "E334"
     ],
     "daily/fetch_newproducts.py": [
       "pymupdf",
@@ -2223,7 +2224,8 @@
       "## E330",
       "## E331",
       "## E332",
-      "## E333"
+      "## E333",
+      "E334"
     ],
     "daily/heal_data.py": [
       "CI 数据自愈：清除数据文件中的 git 冲突标记",
@@ -2582,7 +2584,8 @@
       "## 81. E330",
       "## 82. E331",
       "## 83. E332",
-      "## 84. E333"
+      "## 84. E333",
+      "## 85. E334"
     ],
     "daily/nav_selfheal.py": [
       "E207",
@@ -2711,7 +2714,8 @@
       "E331Tests",
       "E332Tests",
       "test_guard_and_docs_synced_e332",
-      "E333Tests"
+      "E333Tests",
+      "E334Tests"
     ],
     "daily/manual_nav_overrides.json": [
       "E210 官方截图人工核实净值覆盖表",
@@ -2904,8 +2908,11 @@
       "def build_model(",
       "理财非存款",
       "E333",
-      "AGG_NOTE",
-      "收益口径："
+      "收益口径：",
+      "E334",
+      "NOTE_MEDIAN",
+      "NOTE_MARKS",
+      "胜率≥75"
     ]
   },
   "min_counts": {

@@ -261,3 +261,4 @@
 - 修改入口：样式/文案/样本口径/公式都在 `daily/xhs_heatmap.py`（`FORMULA_MAIN/FORMULA_NOTE/DISCLAIMER`、`collect_rows()`、`build_model()`、`render()`）；本地复现：`python daily/xhs_heatmap.py --variant both --no-upload --out-dir <目录>`；其他端交接细则见 `PROJECT_NOTES.md` 第 11 节。
 - 回归 446→452（E332Tests 6 条）；守卫 a86→a87。
 - **E333（2026-12-22）**：格子数值 = 同「机构×持有期」多只产品近一月收益的**算术平均（非中位数）**，`n` 为样本数；收益口径（公式 + 30天前净值定义 + 算术平均说明）已统一移到底部图例之后，以「收益口径：」与「样本口径：」集中呈现；竖版/横版同步。修改入口仍为 `daily/xhs_heatmap.py`（`FORMULA_MAIN/FORMULA_NOTE/AGG_NOTE`、`render()`）。回归 452→455（E333Tests 3 条）；守卫 a87→a88。
+- **E334（2026-12-22，修订 E333 口径）**：实测证明算术平均被少数产品拉偏（建信日开均值 +0.107% vs 中位数 +0.080%、胜率仅 19%），格子主数值改**中位数（典型收益）**、颜色排名同步；胜率（跑赢同持有期全样本中位数比例）≥75% 且 n≥3 标★；n≤2 降饱和+灰框、n 灰字；机构名下方标「共N只」；底部收益口径/中位数口径/样本口径融合为单一模块，标记说明「★/灰框/—」一行带过，删读图说明三行；标题与推送文案改「近一月**典型**收益矩阵」（xhs_heatmap/notify/newprod_watch/xhs_note/push_xhs_preview 五处同步）。修改入口 `daily/xhs_heatmap.py`（`NOTE_MEDIAN/NOTE_MARKS` 替代 `FORMULA_NOTE/AGG_NOTE`）。回归 455→458（E334Tests 3 条）；守卫 a88→a89。

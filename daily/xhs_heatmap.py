@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""E332（2026-12-22，用户要求）：机构×持有期「近一月平均收益矩阵」竖版图（随每次新品推送一起推）。
+"""E332（2026-12-22，用户要求）：机构×持有期「近一月典型收益矩阵」竖版图（随每次新品推送一起推）。
 
 - 数据：daily/library.json（与看板同一份产品库）；样本 = 全部持有期、成立满 1 个月且不超过 4 个月、
   剔除现金管理类（净值恒 1.0000 按万份收益计）、近一月净值可算；分组按产品名称解析持有期。
@@ -22,6 +22,7 @@ import io
 import json
 import os
 import re
+import statistics as st
 import sys
 from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta, timezone
@@ -65,8 +66,9 @@ FORMULA_BG = (236, 245, 252)
 FORMULA_BD = (175, 216, 238)
 
 FORMULA_MAIN = "近一月收益 =（最新净值 ÷ 30天前净值 − 1）× 100%"
-FORMULA_NOTE = "30天前净值 = 最新净值日往前 30 天当日或之前最近一个净值"
-AGG_NOTE = "同机构×持有期多只产品取算术平均（非中位数），n 为该格样本数"
+# E334：底部说明融合为单一模块——中位数口径 + 胜率/可靠性标记 + 样本口径三行
+NOTE_MEDIAN = "格子值 = 同格产品收益的中位数（典型收益，非均值）"
+NOTE_MARKS = "★ = 胜率≥75%（跑赢同持有期全样本中位数）　·　灰框 = 样本≤2 仅供参考　·　— = 无满月产品"
 DISCLAIMER = "理财非存款 · 投资须谨慎 · 以产品说明书为准"
 SIGN_TEXT = "From 美美FIRE了"
 
@@ -185,30 +187,43 @@ def collect_rows(lib, asof):
 
 
 def build_model(rows):
-    """按持有期分组 -> 机构均值 -> 列内/行内相对位置 -> 单元格颜色。"""
+    """按持有期分组 -> 机构中位数/胜率 -> 列内/行内相对位置 -> 单元格颜色。
+
+    E334 口径（用户确认）：格子主数值 = 中位数（典型收益，回答「买这家这个持有期的
+    典型产品大概什么水平」）；胜率 = 该格产品跑赢「同持有期全样本中位数」的比例，
+    ≥0.75 标 ★；n≤2 为不可靠样本，降饱和 + 灰框，避免单只产品冒充机构实力。
+    颜色深浅同样按中位数排名。"""
     org_totals = Counter(r["org"] for r in rows)
     orgs = [o for o, _ in org_totals.most_common()]
     holds = sorted(set(r["hold"] for r in rows))
     by_group = {}
     for d in holds:
         gr = [r for r in rows if r["hold"] == d]
+        base = st.median([r["ret"] for r in gr])
         by_org = defaultdict(list)
         for r in gr:
             by_org[r["org"]].append(r["ret"])
-        stats = {o: {"mean": sum(v) / len(v), "n": len(v)} for o, v in by_org.items()}
-        by_group[d] = {"n": len(gr), "stats": stats}
-    col_bounds = {d: (min(s["mean"] for s in by_group[d]["stats"].values()),
-                      max(s["mean"] for s in by_group[d]["stats"].values())) for d in holds}
+        stats = {}
+        for o, v in by_org.items():
+            stats[o] = {
+                "median": st.median(v),
+                "mean": sum(v) / len(v),
+                "win": sum(1 for x in v if x > base) / len(v),
+                "n": len(v),
+            }
+        by_group[d] = {"n": len(gr), "median": base, "stats": stats}
+    col_bounds = {d: (min(s["median"] for s in by_group[d]["stats"].values()),
+                      max(s["median"] for s in by_group[d]["stats"].values())) for d in holds}
     cells = {}
     for o in orgs:
-        row_vals = [by_group[d]["stats"][o]["mean"] for d in holds if o in by_group[d]["stats"]]
+        row_vals = [by_group[d]["stats"][o]["median"] for d in holds if o in by_group[d]["stats"]]
         rmin, rmax = (min(row_vals), max(row_vals)) if row_vals else (0.0, 0.0)
         cells[o] = {}
         for d in holds:
             if o not in by_group[d]["stats"]:
                 continue
             s = by_group[d]["stats"][o]
-            v = s["mean"]
+            v = s["median"]
             cmin, cmax = col_bounds[d]
             col_rank = 0.5 if cmax <= cmin else (v - cmin) / (cmax - cmin)
             row_rank = 0.5 if rmax <= rmin else (v - rmin) / (rmax - rmin)
@@ -221,7 +236,14 @@ def build_model(rows):
                 alpha = 0.10 + 0.80 * score
                 bg = blend(WHITE, ACCENT, alpha)
                 fg = WHITE if alpha > 0.52 else INK_STRONG
-            cells[o][d] = {"v": v, "n": s["n"], "bg": bg, "fg": fg, "alpha": alpha}
+            reliable = s["n"] >= 3
+            if not reliable:
+                # E334：样本≤2 降饱和 + 灰框，明示「个别产品表现」不等于机构实力
+                alpha *= 0.55
+                bg = blend(WHITE, TERRA if v < 0 else ACCENT, alpha)
+                fg = WHITE if alpha > 0.52 else (TERRA_DARK if v < 0 else INK_STRONG)
+            cells[o][d] = {"v": v, "mean": s["mean"], "win": s["win"], "n": s["n"],
+                           "reliable": reliable, "bg": bg, "fg": fg, "alpha": alpha}
     return {"rows": rows, "orgs": orgs, "org_totals": org_totals, "holds": holds,
             "by_group": by_group, "cells": cells}
 
@@ -343,7 +365,7 @@ def render(model, W, H, portrait, out_path):
 
     # 标题（墨蓝 + 亮蓝强调）
     tx = x0
-    for seg, col in [("机构 × 持有期 · ", INK_STRONG), ("近一月", ACCENT), ("平均收益矩阵", INK_STRONG)]:
+    for seg, col in [("机构 × 持有期 · ", INK_STRONG), ("近一月", ACCENT), ("典型收益矩阵", INK_STRONG)]:
         c.text(tx, ty0, seg, t_size, col, bold=True, anchor="lt")
         tx += c.tw(seg, t_size, bold=True)
     y = ty0 + round(t_size * 1.42)
@@ -381,8 +403,11 @@ def render(model, W, H, portrait, out_path):
         cy = ry + row_h / 2
         c.rr([x0 + 6, ry + 4, x0 + label_w - 2, ry + row_h - 4], 10, fill=COL_BG)
         c.ellipse([x0 + 14, cy - 5, x0 + 24, cy + 5], fill=hex2rgb(ORG_COLOR.get(o, "#7A93A5")))
+        # E334：机构名下方标注该机构样本产品数（org_totals）
         osz = c.fit(o, label_w - 38, org_size, bold=True)
-        c.text(x0 + 30, cy, o, osz, INK_STRONG, bold=True, anchor="lm")
+        c.text(x0 + 30, cy - row_h * 0.17, o, osz, INK_STRONG, bold=True, anchor="lm")
+        cnt = "共%d只" % model["org_totals"].get(o, 0)
+        c.text(x0 + 30, cy + row_h * 0.22, cnt, org_size - 2.5, INK_SOFT, bold=True, anchor="lm")
         for j, hd in enumerate(holds):
             cx0 = col_start + j * col_w
             cx1 = cx0 + col_w - gap
@@ -392,13 +417,16 @@ def render(model, W, H, portrait, out_path):
                 c.rr([cx0, cy0, cx1, cy1], 9, fill=BG)
                 c.text((cx0 + cx1) / 2, cy, "—", v_size - 2, (185, 201, 214), anchor="mm")
                 continue
-            c.rr([cx0, cy0, cx1, cy1], 9, fill=cell["bg"])
+            c.rr([cx0, cy0, cx1, cy1], 9, fill=cell["bg"],
+                 outline=(188, 202, 216) if not cell["reliable"] else None, width=1)
             cx = (cx0 + cx1) / 2
             val = f"{cell['v']:+.2f}%"
             vs = c.fit(val, (cx1 - cx0) - 5, v_size, bold=True)
             c.text(cx, cy - row_h * 0.135, val, vs, cell["fg"], bold=True, anchor="mm")
-            ncol = (236, 243, 250) if cell["fg"] == WHITE else INK_SOFT
-            c.text(cx, cy + row_h * 0.19, f"n={cell['n']}", n_size, ncol, bold=True, anchor="mm")
+            # E334：n 行附胜率星标（≥75% 且样本≥3 才标 ★）；不可靠样本 n 灰字
+            ntxt = f"n={cell['n']}" + (" ★" if cell["reliable"] and cell["win"] >= 0.75 else "")
+            ncol = (236, 243, 250) if cell["fg"] == WHITE else (INK_SOFT if cell["reliable"] else MUTED)
+            c.text(cx, cy + row_h * 0.19, ntxt, n_size, ncol, bold=True, anchor="mm")
     y += th
 
     # 图例
@@ -415,7 +443,7 @@ def render(model, W, H, portrait, out_path):
     c.text(lx + 36, y + 11, "橙色=下跌", lf, INK_SOFT, bold=True, anchor="lm")
     y += 22
 
-    # E333：收益口径放底部（计算公式 + 30天前净值定义 + 多产品算术平均口径）
+    # E334：收益口径 + 中位数/胜率/可靠性 + 样本口径融合为底部单一模块（简洁）
     y += legend_gap + 4
     c.rr([x0, y, x1, y + formula_h], 14, fill=FORMULA_BG, outline=FORMULA_BD, width=2)
     fy = y + (10 if portrait else 9)
@@ -423,39 +451,24 @@ def render(model, W, H, portrait, out_path):
     lab = "收益口径："
     c.text(fx, fy, lab, formula_main, ACCENT, bold=True, anchor="lt")
     fx += c.tw(lab, formula_main, bold=True)
-    c.text(fx, fy, FORMULA_MAIN, formula_main, INK_STRONG, bold=True, anchor="lt")
+    ns = c.fit(FORMULA_MAIN, tw - 36 - c.tw(lab, formula_main, bold=True), formula_main)
+    c.text(fx, fy, FORMULA_MAIN, ns, INK_STRONG, bold=True, anchor="lt")
     win = window_text(rows)
-    note_line = f"{FORMULA_NOTE}　·　窗口 {win}" if win else FORMULA_NOTE
-    c.text(x0 + 18, fy + (28 if portrait else 25), note_line, formula_note, INK_SOFT, bold=True, anchor="lt")
-    c.text(x0 + 18, fy + (49 if portrait else 45), AGG_NOTE, formula_note, INK_SOFT, bold=True, anchor="lt")
+    ns = c.fit(NOTE_MEDIAN, tw - 36, formula_note)
+    c.text(x0 + 18, fy + (28 if portrait else 25), NOTE_MEDIAN, ns, INK_SOFT, bold=True, anchor="lt")
+    lab_s = "样本口径："
+    c.text(x0 + 18, fy + (49 if portrait else 45), lab_s, formula_note, ACCENT, bold=True, anchor="lt")
+    lab_w = c.tw(lab_s, formula_note, bold=True)
+    l3 = (f"成立满 1 个月且不超过 4 个月、剔除现金管理类　·　共 {len(rows)} 只 / {len(orgs)} 家机构"
+          + (f"　·　窗口 {win}" if win else ""))
+    ns = c.fit(l3, tw - 36 - lab_w, formula_note)
+    c.text(x0 + 18 + lab_w, fy + (49 if portrait else 45), l3, ns, INK_SOFT, bold=True, anchor="lt")
     y += formula_h + (10 if portrait else 8)
 
-    # 读图说明（E332 用户要求：去掉比色说明句，单独呈现样本口径）
+    # 标记说明（★ / 灰框 / —），一行带过
     y += 12 if portrait else 10
-    if portrait:
-        notes = [
-            "竖着看一列：同一持有期下，各机构谁高谁低",
-            "横着看一行：同一家机构，在不同持有期的表现",
-            "— = 该机构在这个持有期没有满月产品；n≤2 的格子参考性有限",
-        ]
-        sample_line = f"全部持有期、成立满 1 个月且不超过 4 个月、剔除现金管理类、近一月净值可算，共 {len(rows)} 只 / {len(orgs)} 家机构"
-    else:
-        notes = [
-            "竖着看一列：同一持有期下各机构对比　｜　横着看一行：同一家机构在不同持有期的表现",
-            "— = 该机构在这个持有期没有满月产品；n≤2 的格子参考性有限",
-        ]
-        sample_line = f"全部持有期、成立满 1 个月且不超过 4 个月、剔除现金管理类、近一月净值可算，共 {len(rows)} 只 / {len(orgs)} 家机构"
-    for line in notes:
-        ns = c.fit(line, tw - 8, note_size)
-        c.text(x0 + 4, y, line, ns, INK_SOFT, anchor="lt")
-        y += note_lh
-    # 样本口径（前缀亮蓝加粗，突出显示）
-    lab_s = "样本口径："
-    c.text(x0 + 4, y, lab_s, note_size, ACCENT, bold=True, anchor="lt")
-    lab_w = c.tw(lab_s, note_size, bold=True)
-    rest_s = sample_line
-    ns = c.fit(rest_s, tw - 8 - lab_w, note_size)
-    c.text(x0 + 4 + lab_w, y, rest_s, ns, INK_SOFT, anchor="lt")
+    ns = c.fit(NOTE_MARKS, tw - 8, note_size - 1)
+    c.text(x0 + 4, y, NOTE_MARKS, ns, MUTED, bold=True, anchor="lt")
     y += note_lh
 
     # 底部免责声明（只留这一行，不展示来源说明）

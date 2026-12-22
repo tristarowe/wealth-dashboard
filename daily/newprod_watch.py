@@ -20,7 +20,7 @@
      每天最多推 3 条（工作流 3 个时段），与早间 2 条合计 5 条，正好在免费额度内；
      额度用尽（code 40001）按警告处理、不写基线，下轮可重试。
   5. 夜间（北京 20:00–06:00）不推送，仅记录。
-  6. E332（2026-12-22，用户要求）：推送正文末尾附带「机构×持有期·近一月平均收益矩阵」竖版图
+  6. E332（2026-12-22，用户要求）：推送正文末尾附带「机构×持有期·近一月典型收益矩阵」竖版图
      （xhs_note.py 生成并写入 meta.heatmapImage/heatmapImageUrl）；增量轮同样换本轮唯一文件名上传，
      避免微信按 URL 缓存旧图。
 
@@ -142,7 +142,7 @@ def build_desp(new_items, note_body, image_url, heatmap_url=None):
     """E239：输出风格与早间 notify.compose_xhs_push 完全一致——标题「建行新品」、
     正文 = 竖版图 + 点开放大 + 实线分隔线 + 文案全文，不单独造「快讯」格式。
     本轮新增产品在文案末尾补一段「本轮新增」清单，其余逐字同早间推送。
-    E332：heatmap_url 非空时在末尾再附「机构×持有期·近一月平均收益矩阵」竖版图。"""
+    E332：heatmap_url 非空时在末尾再附「机构×持有期·近一月典型收益矩阵」竖版图。"""
     lines = []
     if image_url:
         lines += [f"![建行新品]({image_url})", "",
@@ -159,7 +159,7 @@ def build_desp(new_items, note_body, image_url, heatmap_url=None):
         lines.append(" ".join(seg))
     if heatmap_url:
         lines += ["", DIVIDER, "",
-                  f"![机构×持有期·近一月平均收益矩阵]({heatmap_url})", "",
+                  f"![机构×持有期·近一月典型收益矩阵]({heatmap_url})", "",
                   f"[点此查看原图（可放大）]({heatmap_url})"]
     return "\n".join(lines)
 
