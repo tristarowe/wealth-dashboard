@@ -6628,5 +6628,100 @@ class E337Tests(unittest.TestCase):
                 self.assertEqual(im.size, (1440, 1080))
 
 
+class E338Tests(unittest.TestCase):
+    """E338（2026-12-22，用户要求并过审）：收益矩阵图随新品推送时附上该图自己的小红书
+    标题 + 文案（数字由矩阵数据自动生成，可整段复制发布；早间主轮与哨兵同源）。"""
+
+    @staticmethod
+    def _read(rel):
+        return (ROOT / rel).read_text(encoding="utf-8", errors="ignore")
+
+    @staticmethod
+    def _hm():
+        import importlib
+        import xhs_heatmap as H
+        importlib.reload(H)
+        return H
+
+    def test_note_generated_from_model(self):
+        H = self._hm()
+        res = H.generate(asof="2026-12-22", upload=False, out_dir=tempfile.mkdtemp(), variant="portrait")
+        note = res["note"]
+        self.assertTrue(note["title"] and note["body"])
+        # 标题 20 字内（小红书限制），含机构数
+        self.assertLessEqual(len(note["title"]), 20)
+        self.assertIn("家机构谁更强", note["title"])
+        self.assertIn("【收益矩阵】", note["title"])
+        body = note["body"]
+        # 正文结构：结论 + 领先组合 + 怎么看 + 风险提示 + 话题标签
+        for seg in ["横轴=持有期，纵轴=发行机构", "样本 ", "🔥 可靠样本里的领先组合（n≥3）",
+                    "📖 图怎么看", "偶数时取中间两数的平均", "★=该组合里≥75%",
+                    "灰框=样本≤2", "💡 理财非存款", "#收益矩阵"]:
+            self.assertIn(seg, body)
+        # 数字与模型一致：样本数 / 机构数 / 持有期数
+        self.assertIn("样本 %d 只 / %d 家机构 / %d 种持有期" % (
+            res["count"], res["orgs"], res["groups"]), body)
+        # 灰框反例行必须是真实样本≤2 的最高格，且不得冒充可靠结论
+        self.assertIn("只有 1 只，不等于机构实力", body)
+        # 标题超长保护
+        self.assertEqual(H.HEAT_TITLE_MAX, 20)
+
+    def test_note_flows_into_meta_and_push(self):
+        import importlib
+        from datetime import datetime, timedelta, timezone
+        H = self._hm()
+        import notify as N
+        importlib.reload(N)
+        import newprod_watch as W
+        importlib.reload(W)
+        # meta 写入与读取
+        xs = self._read("daily/xhs_note.py")
+        self.assertIn("heatmapNote", xs)
+        self.assertIn('"heatmapNote": heatmap_note', xs)
+        with tempfile.TemporaryDirectory() as td:
+            meta = Path(td) / "m.json"
+            meta.write_text(json.dumps({
+                "asOf": datetime.now(timezone(timedelta(hours=8))).strftime("%Y%m%d"),
+                "heatmapNote": {"title": "T", "body": "B"},
+            }, ensure_ascii=False), encoding="utf-8")
+            o = N.XHS_META
+            N.XHS_META = meta
+            try:
+                got = N.heatmap_note_today()
+            finally:
+                N.XHS_META = o
+            self.assertEqual(got, {"title": "T", "body": "B"})
+        # 推送组装：早间主轮
+        note = {"title": "12.22【收益矩阵】10家机构谁更强", "body": "正文一\n正文二"}
+        title, desp = N.compose_xhs_push("http://img/a.png", "新品文案",
+                                        "http://img/hm.png", heatmap_note=note)
+        self.assertEqual(title, "建行新品")
+        self.assertIn("![机构×持有期·近一月典型收益矩阵](http://img/hm.png)", desp)
+        self.assertIn("标题：12.22【收益矩阵】10家机构谁更强", desp)
+        self.assertIn("正文一", desp)
+        # 无文案时只附图，不报错
+        _, desp0 = N.compose_xhs_push("http://img/a.png", "新品文案", "http://img/hm.png")
+        self.assertIn("![机构×持有期·近一月典型收益矩阵](http://img/hm.png)", desp0)
+        self.assertNotIn("标题：", desp0)
+        self.assertEqual(N.append_heatmap("x", ""), "x")
+        # 哨兵推送同源
+        d2 = W.build_desp([{"short": "P", "establish": "2026-12-25"}], "文案",
+                           "http://img/a.png", "http://img/hm.png", note)
+        self.assertIn("标题：12.22【收益矩阵】10家机构谁更强", d2)
+        self.assertIn("正文二", d2)
+
+    def test_guard_and_docs_synced_e338(self):
+        g = json.loads((ROOT / "tools" / "code_guard_marks.json").read_text(encoding="utf-8"))
+        self.assertRegex(g["version"], r"^2026-12-18a(9[0-9]|[1-9][0-9]{2,})$")
+        self.assertIn("E338", g["protected"]["daily/xhs_heatmap.py"])
+        self.assertIn("E338", g["protected"]["daily/notify.py"])
+        self.assertIn("E338", g["protected"]["daily/newprod_watch.py"])
+        self.assertIn("E338Tests", g["protected"]["tools/test_nav_hardening.py"])
+        self.assertIn("## E338", self._read("tools/BUG_REGRESSION.md"))
+        self.assertIn("v2026-12-22.18", self._read("抓取规则.md"))
+        self.assertIn("v2026-12-22.18", self._read("历史Bug汇总与分析.md"))
+        self.assertIn("## 89. E338", self._read("daily/NAV_RULES.md"))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

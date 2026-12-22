@@ -138,11 +138,12 @@ def short_of(it):
     return s[:40]
 
 
-def build_desp(new_items, note_body, image_url, heatmap_url=None):
+def build_desp(new_items, note_body, image_url, heatmap_url=None, heatmap_note=None):
     """E239：输出风格与早间 notify.compose_xhs_push 完全一致——标题「建行新品」、
     正文 = 竖版图 + 点开放大 + 实线分隔线 + 文案全文，不单独造「快讯」格式。
     本轮新增产品在文案末尾补一段「本轮新增」清单，其余逐字同早间推送。
-    E332：heatmap_url 非空时在末尾再附「机构×持有期·近一月典型收益矩阵」竖版图。"""
+    E332：heatmap_url 非空时在末尾再附「机构×持有期·近一月典型收益矩阵」竖版图。
+    E338：收益矩阵图下再附该图的小红书标题 + 文案（与早间主轮同源）。"""
     lines = []
     if image_url:
         lines += [f"![建行新品]({image_url})", "",
@@ -161,7 +162,23 @@ def build_desp(new_items, note_body, image_url, heatmap_url=None):
         lines += ["", DIVIDER, "",
                   f"![机构×持有期·近一月典型收益矩阵]({heatmap_url})", "",
                   f"[点此查看原图（可放大）]({heatmap_url})"]
+    cap = heatmap_caption(heatmap_note)
+    if cap:
+        lines.append(cap)
     return "\n".join(lines)
+
+
+def heatmap_caption(heatmap_note):
+    """E338：复用 notify.heatmap_caption（收益矩阵图下方的小红书文案区块）。"""
+    if not heatmap_note:
+        return ""
+    try:
+        sys.path.insert(0, str(DAILY))
+        import notify as N
+    except Exception as exc:  # noqa: BLE001
+        print("::warning::E338 文案区块复用失败（不阻断推送）：%s" % exc, file=sys.stderr)
+        return ""
+    return N.heatmap_caption(heatmap_note)
 
 
 def md_hard_breaks(text):
@@ -229,6 +246,8 @@ def generate_xhs():
     image_url = urls[0] if urls else None
     # E332：收益矩阵竖版图直链（meta 由 xhs_note.py 写入）
     heatmap_url = (meta.get("heatmapImageUrl") or "").strip() or None
+    # E338：收益矩阵图的小红书标题 + 文案（随图附在推送里）
+    heatmap_note = meta.get("heatmapNote") or {}
     try:
         made = [ROOT / p for p in (meta.get("images") or []) if p]
         src = made[0] if made else None
@@ -261,7 +280,7 @@ def generate_xhs():
             image_url = f"{image_url}?t={int(time.time())}"
         if heatmap_url:
             heatmap_url = f"{heatmap_url}?t={int(time.time())}"
-    return image_url, body, heatmap_url
+    return image_url, body, heatmap_url, heatmap_note
 
 
 def main():
@@ -345,22 +364,24 @@ def main():
         print("RESULT new=%d pushed=0 night=1" % len(new_keys))
         return 0
 
-    image_url, body, heatmap_url = (None, "", None)
+    image_url, body, heatmap_url, heatmap_note = (None, "", None, None)
     if args.skip_generate:
         try:
             meta = json.loads(XHS_META.read_text(encoding="utf-8"))
             urls = [u for u in (meta.get("imageUrls") or []) if u]
             image_url = urls[0] if urls else None
             heatmap_url = (meta.get("heatmapImageUrl") or "").strip() or None
+            # E338：复用当日 meta 里的矩阵文案
+            heatmap_note = meta.get("heatmapNote") or None
             body = XHS_NOTE.read_text(encoding="utf-8").strip() if XHS_NOTE.exists() else ""
         except Exception:
             pass
     else:
         got = generate_xhs()
         if got:
-            image_url, body, heatmap_url = got
+            image_url, body, heatmap_url, heatmap_note = got
 
-    desp = build_desp([cur[k] for k in new_keys], body, image_url, heatmap_url)
+    desp = build_desp([cur[k] for k in new_keys], body, image_url, heatmap_url, heatmap_note)
     # E239：与早间推送标题完全一致（用户要求不要单独的「建行新品快讯」）
     ok = send_wx("建行新品", desp)
     if not ok:

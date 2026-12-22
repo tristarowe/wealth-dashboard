@@ -168,29 +168,66 @@ def md_hard_breaks(text):
     return "\n".join(out)
 
 
-def append_heatmap(desp, heatmap_url):
-    """E332：把「机构×持有期·近一月典型收益矩阵」竖版图附在推送末尾（同一条推送，不新增条数）。"""
+def heatmap_note_today():
+    """E338：读取当天收益矩阵图的小红书标题 + 文案（meta.heatmapNote）。
+    当天缺 meta / 缺文案返回 None（推送仍只附图，不阻断）。"""
+    if not XHS_META.exists():
+        return None
+    try:
+        meta = json.loads(XHS_META.read_text(encoding="utf-8"))
+    except ValueError:
+        return None
+    if (meta.get("asOf") or "") != datetime.now(BJ_TZ).strftime("%Y%m%d"):
+        return None
+    note = meta.get("heatmapNote") or {}
+    body = (note.get("body") or "").strip()
+    if not body:
+        return None
+    return {"title": (note.get("title") or "").strip(), "body": body}
+
+
+def append_heatmap(desp, heatmap_url, heatmap_note=None):
+    """E332：把「机构×持有期·近一月典型收益矩阵」竖版图附在推送末尾（同一条推送，不新增条数）。
+    E338：图下再附该图的小红书标题 + 文案（整段可复制发布）。"""
     if not heatmap_url:
         return desp
-    return (
+    block = (
         desp + f"\n\n{DIVIDER}\n\n"
         f"![机构×持有期·近一月典型收益矩阵]({heatmap_url})\n\n"
         f"[点此查看原图（可放大）]({heatmap_url})"
     )
+    block += heatmap_caption(heatmap_note)
+    return block
 
 
-def compose_xhs_push(image_url, note_body, heatmap_url=None):
+def heatmap_caption(heatmap_note):
+    """E338：收益矩阵图下方的小红书文案区块（标题 + 正文），供推送复用。"""
+    if not heatmap_note:
+        return ""
+    title = (heatmap_note.get("title") or "").strip()
+    body = (heatmap_note.get("body") or "").strip()
+    if not body:
+        return ""
+    out = f"\n\n{DIVIDER}\n\n📊 机构×持有期·近一月典型收益矩阵（小红书文案，可直接复制发布）\n\n"
+    if title:
+        out += f"标题：{title}\n\n"
+    out += md_hard_breaks(body)
+    return out
+
+
+def compose_xhs_push(image_url, note_body, heatmap_url=None, heatmap_note=None):
     """E158：把小红书图文塞进原「新品预告」推送位——标题「建行新品」，
     正文 = 竖版图（可点开放大）+ 分隔线 + 文案全文，不新增推送条数、不额外花额度。
     E165：正文经 md_hard_breaks 处理，避免 Server酱把多段挤成一段。
-    E332：heatmap_url 非空时在末尾追加收益矩阵竖版图（可点开放大）。"""
+    E332：heatmap_url 非空时在末尾追加收益矩阵竖版图（可点开放大）。
+    E338：同时附收益矩阵图的小红书标题 + 文案。"""
     desp = (
         f"![建行新品]({image_url})\n\n"
         f"[点此查看原图（可放大）]({image_url})\n\n"
         f"{DIVIDER}\n\n"
         f"{md_hard_breaks(note_body)}"
     )
-    desp = append_heatmap(desp, heatmap_url)
+    desp = append_heatmap(desp, heatmap_url, heatmap_note)
     return "建行新品", desp
 
 
@@ -439,12 +476,13 @@ def main():
                     print("截图元数据缺失，改用页面底稿生成新品预告", file=sys.stderr)
         if xhs or np_items:
             if xhs:
-                np_title, np_desp = compose_xhs_push(*xhs)
+                np_title, np_desp = compose_xhs_push(*xhs, heatmap_note=heatmap_note_today())
                 print("早间新品推送改用小红书图文（E158）：", np_title, file=sys.stderr)
             else:
                 np_title, np_desp = compose_new_products(np_items, newprod_url, newprod_link)
                 # E332：兜底文字版新品预告也附带当日收益矩阵竖版图（有则附、无则跳过）
-                np_desp = append_heatmap(np_desp, heatmap_today())
+                # E338：同时附带收益矩阵图的小红书标题 + 文案
+                np_desp = append_heatmap(np_desp, heatmap_today(), heatmap_note_today())
                 if not newprod_url:
                     np_desp += "\n\n（新品预告图片生成失败，本条仅文字）"
             if "--test" in sys.argv:

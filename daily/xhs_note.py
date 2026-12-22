@@ -1009,6 +1009,7 @@ def main():
     # 随每次新品推送一起推（notify.py / newprod_watch.py 从 meta 读取并附在同一条推送末尾）。
     # 生成失败不阻断新品图文，仅记录日志。
     heatmap_image, heatmap_url = "", ""
+    heatmap_note = {}
     try:
         sys.path.insert(0, str(DAILY))
         import xhs_heatmap
@@ -1016,6 +1017,8 @@ def main():
         if hm.get("portrait"):
             heatmap_image = str(Path(hm["portrait"]).relative_to(ROOT))
         heatmap_url = hm.get("portraitUrl") or ""
+        # E338：收益矩阵图的小红书标题 + 文案（随新品推送附带，可整段复制发布）
+        heatmap_note = hm.get("note") or {}
         print("E332 收益矩阵图：", heatmap_image, heatmap_url, flush=True)
     except Exception as exc:  # noqa: BLE001
         print("E332 收益矩阵图生成失败（不阻断新品图文）：%s" % str(exc)[:160], file=sys.stderr)
@@ -1037,6 +1040,8 @@ def main():
         # E332：收益矩阵竖版图（随新品推送一起推）
         "heatmapImage": heatmap_image,
         "heatmapImageUrl": heatmap_url,
+        # E338：收益矩阵图的小红书标题 + 文案（随新品推送附在图下方）
+        "heatmapNote": heatmap_note,
     }
     META.write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
     print("done:", title, "|", len(products), "products |", total_pages, "pages", flush=True)

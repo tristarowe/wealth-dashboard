@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-18a92",
+  "version": "2026-12-18a93",
   "protected": {
     "index.html": [
       "mv-under",
@@ -1859,7 +1859,9 @@
       "E332",
       "xhs_heatmap.generate",
       "heatmapImageUrl",
-      "xhs-heatmap-{date_compact}-01.png"
+      "xhs-heatmap-{date_compact}-01.png",
+      "E338",
+      "\"heatmapNote\": heatmap_note"
     ],
     "assets/privacy.js": [
       "产品详情下钻页 2026-11-30",
@@ -1934,7 +1936,7 @@
       "已入队待补推（不当作已处理）",
       "E158：早间第二条推送位改推小红书图文（标题「建行新品」）",
       "def xhs_today():",
-      "def compose_xhs_push(image_url, note_body, heatmap_url=None):",
+      "def compose_xhs_push(image_url, note_body, heatmap_url=None, heatmap_note=None):",
       "def md_hard_breaks(text):",
       "E165：Server酱 Turbo 渲染时把单个换行吞成空格",
       "XHS_NOTE = Path(__file__).resolve().parent / \"xhs_note.md\"",
@@ -1950,7 +1952,9 @@
       "长图缺失，已回退文字推送",
       "E332",
       "def append_heatmap",
-      "def heatmap_today"
+      "def heatmap_today",
+      "E338",
+      "def heatmap_caption("
     ],
     "daily/notify_report.py": [
       "from mailer import send",
@@ -2724,7 +2728,8 @@
       "E334Tests",
       "E335Tests",
       "E336Tests",
-      "E337Tests"
+      "E337Tests",
+      "E338Tests"
     ],
     "daily/manual_nav_overrides.json": [
       "E210 官方截图人工核实净值覆盖表",
@@ -2868,7 +2873,9 @@
       "E331 远端基线复核",
       "old = old | remote",
       "E332",
-      "heatmap_url"
+      "heatmap_url",
+      "E338",
+      "def heatmap_caption("
     ],
     "daily/fetch_step_status.py": [
       "E251",
@@ -2924,7 +2931,10 @@
       "≥75% 且 n≥3",
       "NOTE_FLAG",
       "E337",
-      "偶数样本取中间两数的平均"
+      "偶数样本取中间两数的平均",
+      "E338",
+      "def heat_note(",
+      "HEAT_TITLE_MAX"
     ]
   },
   "min_counts": {
