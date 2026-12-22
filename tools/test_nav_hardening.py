@@ -6943,8 +6943,27 @@ class E342Tests(unittest.TestCase):
         # 行为断言：emoji 字体缺失时必须降级加载，不得抛 FileNotFoundError
         f = H.get_font(22, emoji=True)  # 不抛异常即通过
         self.assertIsNotNone(f)
+        # E342 补充（CI 实测复盘）：emoji 字体文件存在但不可按任意字号加载
+        # （如 CI 的 NotoColorEmoji.ttf 是位图字体 → OSError: invalid pixel size）
+        # 时，必须降级粗体渲染而非崩溃。用「存在但内容非法」的假字体确定性复现。
+        import tempfile
+        fd, bogus = tempfile.mkstemp(suffix=".ttf")
+        try:
+            with os.fdopen(fd, "wb") as fh:
+                fh.write(b"NOT-A-FONT")
+            orig = H.FONT_EMOJI
+            H.FONT_EMOJI = bogus
+            H._fc.clear()
+            try:
+                f2 = H.get_font(22, emoji=True)  # 不抛异常、降级成功即通过
+                self.assertIsNotNone(f2)
+            finally:
+                H.FONT_EMOJI = orig
+                H._fc.clear()
+        finally:
+            os.unlink(bogus)
         hm = self._read("daily/xhs_heatmap.py")
-        self.assertIn("if emoji and not os.path.exists(path):", hm)
+        self.assertIn("except Exception:", hm)
 
     def test_guard_and_docs_synced_e342(self):
         g = json.loads((ROOT / "tools" / "code_guard_marks.json").read_text(encoding="utf-8"))

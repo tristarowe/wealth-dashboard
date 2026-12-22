@@ -2076,3 +2076,5 @@
 - **验证**：修复前 476 中 9 errors；修复后全量回归 476→479（E342Tests 3 条）全过；守卫 a96→a97（heatmap +3 标记、test +1 标记）；`check_workflow_config` OK；Windows 行为不变。
 - **防复发（E342Tests）**：① 行为断言 FONT_REG/FONT_BOLD 必须真实存在且可加载渲染；② emoji 字体缺失时 get_font 不抛异常；③ 源码锚点 `_pick_font` 与 noto fallback 路径存在，守卫/文档同步。
 - **勿回退**：① 字体加载不得改回单一路径硬编码；② 新增字体必须同时给出 Linux fallback；③ emoji 缺失只可降级渲染、不得抛异常中断 E207；④ 回归 479、守卫 a97 不得减少。
+
+- **E342 补充（同日第二次推送前 CI 复盘，2026-12-23 00:2x）**：E342 首次推送后的验证轮 `51106433214` 仍失败——CI（Ubuntu）装有 `fonts-noto-cjk` 的同时存在 `/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf`（位图字体、仅支持固定字号），`get_font(emoji=True)` 按任意字号加载抛 `OSError: invalid pixel size`（本地沙箱无此文件、走了缺失降级路径，故本地 479 全过而 CI 挂 6+）。修复：`get_font(emoji=True)` 改为 try/except 包裹 emoji 加载，任何加载失败（缺失/位图字号不支持/文件损坏）一律降级 `FONT_BOLD`，不得中断 E207。新增确定性回归：用「存在但内容非法」的假字体文件复现加载失败场景（本地与 CI 均可跑）。回归 479 全过；守卫 a97→a98。

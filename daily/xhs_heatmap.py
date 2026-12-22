@@ -347,9 +347,15 @@ def get_font(size, bold=False, emoji=False):
     key = (round(size * 2), bold, emoji)
     if key not in _fc:
         path = FONT_EMOJI if emoji else (FONT_BOLD if bold else FONT_REG)
-        # E342：Linux/CI 无 emoji 字体时降级用粗体渲染（📕 成豆腐块但不崩，保 E207 自检）
-        if emoji and not os.path.exists(path):
-            path = FONT_BOLD
+        # E342：emoji 字体缺失或加载失败（如 Linux/CI 的 NotoColorEmoji.ttf 是位图字体、
+        # 仅支持固定字号，按任意字号加载抛 OSError: invalid pixel size）一律降级用粗体
+        # 渲染（📕 成豆腐块但不崩，保 E207 自检）；emoji 加载失败不得中断抓取轮。
+        if emoji:
+            try:
+                _fc[key] = ImageFont.truetype(path, round(size * 2))
+                return _fc[key]
+            except Exception:
+                path = FONT_BOLD
         _fc[key] = ImageFont.truetype(path, round(size * 2))
     return _fc[key]
 
