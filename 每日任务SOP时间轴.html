@@ -154,7 +154,7 @@
       <!-- 触发层 -->
       <div class="lane trigger"><span class="lic">⏰</span><b>触发层</b><small>GitHub 定时<br>外部时钟</small></div>
       <div class="cell">
-        <div class="node trigger" data-bjt="07:20"><span class="n">GitHub 兜底挂号</span><span class="t">07:20</span>daily-fetch（UTC 昨 23:20，E323 错峰弱冗余）</div>
+        <div class="node trigger" data-bjt="07:20"><span class="n">GitHub 兜底挂号</span><span class="t">07:20</span>daily-fetch（UTC 昨 23:20，E323 错峰弱冗余；E327 所有早间 schedule 轮落点 &lt;08:00 均等到 08:00）</div>
         <div class="node trigger star" data-bjt="07:58"><span class="n">外部主投 ★</span><span class="t">07:58</span>CJC-MORNING-1 · wait_for_nav=true<br>挂号占位，守卫等到 ≥08:00 再抓（E284）</div>
         <div class="node trigger" data-bjt="09:00"><span class="n">外部兜底</span><span class="t">09:00</span>CJC-MORNING-2（已推送则闸门秒退）</div>
       </div>
@@ -185,7 +185,7 @@
       <!-- 净值主链 -->
       <div class="lane net"><span class="lic">🔵</span><b>净值主链</b><small>daily-fetch</small></div>
       <div class="cell" data-bjt="07:20-land">
-        <div class="node wait"><span class="n">等待落地</span>07:58 挂号后守卫循环到 ≥08:00:00 才抓（源端 T-1 已披露）</div>
+        <div class="node wait"><span class="n">等待落地</span>07:58 挂号后守卫循环到 ≥08:00:00 才抓（源端 T-1 已披露）；E327 所有早间 schedule 轮同守卫</div>
         <div class="node net" data-bjt="08:05-main"><span class="n">全天加固（E284 撤自动极速）</span>基准轮已瘦身至约 30–40 分钟<br>停用中国理财网兜底 · 无全天加固缺口</div>
         <div class="node confirm"><span class="n">白天幂等闸门</span>06:00–17:59 当日已推送 → 整轮跳过；晚轮始终执行</div>
         <span class="flowmark">↓</span>
@@ -241,7 +241,7 @@
       <!-- 看门狗 -->
       <div class="lane watch"><span class="lic">🟠</span><b>看门狗</b><small>漏跑补发</small></div>
       <div class="cell" data-bjt="08:10-11:59">
-        <div class="node watch"><span class="n">早间窗口</span>08:10–11:59（E284 起点后移）<br>判定仍从 07:00 起，识别 07:58 外部轮<br>无 run 才补 daily-fetch</div>
+        <div class="node watch"><span class="n">早间窗口</span>08:10–11:59（E284 起点后移）<br>判定仍从 07:00 起，识别 07:58 外部轮<br>E327：有进行中/成功 run 不补；失败/取消才补，最多 3 轮</div>
       </div>
       <div class="cell" data-bjt="11:05-13:00">
         <div class="node watch"><span class="n">上午窗口</span>11:05–13:00<br>漏跑补新品</div>
@@ -283,7 +283,7 @@
         <div class="node guard" data-bjt="08:40">08:40 fetch-watchdog ①</div>
         <div class="node guard" data-bjt="08:50">08:50 推送前补推</div>
         <div class="node guard" data-bjt="09:00-check">09:00 每日排查<br>bugcheck-cloud</div>
-        <div class="node guard">E284 守卫：workflow 配置校验 · SOP 同步 · E284 回归</div>
+        <div class="node guard">E284/E327 守卫：workflow 配置校验 · SOP 同步 · 回归</div>
         <div class="node guard" data-bjt="09:30">09:30 watchdog ②</div>
         <div class="node guard" data-bjt="10:30">10:30 watchdog ③</div>
       </div>
@@ -303,7 +303,7 @@
     <div class="panel">
       <h3>🗂️ 典型应用场景</h3>
       <div class="apps">
-        <div class="app"><div class="ai">🌅</div><b>早间主链</b><span>07:58 外部主投 + 07:20 GitHub 错峰兜底 + 08:10 看门狗，全轮全天加固</span></div>
+        <div class="app"><div class="ai">🌅</div><b>早间主链</b><span>07:58 外部主投 + 07:20 GitHub 错峰兜底 + 08:10 看门狗（E327 失败/取消也补发，最多 3 轮）</span></div>
         <div class="app"><div class="ai">🆕</div><b>新品哨兵</b><span>三时段扫描，指纹比对后有新增才推</span></div>
         <div class="app"><div class="ai">🛡️</div><b>异常闭环</b><span>漏跑看门狗补，配置硬校验防复发</span></div>
       </div>
@@ -325,8 +325,10 @@
     ④ queue 只能 <code>max</code>/<code>single</code>，禁用数字（E269）。
     ⑤ <b>E284（2026-12-18）</b>：停用中国理财网净值兜底（默认仅官方源）；撤销早间自动极速，全轮全天加固；
     07:58 外部主投带 <code>wait_for_nav=true</code> 守卫到 ≥08:00；07:45–08:40 小时任务让路；白天已推送由幂等闸门秒退。
+    ⑥ <b>E327（2026-12-22）</b>：看门狗改为按结果判定——有进行中/成功 run 不补发，只有 failure/cancelled 才补发（当天最多 3 轮防刷）；
+    早间落点守卫放宽到所有早间 schedule 轮（除晚轮 <code>50 13</code>），旧 <code>30 23</code> 延迟事件落点早于 08:00 也会等到 08:00 再抓。
     <br><br><b>改动同步：</b>调整任何 cron / 外部 job / 看门狗窗口 / 步骤时长后，运行
-    <code>python tools/check_sop_sync.py</code> 应返回 0；报错即本图漏更新，按提示补齐时间点再推送。
+    <code>python tools/check_sop_sync.py</code> 应返回 0；报错即本图漏更新，按提示补齐时间点再推送。每次流程更新必须同步本图并随同推送。
   </div>
 
   <div class="footbar">📖 财富看板 · 运维实战笔记</div>

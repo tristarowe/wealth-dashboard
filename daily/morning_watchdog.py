@@ -12,10 +12,14 @@
     补跑先挂号占位、在 daily-fetch 内部等到 08:00 再抓（见 wait_for_nav），
     既不抓空、也避免 08:00 后重复补发；
   - 只在 07:30–11:59 窗口检查，避免夜间误触发（保持夜间不推送规则）；
-  - daily-fetch：查当天 07:00 后是否有 run —— 无则 dispatch 补跑（带 wait_for_nav=true）；
-  - bugcheck-cloud：查当天 09:00 后是否有 run —— 无则 dispatch 补跑；
+  - daily-fetch：查当天 07:00 后 run —— 无则 dispatch 补跑（带 wait_for_nav=true）；
+  - bugcheck-cloud：查当天 09:00 后 run —— 无则 dispatch 补跑；
     判定起点未到（当前 < 09:00）时直接跳过，防窗口提前后在 07:xx 误补发；
-  - 含 queued / in_progress / completed 任意状态都算已触发；已触发则跳过。
+  - E327（2026-12-22）：失败/取消不再算「已触发」——
+    · 有 queued / in_progress → 不补发（防互顶）；
+    · 有 completed + success → 不补发（已执行）；
+    · 只有 failure / cancelled → 补发；当天起点后 run 数达到 MAX_ATTEMPTS=3 即停，
+      防失败循环刷 dispatch（12-19 07:58/09:00 双失败，08:35 看门狗看到 failure 就不补发）。
 
 用法：
   python daily/morning_watchdog.py            # 正常运行（GitHub Actions 内）
@@ -39,6 +43,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WINDOW_START = 8
 WINDOW_START_MIN = 10     # 08:10 整开始检查；08:00–08:09 不触发（等外部 07:58 轮）
 WINDOW_END = 12
+# E327（2026-12-22）：当天判定起点后最多允许 3 个 run（首轮 + 最多 2 次补发），
+# 防止持续失败时每小时都 dispatch 刷队列；达到上限后停止补发，交人工/下一时段。
+MAX_ATTEMPTS = 3
 API_BASE = "https://api.github.com/repos/%s/actions/workflows" % REPO
 
 # (workflow 文件名, 当天判定起点北京时间小时, 中文说明, dispatch inputs)
@@ -93,6 +100,28 @@ def parse_created(s):
         return None
 
 
+def classify_runs(runs, threshold):
+    """E327：把当天判定起点后的 run 按结果分类。
+
+    queued/in_progress 防互顶；completed+success 视为已执行；其余 completed
+    （failure/cancelled/timed_out 等）归 failed，允许看门狗补发。
+    """
+    today, active, success, failed = [], [], [], []
+    for r in runs:
+        c = parse_created(r.get("created_at"))
+        if not c or c < threshold:
+            continue
+        today.append(r)
+        status = r.get("status")
+        if status != "completed":
+            active.append(r)
+        elif r.get("conclusion") == "success":
+            success.append(r)
+        else:
+            failed.append(r)
+    return today, active, success, failed
+
+
 def check_one(wf, start_hour, label, inputs, now, dry):
     api_url = API_BASE + "/" + wf
     threshold = datetime(now.year, now.month, now.day, start_hour, 0, tzinfo=BJ).astimezone(timezone.utc)
@@ -103,16 +132,29 @@ def check_one(wf, start_hour, label, inputs, now, dry):
               (wf, start_hour, now.strftime("%H:%M")))
         return
     runs = api("GET", api_url + "/runs?per_page=50").get("workflow_runs", [])
-    today = []
-    for r in runs:
-        c = parse_created(r.get("created_at"))
-        if c and c >= threshold:
-            today.append((r.get("created_at"), r.get("status"), r.get("conclusion")))
-    if today:
-        print("看门狗：今天 %02d:00 后已有 %d 个 %s run（最新 %s / %s / %s），不补发" %
-              (start_hour, len(today), wf, today[0][0], today[0][1], today[0][2]))
+    today, active, success, failed = classify_runs(runs, threshold)
+    if active:
+        r = active[0]
+        print("看门狗：今天 %02d:00 后已有 %d 个进行中/排队 %s run（最新 %s / %s / %s），不补发防互顶" %
+              (start_hour, len(active), wf, r.get("created_at"), r.get("status"), r.get("conclusion")))
         return
-    print("看门狗：今天 %02d:00 后无 %s run，补发%s" % (start_hour, wf, label))
+    if success:
+        r = success[0]
+        print("看门狗：今天 %02d:00 后已有成功 %s run（最新 %s / success），不补发" %
+              (start_hour, wf, r.get("created_at")))
+        return
+    if today and len(today) >= MAX_ATTEMPTS:
+        r = today[0]
+        print("看门狗：今天 %02d:00 后已尝试 %d 轮仍无成功 %s run（最新 %s / %s / %s），达到上限 %d，不补发" %
+              (start_hour, len(today), wf, r.get("created_at"), r.get("status"), r.get("conclusion"), MAX_ATTEMPTS))
+        return
+    if failed:
+        r = failed[0]
+        print("看门狗：今天 %02d:00 后 %d 个 %s run 均未成功（最新 %s / %s / %s），补发%s（第 %d 次尝试）" %
+              (start_hour, len(today), wf, r.get("created_at"), r.get("status"), r.get("conclusion"),
+               label, len(today) + 1))
+    else:
+        print("看门狗：今天 %02d:00 后无 %s run，补发%s" % (start_hour, wf, label))
     if dry:
         print("[dry-run] 不实际 dispatch")
         return

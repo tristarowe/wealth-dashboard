@@ -5448,11 +5448,13 @@ class E323Tests(unittest.TestCase):
         self.assertIn('cron: "50 13 * * *"', wf)  # 晚轮不动
 
     def test_guard_covers_early_schedule_round(self):
-        """落点守卫须精确匹配早间 schedule（20 23），避免错峰后落点早于 08:00 抓空。"""
+        """落点守卫须覆盖所有早间 schedule（E327 放宽：除晚轮 50 13 外的 schedule 轮），
+        避免错峰落点或旧 30 23 延迟事件早于 08:00 抓空。"""
         wf = self._wf()
-        self.assertIn("github.event.schedule == '20 23 * * *'", wf)
+        self.assertIn("github.event_name == 'schedule'", wf)
+        self.assertIn("github.event.schedule != '50 13 * * *'", wf)
         self.assertIn("inputs.wait_for_nav == 'true'", wf)  # 看门狗补跑仍覆盖
-        self.assertNotIn("github.event.schedule == '50 13 * * *'", wf)  # 晚轮不误伤
+        self.assertNotIn("github.event.schedule == '20 23 * * *'", wf)  # 不再只认 20 23
 
     def test_guard_wait_logic_preserved(self):
         """守卫 wait 逻辑（≥08:00、循环+ceil）不得被错峰改动破坏。"""
@@ -5469,7 +5471,7 @@ class E323Tests(unittest.TestCase):
         marks = json.loads(self._read("tools/code_guard_marks.json"))
         blob = json.dumps(marks, ensure_ascii=False)
         self.assertIn("E323", blob)
-        self.assertIn("github.event.schedule == '20 23 * * *'", blob)
+        self.assertIn("github.event.schedule != '50 13 * * *'", blob)
 
 
 class E324Tests(unittest.TestCase):
@@ -5677,6 +5679,139 @@ class E326Tests(unittest.TestCase):
         self.assertIn("v2026-12-22.6", self._read("历史Bug汇总与分析.md"))
         self.assertIn("## 77. E326", self._read("daily/NAV_RULES.md"))
         self.assertIn("E326", self._read("README.md"))
+
+
+class E327Tests(unittest.TestCase):
+    """E327（2026-12-22，用户确认）：看门狗失败/取消不再误判已触发 + 早间落点守卫放宽到所有早间 schedule 轮。"""
+
+    def _read(self, rel):
+        return (ROOT / rel).read_text(encoding="utf-8")
+
+    def _mw(self):
+        sys.path.insert(0, str(ROOT / "daily"))
+        import importlib
+        import morning_watchdog as mw
+        importlib.reload(mw)
+        return mw
+
+    def _run(self, rid, created, status="completed", conclusion="failure"):
+        return {"id": rid, "created_at": created, "status": status, "conclusion": conclusion}
+
+    def test_classify_runs_by_result(self):
+        mw = self._mw()
+        from datetime import datetime, timedelta, timezone
+        bj = timezone(timedelta(hours=8))
+        thr = datetime(2026, 12, 19, 7, 0, tzinfo=bj).astimezone(timezone.utc)
+        runs = [
+            self._run(1, "2026-12-18T22:00:00Z", "completed", "failure"),  # 06:00 北京，起点前
+            self._run(2, "2026-12-18T23:58:00Z", "completed", "failure"),  # 07:58 北京
+            self._run(3, "2026-12-19T01:00:00Z", "completed", "success"),  # 09:00 北京
+            self._run(4, "2026-12-19T01:30:00Z", "in_progress", None),
+            self._run(5, "2026-12-19T01:40:00Z", "queued", None),
+            self._run(6, "2026-12-19T01:50:00Z", "completed", "cancelled"),
+        ]
+        today, active, success, failed = mw.classify_runs(runs, thr)
+        self.assertEqual(len(today), 5)
+        self.assertEqual(len(active), 2)
+        self.assertEqual([r["id"] for r in success], [3])
+        self.assertEqual(sorted(r["id"] for r in failed), [2, 6])
+
+    def test_check_one_retries_after_failure(self):
+        mw = self._mw()
+        from datetime import datetime, timedelta, timezone
+        now = datetime(2026, 12, 19, 8, 35, tzinfo=timezone(timedelta(hours=8)))
+        calls = []
+
+        def fake_api(method, url, payload=None):
+            calls.append((method, url, payload))
+            if method == "GET":
+                return {"workflow_runs": [self._run(1, "2026-12-18T23:58:00Z", "completed", "failure")]}
+            return {}
+
+        orig = mw.api
+        mw.api = fake_api
+        try:
+            mw.check_one("daily-fetch.yml", 7, "早间数据抓取", {"wait_for_nav": "true"}, now, dry=False)
+        finally:
+            mw.api = orig
+        posts = [c for c in calls if c[0] == "POST"]
+        self.assertEqual(len(posts), 1)
+        self.assertIn("/dispatches", posts[0][1])
+
+    def test_check_one_skips_success_and_active(self):
+        mw = self._mw()
+        from datetime import datetime, timedelta, timezone
+        now = datetime(2026, 12, 19, 8, 35, tzinfo=timezone(timedelta(hours=8)))
+        for run in [self._run(2, "2026-12-18T23:58:00Z", "completed", "success"),
+                    self._run(3, "2026-12-18T23:58:00Z", "in_progress", None),
+                    self._run(4, "2026-12-18T23:58:00Z", "queued", None)]:
+            calls = []
+
+            def fake_api(method, url, payload=None, run=run, calls=calls):
+                calls.append((method, url, payload))
+                return {"workflow_runs": [run]} if method == "GET" else {}
+
+            orig = mw.api
+            mw.api = fake_api
+            try:
+                mw.check_one("daily-fetch.yml", 7, "早间数据抓取", {"wait_for_nav": "true"}, now, dry=False)
+            finally:
+                mw.api = orig
+            self.assertFalse([c for c in calls if c[0] == "POST"], run)
+
+    def test_check_one_caps_attempts(self):
+        mw = self._mw()
+        from datetime import datetime, timedelta, timezone
+        now = datetime(2026, 12, 19, 10, 35, tzinfo=timezone(timedelta(hours=8)))
+        self.assertEqual(mw.MAX_ATTEMPTS, 3)
+
+        def run_case(n):
+            runs = [self._run(i, "2026-12-18T23:58:00Z", "completed", "failure") for i in range(1, n + 1)]
+            calls = []
+
+            def fake_api(method, url, payload=None):
+                calls.append((method, url, payload))
+                return {"workflow_runs": runs} if method == "GET" else {}
+
+            orig = mw.api
+            mw.api = fake_api
+            try:
+                mw.check_one("daily-fetch.yml", 7, "早间数据抓取", {"wait_for_nav": "true"}, now, dry=False)
+            finally:
+                mw.api = orig
+            return [c for c in calls if c[0] == "POST"]
+
+        self.assertEqual(len(run_case(2)), 1)  # 2 轮失败 → 可补第 3 轮
+        self.assertEqual(len(run_case(3)), 0)  # 已达上限 3 轮 → 停止补发
+
+    def test_workflow_guard_covers_all_morning_schedule(self):
+        wf = self._read(".github/workflows/daily-fetch.yml")
+        self.assertIn("inputs.wait_for_nav == 'true' || (github.event_name == 'schedule' && github.event.schedule != '50 13 * * *')", wf)
+        self.assertNotIn("github.event.schedule == '20 23 * * *'", wf)
+        self.assertIn('cron: "20 23 * * *"', wf)
+        self.assertIn('cron: "50 13 * * *"', wf)
+
+    def test_sop_updated_e327(self):
+        html = self._read("每日任务SOP时间轴.html")
+        self.assertIn("E327", html)
+        self.assertIn("失败/取消才补，最多 3 轮", html)
+        self.assertIn("所有早间 schedule 轮", html)
+        sys.path.insert(0, str(ROOT / "tools"))
+        import check_sop_sync
+        self.assertEqual(check_sop_sync.check(), [])
+
+    def test_guard_and_docs_synced_e327(self):
+        g = json.loads(self._read("tools/code_guard_marks.json"))
+        self.assertRegex(g["version"], r"^2026-12-18a(8[2-9]|[9][0-9]|[1-9][0-9]{2,})$")
+        self.assertIn("E327", g["protected"][".github/workflows/daily-fetch.yml"])
+        self.assertIn("E327", g["protected"]["daily/morning_watchdog.py"])
+        self.assertIn("E327Tests", g["protected"]["tools/test_nav_hardening.py"])
+        self.assertIn("E327", g["protected"]["每日任务SOP时间轴.html"])
+        self.assertIn("## E327", self._read("tools/BUG_REGRESSION.md"))
+        self.assertIn("v2026-12-22.7", self._read("抓取规则.md"))
+        self.assertIn("v2026-12-22.7", self._read("历史Bug汇总与分析.md"))
+        self.assertIn("## 78. E327", self._read("daily/NAV_RULES.md"))
+        self.assertIn("E327", self._read("README.md"))
 
 
 if __name__ == "__main__":

@@ -828,3 +828,11 @@ ecd_registry.json 唯一源注册表  >  reg_alias.json 别名  >  ccb_map.json 
 - 根因：出图用拆分后的 `lane_rows`，文案 `compose_note()` 又独立按未拆分的 `products` 重算顺序，两份数据源（和 E301/E302 持有期四处口径不统一同类）。
 - 修复：`compose_note()` 新增可选 `lane_rows` 参数，`main()` 传入与图片同源、已拆组的 `lane_rows`；新增 `lanes_to_note_segments()` 把泳道转文案分段——同日期多组合并为一个【日期】标题（与图共用表头一致），产品按 `lane_rows` 展开顺序输出，截 `BODY_ITEM_LIMIT`。未传时回退 `group_lanes(products)` 兼容空列表调用。
 - **勿回退**：文案不得再独立 `group_lanes(products)` 另算顺序，必须与图片共用 `lane_rows`；拆分规则（E274/E316 阈值/分组）改动时文案自动跟随。回归 419（E326Tests 6 条）；守卫 a81。
+
+## 78. E327 看门狗按结果补发 + 早间落点守卫放宽（2026-12-22）
+
+- 现象：12-19 07:58、09:00 两轮 daily-fetch 均失败，08:35 看门狗日志「已有 1 个 daily-fetch.yml run（最新 … / completed / failure），不补发」——失败轮被当成已触发；E323 把早间 cron 改到 07:20 后，守卫只精确匹配 `20 23`，旧 `30 23` 延迟落地的事件不会等 08:00（E82 抓空风险）。
+- `daily/morning_watchdog.py`：新增 `classify_runs(runs, threshold)`；`check_one()` 判定改为——有非 completed（queued/in_progress 等）→ 不补发防互顶；有 completed+success → 不补发；只有 failure/cancelled → 补发；当天判定起点后 run 数达到 `MAX_ATTEMPTS = 3`（首轮 + 最多 2 次补发）即停止，防失败循环刷 dispatch；bugcheck-cloud 同口径。
+- `.github/workflows/daily-fetch.yml`：早间落点守卫 `if` 放宽为 `inputs.wait_for_nav == 'true' || (github.event_name == 'schedule' && github.event.schedule != '50 13 * * *')`，所有早间 schedule 轮落点早于 08:00 都等到 08:00；晚轮 `50 13` 与手动 dispatch 不受影响。
+- 边界：原生 07:20 槽仍只作弱冗余，早间准点主投仍是外部 07:58 + 09:00 + 看门狗 08:10；不得因本次改动删主投或把看门狗改成无条件 dispatch。
+- **勿回退**：failure/cancelled 不得再算已触发；有进行中/成功 run 不得补发；补发上限 3 轮不得去掉；早间守卫不得回到只认 `20 23` 精确匹配。回归 426（E327Tests 7 条）；守卫 a82；SOP 同步校验通过。

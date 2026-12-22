@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-18a81",
+  "version": "2026-12-18a82",
   "protected": {
     "index.html": [
       "mv-under",
@@ -1377,8 +1377,10 @@
       "默认全天加固（E284 已撤自动极速）",
       "timeout 360 python daily/nav_gap_autofix.py --gap 0.15 --psbc-pages 60",
       "E323",
-      "github.event.schedule == '20 23 * * *'",
-      "cron: \"20 23 * * *\""
+      "github.event.schedule != '50 13 * * *'",
+      "cron: \"20 23 * * *\"",
+      "github.event_name == 'schedule'",
+      "E327"
     ],
     "tools/sync_pages.py": [
       "def guard_marks"
@@ -1421,7 +1423,9 @@
       "排查邮件 6 点主轮",
       "维护规则",
       "data-bjt=\"08:10-11:59\"",
-      "E284（2026-12-18）"
+      "E284（2026-12-18）",
+      "E327",
+      "失败/取消才补，最多 3 轮"
     ],
     ".githooks/pre-push": [
       "core.hooksPath"
@@ -2210,7 +2214,11 @@
       "判定起点 %02d:00 未到",
       "wait_for_nav",
       "2026-12-03：窗口由 08:00 提前到 07:30",
-      "E284（2026-12-18）：窗口起点 07:30 → 08:10"
+      "E284（2026-12-18）：窗口起点 07:30 → 08:10",
+      "E327",
+      "MAX_ATTEMPTS = 3",
+      "def classify_runs",
+      "达到上限 %d，不补发"
     ],
     "daily/excluded_products.json": [
       "Z7000826002155"
@@ -2648,7 +2656,8 @@
       "E324Tests",
       "E325Tests",
       "E326Tests",
-      "test_compose_note_order_matches_lane_rows"
+      "test_compose_note_order_matches_lane_rows",
+      "E327Tests"
     ],
     "daily/manual_nav_overrides.json": [
       "E210 官方截图人工核实净值覆盖表",

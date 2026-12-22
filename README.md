@@ -231,3 +231,8 @@
 - `daily/xhs_note.py`：`compose_note()` 新增 `lane_rows` 参数，`main()` 传入与图片同源、已拆组的泳道；新增 `lanes_to_note_segments()` 同日期合并一个【日期】标题、按泳道展开顺序输出，解决「图按机构拆两列、文案仍按持有期升序」逐项对不上（E274/E316 只改出图链路漏改文案）。
 - 未传 `lane_rows` 时回退 `group_lanes(products)`，兼容空列表/外部调用；出图逻辑未动、图片字节不变。
 - 回归 413→419（E326Tests 6 条）；守卫 a80→a81。
+
+### 看门狗按结果补发 + 早间落点守卫放宽（E327，2026-12-22，不涉及页面）
+- `daily/morning_watchdog.py`：新增 `classify_runs()` 按结果分类——有 queued/in_progress 不补发（防互顶）；有 completed+success 不补发；只有 failure/cancelled 才补发，当天判定起点后 run 数达 `MAX_ATTEMPTS=3` 即停，防失败循环刷 dispatch（修 12-19 双失败被误判已触发）。
+- `.github/workflows/daily-fetch.yml`：早间落点守卫放宽为 `inputs.wait_for_nav == 'true' || (github.event_name == 'schedule' && github.event.schedule != '50 13 * * *')`，所有早间 schedule 轮（含旧 `30 23` 延迟事件）落点早于 08:00 都等到 08:00；晚轮与手动轮不受影响。
+- `每日任务SOP时间轴.html` 同步更新（看门狗按结果补发、守卫覆盖所有早间 schedule 轮）；回归 419→426（E327Tests 7 条）；守卫 a81→a82。

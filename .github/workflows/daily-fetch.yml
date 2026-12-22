@@ -187,14 +187,15 @@ jobs:
             fi
           fi
 
-      - name: 早间落点守卫（看门狗补跑 + E323 错峰 schedule 轮：等到 08:00 再抓，防源端未披露抓空）
+      - name: 早间落点守卫（看门狗补跑 + E327 所有早间 schedule 轮：等到 08:00 再抓，防源端未披露抓空）
         # 2026-12-03：看门狗由 08:00 提前到 07:30。补跑是 dispatch 秒级启动，
         # 若 07:3x 直接抓取，建信/建行/理财网还没挂 T-1（历史 07:42 达标 0/104）。
         # 这里先挂号占位、sleep 到 08:00（如落点已过 08:00 则秒过），再进抓取步骤。
-        # E323（2026-12-22）：早间原生 cron 错峰到 07:20 后，schedule 轮落点可能
-        # 早于 08:00，故守卫扩展到早间 schedule 轮（用 github.event.schedule 精确
-        # 匹配早间 UTC 20 23，晚间 50 13 与手动轮不受影响），避免错峰反而抓空。
-        if: inputs.wait_for_nav == 'true' || github.event.schedule == '20 23 * * *'
+        # E323（2026-12-22）：早间原生 cron 错峰到 07:20 后，schedule 轮落点可能早于 08:00。
+        # E327（2026-12-22）：守卫放宽为「所有早间 schedule 轮」——除晚轮 50 13 外，
+        # 任意 schedule（含 E323 前旧 30 23 延迟落地的事件）落点早于 08:00 一律等到 08:00；
+        # 晚轮与手动 dispatch 轮不受影响。
+        if: inputs.wait_for_nav == 'true' || (github.event_name == 'schedule' && github.event.schedule != '50 13 * * *')
         env:
           PYTHONIOENCODING: utf-8
         run: |

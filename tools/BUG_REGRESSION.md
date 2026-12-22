@@ -1940,3 +1940,14 @@
 - **验证**：新增 `E326Tests` 6 条（拆分组合并同日、limit 截断、文案顺序=lane_rows、空列表兼容、main 传参、守卫/文档同步）；回归 413→419；守卫 a80→a81；出图逻辑未动、图片字节不变。
 - **附带（与 E326 无关，基线数据滚动的假失败）**：E288Tests 里两处写死净值快照的断言随远端 E203 自动查漏前进失效——`Z7000926002487` 现金类 `latestNav` 1.0→1.0001、`Z7001626001421` 招银增瑞12号 `dates` []→[12-22] 成立日打底；按 E297「数据断言不写死旧快照、只校验不回退」同口径改为 `>=1.0` / 首点不早于 12-22。未改任何数据文件，仅测试断言。
 - **勿回退**：文案必须与图片共用同一份 `lane_rows`，不得再在 `compose_note()` 里独立 `group_lanes(products)` 另算顺序；同日期拆出的多组只保留一个日期标题；`split_wide_lanes` 的阈值/分组规则改动时文案自动跟随，无需再单独改文案。
+
+## E327（2026-12-22，用户确认）：看门狗失败/取消误判已触发 + 早间落点守卫放宽到所有早间 schedule 轮
+
+- **现象/数据（11-22~12-22 一个月）**：GitHub 原生 schedule 对本仓库整体退化——daily-fetch 07:30 主槽 31 天 0 次准时，12-10 后连续 13 天没有一次 08:00 前落地（12-19~21 延迟到 10:14–10:31，12-22 未触发）；nav-ccb/nav-rotate 每小时原生覆盖一度掉到 1–2/24h；fetch-watchdog 08:40/09:30/10:30 的 18 次全部落在 13:36 后；newprod-watch 原生 16 次全部延迟。12-19 07:58、09:00 两轮都失败，08:35 看门狗日志「今天 07:00 后已有 1 个 daily-fetch.yml run（最新 … / completed / failure），不补发」，失败轮被当成已触发。
+- **根因**：① `daily/morning_watchdog.py` 的 `check_one()` 把判定起点后任何 run（含 failure/cancelled）都算「已触发」，只要失败过就不再补发；② 早间落点守卫只精确匹配 `github.event.schedule == '20 23 * * *'`，E323 改 cron 前排队/延迟的旧 `30 23` schedule 事件落地时不会等到 08:00，仍有抓空风险（E82）。
+- **修复**：
+  - `daily/morning_watchdog.py`：新增 `classify_runs()` 按结果分类；有非 completed（queued/in_progress 等）→ 不补发防互顶；有 completed+success → 不补发；只有 failure/cancelled 才补发；当天判定起点后 run 数达到 `MAX_ATTEMPTS = 3`（首轮 + 最多 2 次补发）即停止，防失败循环刷 dispatch；bugcheck-cloud 同口径。
+  - `.github/workflows/daily-fetch.yml`：早间落点守卫 `if` 放宽为 `inputs.wait_for_nav == 'true' || (github.event_name == 'schedule' && github.event.schedule != '50 13 * * *')`——所有早间 schedule 轮（含旧 `30 23` 延迟事件）落点早于 08:00 都等到 08:00 再抓；晚轮 `50 13` 与手动 dispatch 轮不受影响。
+- **验证**：新增 `E327Tests` 7 条（run 结果分类、失败后补发、成功/进行中跳过、3 轮上限、守卫放宽、SOP 同步、守卫/文档同步）；回归 419→426；守卫 a81→a82；`check_sop_sync.py` 通过。
+- **边界**：GitHub 原生 07:20 槽仍只作弱冗余，早间准点主投仍是外部 cron-job.org 07:58 + 09:00 兜底 + 看门狗 08:10；不得因本次改动删主投或把看门狗改成无条件 dispatch。
+- **勿回退**：failure/cancelled 不得再算「已触发」；有进行中/成功 run 不得补发；补发上限 3 轮不得去掉；早间守卫不得回到只认 `20 23` 精确匹配。
