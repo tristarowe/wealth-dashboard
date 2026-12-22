@@ -672,8 +672,8 @@ class E214WorkflowGuardTests(unittest.TestCase):
 
     def test_gap_autofix_step_has_timeout(self):
         df = self._wf("daily-fetch.yml")
-        self.assertIn("timeout 360 python daily/nav_gap_autofix.py", df,
-                      "T-2查漏步骤(理财网限频+ECD反查)必须带 timeout，防挤占推送时间（E280 600→360）")
+        self.assertIn("timeout 540 python daily/nav_gap_autofix.py", df,
+                      "T-2查漏步骤(理财网限频+ECD反查)必须带 timeout，防挤占推送时间（E280 600→360→E343 540）")
 
     def test_fetch_data_step_has_timeout(self):
         df = self._wf("daily-fetch.yml")
@@ -2296,11 +2296,12 @@ class E280RuntimeOptimizationTests(unittest.TestCase):
 
     def test_workflow_gap_autofix_single_360_budget8(self):
         df = self._wf()
-        self.assertIn("timeout 360 python daily/nav_gap_autofix.py --gap 0.15 --psbc-pages 60", df,
-                      "E284：T-2 查漏单次 360s；理财网兜底默认关闭（--cw-max 默认 0）")
+        self.assertIn("timeout 540 python daily/nav_gap_autofix.py --gap 0.15 --psbc-pages 60", df,
+                      "E284：T-2 查漏单次预算（360s→E343 540s）；理财网兜底默认关闭（--cw-max 默认 0）")
         self.assertNotIn("--cw-max 8 --cw-gap 2", df)
         self.assertNotIn("--cw-max 30 --cw-gap 5", df)
         self.assertNotIn("timeout 600 python daily/nav_gap_autofix.py", df)
+        self.assertNotIn("timeout 360 python daily/nav_gap_autofix.py", df)  # E343：360 已升 540
         seg = df[df.index("T-2 自动查漏补缺"):df.index("抓取净值并更新数据")]
         self.assertNotIn("for i in 1 2", seg, "T-2 不再重试两次（E280 单次 360s）")
 
@@ -2751,7 +2752,7 @@ class E284Tests(unittest.TestCase):
         self.assertNotIn('"--cw-max", type=int, default=30', src)
         wf = self._read(".github/workflows/daily-fetch.yml")
         self.assertNotIn("--cw-max 8 --cw-gap 2", wf)
-        self.assertIn("timeout 360 python daily/nav_gap_autofix.py --gap 0.15 --psbc-pages 60", wf)
+        self.assertIn("timeout 540 python daily/nav_gap_autofix.py --gap 0.15 --psbc-pages 60", wf)  # E343 360→540
 
     def test_promote_newproducts_official_sources_only(self):
         src = self._read("daily/promote_newproducts.py")
@@ -6974,6 +6975,45 @@ class E342Tests(unittest.TestCase):
         self.assertIn("| 2026-12-22 | v2026-12-22.22 | E342 |", self._read("抓取规则.md"))
         self.assertIn("**E342**", self._read("历史Bug汇总与分析.md"))
         self.assertIn("## 93. E342", self._read("daily/NAV_RULES.md"))
+
+
+class E343Tests(unittest.TestCase):
+    """E343（2026-12-23）：E203 T-2 查漏补缺步骤连续超时（timeout 360 SIGTERM 杀进程，
+    12-21 22:14 / 12-23 00:48 / 04:25 三次记 NAV_GAP_AUTOFIX_FAILED）。根因：滞后候选
+    逐个串行调 NLC164 兜底（单次最长 30s+会话重试）。修复：① main 循环前对全部
+    滞后候选并发预取（复用 E294 的 prefetch_nlc164_fallbacks，实测 254 只 4.7s）；
+    ② find_source 兜底优先取 state['nlc164_prefetch'] 缓存、未命中再直调（口径不变）；
+    ③ 步骤 timeout 360→540 兜底剩余串行源。"""
+
+    @staticmethod
+    def _read(rel):
+        return (ROOT / rel).read_text(encoding="utf-8", errors="ignore")
+
+    def test_autofix_prefetches_nlc164_concurrently(self):
+        hm = self._read("daily/nav_gap_autofix.py")
+        # 预取通道存在且复用 E294 机制
+        self.assertIn("prefetch_nlc164_fallbacks(", hm)
+        self.assertIn('state["nlc164_prefetch"]', hm)
+        # find_source 兜底优先取缓存，未命中才直调（直调入口保留）
+        self.assertIn('state.get("nlc164_prefetch") or {}).get(reg)', hm)
+        self.assertIn("nh.nlc164_fallback(x, reg, state.get(\"bindings\"), ecd=ecd)", hm)
+
+    def test_workflow_timeout_raised_not_removed(self):
+        wf = self._read(".github/workflows/daily-fetch.yml")
+        self.assertIn("timeout 540 python daily/nav_gap_autofix.py", wf)
+        self.assertNotIn("timeout 360 python daily/nav_gap_autofix.py", wf)
+        # E231 早间极速跳过与 continue-on-error 不变
+        self.assertIn("continue-on-error: true", wf)
+
+    def test_docs_synced_e343(self):
+        g = json.loads((ROOT / "tools" / "code_guard_marks.json").read_text(encoding="utf-8"))
+        self.assertRegex(g["version"], r"^2026-12-18a(9[8-9]|[1-9][0-9]{2,})$")
+        self.assertIn("E343", g["protected"]["daily/nav_gap_autofix.py"])
+        self.assertIn("E343Tests", g["protected"]["tools/test_nav_hardening.py"])
+        self.assertIn("## E343", self._read("tools/BUG_REGRESSION.md"))
+        self.assertIn("| 2026-12-23 | v2026-12-22.24 | E343 |", self._read("抓取规则.md"))
+        self.assertIn("**E343**", self._read("历史Bug汇总与分析.md"))
+        self.assertIn("## 94. E343", self._read("daily/NAV_RULES.md"))
 
 
 if __name__ == "__main__":

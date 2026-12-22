@@ -937,3 +937,12 @@ ecd_registry.json 唯一源注册表  >  reg_alias.json 别名  >  ccb_map.json 
 - **实现**：`_pick_font()` 平台自适应——Windows 优先、Linux fallback 到 fonts-noto-cjk 固定路径（CI 每轮 apt 安装、路径恒定）；emoji 字体缺失时 `get_font(emoji=True)` 降级用粗体渲染（📕 豆腐块但不崩，保 E207 通过优先）。
 - **验证**：修复前 9 errors、修复后回归 476→479（E342Tests 3 条）全过；Windows 行为不变。
 - **勿回退**：字体加载不得改回单一路径硬编码；新增字体必须同时给出 Linux fallback；E207 依赖本回归，字体缺失导致的渲染失败不得静默吞掉（降级豆腐块可、抛异常不可）。
+
+
+## 94. E343 E203 查漏补缺 NLC164 并发预取 + timeout 540（2026-12-23）
+
+- **现象**：台账三轮（12-21 22:14 / 12-23 00:48 / 04:25）`T-2自动查漏补缺` 步骤失败、`NAV_GAP_AUTOFIX_FAILED=1`。GitHub 轮次整体 success（continue-on-error），仅记账噪音；但脚本被 `timeout 360` SIGTERM 杀死，本轮查漏实际未跑完（"数据可能滞后"）。
+- **根因（有据）**：E203 对每个滞后候选在 `find_source` 里**串行**调 NLC164 单产品兜底（`nlc164_fallback`→HTTP 单次最长 30s + 会话重试），凌晨/晚轮源端未披露时候选多达 43 只（04:03 轮实测），累计耗时超 360s；E294 早已给净值攻坚做了并发预取，E203 未复用。
+- **修复**：① `nav_gap_autofix.main` 循环前按同口径筛选滞后候选（跳过现金类/未成立/未滞后/私钥 ECD），并发预取 NLC164 挂 `state["nlc164_prefetch"]`（key=reg）；② `find_source` 兜底优先取缓存、未命中再直调——直调入口与参数完全保留，无缓存时行为与原来一致；③ 步骤 `timeout 360→540`（E280 600→360→E343 540），覆盖剩余串行源（理财子官网 adapter、NLC165 按 ECD 精确查）。
+- **验证**：dry-run 预取 254 只 4.7s、全链 13s 跑完；回归 479→482 全过；守卫 a99。`NAV_GAP_AUTOFIX_FAILED` 只设置不读取的性质未变（如未来要让它参与推送门禁，须先显式设计，不得静默）。
+- **勿回退**：① E203 预取通道不得删除（删了必复发超时）；② `find_source` 直调入口必须保留（预取缺失时兜底）；③ timeout 不得低于 540 或改回 360；④ E294/E343 并发均走线程本地 Session（E294），不得共享 Session。

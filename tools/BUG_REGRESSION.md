@@ -2078,3 +2078,20 @@
 - **勿回退**：① 字体加载不得改回单一路径硬编码；② 新增字体必须同时给出 Linux fallback；③ emoji 缺失只可降级渲染、不得抛异常中断 E207；④ 回归 479、守卫 a97 不得减少。
 
 - **E342 补充（同日第二次推送前 CI 复盘，2026-12-23 00:2x）**：E342 首次推送后的验证轮 `51106433214` 仍失败——CI（Ubuntu）装有 `fonts-noto-cjk` 的同时存在 `/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf`（位图字体、仅支持固定字号），`get_font(emoji=True)` 按任意字号加载抛 `OSError: invalid pixel size`（本地沙箱无此文件、走了缺失降级路径，故本地 479 全过而 CI 挂 6+）。修复：`get_font(emoji=True)` 改为 try/except 包裹 emoji 加载，任何加载失败（缺失/位图字号不支持/文件损坏）一律降级 `FONT_BOLD`，不得中断 E207。新增确定性回归：用「存在但内容非法」的假字体文件复现加载失败场景（本地与 CI 均可跑）。回归 479 全过；守卫 a97→a98。
+
+
+## E343（2026-12-23）：E203 T-2 查漏补缺连续超时（timeout 360 SIGTERM）→ NLC164 并发预取 + 540s
+
+- **发现途径**：用户早间 CI 报告提示「抓取步骤级状态：T-2自动查漏补缺失败，run=51156618683/schedule」。台账核对：12-21 22:14（50816015904）/ 12-23 00:48（51107376134）/ 04:25（51156618683）三轮同一步骤失败；三轮 GitHub 整体均 success（步骤 `continue-on-error: true`）。
+- **根因（有据，非猜测）**：
+  1. 步骤日志时间线 20:08:43 启动 → 20:14:43 报 warning，**恰 360s**——`timeout 360 python daily/nav_gap_autofix.py` 到点 SIGTERM，进程被杀（汇总行是步骤尾部的只读 snippet 从磁盘旧报告读出的）。
+  2. E203 对每个滞后候选在 `find_source` 里**串行**调 `nh.nlc164_fallback`（HTTP 单次 timeout=30s + 会话失效重试 init），凌晨/晚轮源端未披露时候选多达 43 只（04:03 轮 summary：滞后 43 / 源端真滞后 42），累计超预算。日志中两次兜底失败间隔 2.5 分钟为直接证据。
+  3. E294（12-18）早已给净值攻坚做过 NLC164 并发预取（138 次串行 → 6 线程），E203 未复用同一机制——同类串行 HTTP 问题在两条链路上各犯一次。
+  4. `NAV_GAP_AUTOFIX_FAILED` 在 workflow 里只设置、从未读取——失败不拦任何流程，纯属记账噪音；但被杀意味着该轮查漏实际未完成（自动修复机会丢失，靠晚轮补跑）。
+- **修复（三处，口径零变化）**：
+  - `daily/nav_gap_autofix.py` main：滞后候选循环前按同口径筛选（跳过现金类/未成立/未滞后/私钥 ECD），`nh.prefetch_nlc164_fallbacks` 并发预取挂 `state["nlc164_prefetch"]`（key=reg，dry-run 实测 254 只 4.7s）。
+  - `find_source` NLC164 兜底：优先取缓存（`state.get("nlc164_prefetch") or {}).get(reg)`），未命中再直调 `nh.nlc164_fallback`（直调入口/参数/E219 注释原样保留）。
+  - `.github/workflows/daily-fetch.yml`：`timeout 360→540`（E280 600→360→E343 540），兜底剩余串行源（理财子官网 adapter、NLC165 按 ECD 精确查）。
+- **验证**：dry-run 全链 13s 跑完（预取 4.7s）；回归 479→482（E343Tests 3 条）全过；守卫 a98→a99（autofix +3 标记、test +1、两处 360 标记换 540）；`check_workflow_config` OK；三个旧测试（E214/E280/E284）断言同步 540 并保留原意图。
+- **防复发（E343Tests）**：① 预取通道与缓存键存在、find_source 缓存优先且直调入口保留；② workflow timeout 必为 540 且 360 无残留、continue-on-error 不变；③ 守卫/文档留痕同步。
+- **勿回退**：① E203 预取通道不得删除；② find_source 直调入口必须保留；③ timeout 不得低于 540；④ 并发必须走 E294 线程本地 Session；⑤ `NAV_GAP_AUTOFIX_FAILED` 如要参与推送门禁必须先显式设计，不得静默接入。

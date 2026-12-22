@@ -384,9 +384,14 @@ def find_source(x, cur, curnav, reg, state):
     # 净值的完整通道。ECD 在册但列表缺失/停在旧点时，先走 NLC164 兜底真正取数；
     # 取不到才写 unverified diag 报人工。177号 12-11=1.000200 即由此通道取得。
     if ecd_absent_in_main or ecd_stale_in_main:
-        # E219（2026-12-15）：必须把已按 ecd_registry>reg_alias>ccb_map 算出的有效
-        # ecd 传入兜底，否则只读 bindings 会把 ccb_map 命中的产品误报「无唯一源ECD」。
-        fb, fsrc = nh.nlc164_fallback(x, reg, state.get("bindings"), ecd=ecd)
+        # E343：优先取并发预取缓存（key=reg），未命中再直调——口径与直调完全一致。
+        _pf = (state.get("nlc164_prefetch") or {}).get(reg)
+        if _pf is not None:
+            fb, fsrc = _pf
+        else:
+            # E219（2026-12-15）：必须把已按 ecd_registry>reg_alias>ccb_map 算出的有效
+            # ecd 传入兜底，否则只读 bindings 会把 ccb_map 命中的产品误报「无唯一源ECD」。
+            fb, fsrc = nh.nlc164_fallback(x, reg, state.get("bindings"), ecd=ecd)
         if fb:
             # E229：nlc164_fallback 返回 ((date,nav), src)，解包后 fb=(date,nav)。
             # 必须整体传 fb，不能传 fb[0]（那只是日期字符串，导致 main 解包崩溃）。
@@ -728,6 +733,34 @@ def main():
     changed_lib = False
     changed_data = False
     lag_cnt = 0
+
+    # E343（2026-12-23）：滞后候选先并发预取 NLC164 兜底（复用 E294 机制）。
+    # 根因：E203 对每个滞后候选在 find_source 里串行调 nlc164_fallback（单次
+    # HTTP 最长 30s + 会话重试），凌晨/晚轮源端未披露时候选多（实测 43 只），
+    # 累计超过步骤 timeout 360s → 进程被 SIGTERM 杀死 → NAV_GAP_AUTOFIX_FAILED=1
+    # （12-21 22:14 / 12-23 00:48 / 04:25 三次）。预取不改变任何校验口径：
+    # 调的就是同一个 nlc164_fallback，find_source 命中缓存直取、无缓存再直调。
+    _pf_jobs = []
+    for _x in lib_items:
+        _reg = str(_x.get("regCode") or "")
+        _cur = _x.get("latestDate") or ""
+        if not _x.get("id") or not _reg or _reg in state["cash_nav"]:
+            continue
+        if not _cur or _cur >= t1:
+            continue
+        if (_x.get("inception") or "") > today:
+            continue
+        _ecd = (state["ecd_reg"].get(_reg)
+                or (state["alias"].get(_reg) or {}).get("ecd")
+                or state["cmap"].get(_reg))
+        if _ecd and not nh.is_private_share_ecd(_ecd):
+            _pf_jobs.append((_reg, _x, _reg, _ecd))
+    if _pf_jobs:
+        _t0 = time.time()
+        state["nlc164_prefetch"] = nh.prefetch_nlc164_fallbacks(
+            _pf_jobs, bindings=state.get("bindings"))
+        print("E343：NLC164 并发预取 %d 只，耗时 %.1fs（E294 机制复用）" %
+              (len(_pf_jobs), time.time() - _t0), flush=True)
 
     for x in lib_items:
         pid = x.get("id")

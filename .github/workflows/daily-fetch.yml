@@ -313,7 +313,11 @@ jobs:
           ok=0
           # E284（2026-12-18）：中国理财网兜底默认关闭（--cw-max 默认 0，不再传 cw 参数），
           # NLC165 复用共享索引缓存（nav_holdings_t1.pull_nlc165）；单步 timeout 360 保留。
-          if timeout 360 python daily/nav_gap_autofix.py --gap 0.15 --psbc-pages 60; then
+          # E343（2026-12-23）：360→540。凌晨/晚轮源端未披露时候选多（实测 43 只），
+          # NLC164 兜底已并发预取（E294 机制复用），剩余串行源（理财子官网 adapter、
+          # NLC165 按 ECD 精确查）仍可能超 360s——12-21 22:14 / 12-23 00:48 / 04:25
+          # 三次被 SIGTERM 杀死记 NAV_GAP_AUTOFIX_FAILED。540s 给足余量，不再误杀。
+          if timeout 540 python daily/nav_gap_autofix.py --gap 0.15 --psbc-pages 60; then
             ok=1
           fi
           if [ "$ok" != "1" ]; then

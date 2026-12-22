@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-18a98",
+  "version": "2026-12-18a99",
   "protected": {
     "index.html": [
       "mv-under",
@@ -1350,7 +1350,7 @@
       "git add -u",
       "timeout 600 python daily/nav_official.py",
       "timeout 900 python daily/nav_holdings_t1.py --all",
-      "timeout 360 python daily/nav_gap_autofix.py",
+      "timeout 540 python daily/nav_gap_autofix.py",
       "timeout 420 python daily/fetch_data.py",
       "E283：单次 600→420s",
       "单页容错已在脚本内治本",
@@ -1375,7 +1375,7 @@
       "E284 幂等闸门",
       "while True:",
       "默认全天加固（E284 已撤自动极速）",
-      "timeout 360 python daily/nav_gap_autofix.py --gap 0.15 --psbc-pages 60",
+      "timeout 540 python daily/nav_gap_autofix.py --gap 0.15 --psbc-pages 60",
       "E323",
       "github.event.schedule != '50 13 * * *'",
       "cron: \"20 23 * * *\"",
@@ -2534,7 +2534,10 @@
       "query_nlc165_by_ecd",
       "E311",
       "BASELINE_JSON",
-      "def baseline_new_items"
+      "def baseline_new_items",
+      "E343",
+      "prefetch_nlc164_fallbacks(",
+      "state[\"nlc164_prefetch\"]"
     ],
     "daily/NAV_RULES.md": [
       "# 净值抓取与更新规则（唯一权威源）",
@@ -2738,7 +2741,8 @@
       "E339Tests",
       "E340Tests",
       "E341Tests",
-      "E342Tests"
+      "E342Tests",
+      "E343Tests"
     ],
     "daily/manual_nav_overrides.json": [
       "E210 官方截图人工核实净值覆盖表",

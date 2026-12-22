@@ -268,3 +268,7 @@
 ### CI 字体平台自适应（E342，2026-12-22，不涉及页面）
 - 排查次日抓取任务时发现收益矩阵渲染测试 9 errors：`daily/xhs_heatmap.py` 字体路径硬编码 Windows 且无 fallback，CI（Ubuntu）必然 FileNotFoundError → E207 全量自检将挂 → 次日所有抓取轮必失败。
 - 修复：`_pick_font()` 平台自适应（Windows 优先、Linux fallback fonts-noto-cjk 固定路径）+ emoji 字体缺失降级粗体渲染；修复前 9 errors、修复后回归 479 全过。页面/数据口径未触及。
+
+### E203 查漏补缺超时修复（E343，2026-12-23，不涉及页面）
+- 台账三轮 `T-2自动查漏补缺` 步骤失败（12-21 22:14 / 12-23 00:48 / 04:25）：滞后候选逐个串行调 NLC164 兜底，源端未披露时候选 43 只，累计超 `timeout 360s` 被 SIGTERM 杀死。
+- 修复：复用 E294 并发预取机制（dry-run 实测 254 只 4.7s）+ `find_source` 缓存优先/直调兜底（口径零变化）+ 步骤 timeout 360→540。该失败标志仅记账、不拦推送，整轮本就 success。
