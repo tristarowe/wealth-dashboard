@@ -1,6 +1,6 @@
 window.REPORT_DATA = {
   "asOf": "2026-12-23",
-  "fetchedAt": "2026-12-23 00:36",
+  "fetchedAt": "2026-12-23 04:14",
   "products": [
     {
       "id": "p2150",
@@ -10,7 +10,7 @@ window.REPORT_DATA = {
       "regCode": "Z7000926002150",
       "shareCode": "5811226799",
       "inception": "2026-10-29",
-      "latestDate": "2026-12-21",
+      "latestDate": "2026-12-22",
       "officialAnnual": null,
       "officialAsOf": null,
       "dates": [
@@ -51,7 +51,8 @@ window.REPORT_DATA = {
         "2026-12-16",
         "2026-12-17",
         "2026-12-18",
-        "2026-12-21"
+        "2026-12-21",
+        "2026-12-22"
       ],
       "nav": [
         1.0,
@@ -91,6 +92,7 @@ window.REPORT_DATA = {
         1.0041,
         1.0042,
         1.0042,
+        1.0043,
         1.0043
       ],
       "per10k": [
@@ -131,7 +133,8 @@ window.REPORT_DATA = {
         0.0,
         1.0,
         0.0,
-        1.0
+        1.0,
+        0.0
       ],
       "sourceName": "交银理财官网"
     },
@@ -1312,7 +1315,7 @@ window.REPORT_DATA = {
         1.0,
         1.0
       ],
-      "sourceName": "信银理财官网",
+      "sourceName": "库内存量",
       "latestNav": 1.0111
     },
     {
