@@ -821,3 +821,10 @@ ecd_registry.json 唯一源注册表  >  reg_alias.json 别名  >  ccb_map.json 
 - `daily/notify.py` 新增 `_today_new_products()`（按北京时间当天筛 `raiseStart == 今天` 的未成立新品）；`skip_newprod_before9 = datetime.now(BJ_TZ).hour < 9 and not _today_new_products()` 为真时，跳过图片上传/小红书图文/页面底稿回退，直接 `mark_skipped("newprod", "9点前无当日新品")`。
 - 9 点前有当日新品仍走小红书图文；9 点后哨兵轮次仍推未来一周；`fallback_groups()` 的 `today` 同步改北京时间。
 - 回归 413（E325Tests 5 条）；守卫 a80。
+
+## 77. E326 小红书文案顺序与图片泳道逐项对齐（2026-12-22）
+
+- 现象：12-21 图里 12.23 周三泳道按 E274/E316 拆两列（建信嘉鑫100/120/180 → 贝嘉双债120 → 天天购90），文案却按持有期升序写成「天天购90 → 嘉鑫100/120 → 贝嘉双债120 → 嘉鑫180」，逐项对不上。
+- 根因：出图用拆分后的 `lane_rows`，文案 `compose_note()` 又独立按未拆分的 `products` 重算顺序，两份数据源（和 E301/E302 持有期四处口径不统一同类）。
+- 修复：`compose_note()` 新增可选 `lane_rows` 参数，`main()` 传入与图片同源、已拆组的 `lane_rows`；新增 `lanes_to_note_segments()` 把泳道转文案分段——同日期多组合并为一个【日期】标题（与图共用表头一致），产品按 `lane_rows` 展开顺序输出，截 `BODY_ITEM_LIMIT`。未传时回退 `group_lanes(products)` 兼容空列表调用。
+- **勿回退**：文案不得再独立 `group_lanes(products)` 另算顺序，必须与图片共用 `lane_rows`；拆分规则（E274/E316 阈值/分组）改动时文案自动跟随。回归 419（E326Tests 6 条）；守卫 a81。

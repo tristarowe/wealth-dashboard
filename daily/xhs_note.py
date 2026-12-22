@@ -777,7 +777,30 @@ def only_today_products(products, base_date):
     return [p for p in products if (p.get("raiseStart") or "") == base_date]
 
 
-def compose_note(products, image_urls, base_date, before9=False):
+def lanes_to_note_segments(lane_rows, limit):
+    """E326（2026-12-22）：把图的泳道转成文案分段，使文案顺序与图片逐项对齐。
+
+    图里单日>4只会经 split_wide_lanes 拆成 2 组（E274/E316），同日期在 lane_rows 里出现两次。
+    文案必须与图共用这份 lane_rows：同日期合并成一个【日期】标题（与图共用表头一致），
+    产品严格按 lane_rows 展开顺序（先第一组、后第二组）输出，总数截到 limit。
+    这样「文案列出顺序」= 「图上从左到右、逐列读到的顺序」，不再各算各的。"""
+    segs = []
+    taken = 0
+    for day, items in lane_rows:
+        if taken >= limit:
+            break
+        part = list(items[: limit - taken])
+        if not part:
+            continue
+        if segs and segs[-1][0] == day:
+            segs[-1][1].extend(part)
+        else:
+            segs.append((day, part))
+        taken += len(part)
+    return segs
+
+
+def compose_note(products, image_urls, base_date, before9=False, lane_rows=None):
     # E206：标题日期由「12月14日」改「12.14」点号格式（与图片泳道 lane_day_label 一致）
     # E313/E319/E320：标题模板 9点前「【今日9点】建行新品首发|N只预售」，9点后「【未来一周】建行新品速览|N只预售」
     title = xhs_title(base_date, len(products), before9=before9)
@@ -785,10 +808,13 @@ def compose_note(products, image_urls, base_date, before9=False):
         f"# {title}",
         "",
     ]
-    # E154：正文按募集起始日分段（非空段，与图片泳道一致），段内用简称
-    shown = products[:BODY_ITEM_LIMIT]
+    # E154/E326：正文按募集起始日分段（非空段，与图片泳道一致），段内用简称。
+    # E326：main 传入与图片同源、已拆组的 lane_rows；未传时回退 group_lanes(products)，
+    #       兼容 compose_note([], [], ...) 等外部/测试调用。
+    source_rows = lane_rows if lane_rows is not None else group_lanes(products)
+    shown_segs = lanes_to_note_segments(source_rows, BODY_ITEM_LIMIT)
     seg_count = 0
-    for day, day_items in group_lanes(shown):
+    for day, day_items in shown_segs:
         if seg_count:
             lines.append("")
         lines.append(f"【{lane_day_label(day)}】")
@@ -975,7 +1001,8 @@ def main():
         except Exception as exc:  # noqa: BLE001
             print("图床上传异常（图仍落本地）：", exc, file=sys.stderr)
 
-    title, body = compose_note(products, urls, base_date, before9=before9)
+    # E326：文案与图片共用同一份 lane_rows（已按 E274/E316 拆组），保证文案逐项顺序=图上泳道顺序
+    title, body = compose_note(products, urls, base_date, before9=before9, lane_rows=lane_rows)
     NOTE.write_text(body, encoding="utf-8")
     print("saved", NOTE, len(body), "chars", flush=True)
 

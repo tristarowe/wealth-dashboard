@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-18a80",
+  "version": "2026-12-18a81",
   "protected": {
     "index.html": [
       "mv-under",
@@ -1829,7 +1829,10 @@
       "E319",
       "E320",
       "【今日9点】建行新品首发|",
-      "【未来一周】建行新品速览|"
+      "【未来一周】建行新品速览|",
+      "E326",
+      "def lanes_to_note_segments(",
+      "compose_note(products, urls, base_date, before9=before9, lane_rows=lane_rows)"
     ],
     "assets/privacy.js": [
       "产品详情下钻页 2026-11-30",
@@ -2643,7 +2646,9 @@
       "test_baichun_no_hardcoded_product_names",
       "test_freshness_stale_3days_still_warn",
       "E324Tests",
-      "E325Tests"
+      "E325Tests",
+      "E326Tests",
+      "test_compose_note_order_matches_lane_rows"
     ],
     "daily/manual_nav_overrides.json": [
       "E210 官方截图人工核实净值覆盖表",

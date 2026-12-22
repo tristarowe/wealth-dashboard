@@ -3058,10 +3058,13 @@ class E288Tests(unittest.TestCase):
         p127 = by.get("Z7000926002487") or {}
         self.assertEqual((p127.get("dates") or [])[:1], ["2026-12-16"])
         self.assertIn("2026-12-17", p127.get("dates") or [])
-        self.assertEqual(p127.get("latestNav"), 1.0)
+        # 现金类净值随 E203 自动查漏会前进（1.0→1.0001），与 E297 同口径只校验不回退，不写死快照
+        self.assertGreaterEqual(p127.get("latestNav") or 0, 1.0)
         self.assertTrue(p127.get("source"))
         p12 = by.get("Z7001626001421") or {}
-        self.assertEqual(p12.get("dates"), [])
+        # E288 该产品成立日打底（净值1.0）随 E203 前进：不写死空，只校验首点不早于成立日打底、净值不回退
+        self.assertTrue(all(d >= "2026-12-22" for d in (p12.get("dates") or [])))
+        self.assertGreaterEqual(p12.get("latestNav") or 0, 1.0)
 
     def test_ccb_private_share_b_excluded(self):
         # E292：判定从「按 B 字母」改为「名单 + 名称私行字样」；E288 的旧 B 字母断言已作废。
@@ -4979,7 +4982,7 @@ class E313Tests(unittest.TestCase):
         for token in ("E313", "before9 = (not args.drop_today) and base_date == today_str() and now_bj.hour < 9",
                       "today_items = only_today_products(products, base_date)",
                       "products = today_items",
-                      "compose_note(products, urls, base_date, before9=before9)",
+                      "compose_note(products, urls, base_date, before9=before9, lane_rows=lane_rows)",
                       "keep_today = args.keep_today or (base_date == today_str() and now_bj.hour < 9)",
                       "if args.drop_today:", "keep_today = False"):
             self.assertIn(token, main, "E313 缺：%s" % token)
@@ -5601,6 +5604,79 @@ class E325Tests(unittest.TestCase):
         self.assertIn("## 76. E325 9点前无当日新品跳过新品预告位（2026-12-22）",
                       self._read("daily/NAV_RULES.md"))
         self.assertIn("E325", self._read("README.md"))
+
+
+class E326Tests(unittest.TestCase):
+    """E326（2026-12-22，用户反馈）：小红书文案顺序必须与图片泳道逐项对齐。
+
+    根因：出图用拆分后的 lane_rows，文案 compose_note 却独立用未拆分的 products（持有期升序），
+    两份数据源导致「图拆组、文案没拆」顺序对不上。修复：文案与图共用同一份 lane_rows。"""
+
+    def _read(self, rel):
+        return (ROOT / rel).read_text(encoding="utf-8")
+
+    def test_lanes_to_note_segments_merges_same_day_in_order(self):
+        sys.path.insert(0, str(ROOT / "daily"))
+        import xhs_note as xn
+        a = {"raiseStart": "2026-12-23", "short": "嘉鑫100", "risk": "R2"}
+        b = {"raiseStart": "2026-12-23", "short": "嘉鑫120", "risk": "R2"}
+        c = {"raiseStart": "2026-12-23", "short": "贝嘉双债120", "risk": "R2"}
+        d = {"raiseStart": "2026-12-24", "short": "招银丰和", "risk": "R2"}
+        # 12.23 被拆成两组（E274/E316 的效果），文案须合并同日一个标题、保持组内顺序
+        rows = [("2026-12-23", [a, b]), ("2026-12-23", [c]), ("2026-12-24", [d])]
+        segs = xn.lanes_to_note_segments(rows, 20)
+        self.assertEqual([day for day, _ in segs], ["2026-12-23", "2026-12-24"])
+        self.assertEqual([p["short"] for p in segs[0][1]], ["嘉鑫100", "嘉鑫120", "贝嘉双债120"])
+
+    def test_lanes_to_note_segments_respects_limit(self):
+        sys.path.insert(0, str(ROOT / "daily"))
+        import xhs_note as xn
+        rows = [("2026-12-23", [{"short": str(i)} for i in range(5)]),
+                ("2026-12-24", [{"short": "x"}])]
+        segs = xn.lanes_to_note_segments(rows, 3)
+        self.assertEqual(sum(len(v) for _, v in segs), 3)
+        self.assertEqual([day for day, _ in segs], ["2026-12-23"])
+
+    def test_compose_note_order_matches_lane_rows(self):
+        sys.path.insert(0, str(ROOT / "daily"))
+        import xhs_note as xn
+        ps = [
+            {"raiseStart": "2026-12-23", "short": "天天购90", "risk": "R2"},
+            {"raiseStart": "2026-12-23", "short": "嘉鑫100", "risk": "R2"},
+            {"raiseStart": "2026-12-23", "short": "嘉鑫180", "risk": "R2"},
+        ]
+        # 图里拆组后的 lane_rows 顺序 = 嘉鑫100 → 嘉鑫180 → 天天购90（与 products 原序不同）
+        rows = [("2026-12-23", [ps[1], ps[2]]), ("2026-12-23", [ps[0]])]
+        _, body = xn.compose_note(ps, [], "2026-12-23", before9=False, lane_rows=rows)
+        lines = [ln for ln in body.splitlines() if " · R" in ln]
+        self.assertEqual(lines, ["嘉鑫100 · R2", "嘉鑫180 · R2", "天天购90 · R2"])
+        self.assertEqual(body.count("【12.23 周三】"), 1)  # 同日期只一个表头
+
+    def test_compose_note_empty_compat(self):
+        """未传 lane_rows 的空列表调用（E313/E320 测试）仍兼容。"""
+        sys.path.insert(0, str(ROOT / "daily"))
+        import xhs_note as xn
+        t, b = xn.compose_note([], [], "2026-12-21", before9=True)
+        self.assertIn("0只预售", t)
+        self.assertIn("# " + t, b)
+
+    def test_main_passes_lane_rows_to_compose(self):
+        src = self._read("daily/xhs_note.py")
+        self.assertIn("compose_note(products, urls, base_date, before9=before9, lane_rows=lane_rows)", src)
+        self.assertIn("def lanes_to_note_segments(lane_rows, limit):", src)
+        self.assertIn("E326", src)
+
+    def test_guard_and_docs_synced_e326(self):
+        g = json.loads(self._read("tools/code_guard_marks.json"))
+        self.assertRegex(g["version"], r"^2026-12-18a(8[1-9]|[9][0-9]|[1-9][0-9]{2,})$")
+        self.assertIn("E326", g["protected"]["daily/xhs_note.py"])
+        self.assertIn("def lanes_to_note_segments(", g["protected"]["daily/xhs_note.py"])
+        self.assertIn("E326Tests", g["protected"]["tools/test_nav_hardening.py"])
+        self.assertIn("## E326", self._read("tools/BUG_REGRESSION.md"))
+        self.assertIn("v2026-12-22.6", self._read("抓取规则.md"))
+        self.assertIn("v2026-12-22.6", self._read("历史Bug汇总与分析.md"))
+        self.assertIn("## 77. E326", self._read("daily/NAV_RULES.md"))
+        self.assertIn("E326", self._read("README.md"))
 
 
 if __name__ == "__main__":
