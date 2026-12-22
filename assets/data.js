@@ -1572,7 +1572,7 @@ window.REPORT_DATA = {
         0.0,
         0.0
       ],
-      "sourceName": "中国理财网",
+      "sourceName": "中邮理财官网",
       "latestNav": 1.0021
     }
   ]
