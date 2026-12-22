@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-18a83",
+  "version": "2026-12-18a84",
   "protected": {
     "index.html": [
       "mv-under",
@@ -1544,7 +1544,8 @@
       "E320",
       "E324",
       "E325",
-      "E328"
+      "E328",
+      "E329"
     ],
     "daily/fetch_newproducts.py": [
       "pymupdf",
@@ -2051,7 +2052,11 @@
       "check_freshness()",
       "E328",
       "def _bj_time",
-      "时间均为北京时间"
+      "时间均为北京时间",
+      "E329",
+      "def _failed_step_names",
+      "def _summarize_test_failure",
+      "def _run_failure_digest"
     ],
     "daily/bugcheck_watchdog.py": [
       "2026-11-25 06:00",
@@ -2189,7 +2194,8 @@
       "## E320",
       "## E324",
       "## E325",
-      "## E328"
+      "## E328",
+      "## E329"
     ],
     "daily/heal_data.py": [
       "CI 数据自愈：清除数据文件中的 git 冲突标记",
@@ -2541,7 +2547,8 @@
       "## 73. 小红书标题改英文竖线并压到20字内（E320，2026-12-21）",
       "## 75. E324 同步来源名+空源链文案+基线补入稳享慧选日开51号（2026-12-22）",
       "## 76. E325 9点前无当日新品跳过新品预告位（2026-12-22）",
-      "## 79. E328"
+      "## 79. E328",
+      "## 80. E329"
     ],
     "daily/nav_selfheal.py": [
       "E207",
@@ -2664,7 +2671,8 @@
       "E326Tests",
       "test_compose_note_order_matches_lane_rows",
       "E327Tests",
-      "E328Tests"
+      "E328Tests",
+      "E329Tests"
     ],
     "daily/manual_nav_overrides.json": [
       "E210 官方截图人工核实净值覆盖表",

@@ -1959,3 +1959,11 @@
 - **修复**：新增 `_bj_dt(iso)`（UTC→北京时间 datetime）与 `_bj_time(iso, fmt)`（默认 `HH:MM`）；`_bj_date()` 复用 `_bj_dt()`；`check_ci()` 的 `最近...(created_at)` 改用 `_bj_time(..., "%Y-%m-%d %H:%M")`，失败/恢复 tag 的 `@HH:MM` 改用 `_bj_time(bcat)`；detail 前缀注明「时间均为北京时间」。
 - **验证**：新增 `E328Tests` 4 条（`_bj_time` 跨日换算、`check_ci` 成功轮与失败 tag 均显示北京时间、不再出现 UTC 原串、守卫/文档同步）；回归 426→430；守卫 a82→a83。
 - **勿回退**：CI 状态所有展示时间必须走 `_bj_time`/`_bj_dt`，不得再直接截 `created_at[:16]` 或 `bcat[11:16]`；比较逻辑仍用原始 UTC 字符串，不得改成北京时间字符串比较。
+
+## E329（2026-12-22，用户确认）：排查报告 CI 失败项自动带失败步骤 + 失败单测摘要（只读）
+
+- **现象**：12-22 06:00 排查只报 `daily-fetch.yml failure@05:52`，具体失败步骤（`净值链路防回归自检（E207）`）和失败单测（`test_baichun_2728_sorted_as_daykai` / `AssertionError: '贝淳27期' not found`）要人工点 Actions 日志才能看到；自动修复只覆盖守卫登记与抓取步骤补跑，业务/测试代码 bug 不自动改。
+- **修复**：`daily/cloud_bugcheck.py` 新增只读解析链路——`_failed_step_names()`（jobs API 取失败步骤名，最多 3 个）、`_run_log_text()`（logs zip 下载解压，>8MB/异常返回空串）、`_strip_log_prefix()`、`_summarize_test_failure()`（提取 FAIL/ERROR 单测名 + 后续 AssertionError/Error/Exception 摘要，最多 2 个）、`_run_failure_digest()`；`check_ci()` 对未恢复失败轮（最多前 5 轮）拉摘要，追加到 `tag` 后的括号里；任何解析/网络异常静默降级，不阻断排查。
+- **边界**：只读，不改代码、不重试、不自动修测试断言；失败轮摘要仅用于报告展示，不参与判定。
+- **验证**：新增 `E329Tests` 5 条（单测摘要解析、空/ERROR 日志、步骤+摘要组合与 API 异常降级、`check_ci` 报告拼接、守卫/文档同步）；回归 430→435；守卫 a83→a84。
+- **勿回退**：`_run_failure_digest` 及子函数必须保持只读 + 异常返回空，不得因日志解析失败让排查 FAIL；报告里的 `daily-fetch.yml failure@HH:MM` 标签格式保留，摘要只能追加在后面括号内。

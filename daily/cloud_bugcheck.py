@@ -28,12 +28,14 @@ E190：先由 autofix_guards 自动修复可证明的守卫登记异常（迁标
   python daily/cloud_bugcheck.py --dry-run  # 只规划修复、不落盘不提交、不推送（本地验证）
   python daily/cloud_bugcheck.py --no-push  # 排查 + 自动修复并提交，但本次不发微信
 """
+import io
 import json
 import os
 import re
 import subprocess
 import sys
 import urllib.request
+import zipfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -106,6 +108,95 @@ def _bj_time(iso, fmt="%H:%M"):
     return iso[:16] if iso else ""
 
 
+def _failed_step_names(run_id, token):
+    """E329：只读查询失败 run 的失败步骤名（最多 3 个）；任何异常返回 []。"""
+    if not run_id:
+        return []
+    try:
+        d = api_get("https://api.github.com/repos/%s/actions/runs/%s/jobs" % (REPO, run_id),
+                    token, timeout=20)
+        names = []
+        for j in (d.get("jobs") or []):
+            for s in (j.get("steps") or []):
+                if s.get("conclusion") in ("failure", "timed_out", "cancelled"):
+                    nm = str(s.get("name") or "").strip()
+                    if nm and nm not in names:
+                        names.append(nm)
+        return names[:3]
+    except Exception:
+        return []
+
+
+def _run_log_text(run_id, token):
+    """E329：只读拉取失败 run 的日志文本；拉取/解压失败返回空串。"""
+    if not run_id:
+        return ""
+    try:
+        url = "https://api.github.com/repos/%s/actions/runs/%s/logs" % (REPO, run_id)
+        h = {"Accept": "application/vnd.github+json", "User-Agent": "cloud-bugcheck"}
+        if token:
+            h["Authorization"] = "Bearer " + token
+        req = urllib.request.Request(url, headers=h)
+        with urllib.request.urlopen(req, timeout=30) as r:
+            data = r.read()
+        if not data or len(data) > 8 * 1024 * 1024:
+            return ""
+        z = zipfile.ZipFile(io.BytesIO(data))
+        chunks = []
+        for n in z.namelist():
+            if n.endswith(".txt"):
+                try:
+                    chunks.append(z.read(n).decode("utf-8", "replace"))
+                except Exception:
+                    continue
+        return "\n".join(chunks)
+    except Exception:
+        return ""
+
+
+def _strip_log_prefix(line):
+    line = re.sub(r"^\d{4}-\d{2}-\d{2}T[\d:.]+Z\s*", "", line)
+    return re.sub(r"\x1b\[[0-9;]*m", "", line)
+
+
+def _summarize_test_failure(log_text):
+    """E329：从失败日志提取失败单测名 + 断言摘要（最多 2 个）。"""
+    if not log_text:
+        return ""
+    lines = [_strip_log_prefix(x) for x in log_text.splitlines()]
+    out, seen = [], set()
+    for i, l in enumerate(lines):
+        m = re.search(r"(?:FAIL|ERROR): ([A-Za-z0-9_]+)\s+\(", l)
+        if not m or m.group(1) in seen:
+            continue
+        name = m.group(1)
+        seen.add(name)
+        err = ""
+        for j in range(i + 1, min(len(lines), i + 40)):
+            me = re.search(r"\b((?:[A-Za-z_][A-Za-z0-9_]*)?(?:Error|Exception)):\s*(.+)", lines[j])
+            if me:
+                err = (me.group(1) + ": " + me.group(2)).strip()
+                break
+        out.append(name + ("（" + err[:160] + "）" if err else ""))
+        if len(out) >= 2:
+            break
+    return "；".join(out)
+
+
+def _run_failure_digest(run_id, token):
+    """E329：汇总失败 run 的失败步骤 + 失败单测摘要；只读，不阻断排查。"""
+    if not run_id:
+        return ""
+    parts = []
+    steps = _failed_step_names(run_id, token)
+    if steps:
+        parts.append("失败步骤：" + "、".join(steps))
+    summary = _summarize_test_failure(_run_log_text(run_id, token))
+    if summary:
+        parts.append("失败单测：" + summary)
+    return "；".join(parts)
+
+
 def check_ci(token):
     """E252：检查当天**全部** run，而非只看最近一轮。
 
@@ -115,10 +206,12 @@ def check_ci(token):
       - 只看北京时间当天的 run；
       - 任一轮 conclusion 非 success 且之后没有更晚的成功轮 → FAIL（当天未恢复）；
       - 非 success 但已被后续成功轮覆盖 → WARN（提示曾发生抢占/重试，已自愈）；
-      - 当天无任何 run → WARN（cron 掉档特征）。
+      - 当天无任何 run → WARN（cron 掉档特征）；
+      - E329：未恢复的失败轮只读拉取失败步骤 + 失败单测摘要，写进报告，免人工翻日志。
     """
     rows = []
     bad = []
+    bad_runs = []  # E329：未恢复失败轮的 (tag, run_id)，用于补失败步骤/单测摘要
     warns = []
     today = datetime.now(BJ_TZ).strftime("%Y-%m-%d")
     # E254②：扩展覆盖到新品/看门狗 workflow。区分两组，避免误报：
@@ -171,6 +264,7 @@ def check_ci(token):
                     warns.append("%s 已被后续成功轮覆盖" % tag)
                 else:
                     bad.append(tag)
+                    bad_runs.append((tag, br.get("id")))
         except Exception as e:
             rows.append("%s 查询失败 %s" % (wf, repr(e)[:60]))
             bad.append("%s 查询失败" % wf)
@@ -179,8 +273,15 @@ def check_ci(token):
     if warns:
         detail += "；提示：" + "；".join(warns)
     if bad:
+        # E329：只读解析失败 run 的失败步骤 + 失败单测摘要（最多 5 轮，避免排查超时）。
+        digest = {}
+        for tag, rid in bad_runs[:5]:
+            dg = _run_failure_digest(rid, token)
+            if dg:
+                digest[tag] = dg
+        tags = [tag + ("（%s）" % digest[tag] if tag in digest else "") for tag in bad[:8]]
         add("CI 状态", "FAIL", "当天存在未恢复的非 success 轮：%s | %s" %
-            (", ".join(bad[:8]), detail))
+            (", ".join(tags), detail))
         return False
     if warns:
         add("CI 状态", "WARN", detail)

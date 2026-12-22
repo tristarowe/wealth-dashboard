@@ -5898,5 +5898,106 @@ class E328Tests(unittest.TestCase):
         self.assertIn("E328", (ROOT / "README.md").read_text(encoding="utf-8"))
 
 
+class E329Tests(unittest.TestCase):
+    """E329（2026-12-22）：排查报告 CI 失败项自动带失败步骤 + 失败单测摘要（只读）。"""
+
+    SAMPLE_LOG = "\n".join([
+        "2026-12-21T21:52:59.8570232Z FAIL: test_baichun_2728_sorted_as_daykai (__main__.E276NoticeTitleHoldPeriodTests.test_baichun_2728_sorted_as_daykai)",
+        "2026-12-21T21:52:59.8570996Z 实测产品库：27/28期(日开0)排在 48号(日开0)前",
+        "2026-12-21T21:52:59.8580357Z     self.assertIn(\"贝淳27期\", shorts)",
+        "2026-12-21T21:52:59.8580875Z AssertionError: '贝淳27期' not found in ['贝淳29期', '安盈象固收稳益日开48号']",
+    ])
+
+    def _cb(self):
+        sys.path.insert(0, str(ROOT / "daily"))
+        import importlib
+        import cloud_bugcheck as cb
+        importlib.reload(cb)
+        return cb
+
+    def _today_bj_utc(self, hh, mm):
+        from datetime import datetime, timedelta, timezone
+        bj = timezone(timedelta(hours=8))
+        now = datetime.now(bj)
+        bj_dt = now.replace(hour=hh, minute=mm, second=0, microsecond=0)
+        return (bj_dt - timedelta(hours=8)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    def _fake_api(self, runs_by_wf):
+        def fake(url, token, timeout=40):
+            for wf, runs in runs_by_wf.items():
+                if wf in url:
+                    return {"workflow_runs": runs}
+            return {"workflow_runs": []}
+        return fake
+
+    def test_summarize_test_failure_parses_assertion(self):
+        cb = self._cb()
+        s = cb._summarize_test_failure(self.SAMPLE_LOG)
+        self.assertIn("test_baichun_2728_sorted_as_daykai", s)
+        self.assertIn("AssertionError: '贝淳27期' not found", s)
+
+    def test_summarize_test_failure_empty_or_error(self):
+        cb = self._cb()
+        self.assertEqual(cb._summarize_test_failure(""), "")
+        self.assertEqual(cb._summarize_test_failure("Ran 430 tests\nOK"), "")
+        log = "ERROR: test_foo (__main__.X.test_foo)\nValueError: bad value\n"
+        s = cb._summarize_test_failure(log)
+        self.assertIn("test_foo", s)
+        self.assertIn("ValueError: bad value", s)
+
+    def test_run_failure_digest_combines_steps_and_summary(self):
+        cb = self._cb()
+        orig_steps, orig_log, orig_api = cb._failed_step_names, cb._run_log_text, cb.api_get
+        cb._failed_step_names = lambda rid, tok: ["净值链路防回归自检（E207）"]
+        cb._run_log_text = lambda rid, tok: self.SAMPLE_LOG
+        try:
+            dg = cb._run_failure_digest(50907825423, "x")
+        finally:
+            cb._failed_step_names, cb._run_log_text = orig_steps, orig_log
+        self.assertIn("失败步骤：净值链路防回归自检（E207）", dg)
+        self.assertIn("失败单测：test_baichun_2728_sorted_as_daykai", dg)
+
+        def boom(*a, **k):
+            raise RuntimeError("api down")
+        cb.api_get = boom
+        try:
+            self.assertEqual(cb._failed_step_names(123, "x"), [])
+        finally:
+            cb.api_get = orig_api
+
+    def test_check_ci_appends_failure_digest(self):
+        cb = self._cb()
+        utc = self._today_bj_utc(5, 52)
+        wfs = ["daily-fetch.yml", "nav-ccb.yml", "nav-rotate.yml", "newprod-watch.yml", "fetch-watchdog.yml"]
+        runs = {wf: [{"status": "completed", "conclusion": "success", "created_at": utc, "id": 1}] for wf in wfs}
+        runs["daily-fetch.yml"] = [{"status": "completed", "conclusion": "failure", "created_at": utc, "id": 50907825423}]
+        orig_api, orig_digest = cb.api_get, cb._run_failure_digest
+        cb.api_get = self._fake_api(runs)
+        cb._run_failure_digest = lambda rid, tok: "失败步骤：净值链路防回归自检（E207）；失败单测：test_baichun_2728_sorted_as_daykai"
+        cb.results.clear()
+        try:
+            ok = cb.check_ci("fake-token")
+        finally:
+            cb.api_get, cb._run_failure_digest = orig_api, orig_digest
+        self.assertFalse(ok)
+        name, status, detail = cb.results[-1]
+        self.assertEqual((name, status), ("CI 状态", "FAIL"))
+        self.assertIn("daily-fetch.yml failure@05:52（失败步骤：净值链路防回归自检（E207）；失败单测：test_baichun_2728_sorted_as_daykai）", detail)
+
+    def test_guard_and_docs_synced_e329(self):
+        g = json.loads((ROOT / "tools" / "code_guard_marks.json").read_text(encoding="utf-8"))
+        self.assertRegex(g["version"], r"^2026-12-18a(8[4-9]|[9][0-9]|[1-9][0-9]{2,})$")
+        self.assertIn("E329", g["protected"]["daily/cloud_bugcheck.py"])
+        self.assertIn("E329Tests", g["protected"]["tools/test_nav_hardening.py"])
+        cb = (ROOT / "daily" / "cloud_bugcheck.py").read_text(encoding="utf-8")
+        for s in ["def _failed_step_names", "def _summarize_test_failure", "def _run_failure_digest", "E329"]:
+            self.assertIn(s, cb)
+        self.assertIn("## E329", (ROOT / "tools" / "BUG_REGRESSION.md").read_text(encoding="utf-8"))
+        self.assertIn("v2026-12-22.9", (ROOT / "抓取规则.md").read_text(encoding="utf-8"))
+        self.assertIn("v2026-12-22.9", (ROOT / "历史Bug汇总与分析.md").read_text(encoding="utf-8"))
+        self.assertIn("## 80. E329", (ROOT / "daily" / "NAV_RULES.md").read_text(encoding="utf-8"))
+        self.assertIn("E329", (ROOT / "README.md").read_text(encoding="utf-8"))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

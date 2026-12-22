@@ -240,3 +240,7 @@
 ### 排查报告 CI 状态时间统一转北京时间（E328，2026-12-22，不涉及页面）
 - `daily/cloud_bugcheck.py`：新增 `_bj_dt()`（UTC→北京 datetime）与 `_bj_time()`（默认 HH:MM）；`check_ci()` 的最近轮时间改用 `_bj_time(..., "%Y-%m-%d %H:%M")`，失败/恢复 tag 的 `@HH:MM` 改用 `_bj_time(bcat)`，detail 前缀注明「时间均为北京时间」；时间先后比较仍用原始 UTC 字符串。
 - 回归 426→430（E328Tests 4 条）；守卫 a82→a83。
+
+### 排查报告 CI 失败项带失败步骤与单测摘要（E329，2026-12-22，不涉及页面）
+- `daily/cloud_bugcheck.py`：新增只读解析链路 `_failed_step_names()`（jobs API 取失败步骤）、`_run_log_text()`（logs zip 下载解压）、`_summarize_test_failure()`（提取 FAIL/ERROR 单测名 + AssertionError/Error 摘要）、`_run_failure_digest()`；`check_ci()` 对未恢复失败轮（前 5 轮）在 `failure@HH:MM` 后追加「（失败步骤：…；失败单测：…）」。
+- 只读、不重试、不自动改测试断言；网络/解析异常静默降级，不阻断排查。回归 430→435（E329Tests 5 条）；守卫 a83→a84。

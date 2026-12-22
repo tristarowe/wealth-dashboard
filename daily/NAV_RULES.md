@@ -842,3 +842,9 @@ ecd_registry.json 唯一源注册表  >  reg_alias.json 别名  >  ccb_map.json 
 - 现象：12-22 06:00 排查报告写 `daily-fetch.yml failure@21:52`，实际为北京 12-22 05:52 的延迟晚轮失败；`最近... (2026-12-21T21:35)` 也是 UTC 原始串。
 - `daily/cloud_bugcheck.py`：新增 `_bj_dt(iso)` 与 `_bj_time(iso, fmt)`；`_bj_date()` 复用 `_bj_dt()`；`check_ci()` 中 `rows` 最近轮时间用 `_bj_time(..., "%Y-%m-%d %H:%M")`，失败/恢复 tag 用 `_bj_time(bcat)`，detail 前缀「时间均为北京时间」。
 - **勿回退**：CI 状态展示时间不得再直接截 `created_at[:16]` / `bcat[11:16]`；时间先后比较仍用原始 UTC 字符串，不得改成北京时间字符串比较。回归 430（E328Tests 4 条）；守卫 a83。
+
+## 80. E329 排查报告 CI 失败项带失败步骤与单测摘要（2026-12-22）
+
+- 背景：12-22 06:00 排查只报 `daily-fetch.yml failure@05:52`，具体失败步骤 `净值链路防回归自检（E207）` 与单测 `test_baichun_2728_sorted_as_daykai`（`AssertionError: '贝淳27期' not found`）要人工翻 Actions 日志；自动修复只覆盖守卫登记与抓取步骤补跑，不自动改业务/测试代码。
+- `daily/cloud_bugcheck.py`：新增只读 `_failed_step_names()` / `_run_log_text()` / `_strip_log_prefix()` / `_summarize_test_failure()` / `_run_failure_digest()`；`check_ci()` 对未恢复失败轮（最多前 5 轮）追加「（失败步骤：…；失败单测：…）」；异常静默降级返回空串，不阻断排查。
+- **边界/勿回退**：只读解析，不改代码、不重试、不自动修测试断言；`_run_failure_digest` 及子函数必须保持异常返回空；报告里的 `daily-fetch.yml failure@HH:MM` 标签格式保留，摘要只能追加在其后括号内。回归 435（E329Tests 5 条）；守卫 a84。
