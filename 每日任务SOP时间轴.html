@@ -144,7 +144,7 @@
     <div class="swim-grid">
 
       <div class="corner">角色 / 阶段</div>
-      <div class="phase">① 早间主链<b>07:30–10:30</b></div>
+      <div class="phase">① 早间主链<b>07:20–10:30</b></div>
       <div class="phase">② 上午<b>11:00–13:00</b></div>
       <div class="phase">③ 午后<b>14:30–16:00</b></div>
       <div class="phase">④ 傍晚<b>17:30–19:00</b></div>
@@ -154,7 +154,7 @@
       <!-- 触发层 -->
       <div class="lane trigger"><span class="lic">⏰</span><b>触发层</b><small>GitHub 定时<br>外部时钟</small></div>
       <div class="cell">
-        <div class="node trigger" data-bjt="07:30"><span class="n">GitHub 兜底挂号</span><span class="t">07:30</span>daily-fetch（UTC 昨 23:30）</div>
+        <div class="node trigger" data-bjt="07:20"><span class="n">GitHub 兜底挂号</span><span class="t">07:20</span>daily-fetch（UTC 昨 23:20，E323 错峰弱冗余）</div>
         <div class="node trigger star" data-bjt="07:58"><span class="n">外部主投 ★</span><span class="t">07:58</span>CJC-MORNING-1 · wait_for_nav=true<br>挂号占位，守卫等到 ≥08:00 再抓（E284）</div>
         <div class="node trigger" data-bjt="09:00"><span class="n">外部兜底</span><span class="t">09:00</span>CJC-MORNING-2（已推送则闸门秒退）</div>
       </div>
@@ -184,7 +184,7 @@
 
       <!-- 净值主链 -->
       <div class="lane net"><span class="lic">🔵</span><b>净值主链</b><small>daily-fetch</small></div>
-      <div class="cell" data-bjt="07:30-land">
+      <div class="cell" data-bjt="07:20-land">
         <div class="node wait"><span class="n">等待落地</span>07:58 挂号后守卫循环到 ≥08:00:00 才抓（源端 T-1 已披露）</div>
         <div class="node net" data-bjt="08:05-main"><span class="n">全天加固（E284 撤自动极速）</span>基准轮已瘦身至约 30–40 分钟<br>停用中国理财网兜底 · 无全天加固缺口</div>
         <div class="node confirm"><span class="n">白天幂等闸门</span>06:00–17:59 当日已推送 → 整轮跳过；晚轮始终执行</div>
@@ -303,7 +303,7 @@
     <div class="panel">
       <h3>🗂️ 典型应用场景</h3>
       <div class="apps">
-        <div class="app"><div class="ai">🌅</div><b>早间主链</b><span>07:58 外部主投 + 07:30 GitHub 兜底 + 08:10 看门狗，全轮全天加固</span></div>
+        <div class="app"><div class="ai">🌅</div><b>早间主链</b><span>07:58 外部主投 + 07:20 GitHub 错峰兜底 + 08:10 看门狗，全轮全天加固</span></div>
         <div class="app"><div class="ai">🆕</div><b>新品哨兵</b><span>三时段扫描，指纹比对后有新增才推</span></div>
         <div class="app"><div class="ai">🛡️</div><b>异常闭环</b><span>漏跑看门狗补，配置硬校验防复发</span></div>
       </div>

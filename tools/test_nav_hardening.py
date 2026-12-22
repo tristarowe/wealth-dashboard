@@ -2783,7 +2783,7 @@ class E284Tests(unittest.TestCase):
         wf = self._read(".github/workflows/daily-fetch.yml")
         self.assertNotIn('cron: "15 0 * * *"', wf)
         self.assertNotIn('cron: "35 0 * * *"', wf)
-        self.assertIn('cron: "30 23 * * *"', wf)
+        self.assertIn('cron: "20 23 * * *"', wf)
         self.assertIn('cron: "50 13 * * *"', wf)
 
     def test_workflow_gate_job_idempotent(self):
@@ -5424,6 +5424,49 @@ class E322Tests(unittest.TestCase):
             self.assertIn("WARN", statuses)  # 真 A1 必须报警
         finally:
             cb.parse_data_ts = orig
+
+
+class E323Tests(unittest.TestCase):
+    """E323（2026-12-22）：GitHub 原生早间槽错峰辅助——07:30 半点挂号长期 0 准时，
+    错峰到 07:20 非整点降低调度争抢；守卫扩展到 schedule 早间轮，防错峰落点早于
+    08:00 抓空（E82 硬约束）。仅为弱冗余，早间准点主投仍是外部 07:58。"""
+
+    def _wf(self):
+        return self._read(".github/workflows/daily-fetch.yml")
+
+    def _read(self, rel):
+        return (ROOT / rel).read_text(encoding="utf-8")
+
+    def test_morning_cron_moved_off_half_hour(self):
+        """早间槽须错峰到非整点/半点（20 23），旧的半点挂号 30 23 不得残留。"""
+        wf = self._wf()
+        self.assertIn('cron: "20 23 * * *"', wf)
+        self.assertNotIn('cron: "30 23 * * *"', wf)
+        self.assertIn('cron: "50 13 * * *"', wf)  # 晚轮不动
+
+    def test_guard_covers_early_schedule_round(self):
+        """落点守卫须精确匹配早间 schedule（20 23），避免错峰后落点早于 08:00 抓空。"""
+        wf = self._wf()
+        self.assertIn("github.event.schedule == '20 23 * * *'", wf)
+        self.assertIn("inputs.wait_for_nav == 'true'", wf)  # 看门狗补跑仍覆盖
+        self.assertNotIn("github.event.schedule == '50 13 * * *'", wf)  # 晚轮不误伤
+
+    def test_guard_wait_logic_preserved(self):
+        """守卫 wait 逻辑（≥08:00、循环+ceil）不得被错峰改动破坏。"""
+        wf = self._wf()
+        self.assertIn("while True:", wf)
+        self.assertIn("min(30, remain)", wf)
+        self.assertNotIn("secs = int((target - now).total_seconds())", wf)
+
+    def test_docs_record_offpeak_and_weak_redundancy(self):
+        """抓取规则/守卫须留痕「错峰=弱冗余、主投仍外部 07:58」，避免后人误解删主投。"""
+        rules = self._read("抓取规则.md")
+        self.assertIn("E323", rules)
+        self.assertIn("07:20", rules)
+        marks = json.loads(self._read("tools/code_guard_marks.json"))
+        blob = json.dumps(marks, ensure_ascii=False)
+        self.assertIn("E323", blob)
+        self.assertIn("github.event.schedule == '20 23 * * *'", blob)
 
 
 if __name__ == "__main__":

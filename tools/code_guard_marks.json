@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-18a77",
+  "version": "2026-12-18a78",
   "protected": {
     "index.html": [
       "mv-under",
@@ -1371,7 +1371,10 @@
       "E284 幂等闸门",
       "while True:",
       "默认全天加固（E284 已撤自动极速）",
-      "timeout 360 python daily/nav_gap_autofix.py --gap 0.15 --psbc-pages 60"
+      "timeout 360 python daily/nav_gap_autofix.py --gap 0.15 --psbc-pages 60",
+      "E323",
+      "github.event.schedule == '20 23 * * *'",
+      "cron: \"20 23 * * *\""
     ],
     "tools/sync_pages.py": [
       "def guard_marks"

@@ -16,12 +16,18 @@ on:
   # 2026-11-26 用户要求：早间轮次由 07:30 提前到 07:00；微信推送不再按钟点无条件发送，
   # 改为「本轮全部抓取步骤完成且确实提交了新数据」才推（见末尾 changed 门禁）。
   schedule:
-    - cron: "30 23 * * *"   # UTC 23:30 = 北京次日 07:30 挂号，排队 35～45 分钟后落点≈08:05～08:15（前一日汇总）
+    # E323（2026-12-22）：早间槽错峰辅助——UTC 23:30 半点挂号自 12-10 起 GitHub
+    # 原生 cron 长期 0 准时（排队 4~13h），与大量整点/半点 workflow 争抢调度槽。
+    # 错峰到 UTC 23:20（北京 07:20，非整点/半点）降低排队竞争；配合下方「早间落点
+    # 守卫」扩展到 schedule 轮，落点早于 08:00 会自动等到源端披露 T-1 后再抓，
+    # 不会因错峰提前而抓空（E82 事故：07:42 落点 T-1 达标 0/104）。仅作弱冗余，
+    # 早间准点主投仍是外部 cron-job.org（CJC-MORNING-1 07:58）。
+    - cron: "20 23 * * *"   # UTC 23:20 = 北京次日 07:20 挂号（E323 错峰），落点守卫保证 ≥08:00 开抓
     - cron: "50 13 * * *"   # UTC 13:50 = 北京 21:50（当日净值，只更新数据不推微信）
     # E284（2026-12-18）：删除 08:15 / 08:35 两个 GitHub 原生 cron 备份点。
     # 实测 GitHub 原生 cron 15 天丢/延迟 20%（12-04~12-18 60 槽仅 48 个 run），
     # 早间槽自 12-10 起 0 准时（延迟 4~13h）；而 cron-job.org 外部 07:58 / 09:00
-    # 稳定命中。GitHub 侧只保留 07:30 挂号 + 21:50 晚轮，早间准点交给外部
+    # 稳定命中。GitHub 侧保留 07:20 错峰挂号（E323）+ 21:50 晚轮，早间准点交给外部
     # cron-job.org（CJC-MORNING-1 07:58 wait_for_nav=true / CJC-MORNING-2 09:00）。
   workflow_dispatch:
     inputs:
@@ -181,12 +187,14 @@ jobs:
             fi
           fi
 
-      - name: 早间落点守卫（看门狗 07:30 补跑：等到 08:00 再抓，防源端未披露抓空）
+      - name: 早间落点守卫（看门狗补跑 + E323 错峰 schedule 轮：等到 08:00 再抓，防源端未披露抓空）
         # 2026-12-03：看门狗由 08:00 提前到 07:30。补跑是 dispatch 秒级启动，
         # 若 07:3x 直接抓取，建信/建行/理财网还没挂 T-1（历史 07:42 达标 0/104）。
         # 这里先挂号占位、sleep 到 08:00（如落点已过 08:00 则秒过），再进抓取步骤。
-        # 只认 wait_for_nav=true（看门狗补发专用），schedule / 普通手动不受影响。
-        if: inputs.wait_for_nav == 'true'
+        # E323（2026-12-22）：早间原生 cron 错峰到 07:20 后，schedule 轮落点可能
+        # 早于 08:00，故守卫扩展到早间 schedule 轮（用 github.event.schedule 精确
+        # 匹配早间 UTC 20 23，晚间 50 13 与手动轮不受影响），避免错峰反而抓空。
+        if: inputs.wait_for_nav == 'true' || github.event.schedule == '20 23 * * *'
         env:
           PYTHONIOENCODING: utf-8
         run: |
@@ -197,7 +205,7 @@ jobs:
           now = datetime.now(BJ)
           target = now.replace(hour=8, minute=0, second=0, microsecond=0)
           if now < target:
-              print("早间补跑落点 %s 早于 08:00，等待到源端披露 T-1 后抓取" %
+              print("早间落点 %s 早于 08:00，等待到源端披露 T-1 后抓取" %
                     (now.strftime("%H:%M:%S")), flush=True)
               # E284：int() 截断会让 07:59:59.5 提前醒来；改为循环+ceil 保证 ≥08:00:00
               while True:
