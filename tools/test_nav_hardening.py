@@ -6389,7 +6389,8 @@ class E333Tests(unittest.TestCase):
         self.assertIn('("格子值", NOTE_MEDIAN)', src)
         self.assertGreater(src.index('("格子值", NOTE_MEDIAN)'), src.index("# 表格"))
         self.assertGreater(src.index('("格子值", NOTE_MEDIAN)'), src.index("# 图例"))
-        self.assertLess(src.index('("格子值", NOTE_MEDIAN)'), src.index('("样本", '))
+        # E337：样本行提前到第一行
+        self.assertGreater(src.index('("格子值", NOTE_MEDIAN)'), src.index('("样本", '))
         self.assertNotIn("# 收益计算公式", src)
         self.assertIn(H.FORMULA_MAIN, src)
         self.assertIn("按收益从小到大排序取中间值", H.NOTE_MEDIAN)
@@ -6504,9 +6505,10 @@ class E335Tests(unittest.TestCase):
     def test_cell_formula_replaces_yiekou_and_median_meaning(self):
         H = self._hm()
         src = self._read("daily/xhs_heatmap.py")
-        # E336：定义列表行（格子值/收益公式/胜率/标记/样本），CELL_DEF 已废
+        # E336：定义列表行（格子值/胜率/标记），E337：样本提前、「收益公式」去「公式」二字
         self.assertIn('("格子值", NOTE_MEDIAN)', src)
-        self.assertIn('("收益公式", FORMULA_MAIN)', src)
+        self.assertIn('("收益", FORMULA_MAIN)', src)
+        self.assertNotIn('("收益公式"', src)
         self.assertIn('("胜率", NOTE_WIN)', src)
         self.assertNotIn("CELL_DEF", src)
         # 中位数意义解析行
@@ -6549,9 +6551,9 @@ class E336Tests(unittest.TestCase):
     def test_module_is_aligned_definition_list_without_separators(self):
         H = self._hm()
         src = self._read("daily/xhs_heatmap.py")
-        # 五行定义列表：标签列固定宽 + 内容列对齐，无圆点分隔符
-        for row in ['("格子值", NOTE_MEDIAN)', '("收益公式", FORMULA_MAIN)',
-                    '("胜率", NOTE_WIN)', '("标记", NOTE_FLAG)', '("样本", ']:
+        # 五行定义列表：标签列固定宽 + 内容列对齐，无圆点分隔符（E337：样本第一行、「收益」标签）
+        for row in ['("样本", ', '("格子值", NOTE_MEDIAN)', '("收益", FORMULA_MAIN)',
+                    '("胜率", NOTE_WIN)', '("标记", NOTE_FLAG)']:
             self.assertIn(row, src)
         self.assertIn("lab_w = 74", src)
         self.assertIn("val_x = x0 + 18 + lab_w", src)
@@ -6559,6 +6561,59 @@ class E336Tests(unittest.TestCase):
         self.assertNotIn("·", joined)
         # 模块高度随行数动态计算
         self.assertIn("box_h = pad * 2 + row_lh * len(rows_info)", src)
+
+    def test_render_both_variants(self):
+        from PIL import Image
+        H = self._hm()
+        with tempfile.TemporaryDirectory() as td:
+            res = H.generate(asof="2026-12-22", upload=False, out_dir=td, variant="both")
+            self.assertGreater(res["count"], 0)
+            self.assertEqual(len(res["images"]), 2)
+            with Image.open(res["images"][0]) as im:
+                self.assertEqual(im.size, (1080, 1440))
+            with Image.open(res["images"][1]) as im:
+                self.assertEqual(im.size, (1440, 1080))
+
+
+class E337Tests(unittest.TestCase):
+    """E337（2026-12-22，用户要求）：样本行提前+「收益公式」去「公式」二字、机构圆点与
+    机构名文字对齐、标题与右上署名顶对齐、窗口期移标题下方取代数据截至、水印分割线移
+    口径说明上方、中位数补偶数样本取法说明。"""
+
+    @staticmethod
+    def _read(rel):
+        return (ROOT / rel).read_text(encoding="utf-8", errors="ignore")
+
+    @staticmethod
+    def _hm():
+        import importlib
+        import xhs_heatmap as H
+        importlib.reload(H)
+        return H
+
+    def test_layout_anchors(self):
+        H = self._hm()
+        src = self._read("daily/xhs_heatmap.py")
+        self.assertIn("E337", src)
+        # 样本第一行；「收益公式」标签去掉「公式」二字
+        self.assertIn('("样本", ', src)
+        self.assertIn('("收益", FORMULA_MAIN)', src)
+        self.assertNotIn('("收益公式"', src)
+        self.assertLess(src.index('("样本", '), src.index('("格子值", NOTE_MEDIAN)'))
+        # 窗口期放标题下方，取代「数据截至」
+        self.assertIn("窗口 {win}", src)
+        self.assertNotIn("数据截至", src)
+        # 标题顶部与右上署名（y=30）顶对齐
+        self.assertIn("ty0, t_size, sub_size = 30", src)
+        # 机构圆点与机构名首行文字对齐（name_y）
+        self.assertIn("name_y = cy - row_h * 0.17", src)
+        self.assertLess(src.index("name_y = cy - row_h * 0.17"), src.index("c.text(x0 + 30, name_y"))
+        # 水印胶囊+分割线在口径说明模块（rows_info）之前
+        self.assertIn("# E337：水印胶囊+分割线移到口径说明上方", src)
+        self.assertLess(src.index("# E337：水印胶囊+分割线移到口径说明上方"), src.index("rows_info = ["))
+        self.assertNotIn("竖版空白区水印胶囊", src)
+        # 中位数补偶数样本取法
+        self.assertIn("偶数样本取中间两数的平均", H.NOTE_MEDIAN)
 
     def test_render_both_variants(self):
         from PIL import Image

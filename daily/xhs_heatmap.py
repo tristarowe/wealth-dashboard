@@ -67,7 +67,8 @@ FORMULA_BD = (175, 216, 238)
 
 FORMULA_MAIN = "近一月收益 =（最新净值 ÷ 30天前净值 − 1）× 100%"
 # E336：口径说明模块改为「标签 + 内容」逐行对齐的定义列表，统一格式、整洁美观、无分隔符
-NOTE_MEDIAN = "中位数（同格各产品近一月收益），按收益从小到大排序取中间值，代表「典型产品」水平、不被极端值拉偏"
+# E337：补中位数偶数样本取法说明（n=2/4 等偶数时取中间两数的平均）
+NOTE_MEDIAN = "中位数（同格各产品近一月收益，按收益从小到大排序取中间值；偶数样本取中间两数的平均），代表「典型产品」水平、不被极端值拉偏"
 NOTE_WIN = "同格产品跑赢同持有期全部产品中位数的比例，≥75% 且 n≥3 标★"
 NOTE_FLAG = "灰框＝n≤2 仅供参考；—＝无满月产品"
 DISCLAIMER = "理财非存款 · 投资须谨慎 · 以产品说明书为准"
@@ -348,7 +349,8 @@ def render(model, W, H, portrait, out_path):
     c.text(x1 - 2, 30, SIGN_TEXT, 22, SIGN_COLOR, bold=True, anchor="rt")
 
     if portrait:
-        ty0, t_size, sub_size = 62, 46, 19
+        # E337：标题顶部与右上角署名（y=30）顶对齐
+        ty0, t_size, sub_size = 30, 46, 19
         label_w, header_h, row_h = 124, 52, 78
         v_size, n_size = 16, 10
         org_size = 14.5
@@ -356,7 +358,7 @@ def render(model, W, H, portrait, out_path):
         formula_h, formula_main, formula_note = 96, 17, 13.5
         legend_gap, note_size, note_lh = 14, 16, 29
     else:
-        ty0, t_size, sub_size = 54, 44, 18
+        ty0, t_size, sub_size = 30, 44, 18
         label_w, header_h, row_h = 144, 50, 59
         v_size, n_size = 18, 11
         org_size = 16
@@ -370,7 +372,9 @@ def render(model, W, H, portrait, out_path):
         c.text(tx, ty0, seg, t_size, col, bold=True, anchor="lt")
         tx += c.tw(seg, t_size, bold=True)
     y = ty0 + round(t_size * 1.42)
-    sub = f"同持有期横向比 + 同机构纵向比 · 数据截至 {model['asof']}"
+    # E337：窗口期移到标题下方，取代原来的截至日期文案
+    win = window_text(rows)
+    sub = f"同持有期横向比 + 同机构纵向比 · 窗口 {win}" if win else "同持有期横向比 + 同机构纵向比"
     c.text(x0, y, sub, sub_size, INK_SOFT, bold=True, anchor="lt")
     y += round(sub_size * 1.6) + 6
     gradient_line(c, x0, x1, y, ACCENT, 0.22, h=2)
@@ -403,10 +407,12 @@ def render(model, W, H, portrait, out_path):
         ry = ty + i * row_h
         cy = ry + row_h / 2
         c.rr([x0 + 6, ry + 4, x0 + label_w - 2, ry + row_h - 4], 10, fill=COL_BG)
-        c.ellipse([x0 + 14, cy - 5, x0 + 24, cy + 5], fill=hex2rgb(ORG_COLOR.get(o, "#7A93A5")))
+        # E337：圆点垂直对齐机构名文字（首行），不再对齐整行中线
+        name_y = cy - row_h * 0.17
+        c.ellipse([x0 + 14, name_y - 5, x0 + 24, name_y + 5], fill=hex2rgb(ORG_COLOR.get(o, "#7A93A5")))
         # E334：机构名下方标注该机构样本产品数（org_totals）；E335：统一 n= 格式
         osz = c.fit(o, label_w - 38, org_size, bold=True)
-        c.text(x0 + 30, cy - row_h * 0.17, o, osz, INK_STRONG, bold=True, anchor="lm")
+        c.text(x0 + 30, name_y, o, osz, INK_STRONG, bold=True, anchor="lm")
         cnt = "n=%d" % model["org_totals"].get(o, 0)
         c.text(x0 + 30, cy + row_h * 0.22, cnt, org_size - 2.5, INK_SOFT, bold=True, anchor="lm")
         for j, hd in enumerate(holds):
@@ -444,16 +450,36 @@ def render(model, W, H, portrait, out_path):
     c.text(lx + 36, y + 11, "橙色=下跌", lf, INK_SOFT, bold=True, anchor="lm")
     y += 22
 
+    # E337：水印胶囊+分割线移到口径说明上方，作为表格区与口径区的视觉分隔（横版无胶囊只留分割线）
+    y += legend_gap + 2
+    if portrait:
+        wtxt = "meimeifire"
+        ww = c.tw(wtxt, 22, bold=True)
+        em_w = c.tw("📕", 22, emoji=True)
+        cap_w = ww + em_w + 42
+        cap_h = 42
+        wy = y + cap_h / 2
+        cap_x0 = W / 2 - cap_w / 2
+        c.rr([cap_x0, wy - cap_h / 2, cap_x0 + cap_w, wy + cap_h / 2], 18,
+             fill=(250, 252, 254), outline=blend(BG, ACCENT, 0.18), width=2)
+        c.text(cap_x0 + 14, wy, "📕", 22, (214, 92, 92), anchor="lm", emoji=True)
+        c.text(cap_x0 + 14 + em_w + 6, wy, wtxt, 22, blend(BG, ACCENT_DEEP, 0.42), bold=True, anchor="lm")
+        gradient_line(c, x0 + 10, cap_x0 - 20, wy, ACCENT, 0.12, h=1)
+        gradient_line(c, cap_x0 + cap_w + 20, x1 - 10, wy, ACCENT, 0.12, h=1)
+        y += cap_h + 14
+    else:
+        gradient_line(c, x0, x1, y + 10, ACCENT, 0.12, h=1)
+        y += 24
+
     # E336：口径说明模块——标签列对齐的定义列表，统一格式、无分隔符、整洁清晰
-    y += legend_gap + 4
-    win = window_text(rows)
+    # E337：样本行提前到第一行；「收益公式」标签去掉「公式」二字
     rows_info = [
+        ("样本", "成立满 1 个月且不超过 4 个月，剔除现金管理类，共 %d 只 / %d 家机构" % (
+            len(rows), len(orgs))),
         ("格子值", NOTE_MEDIAN),
-        ("收益公式", FORMULA_MAIN),
+        ("收益", FORMULA_MAIN),
         ("胜率", NOTE_WIN),
         ("标记", NOTE_FLAG),
-        ("样本", "成立满 1 个月且不超过 4 个月，剔除现金管理类，共 %d 只 / %d 家机构%s" % (
-            len(rows), len(orgs), ("；窗口 " + win) if win else "")),
     ]
     lab_w = 74
     row_lh = 21 if portrait else 19
@@ -471,22 +497,6 @@ def render(model, W, H, portrait, out_path):
 
     # 底部免责声明（只留这一行，不展示来源说明）
     c.text(W / 2, H - 32, DISCLAIMER, 19 if portrait else 17, MUTED, bold=True, anchor="mm")
-
-    # 竖版空白区水印胶囊（同新品图）
-    if portrait:
-        wy = (y + (H - 84)) / 2
-        wtxt = "meimeifire"
-        ww = c.tw(wtxt, 22, bold=True)
-        em_w = c.tw("📕", 22, emoji=True)
-        cap_w = ww + em_w + 42
-        cap_h = 42
-        cap_x0 = W / 2 - cap_w / 2
-        c.rr([cap_x0, wy - cap_h / 2, cap_x0 + cap_w, wy + cap_h / 2], 18,
-             fill=(250, 252, 254), outline=blend(BG, ACCENT, 0.18), width=2)
-        c.text(cap_x0 + 14, wy, "📕", 22, (214, 92, 92), anchor="lm", emoji=True)
-        c.text(cap_x0 + 14 + em_w + 6, wy, wtxt, 22, blend(BG, ACCENT_DEEP, 0.42), bold=True, anchor="lm")
-        gradient_line(c, x0 + 10, cap_x0 - 20, wy, ACCENT, 0.12, h=1)
-        gradient_line(c, cap_x0 + cap_w + 20, x1 - 10, wy, ACCENT, 0.12, h=1)
 
     c.save(out_path)
     return {"layout_end_y": y, "H": H, "path": str(out_path)}
