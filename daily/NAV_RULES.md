@@ -848,3 +848,10 @@ ecd_registry.json 唯一源注册表  >  reg_alias.json 别名  >  ccb_map.json 
 - 背景：12-22 06:00 排查只报 `daily-fetch.yml failure@05:52`，具体失败步骤 `净值链路防回归自检（E207）` 与单测 `test_baichun_2728_sorted_as_daykai`（`AssertionError: '贝淳27期' not found`）要人工翻 Actions 日志；自动修复只覆盖守卫登记与抓取步骤补跑，不自动改业务/测试代码。
 - `daily/cloud_bugcheck.py`：新增只读 `_failed_step_names()` / `_run_log_text()` / `_strip_log_prefix()` / `_summarize_test_failure()` / `_run_failure_digest()`；`check_ci()` 对未恢复失败轮（最多前 5 轮）追加「（失败步骤：…；失败单测：…）」；异常静默降级返回空串，不阻断排查。
 - **边界/勿回退**：只读解析，不改代码、不重试、不自动修测试断言；`_run_failure_digest` 及子函数必须保持异常返回空；报告里的 `daily-fetch.yml failure@HH:MM` 标签格式保留，摘要只能追加在其后括号内。回归 435（E329Tests 5 条）；守卫 a84。
+
+## 81. E330 早间长图生成后被清理逻辑误删（2026-12-22）
+
+- 现象：12-20~22 连续三日早间首轮 `shot.py` 明明保存了 `YYYY-MM-DD.jpg`，紧接着被「清理旧截图」删掉，并联动删掉同日 `newprod-*.png`，`notify.py` 报「缺少长图，回退文字推送」，CI 仍 success、push_state 仍标「收益长图已推送」。
+- 根因：旧清理把「非 newprod- 开头」全算首页长图，`xhs-*.png` 按字典序排在日期文件之后；xhs 累积超过 `KEEP=7` 后，7 个保留名额全给 xhs，当天新长图落入 `homes[:-KEEP]` 被删。workflow `|| true` 吞错 + notify 谎标成功使问题长期静默。
+- 修复：`daily/shot.py` 新增 `HOME_RE`（仅日期文件名）、`NEWPROD_RE`、`XHS_KEEP`，`cleanup_snapshots()` 三类图独立计数、本轮 `produced` 硬保护，清理前后 `verify_produced()` 双校验；workflow `SHOT_FAILED=1` + `::error::E330`；`fetch_step_status.py` 纳入台账；`notify.py` `_note_shot_error()` 留痕且缺图改标「长图缺失，已回退文字推送」。
+- **勿回退**：首页长图不得再按「非 newprod 即首页长图」识别；xhs 不得占首页长图 KEEP；本轮产物必须清理前后双校验；长图失败不得再 `|| true` 完全吞掉或缺图谎报已推送。回归 442（E330Tests 7 条）；守卫 a85。

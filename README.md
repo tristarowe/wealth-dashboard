@@ -244,3 +244,8 @@
 ### 排查报告 CI 失败项带失败步骤与单测摘要（E329，2026-12-22，不涉及页面）
 - `daily/cloud_bugcheck.py`：新增只读解析链路 `_failed_step_names()`（jobs API 取失败步骤）、`_run_log_text()`（logs zip 下载解压）、`_summarize_test_failure()`（提取 FAIL/ERROR 单测名 + AssertionError/Error 摘要）、`_run_failure_digest()`；`check_ci()` 对未恢复失败轮（前 5 轮）在 `failure@HH:MM` 后追加「（失败步骤：…；失败单测：…）」。
 - 只读、不重试、不自动改测试断言；网络/解析异常静默降级，不阻断排查。回归 430→435（E329Tests 5 条）；守卫 a83→a84。
+
+### 早间长图生成后被清理逻辑误删（E330，2026-12-22，不涉及页面）
+- `daily/shot.py`：首页长图/新品预告图/小红书图三类分开计数，`xhs-*` 不再占首页长图 KEEP 名额，本轮产物硬保护 + 清理前后双校验；根治 12-20~22 连续「长图生成失败」。
+- `.github/workflows/daily-fetch.yml` 失败置 `SHOT_FAILED=1` 并打红字错误；`daily/fetch_step_status.py` 纳入步骤台账；`daily/notify.py` 缺图如实留痕并改标「长图缺失，已回退文字推送」。
+- 回归 435→442（E330Tests 7 条）；守卫 a84→a85。

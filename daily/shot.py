@@ -5,6 +5,7 @@
 """
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -22,6 +23,10 @@ ROOT = Path(__file__).resolve().parent.parent
 SNAP = ROOT / "snapshots"
 META = Path(__file__).resolve().parent / "shot_meta.json"
 KEEP = 7
+# E330：三类截图严格分开计数，xhs-* 不得占首页长图的 KEEP 名额
+HOME_RE = re.compile(r"^\d{4}-\d{2}-\d{2}\.(jpg|png)$")
+NEWPROD_RE = re.compile(r"^newprod-(\d{4}-\d{2}-\d{2})\.(jpg|png)$")
+XHS_KEEP = 7
 
 
 # 页面需要加载 assets/library.js（product 库 200+ 只）才能把持仓与产品库对上。
@@ -133,6 +138,51 @@ def capture_home(page, date):
     return jpg, today_income
 
 
+def verify_produced(*paths):
+    """E330：本轮产物必须存在且非空，否则立刻失败，不允许静默回退文字推送。"""
+    for p in paths:
+        p = Path(p)
+        if not p.is_file() or p.stat().st_size <= 0:
+            raise RuntimeError("本轮截图产物缺失或为空：%s" % p)
+
+
+def _home_stem(name):
+    """返回首页长图的日期茎（YYYY-MM-DD），非首页长图返回 None。"""
+    return name.rsplit(".", 1)[0] if HOME_RE.match(name) else None
+
+
+def cleanup_snapshots(snap_dir, keep=KEEP, produced=()):
+    """E330：按文件名分类清理，三类图各自独立计数，本轮产物硬保护。
+
+    2026-12-20~22 连续三天早间「长图生成失败」根因：旧逻辑把目录里所有非
+    newprod- 文件都算作首页长图，xhs-* 按字典序排在日期文件后面，数量一旦
+    超过 KEEP=7，7 个保留名额全被 xhs 占满，当天刚生成的 YYYY-MM-DD.jpg
+    被当成旧图删除，并连带删掉同日 newprod-*.png。
+    """
+    snap_dir = Path(snap_dir)
+    protected = {Path(p).name for p in produced}
+    files = sorted((p for p in snap_dir.iterdir() if p.is_file()), key=lambda p: p.name)
+
+    homes = sorted({s for p in files if (s := _home_stem(p.name))})
+    stale = set(homes[:-keep]) if keep > 0 else set(homes)
+    removed = []
+    for p in files:
+        if p.name in protected:
+            continue
+        stem = _home_stem(p.name)
+        m = NEWPROD_RE.match(p.name)
+        if (stem and stem in stale) or (m and m.group(1) in stale):
+            p.unlink()
+            removed.append(p.name)
+
+    xhs = [p for p in files if p.name.startswith("xhs-") and p.name not in protected]
+    for p in (xhs[:-XHS_KEEP] if XHS_KEEP > 0 else xhs):
+        if p.exists():
+            p.unlink()
+            removed.append(p.name)
+    return removed
+
+
 def capture_newprod(page, date):
     page.click('.tab[data-tab="prod"]')
     page.wait_for_timeout(1200)
@@ -186,7 +236,7 @@ def main():
                 ensure_library_ready(page)
                 date = page.evaluate("window.REPORT_DATA.asOf")
                 inject_live_trades(page)
-                _, income = capture_home(page, date)
+                jpg, income = capture_home(page, date)
                 desk.close()
 
                 phone = browser.new_context(
@@ -199,9 +249,15 @@ def main():
                 mp = phone.new_page()
                 mp.goto(index)
                 mp.wait_for_timeout(1500)
-                _, groups = capture_newprod(mp, date)
+                newprod, groups = capture_newprod(mp, date)
                 phone.close()
                 browser.close()
+
+            # E330：清理前后双校验，绝不允许清理逻辑吃掉本轮刚生成的图
+            verify_produced(jpg, newprod)
+            for name in cleanup_snapshots(SNAP, KEEP, produced=(jpg, newprod)):
+                print("清理旧截图", name)
+            verify_produced(jpg, newprod)
 
             META.write_text(
                 json.dumps({"asOf": date, "todayIncome": income, "newProducts": groups},
@@ -222,15 +278,6 @@ def main():
     if err.exists():
         err.unlink()
 
-    files = sorted(list(SNAP.glob("*.jpg")) + list(SNAP.glob("*.png")))
-    homes = [f for f in files if not f.name.startswith("newprod-")]
-    for f in homes[:-KEEP]:
-        f.unlink()
-        for ext in (".png", ".jpg"):
-            mate = SNAP / f"newprod-{f.stem}{ext}"
-            if mate.exists():
-                mate.unlink()
-        print("清理旧截图", f.name)
     return 0
 
 

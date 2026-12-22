@@ -1967,3 +1967,15 @@
 - **边界**：只读，不改代码、不重试、不自动修测试断言；失败轮摘要仅用于报告展示，不参与判定。
 - **验证**：新增 `E329Tests` 5 条（单测摘要解析、空/ERROR 日志、步骤+摘要组合与 API 异常降级、`check_ci` 报告拼接、守卫/文档同步）；回归 430→435；守卫 a83→a84。
 - **勿回退**：`_run_failure_digest` 及子函数必须保持只读 + 异常返回空，不得因日志解析失败让排查 FAIL；报告里的 `daily-fetch.yml failure@HH:MM` 标签格式保留，摘要只能追加在后面括号内。
+
+## E330（2026-12-22，用户反馈）：早间微信推送「长图生成失败」连续多日——shot.py 清理逻辑把当天新图当成旧图删掉
+
+- **现象**：12-22 08:04 早间主轮日志 `saved snapshots/2026-12-22.jpg 364654 bytes` 紧接着 `清理旧截图 2026-12-22.jpg`，随后 `daily/notify.py` 报「缺少长图，回退文字推送：snapshots/2026-12-22.png」「缺少新品预告图：snapshots/newprod-2026-12-22.png」；GitHub 远端 `snapshots/` 最新首页长图停在 `2026-12-17.jpg`，12-18~22 连续多日无长图，CI 却全绿且 push_state 标「收益长图已推送」。12-20/12-21/12-22 首轮日志均命中同一模式。
+- **根因**：`daily/shot.py` 清理旧截图时把目录里所有「非 `newprod-` 开头」的文件都当成首页长图（`homes = [f for f in files if not f.name.startswith("newprod-")]`），包括小红书图文 `xhs-*.png`。文件按名字字典序排列，`xhs-` 排在 `2026-` 之后；当 xhs 图累积超过 `KEEP=7` 时，7 个保留名额全被 xhs 占满，当天刚生成的 `YYYY-MM-DD.jpg` 落入 `homes[:-KEEP]` 被删除，且联动删除同日 `newprod-YYYY-MM-DD.png`。第二层问题：workflow `python daily/shot.py || true` 完全吞错、notify 缺图回退文字仍 `mark_sent("income", "收益长图已推送")`、E251 步骤台账无此标记，导致故障长期静默、反复发生。
+- **修复**：
+  - `daily/shot.py`：新增 `HOME_RE`（仅 `^\d{4}-\d{2}-\d{2}\.(jpg|png)$`）、`NEWPROD_RE`、`XHS_KEEP` 与纯函数 `cleanup_snapshots()` / `verify_produced()` / `_home_stem()`；三类图各自独立计数，xhs 不占首页长图 KEEP，本轮 `produced` 硬保护；清理前后双校验产物存在且非空，失败即抛错写 `shot_error.txt`。
+  - `.github/workflows/daily-fetch.yml`：`shot.py` 失败不再 `|| true` 静默，置 `SHOT_FAILED=1` 并打 `::error::E330`，仍不阻断 notify（保留文字推送兜底）。
+  - `daily/fetch_step_status.py`：`STEP_FLAGS` 加 `SHOT_FAILED`，自动进 E251 台账与排查报告。
+  - `daily/notify.py`：新增 `_note_shot_error()` 留痕；缺图/上传失败不再谎标「收益长图已推送」，改标「长图缺失，已回退文字推送」。
+- **验证**：新增 `E330Tests` 7 条（复现 12-22 现场/xhs 超 KEEP 当天图仍保留、newprod 联动只删旧图、produced 硬保护与 verify、main 双校验、workflow 可见性、台账/标记不谎报、守卫文档同步）；回归 435→442；守卫 a84→a85；三类清理离线仿真通过。
+- **勿回退**：首页长图识别必须严格按日期文件名正则，不得回到「非 newprod 即首页长图」；`xhs-*` 不得参与首页长图 KEEP 计数；本轮产物清理前后必须双校验；`SHOT_FAILED` 不得再 `|| true` 吞掉；缺图不得再标「收益长图已推送」。

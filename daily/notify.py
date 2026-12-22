@@ -53,6 +53,14 @@ def is_night_run():
     return hour >= 20 or hour < 6
 
 
+def _note_shot_error(msg):
+    """E330：长图缺失/上传失败时留痕，供微信正文与排查报告看到真实原因。"""
+    err = Path(__file__).resolve().parent / "shot_error.txt"
+    text = err.read_text(encoding="utf-8").strip() if err.exists() else ""
+    if msg not in text:
+        err.write_text((text + "\n" if text else "") + msg, encoding="utf-8")
+
+
 def compose(stats, img_url, income, img_link=None):
     title = "理财产品收益看板"
     lines = [
@@ -306,6 +314,8 @@ def main():
     if META.exists():
         income = json.loads(META.read_text(encoding="utf-8")).get("todayIncome", "")
 
+    # E330：长图失败必须如实留痕、如实标记，不得再标成「收益长图已推送」掩盖问题
+    shot_failed = (os.environ.get("SHOT_FAILED") or "").strip() == "1"
     img_url = None
     img_link = None
     snap = ROOT / "snapshots" / f"{stats['asOf']}.jpg"
@@ -317,8 +327,10 @@ def main():
             img_url = f"{img_url}?t={int(time.time())}"
         else:
             print("长图上传失败，回退文字推送", file=sys.stderr)
+            _note_shot_error("看板长图上传失败（图床未就绪）：%s" % snap.name)
     else:
         print("缺少长图，回退文字推送：", snap, file=sys.stderr)
+        _note_shot_error("看板长图文件缺失（shot.py 未生成或被清理）：%s" % snap.name)
 
     title, desp = compose(stats, img_url, income, img_link)
     if not img_url:
@@ -326,6 +338,8 @@ def main():
         err = Path(__file__).resolve().parent / "shot_error.txt"
         if err.exists():
             desp += f"\n\n截图错误：{err.read_text(encoding='utf-8').strip()[:180]}"
+    elif shot_failed:
+        print("SHOT_FAILED=1 但长图已存在并上传，按实际结果认定成功", file=sys.stderr)
     # 2026-12-01：抓取步骤失败已在 workflow 里重试三次后消化，不再阻断本条推送。
     # 如实标注异常步骤，避免用户把滞后净值误当成当日完整数据。
     alerts = []
@@ -351,7 +365,7 @@ def main():
         _queue_pending("收益长图", title, desp)
         print("Server酱额度用尽：收益长图已入队待补推（不当作已处理）", file=sys.stderr)
         return 0
-    mark_sent("income", "收益长图已推送")
+    mark_sent("income", "收益长图已推送" if img_url else "长图缺失，已回退文字推送")
 
     # 夜间轮次只发收益长图，跳过新品预告那条（用户 2026-11-24 要求）
     if NIGHT_SKIP_NEWPROD and is_night_run():

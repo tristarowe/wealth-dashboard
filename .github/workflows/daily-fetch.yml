@@ -610,7 +610,13 @@ jobs:
           PW_CHANNEL: ""
           # RLS 后匿名截图是空壳：shot.py 用这把密钥拉全量交易，只注入截图浏览器内存
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-        run: python daily/shot.py || true
+        # E330：失败不再被 || true 完全吞掉——置 SHOT_FAILED 让步骤台账/排查报告可见，
+        # 但仍不阻断 notify（微信可回退文字推送，不让用户失联）。
+        run: |
+          python daily/shot.py || {
+            echo "SHOT_FAILED=1" >> "$GITHUB_ENV"
+            echo "::error::E330 看板长图生成失败（详见 daily/shot_error.txt），本次微信将回退文字推送"
+          }
 
       # 2026-12-09 E144：抓取完成后生成小红书待发布图文（竖版 3:4 图 + 文案），人工发布。
       # 半自动：脚本内做夜间门禁（20:00–05:59 跳过），只生成不发布账号（小红书无官方发布 API，

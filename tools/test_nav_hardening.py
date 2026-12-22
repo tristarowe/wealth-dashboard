@@ -5999,5 +5999,130 @@ class E329Tests(unittest.TestCase):
         self.assertIn("E329", (ROOT / "README.md").read_text(encoding="utf-8"))
 
 
+class E330Tests(unittest.TestCase):
+    """E330（2026-12-22）：看板长图生成后被清理逻辑误删 → 通知回退文字推送。"""
+
+    def _shot_ns(self):
+        """只提取 shot.py 的纯函数执行，避免触发 playwright/PIL 顶层导入。"""
+        import ast
+        import re
+        src = (ROOT / "daily" / "shot.py").read_text(encoding="utf-8")
+        tree = ast.parse(src)
+        ns = {"Path": Path, "re": re, "KEEP": 7, "XHS_KEEP": 7}
+        for node in tree.body:
+            keep = False
+            if isinstance(node, ast.Assign):
+                keep = any(isinstance(t, ast.Name) and t.id in ("HOME_RE", "NEWPROD_RE")
+                           for t in node.targets)
+            elif isinstance(node, ast.FunctionDef):
+                keep = node.name in ("_home_stem", "verify_produced", "cleanup_snapshots")
+            if keep:
+                exec(compile(ast.Module(body=[node], type_ignores=[]), "shot.py", "exec"), ns)
+        return ns
+
+    def _scene(self, d, xhs_count=12):
+        """复现 12-22 现场：xhs-* 按字典序排在日期文件之后且数量超过 KEEP。"""
+        d.mkdir(parents=True, exist_ok=True)
+        old_days = ["2026-12-%02d" % i for i in range(10, 19)]
+        for day in old_days:
+            (d / (day + ".jpg")).write_bytes(b"old-home")
+            (d / ("newprod-" + day + ".png")).write_bytes(b"old-np")
+        today = "2026-12-19"
+        jpg = d / (today + ".jpg")
+        newprod = d / ("newprod-" + today + ".png")
+        jpg.write_bytes(b"today-home")
+        newprod.write_bytes(b"today-np")
+        for i in range(xhs_count):
+            (d / ("xhs-202612%02d-01.png" % (i + 1))).write_bytes(b"xhs")
+        return jpg, newprod, old_days
+
+    def test_cleanup_preserves_today_when_xhs_exceed_keep(self):
+        import tempfile
+        ns = self._shot_ns()
+        with tempfile.TemporaryDirectory() as tmp:
+            jpg, newprod, old_days = self._scene(Path(tmp))
+            ns["cleanup_snapshots"](Path(tmp), ns["KEEP"], produced=(jpg, newprod))
+            self.assertTrue(jpg.exists(), "当天首页长图不得被清理逻辑删掉")
+            self.assertTrue(newprod.exists(), "当天新品预告图不得被联动删掉")
+            self.assertEqual(len(list(Path(tmp).glob("xhs-*.png"))), ns["XHS_KEEP"])
+            self.assertFalse((Path(tmp) / (old_days[0] + ".jpg")).exists())
+            self.assertTrue((Path(tmp) / (old_days[-1] + ".jpg")).exists())
+
+    def test_cleanup_links_newprod_only_to_stale_homes(self):
+        import tempfile
+        ns = self._shot_ns()
+        with tempfile.TemporaryDirectory() as tmp:
+            jpg, newprod, old_days = self._scene(Path(tmp))
+            ns["cleanup_snapshots"](Path(tmp), ns["KEEP"], produced=(jpg, newprod))
+            self.assertFalse((Path(tmp) / ("newprod-" + old_days[0] + ".png")).exists())
+            self.assertTrue((Path(tmp) / ("newprod-" + old_days[-1] + ".png")).exists())
+            self.assertTrue((Path(tmp) / (old_days[-1] + ".jpg")).exists())
+
+    def test_cleanup_protects_produced_and_verify_produced(self):
+        import tempfile
+        ns = self._shot_ns()
+        with tempfile.TemporaryDirectory() as tmp:
+            jpg, newprod, _ = self._scene(Path(tmp))
+            # 即使保留名额为 0，produced 仍受硬保护
+            ns["cleanup_snapshots"](Path(tmp), 0, produced=(jpg, newprod))
+            self.assertTrue(jpg.exists() and newprod.exists())
+            ns["verify_produced"](jpg, newprod)
+            empty = Path(tmp) / "2026-12-20.jpg"
+            empty.write_bytes(b"")
+            with self.assertRaises(RuntimeError):
+                ns["verify_produced"](empty)
+            empty.unlink()
+            with self.assertRaises(RuntimeError):
+                ns["verify_produced"](Path(tmp) / "2026-12-20.jpg")
+
+    def test_main_double_verifies_around_cleanup(self):
+        src = (ROOT / "daily" / "shot.py").read_text(encoding="utf-8")
+        self.assertIn("jpg, income = capture_home(page, date)", src)
+        self.assertIn("newprod, groups = capture_newprod(mp, date)", src)
+        self.assertEqual(src.count("verify_produced(jpg, newprod)"), 2)
+        self.assertIn("cleanup_snapshots(SNAP, KEEP, produced=(jpg, newprod))", src)
+        self.assertNotIn("homes = [f for f in files if not f.name.startswith", src)
+
+    def test_workflow_shot_failure_visible(self):
+        wf = (ROOT / ".github/workflows/daily-fetch.yml").read_text(encoding="utf-8")
+        self.assertIn("SHOT_FAILED=1", wf)
+        self.assertIn("::error::E330 看板长图生成失败", wf)
+        self.assertNotIn("run: python daily/shot.py || true", wf)
+
+    def test_step_status_and_notify_no_false_success(self):
+        fs = (ROOT / "daily/fetch_step_status.py").read_text(encoding="utf-8")
+        self.assertIn('("SHOT_FAILED"', fs)
+        notify = (ROOT / "daily/notify.py").read_text(encoding="utf-8")
+        self.assertIn("def _note_shot_error", notify)
+        self.assertIn('"长图缺失，已回退文字推送"', notify)
+        self.assertIn('"收益长图已推送" if img_url', notify)
+        import os
+        os.environ["SHOT_FAILED"] = "1"
+        try:
+            sys.path.insert(0, str(ROOT / "daily"))
+            import importlib
+            import fetch_step_status as fss
+            importlib.reload(fss)
+            failed = [label for flag, label in fss.STEP_FLAGS
+                      if (os.environ.get(flag) or "").strip() == "1"]
+            self.assertIn("看板长图生成(shot.py)", failed)
+        finally:
+            os.environ.pop("SHOT_FAILED", None)
+
+    def test_guard_and_docs_synced_e330(self):
+        g = json.loads((ROOT / "tools" / "code_guard_marks.json").read_text(encoding="utf-8"))
+        self.assertRegex(g["version"], r"^2026-12-18a(8[5-9]|[9][0-9]|[1-9][0-9]{2,})$")
+        for rel, mark in (("daily/shot.py", "E330"), ("daily/notify.py", "E330"),
+                          ("daily/fetch_step_status.py", "E330"),
+                          (".github/workflows/daily-fetch.yml", "E330"),
+                          ("tools/test_nav_hardening.py", "E330Tests")):
+            self.assertIn(mark, g["protected"][rel])
+        self.assertIn("## E330", (ROOT / "tools" / "BUG_REGRESSION.md").read_text(encoding="utf-8"))
+        self.assertIn("v2026-12-22.10", (ROOT / "抓取规则.md").read_text(encoding="utf-8"))
+        self.assertIn("v2026-12-22.10", (ROOT / "历史Bug汇总与分析.md").read_text(encoding="utf-8"))
+        self.assertIn("## 81. E330", (ROOT / "daily" / "NAV_RULES.md").read_text(encoding="utf-8"))
+        self.assertIn("E330", (ROOT / "README.md").read_text(encoding="utf-8"))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-18a84",
+  "version": "2026-12-18a85",
   "protected": {
     "index.html": [
       "mv-under",
@@ -1380,7 +1380,9 @@
       "github.event.schedule != '50 13 * * *'",
       "cron: \"20 23 * * *\"",
       "github.event_name == 'schedule'",
-      "E327"
+      "E327",
+      "E330",
+      "SHOT_FAILED=1"
     ],
     "tools/sync_pages.py": [
       "def guard_marks"
@@ -1545,7 +1547,8 @@
       "E324",
       "E325",
       "E328",
-      "E329"
+      "E329",
+      "E330"
     ],
     "daily/fetch_newproducts.py": [
       "pymupdf",
@@ -1691,7 +1694,11 @@
       "split(/[→",
       "2026-11-26 净份额口径：清仓产品不计入应识别持仓",
       "net_shares[pid] = net_shares.get(pid, 0.0) - sh",
-      "未识别 pid：{missing}"
+      "未识别 pid：{missing}",
+      "E330",
+      "def cleanup_snapshots",
+      "HOME_RE",
+      "def verify_produced"
     ],
     "daily/xhs_note.py": [
       "E277：补「固收稳益」",
@@ -1923,7 +1930,10 @@
       "if mailer.send(rp_title, rp_desp):",
       "E325",
       "def _today_new_products",
-      "9点前无当日新品"
+      "9点前无当日新品",
+      "E330",
+      "def _note_shot_error",
+      "长图缺失，已回退文字推送"
     ],
     "daily/notify_report.py": [
       "from mailer import send",
@@ -2195,7 +2205,8 @@
       "## E324",
       "## E325",
       "## E328",
-      "## E329"
+      "## E329",
+      "## E330"
     ],
     "daily/heal_data.py": [
       "CI 数据自愈：清除数据文件中的 git 冲突标记",
@@ -2548,7 +2559,8 @@
       "## 75. E324 同步来源名+空源链文案+基线补入稳享慧选日开51号（2026-12-22）",
       "## 76. E325 9点前无当日新品跳过新品预告位（2026-12-22）",
       "## 79. E328",
-      "## 80. E329"
+      "## 80. E329",
+      "## 81. E330"
     ],
     "daily/nav_selfheal.py": [
       "E207",
@@ -2672,7 +2684,8 @@
       "test_compose_note_order_matches_lane_rows",
       "E327Tests",
       "E328Tests",
-      "E329Tests"
+      "E329Tests",
+      "E330Tests"
     ],
     "daily/manual_nav_overrides.json": [
       "E210 官方截图人工核实净值覆盖表",
@@ -2814,7 +2827,9 @@
       "def merge_round",
       "MAX_ROUNDS = 14",
       "failedSteps",
-      "GitHub Contents API 直写"
+      "GitHub Contents API 直写",
+      "E330",
+      "SHOT_FAILED"
     ],
     "daily/newprod_watchdog.py": [
       "E260 新品哨兵调度加固看门狗",

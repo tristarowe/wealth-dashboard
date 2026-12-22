@@ -56,6 +56,7 @@ STEP_FLAGS = (
     ("NAV_OFFICIAL_FAILED", "建信系净值刷新"),
     ("SYNC_NAV_FAILED", "净值底稿同步"),
     ("NAV_GAP_AUTOFIX_FAILED", "T-2自动查漏补缺"),
+    ("SHOT_FAILED", "看板长图生成(shot.py)"),  # E330
 )
 # 极速模式下这些步骤按 E231 主动跳过，不算失败（env 里 FAST_PUSH=true）。
 FAST_SKIPPED = ("净值攻坚(NLC165持仓+全库)", "建信系净值刷新",
