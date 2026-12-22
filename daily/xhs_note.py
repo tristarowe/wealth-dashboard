@@ -12,6 +12,7 @@
   2026-12-09 E145：内容页改「泳道模式」——按募集起始日分泳道，只列有新品的日子（剔除空日期）。
   2026-12-09 E146：去掉封面页；泳道页标题「建行新品」；产品名用简称（prodDispName 口径）；
   文案标题 9点前「MM.DD【今日9点】建行新品首发|N只预售」、9点后「MM.DD【未来一周】建行新品速览|N只预售」（E320，英文|，小红书20字内），正文按募集起始日分段、删去来源说明句。
+  2026-12-22 E340（用户定案）：文案标题改「MM.DD【建行新品】今日9点首发｜N只预售」/「MM.DD【建行新品】未来一周最新速览｜N只预售」（全角｜，句式统一以【建行新品】开头）；E320 的旧模板作废。
   2026-12-09 E147：简称与网页新品卡片 npShortName() 完全一致（保留机构前缀、去「人民币」）；
   泳道改为日期横向成列、列内卡片竖排（对齐网页新品预告）；16 只新品压进一张图、去掉右上角品牌水印。
   2026-12-09 E148：今日募集日泳道高亮并标「今日」；下半段新增 9:00 抢购建议流程图（盘前准备/9:00 抢购两列），
@@ -765,14 +766,15 @@ def shoot(pages_html, out_dir, date_compact):
 
 def xhs_title(base_date, count, before9=False):
     """E313（2026-12-21，用户规则）：9 点前只推当日新品，9 点后推未来一周。
-    E319 曾改全角竖线模板；E320（2026-12-21，用户确认）按小红书 20 字上限压缩并改英文 |：
-      9 点前：12.22【今日9点】建行新品首发|5只预售（18 字）
-      9 点后：12.22【未来一周】建行新品速览|10只预售（19 字）
+    E319 曾改全角竖线模板；E320（2026-12-21，用户确认）按小红书 20 字上限压缩并改英文 |。
+    E340（2026-12-22，用户定案）：统一「MM.DD【建行新品】…」句式，分隔符回全角｜：
+      9 点前：12.22【建行新品】今日9点首发｜5只预售
+      9 点后：12.22【建行新品】未来一周最新速览｜11只预售
       口径：中文 1 字、英文/数字 0.5 字。"""
     date_cn = datetime.strptime(base_date, "%Y-%m-%d").strftime("%m.%d")
     if before9:
-        return f"{date_cn}【今日9点】建行新品首发|{count}只预售"
-    return f"{date_cn}【未来一周】建行新品速览|{count}只预售"
+        return f"{date_cn}【建行新品】今日9点首发｜{count}只预售"
+    return f"{date_cn}【建行新品】未来一周最新速览｜{count}只预售"
 
 
 def only_today_products(products, base_date):
@@ -805,7 +807,7 @@ def lanes_to_note_segments(lane_rows, limit):
 
 def compose_note(products, image_urls, base_date, before9=False, lane_rows=None):
     # E206：标题日期由「12月14日」改「12.14」点号格式（与图片泳道 lane_day_label 一致）
-    # E313/E319/E320：标题模板 9点前「【今日9点】建行新品首发|N只预售」，9点后「【未来一周】建行新品速览|N只预售」
+    # E313/E319/E320/E340：标题模板 9点前「【建行新品】今日9点首发｜N只预售」，9点后「【建行新品】未来一周最新速览｜N只预售」（E340 用户定案，全角｜）
     title = xhs_title(base_date, len(products), before9=before9)
     lines = [
         f"# {title}",
@@ -906,7 +908,7 @@ def main():
         keep_today = False
     future = [p for p in products if (p.get("raiseStart") or "") > base_date]
     # E313（2026-12-21，用户规则）：9 点前只推当日新品，其他未来日期新品剔除（图片+文案同步）；
-    # 9 点后（哨兵/补跑）仍按 E253/E272 只推未来日期新品，标题用【未来一周】。
+    # 9 点后（哨兵/补跑）仍按 E253/E272 只推未来日期新品，标题用【建行新品】未来一周最新速览。
     before9 = (not args.drop_today) and base_date == today_str() and now_bj.hour < 9
     if before9:
         today_items = only_today_products(products, base_date)

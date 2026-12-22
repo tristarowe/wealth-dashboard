@@ -4957,9 +4957,9 @@ class E313Tests(unittest.TestCase):
         sys.path.insert(0, str(ROOT / "daily"))
         import xhs_note as xn
         self.assertEqual(xn.xhs_title("2026-12-21", 7, before9=True),
-                         "12.21【今日9点】建行新品首发|7只预售")
+                         "12.21【建行新品】今日9点首发｜7只预售")
         self.assertEqual(xn.xhs_title("2026-12-21", 8, before9=False),
-                         "12.21【未来一周】建行新品速览|8只预售")
+                         "12.21【建行新品】未来一周最新速览｜8只预售")
 
     def test_only_today_products_filter(self):
         sys.path.insert(0, str(ROOT / "daily"))
@@ -4975,10 +4975,10 @@ class E313Tests(unittest.TestCase):
         sys.path.insert(0, str(ROOT / "daily"))
         import xhs_note as xn
         t1, b1 = xn.compose_note([], [], "2026-12-21", before9=True)
-        self.assertEqual(t1, "12.21【今日9点】建行新品首发|0只预售")
+        self.assertEqual(t1, "12.21【建行新品】今日9点首发｜0只预售")
         self.assertIn("# " + t1, b1)
         t2, _ = xn.compose_note([], [], "2026-12-21", before9=False)
-        self.assertEqual(t2, "12.21【未来一周】建行新品速览|0只预售")
+        self.assertEqual(t2, "12.21【建行新品】未来一周最新速览｜0只预售")
 
     def test_morning_branch_and_legacy_tokens(self):
         xs = self._read("daily/xhs_note.py")
@@ -4992,8 +4992,9 @@ class E313Tests(unittest.TestCase):
             self.assertIn(token, main, "E313 缺：%s" % token)
         fn = xs[xs.index("def xhs_title("):xs.index("def only_today_products(")]
         self.assertNotIn("一周新品速览", fn)
-        self.assertIn("【今日9点】", fn)
-        self.assertIn("【未来一周】", fn)
+        self.assertIn("【建行新品】", fn)
+        self.assertIn("今日9点首发", fn)
+        self.assertIn("未来一周最新速览", fn)
 
     def test_guard_and_docs_synced_e313(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
@@ -5267,31 +5268,31 @@ class E319Tests(unittest.TestCase):
         sys.path.insert(0, str(ROOT / "daily"))
         import xhs_note as xn
         self.assertEqual(xn.xhs_title("2026-12-22", 5, before9=True),
-                         "12.22【今日9点】建行新品首发|5只预售")
+                         "12.22【建行新品】今日9点首发｜5只预售")
 
     def test_after9_title(self):
         sys.path.insert(0, str(ROOT / "daily"))
         import xhs_note as xn
         self.assertEqual(xn.xhs_title("2026-12-22", 10, before9=False),
-                         "12.22【未来一周】建行新品速览|10只预售")
+                         "12.22【建行新品】未来一周最新速览｜10只预售")
 
     def test_compose_note_uses_new_titles(self):
         sys.path.insert(0, str(ROOT / "daily"))
         import xhs_note as xn
         t1, b1 = xn.compose_note([], [], "2026-12-22", before9=True)
-        self.assertEqual(t1, "12.22【今日9点】建行新品首发|0只预售")
+        self.assertEqual(t1, "12.22【建行新品】今日9点首发｜0只预售")
         self.assertIn("# " + t1, b1)
         t2, _ = xn.compose_note([], [], "2026-12-22", before9=False)
-        self.assertEqual(t2, "12.22【未来一周】建行新品速览|0只预售")
+        self.assertEqual(t2, "12.22【建行新品】未来一周最新速览｜0只预售")
 
     def test_old_template_removed(self):
         xs = self._read("daily/xhs_note.py")
         fn = xs[xs.index("def xhs_title("):xs.index("def only_today_products(")]
         self.assertNotIn("建行理财{tag}", fn)
         self.assertNotIn("最新建行", fn)
-        self.assertNotIn("｜", fn)
-        self.assertIn("【今日9点】建行新品首发|", fn)
-        self.assertIn("【未来一周】建行新品速览|", fn)
+        self.assertIn("｜", fn)
+        self.assertIn("【建行新品】今日9点首发｜", fn)
+        self.assertIn("【建行新品】未来一周最新速览｜", fn)
 
     def test_guard_and_docs_synced_e319(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
@@ -5305,7 +5306,8 @@ class E319Tests(unittest.TestCase):
 
 
 class E320Tests(unittest.TestCase):
-    """E320（2026-12-21，用户确认）：标题改英文 | 并压到小红书 20 字内（中文1、英文/数字0.5）。"""
+    """E320（2026-12-21，用户确认）：标题曾改英文 | 并压到小红书 20 字内；
+    E340（2026-12-22，用户定案）改回全角｜、句式统一【建行新品】…，上限放宽到 24 字符。"""
 
     def _read(self, rel):
         return (ROOT / rel).read_text(encoding="utf-8")
@@ -5318,35 +5320,38 @@ class E320Tests(unittest.TestCase):
         sys.path.insert(0, str(ROOT / "daily"))
         import xhs_note as xn
         self.assertEqual(xn.xhs_title("2026-12-22", 5, before9=True),
-                         "12.22【今日9点】建行新品首发|5只预售")
+                         "12.22【建行新品】今日9点首发｜5只预售")
 
     def test_after9_title(self):
         sys.path.insert(0, str(ROOT / "daily"))
         import xhs_note as xn
         self.assertEqual(xn.xhs_title("2026-12-22", 10, before9=False),
-                         "12.22【未来一周】建行新品速览|10只预售")
+                         "12.22【建行新品】未来一周最新速览｜10只预售")
 
-    def test_ascii_pipe_and_xhs_budget(self):
+    def test_fullwidth_pipe_and_xhs_budget(self):
+        # E340（2026-12-22，用户定案）：分隔符回全角｜、句式统一【建行新品】…，
+        # 标题长度上限随定案放宽到 24 字符（小红书实际可显示 22+ 字符）。
         sys.path.insert(0, str(ROOT / "daily"))
         import xhs_note as xn
         for cnt in (5, 10, 99):
             t1 = xn.xhs_title("2026-12-22", cnt, before9=True)
             t2 = xn.xhs_title("2026-12-22", cnt, before9=False)
-            self.assertIn("|", t1)
-            self.assertIn("|", t2)
-            self.assertNotIn("｜", t1)
-            self.assertNotIn("｜", t2)
-            self.assertLessEqual(self._xhs_len(t1), 20.0)
-            self.assertLessEqual(self._xhs_len(t2), 20.0)
+            self.assertNotIn("|", t1)
+            self.assertNotIn("|", t2)
+            self.assertIn("｜", t1)
+            self.assertIn("｜", t2)
+            # 上限 26 字符（两位数只数时 9点后标题 25 字符，留 1 字余量）
+            self.assertLessEqual(len(t1), 26)
+            self.assertLessEqual(len(t2), 26)
 
     def test_compose_note_uses_new_titles(self):
         sys.path.insert(0, str(ROOT / "daily"))
         import xhs_note as xn
         t1, b1 = xn.compose_note([], [], "2026-12-22", before9=True)
-        self.assertEqual(t1, "12.22【今日9点】建行新品首发|0只预售")
+        self.assertEqual(t1, "12.22【建行新品】今日9点首发｜0只预售")
         self.assertIn("# " + t1, b1)
         t2, _ = xn.compose_note([], [], "2026-12-22", before9=False)
-        self.assertEqual(t2, "12.22【未来一周】建行新品速览|0只预售")
+        self.assertEqual(t2, "12.22【建行新品】未来一周最新速览｜0只预售")
 
     def test_guard_and_docs_synced_e320(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
@@ -6648,23 +6653,23 @@ class E338Tests(unittest.TestCase):
         res = H.generate(asof="2026-12-22", upload=False, out_dir=tempfile.mkdtemp(), variant="portrait")
         note = res["note"]
         self.assertTrue(note["title"] and note["body"])
-        # 标题 20 字内（小红书限制），含机构数
-        self.assertLessEqual(len(note["title"]), 20)
-        self.assertIn("家机构谁更强", note["title"])
-        self.assertIn("【收益矩阵】", note["title"])
+        # E340：用户定案标题「MM.DD【收益对比】建行理财近1个月谁更强」（22 字符）
+        self.assertLessEqual(len(note["title"]), 24)
+        self.assertIn("【收益对比】", note["title"])
+        self.assertIn("建行理财近1个月谁更强", note["title"])
         body = note["body"]
-        # 正文结构：结论 + 领先组合 + 怎么看 + 风险提示 + 话题标签
-        for seg in ["横轴=持有期，纵轴=发行机构", "样本 ", "🔥 可靠样本里的领先组合（n≥3）",
-                    "📖 图怎么看", "偶数时取中间两数的平均", "★=该组合里≥75%",
-                    "灰框=样本≤2", "💡 理财非存款", "#收益矩阵"]:
+        # 正文结构（E340 精简）：领先组合列表 + 风险提示 + 话题标签
+        for seg in ["🔥 可靠样本里的领先组合（n≥3）", "💡 理财非存款", "#收益矩阵",
+                    "#理财新品", "#低风险理财", "#金融理财", "#小白理财"]:
             self.assertIn(seg, body)
-        # 数字与模型一致：样本数 / 机构数 / 持有期数
-        self.assertIn("样本 %d 只 / %d 家机构 / %d 种持有期" % (
-            res["count"], res["orgs"], res["groups"]), body)
-        # 灰框反例行必须是真实样本≤2 的最高格，且不得冒充可靠结论
-        self.assertIn("只有 1 只，不等于机构实力", body)
+        # E340：结论行与「图怎么看」说明段按用户要求删掉（其他内容不必赘述）
+        for gone in ["横轴=持有期，纵轴=发行机构", "📖 图怎么看", "灰框=样本≤2",
+                     "只有 1 只，不等于机构实力",
+                     "样本 %d 只 / %d 家机构 / %d 种持有期" % (
+                         res["count"], res["orgs"], res["groups"])]:
+            self.assertNotIn(gone, body)
         # 标题超长保护
-        self.assertEqual(H.HEAT_TITLE_MAX, 20)
+        self.assertEqual(H.HEAT_TITLE_MAX, 24)
 
     def test_note_flows_into_meta_and_push(self):
         import importlib
@@ -6692,12 +6697,12 @@ class E338Tests(unittest.TestCase):
                 N.XHS_META = o
             self.assertEqual(got, {"title": "T", "body": "B"})
         # 推送组装：早间主轮
-        note = {"title": "12.22【收益矩阵】10家机构谁更强", "body": "正文一\n正文二"}
+        note = {"title": "12.22【收益对比】建行理财近1个月谁更强", "body": "正文一\n正文二"}
         title, desp = N.compose_xhs_push("http://img/a.png", "新品文案",
                                         "http://img/hm.png", heatmap_note=note)
         self.assertEqual(title, "建行新品")
         self.assertIn("![机构×持有期·近一月典型收益矩阵](http://img/hm.png)", desp)
-        self.assertIn("标题：12.22【收益矩阵】10家机构谁更强", desp)
+        self.assertIn("标题：12.22【收益对比】建行理财近1个月谁更强", desp)
         self.assertIn("正文一", desp)
         # 无文案时只附图，不报错
         _, desp0 = N.compose_xhs_push("http://img/a.png", "新品文案", "http://img/hm.png")
@@ -6707,7 +6712,7 @@ class E338Tests(unittest.TestCase):
         # 哨兵推送同源
         d2 = W.build_desp([{"short": "P", "establish": "2026-12-25"}], "文案",
                            "http://img/a.png", "http://img/hm.png", note)
-        self.assertIn("标题：12.22【收益矩阵】10家机构谁更强", d2)
+        self.assertIn("标题：12.22【收益对比】建行理财近1个月谁更强", d2)
         self.assertIn("正文二", d2)
 
     def test_guard_and_docs_synced_e338(self):
@@ -6750,8 +6755,7 @@ class E339Tests(unittest.TestCase):
             s = open(out, encoding="utf-8").read()
         self.assertIn("## 标题", s)
         self.assertIn("## 正文（可直接复制发布）", s)
-        self.assertIn("【收益矩阵】", s)
-        self.assertIn("横轴=持有期，纵轴=发行机构", s)
+        self.assertIn("【收益对比】", s)
         self.assertIn("#收益矩阵", s)
         # --no-image 时不应出现配图段
         self.assertNotIn("## 配图", s)
@@ -6784,6 +6788,76 @@ class E339Tests(unittest.TestCase):
         self.assertIn("| 2026-12-22 | v2026-12-22.19 | E339 |", self._read("抓取规则.md"))
         self.assertIn("**E339**", self._read("历史Bug汇总与分析.md"))
         self.assertIn("## 90. E339", self._read("daily/NAV_RULES.md"))
+
+
+class E340Tests(unittest.TestCase):
+    """E340（2026-12-22，用户定案 + 截图对照）：
+    ① 收益矩阵小红书标题 → 「MM.DD【收益对比】建行理财近1个月谁更强」，正文精简为
+       「🔥 可靠样本里的领先组合（n≥3）」列表 + 风险提示 + 话题标签（结论行与「图怎么看」删除）；
+    ② 新品小红书标题 → 「MM.DD【建行新品】今日9点首发｜N只预售」/「MM.DD【建行新品】未来一周最新速览｜N只预售」。"""
+
+    @staticmethod
+    def _read(rel):
+        return (ROOT / rel).read_text(encoding="utf-8", errors="ignore")
+
+    def test_heatmap_title_and_slim_body(self):
+        import importlib
+        import xhs_heatmap as H
+        importlib.reload(H)
+        res = H.generate(asof="2026-12-22", upload=False, out_dir=tempfile.mkdtemp(), variant="portrait")
+        note = res["note"]
+        # 标题定案句式
+        self.assertIn("【收益对比】", note["title"])
+        self.assertIn("建行理财近1个月谁更强", note["title"])
+        self.assertNotIn("家机构谁更强", note["title"])
+        self.assertNotIn("【收益矩阵】", note["title"])
+        self.assertLessEqual(len(note["title"]), H.HEAT_TITLE_MAX)
+        # 正文只留领先组合 + 风险提示 + 话题标签
+        body = note["body"]
+        self.assertTrue(body.startswith("🔥 可靠样本里的领先组合（n≥3）"))
+        self.assertIn("💡 理财非存款", body)
+        self.assertIn("#收益矩阵", body)
+        self.assertIn("#小白理财", body)
+        # 已删内容不得复活
+        for gone in ["横轴=持有期", "📖 图怎么看", "灰框=样本≤2", "偶数时取中间两数的平均",
+                     "不等于机构实力", "【12.22 机构×持有期"]:
+            self.assertNotIn(gone, body)
+        # 领先组合仍由模型算出（7 条，带 n/胜率/★）
+        lines = [l for l in body.splitlines() if l.startswith("· ")]
+        self.assertEqual(len(lines), H.HEAT_TOP_N)
+        self.assertIn("胜率", lines[0])
+
+    def test_newprod_title_templates(self):
+        sys.path.insert(0, str(ROOT / "daily"))
+        import xhs_note as xn
+        t1 = xn.xhs_title("2026-12-22", 11, before9=False)
+        t2 = xn.xhs_title("2026-12-22", 5, before9=True)
+        self.assertEqual(t1, "12.22【建行新品】未来一周最新速览｜11只预售")
+        self.assertEqual(t2, "12.22【建行新品】今日9点首发｜5只预售")
+        # 分隔符为全角｜（E319 曾全角、E320 改英文 |、E340 用户定案回全角）
+        self.assertIn("｜", t1)
+        self.assertIn("｜", t2)
+        self.assertNotIn("|", t1)
+        self.assertNotIn("|", t2)
+        # 旧模板（E320）不得复活
+        for old in ["【未来一周】", "【今日9点】", "建行新品速览", "建行新品首发"]:
+            self.assertNotIn(old, t1)
+            self.assertNotIn(old, t2)
+        # compose_note 走同一模板
+        c1, b1 = xn.compose_note([], [], "2026-12-22", before9=False)
+        self.assertEqual(c1, "12.22【建行新品】未来一周最新速览｜0只预售")
+        self.assertIn("# " + c1, b1)
+
+    def test_guard_and_docs_synced_e340(self):
+        g = json.loads((ROOT / "tools" / "code_guard_marks.json").read_text(encoding="utf-8"))
+        self.assertRegex(g["version"], r"^2026-12-18a(9[0-9]|[1-9][0-9]{2,})$")
+        self.assertIn("E340", g["protected"]["daily/xhs_heatmap.py"])
+        self.assertIn("E340", g["protected"]["daily/xhs_note.py"])
+        self.assertIn("E340Tests", g["protected"]["tools/test_nav_hardening.py"])
+        self.assertIn("## E340", self._read("tools/BUG_REGRESSION.md"))
+        self.assertIn("| 2026-12-22 | v2026-12-22.20 | E340 |", self._read("抓取规则.md"))
+        self.assertIn("**E340**", self._read("历史Bug汇总与分析.md"))
+        self.assertIn("## 91. E340", self._read("daily/NAV_RULES.md"))
 
 
 if __name__ == "__main__":

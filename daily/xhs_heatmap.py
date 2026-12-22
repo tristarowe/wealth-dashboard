@@ -274,7 +274,11 @@ def window_text(rows):
 
 # E338：收益矩阵图的小红书文案（随新品推送附带，可整段复制发布）
 HEAT_TOP_N = 7          # 「可靠样本里的领先组合」最多列几行
-HEAT_TITLE_MAX = 20     # 小红书标题 20 字内
+# E340（2026-12-22，用户定案）：标题改为「MM.DD【收益对比】建行理财近1个月谁更强」（22 字符），
+# 原「N家机构谁更强」模板废止；上限相应放宽到 24（小红书实际可显示 22+ 字符，标题以用户定案为准）。
+HEAT_TITLE_MAX = 24
+HEAT_TAGS = ("#建行理财 #银行理财 #理财收益 #稳健理财 #理财日记 #收益矩阵 "
+             "#理财新品 #低风险理财 #金融理财 #小白理财")
 
 
 def hold_label(d):
@@ -284,8 +288,9 @@ def hold_label(d):
 
 def heat_note(model):
     """E338：由矩阵数据自动生成小红书标题 + 文案（随新品推送附带）。
-    数字全部来自本轮 model（不写死），文案口径与图上格子同源：
-    标题 = MM.DD【收益矩阵】N家机构谁更强；正文 = 结论 + 怎么看 + 风险提示 + 话题标签。"""
+    E340（2026-12-22，用户定案）：标题 = MM.DD【收益对比】建行理财近1个月谁更强；
+    正文精简为「🔥 可靠样本里的领先组合（n≥3）」列表 + 风险提示 + 话题标签，
+    结论行（样本/机构/窗口）与「📖 图怎么看」说明段按用户要求删掉（其他内容不必赘述）。"""
     rows, orgs, holds = model["rows"], model["orgs"], model["holds"]
     cells = model["cells"]
     mmdd = ""
@@ -293,16 +298,11 @@ def heat_note(model):
         mmdd = date.fromisoformat(model.get("asof") or "").strftime("%m.%d")
     except ValueError:
         mmdd = ""
-    win = window_text(rows)
-    title = "%s【收益矩阵】%d家机构谁更强" % (mmdd, len(orgs))
+    title = "%s【收益对比】建行理财近1个月谁更强" % mmdd
     if len(title) > HEAT_TITLE_MAX:
-        title = "%s【收益矩阵】机构×持有期实测" % mmdd
+        title = "%s【收益对比】机构×持有期实测" % mmdd
     idx = {o: i for i, o in enumerate(orgs)}
     lines = []
-    lines.append("【%s 机构×持有期·近一月典型收益矩阵】" % (mmdd or "近期"))
-    lines.append("横轴=持有期，纵轴=发行机构，格子=该组合近一月的典型收益（中位数）。")
-    lines.append("样本 %d 只 / %d 家机构 / %d 种持有期%s。" % (
-        len(rows), len(orgs), len(holds), ("，窗口 " + win) if win else ""))
     # 可靠样本（n≥3）里的领先组合
     rel = []
     for o in orgs:
@@ -312,34 +312,14 @@ def heat_note(model):
                 rel.append((round(c["v"], 4), idx[o], d, o, c))
     rel.sort(key=lambda t: (-t[0], t[1], t[2]))
     if rel:
-        lines.append("")
         lines.append("🔥 可靠样本里的领先组合（n≥3）")
         for v, _, d, o, c in rel[:HEAT_TOP_N]:
             star = " ★" if c["win"] >= 0.75 else ""
             lines.append("· %s %s %+.2f%%（n=%d，胜率%.0f%%%s）" % (
                 o, hold_label(d), c["v"], c["n"], c["win"] * 100, star))
     lines.append("")
-    lines.append("📖 图怎么看")
-    lines.append("· 格子值=中位数，代表「典型产品」水平、不被极端值拉偏；样本为偶数时取中间两数的平均")
-    lines.append("· ★=该组合里≥75%的产品跑赢同持有期全部产品的中位数")
-    # 灰框反例：取样本≤2 的最高格，提醒「看着高≠机构强」
-    unrel = []
-    for o in orgs:
-        for d in holds:
-            c = cells[o].get(d)
-            if c and not c["reliable"]:
-                unrel.append((round(c["v"], 4), idx[o], d, o, c))
-    unrel.sort(key=lambda t: (-t[0], t[1], t[2]))
-    if unrel:
-        v, _, d, o, c = unrel[0]
-        lines.append("· 灰框=样本≤2，仅供参考（如 %s %s %+.2f%% 只有 %d 只，不等于机构实力）；—=该组合暂无满月产品" % (
-            o, hold_label(d), c["v"], c["n"]))
-    else:
-        lines.append("· 灰框=样本≤2，仅供参考；—=该组合暂无满月产品")
-    lines.append("· 样本口径：成立满 1 个月且不超过 4 个月，已剔除现金管理类")
-    lines.append("")
     lines.append("💡 理财非存款，投资须谨慎；以产品说明书为准，不构成投资建议。")
-    lines.append("#建行理财 #银行理财 #理财收益 #稳健理财 #理财日记 #收益矩阵")
+    lines.append(HEAT_TAGS)
     return {"title": title, "body": "\n".join(lines)}
 
 
