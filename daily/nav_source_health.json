@@ -3,14 +3,14 @@
   "healthy": true,
   "page_size": 30,
   "pages": 269,
-  "rows": 6302,
-  "records": 7468,
+  "rows": 6330,
+  "records": 7496,
   "attempts": [
     {
       "size": 30,
       "pages": 269,
-      "records": 7468,
-      "rows": 6302,
+      "records": 7496,
+      "rows": 6330,
       "reason": "",
       "skipped_pages": 1,
       "skip_ratio": 0.004,
@@ -20,7 +20,7 @@
     }
   ],
   "reason": "",
-  "skipped_pages": 1,
-  "note": "（跳过 1/269 页，占比 0.4%）",
-  "checkedAt": "2026-12-23 00:48:43"
+  "skipped_pages": 0,
+  "note": "",
+  "checkedAt": "2026-12-23 00:51:11"
 }
