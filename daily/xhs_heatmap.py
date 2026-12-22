@@ -1,0 +1,546 @@
+# -*- coding: utf-8 -*-
+"""E332（2026-12-22，用户要求）：机构×持有期「近一月平均收益矩阵」竖版图（随每次新品推送一起推）。
+
+- 数据：daily/library.json（与看板同一份产品库）；样本 = 全部持有期、成立满 1 个月且不超过 4 个月、
+  剔除现金管理类（净值恒 1.0000 按万份收益计）、近一月净值可算；分组按产品名称解析持有期。
+- 口径：近一月收益 =（最新净值 ÷ 30天前净值 − 1）× 100%；30天前净值 = 最新净值日往前 30 天当日
+  或之前最近一个净值日。图上只展示该公式与样本口径，不展示来源说明。
+- 视觉：沿用新品小红书图的天蓝配色与版式（1080×1440 竖版 3:4；横版 1440×1080 4:3 供预览），
+  Pillow 2× 超采样后 LANCZOS 缩回，保证小字清晰、圆点/文字居中对齐。
+- 比色：每个格子的深浅 = 列内相对位置（同持有期跨机构）与行内相对位置（同机构跨持有期）各占一半；
+  正收益蓝色（越深越高），负收益橙色。
+- 上传：复用 img_host.upload_self（GitHub CDN/Pages），返回直链写进 xhs_note_meta.json。
+- 幂等/兜底：生成失败不阻断新品图文；xhs_note.py 调用并写 meta，notify.py / newprod_watch.py 推送附带。
+
+用法：
+  python daily/xhs_heatmap.py [--asof YYYY-MM-DD] [--no-upload] [--out-dir DIR]
+                              [--variant portrait|landscape|both]
+"""
+import argparse
+import calendar
+import io
+import json
+import os
+import re
+import sys
+from collections import Counter, defaultdict
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+
+from PIL import Image, ImageDraw, ImageFont
+
+ROOT = Path(__file__).resolve().parent.parent
+DAILY = Path(__file__).resolve().parent
+LIB = DAILY / "library.json"
+OUT_DIR = ROOT / "snapshots" / "xhs"
+BJ_TZ = timezone(timedelta(hours=8))
+
+# 与 daily/xhs_note.py 一致的天蓝配色
+ORG_COLOR = {
+    "建信理财": "#2B7AC7", "中银理财": "#C9754F", "贝莱德建信理财": "#1F5F9E", "交银理财": "#6AA9DA",
+    "浦银理财": "#1E7FB0", "光大理财": "#B5613F", "中邮理财": "#8FC2E8", "信银理财": "#2B9BD0",
+    "招银理财": "#A9D2EE", "民生理财": "#7A93A5", "农银理财": "#4A90C9",
+}
+FONT_REG = r"C:\Windows\Fonts\msyh.ttc"
+FONT_BOLD = r"C:\Windows\Fonts\msyhbd.ttc"
+FONT_EMOJI = r"C:\Windows\Fonts\seguiemj.ttf"
+
+BG = (244, 247, 250)
+WHITE = (255, 255, 255)
+INK = (43, 64, 81)
+INK_STRONG = (23, 59, 87)
+INK_SOFT = (70, 101, 124)
+MUTED = (122, 147, 165)
+ACCENT = (43, 122, 199)
+ACCENT_DEEP = (31, 95, 158)
+HEAD_BG = (210, 233, 247)
+HEAD_BD = (175, 216, 238)
+CARD_BD = (230, 237, 244)
+COL_BG = (242, 247, 252)
+TERRA = (201, 117, 79)
+TERRA_DARK = (155, 74, 44)
+SIGN_COLOR = (168, 185, 197)
+SHADOW = (226, 234, 243)
+FORMULA_BG = (236, 245, 252)
+FORMULA_BD = (175, 216, 238)
+
+FORMULA_MAIN = "近一月收益 =（最新净值 ÷ 30天前净值 − 1）× 100%"
+FORMULA_NOTE = "30天前净值 = 最新净值日往前 30 天当日或之前最近一个净值"
+DISCLAIMER = "理财非存款 · 投资须谨慎 · 以产品说明书为准"
+SIGN_TEXT = "From 美美FIRE了"
+
+
+def hex2rgb(h):
+    h = h.lstrip("#")
+    return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
+
+
+def blend(c1, c2, a):
+    return tuple(int(round(c1[i] * (1 - a) + c2[i] * a)) for i in range(3))
+
+
+def months_before(d, n):
+    """日期往前推 n 个自然月（月末自动收敛到当月最后一天）。"""
+    y, m = d.year, d.month - n
+    while m <= 0:
+        m += 12
+        y -= 1
+    day = min(d.day, calendar.monthrange(y, m)[1])
+    return date(y, m, day)
+
+
+def hold_days(name):
+    """从产品名称解析持有期天数；0=日开/每日开放/天天类。"""
+    s = name or ""
+    m = re.search(r"(?:最短)?持有\s*(\d+)\s*天", s)
+    if m:
+        return int(m.group(1))
+    m = re.search(r"(\d+)\s*天", s)
+    if m:
+        return int(m.group(1))
+    m = re.search(r"(\d+)\s*个月", s)
+    if m:
+        return int(m.group(1)) * 30
+    if "一个月" in s:
+        return 30
+    if "三个月" in s:
+        return 90
+    if "六个月" in s:
+        return 180
+    if "七天" in s:
+        return 7
+    if "十四天" in s:
+        return 14
+    if "双周" in s:
+        return 14
+    if "周周" in s:
+        return 7
+    if "月月" in s:
+        return 30
+    if "季季" in s:
+        return 90
+    if "半年" in s:
+        return 180
+    if "日开" in s:
+        return 0
+    if any(k in s for k in ("天天", "现金宝", "龙宝", "灵动", "天添", "每日开放")):
+        return 0
+    return None
+
+
+def is_cash(it):
+    """现金管理类判定：名称含 现金管理/现金宝，或中银「乐享天天」（净值恒 1.0000）。
+    光大「乐享天天购」是固收日开/持有期产品，不算。"""
+    s = (it.get("short") or "") + (it.get("name") or "")
+    if "现金管理" in s or "现金宝" in s:
+        return True
+    if it.get("orgShort") == "中银理财" and "乐享天天" in s:
+        return True
+    return False
+
+
+def calc_one_month(it, asof):
+    """E332 口径：最新净值日 vs 往前 30 天当日或之前最近净值日。"""
+    ds = it.get("dates") or []
+    nav = it.get("nav") or []
+    pairs = [(date.fromisoformat(d), float(v)) for d, v in zip(ds, nav)
+             if v is not None and d <= asof.isoformat()]
+    if not pairs:
+        return None
+    pairs.sort()
+    end_d, end_nav = pairs[-1]
+    starts = [(d, v) for d, v in pairs if d <= end_d - timedelta(days=30)]
+    if not starts:
+        return None
+    start_d, start_nav = starts[-1]
+    if start_nav <= 0:
+        return None
+    return {
+        "start": start_d.isoformat(),
+        "end": end_d.isoformat(),
+        "ret": round((end_nav / start_nav - 1) * 100, 4),
+    }
+
+
+def collect_rows(lib, asof):
+    """筛样本：成立 1~4 个月（months_before(asof,4) ~ months_before(asof,1)）、全部持有期、剔现金类。"""
+    lo, hi = months_before(asof, 4).isoformat(), months_before(asof, 1).isoformat()
+    rows = []
+    for it in (lib.get("items") or []):
+        nm = it.get("short") or it.get("name")
+        inc = it.get("inception") or ""
+        if not (lo <= inc <= hi):
+            continue
+        if is_cash(it):
+            continue
+        hd = hold_days(nm)
+        r = calc_one_month(it, asof)
+        if hd is None or r is None:
+            continue
+        r.update({"short": nm, "org": it.get("orgShort") or it.get("org") or "", "hold": hd,
+                  "risk": it.get("risk") or ""})
+        rows.append(r)
+    return rows
+
+
+def build_model(rows):
+    """按持有期分组 -> 机构均值 -> 列内/行内相对位置 -> 单元格颜色。"""
+    org_totals = Counter(r["org"] for r in rows)
+    orgs = [o for o, _ in org_totals.most_common()]
+    holds = sorted(set(r["hold"] for r in rows))
+    by_group = {}
+    for d in holds:
+        gr = [r for r in rows if r["hold"] == d]
+        by_org = defaultdict(list)
+        for r in gr:
+            by_org[r["org"]].append(r["ret"])
+        stats = {o: {"mean": sum(v) / len(v), "n": len(v)} for o, v in by_org.items()}
+        by_group[d] = {"n": len(gr), "stats": stats}
+    col_bounds = {d: (min(s["mean"] for s in by_group[d]["stats"].values()),
+                      max(s["mean"] for s in by_group[d]["stats"].values())) for d in holds}
+    cells = {}
+    for o in orgs:
+        row_vals = [by_group[d]["stats"][o]["mean"] for d in holds if o in by_group[d]["stats"]]
+        rmin, rmax = (min(row_vals), max(row_vals)) if row_vals else (0.0, 0.0)
+        cells[o] = {}
+        for d in holds:
+            if o not in by_group[d]["stats"]:
+                continue
+            s = by_group[d]["stats"][o]
+            v = s["mean"]
+            cmin, cmax = col_bounds[d]
+            col_rank = 0.5 if cmax <= cmin else (v - cmin) / (cmax - cmin)
+            row_rank = 0.5 if rmax <= rmin else (v - rmin) / (rmax - rmin)
+            score = 0.5 * col_rank + 0.5 * row_rank
+            if v < 0:
+                alpha = 0.30 + 0.35 * score
+                bg = blend(WHITE, TERRA, alpha)
+                fg = WHITE if alpha > 0.55 else TERRA_DARK
+            else:
+                alpha = 0.10 + 0.80 * score
+                bg = blend(WHITE, ACCENT, alpha)
+                fg = WHITE if alpha > 0.52 else INK_STRONG
+            cells[o][d] = {"v": v, "n": s["n"], "bg": bg, "fg": fg, "alpha": alpha}
+    return {"rows": rows, "orgs": orgs, "org_totals": org_totals, "holds": holds,
+            "by_group": by_group, "cells": cells}
+
+
+def window_text(rows):
+    """近一月窗口文案：多数起点/终点，起点相邻两天时合并显示为 11-20/21。"""
+    if not rows:
+        return ""
+    sc = Counter(r["start"] for r in rows)
+    ec = Counter(r["end"] for r in rows)
+    top_s = [d for d, _ in sc.most_common()]
+    top_e = ec.most_common(1)[0][0]
+    s0 = top_s[0]
+    if len(top_s) > 1:
+        d0 = date.fromisoformat(s0)
+        d1 = date.fromisoformat(top_s[1])
+        if abs((d0 - d1).days) == 1 and sc[top_s[1]] >= max(2, sc[s0] * 0.2):
+            a, b = sorted([s0[5:], top_s[1][5:]])
+            s0 = f"{a}/{b.split('-')[1]}"
+        else:
+            s0 = s0[5:]
+    else:
+        s0 = s0[5:]
+    return f"{s0} → {top_e[5:]}"
+
+
+# ---------- 2x 超采样画布 ----------
+_fc = {}
+
+
+def get_font(size, bold=False, emoji=False):
+    key = (round(size * 2), bold, emoji)
+    if key not in _fc:
+        path = FONT_EMOJI if emoji else (FONT_BOLD if bold else FONT_REG)
+        _fc[key] = ImageFont.truetype(path, round(size * 2))
+    return _fc[key]
+
+
+class Canvas:
+    S = 2
+
+    def __init__(self, W, H, bg=BG):
+        self.W, self.H = W, H
+        self.img = Image.new("RGB", (W * self.S, H * self.S), bg)
+        self.d = ImageDraw.Draw(self.img)
+
+    def rr(self, box, r, fill=None, outline=None, width=1):
+        s = self.S
+        self.d.rounded_rectangle([round(v * s) for v in box], radius=round(r * s), fill=fill,
+                                 outline=outline, width=max(1, round(width * s)))
+
+    def rect(self, box, fill):
+        s = self.S
+        self.d.rectangle([round(v * s) for v in box], fill=fill)
+
+    def ellipse(self, box, fill):
+        s = self.S
+        self.d.ellipse([round(v * s) for v in box], fill=fill)
+
+    def text(self, x, y, s, size, fill, bold=False, anchor="la", emoji=False):
+        f = get_font(size, bold, emoji)
+        kw = {"embedded_color": True} if emoji else {}
+        self.d.text((round(x * self.S), round(y * self.S)), s, font=f, fill=fill, anchor=anchor, **kw)
+
+    def tw(self, s, size, bold=False, emoji=False):
+        f = get_font(size, bold, emoji)
+        b = self.d.textbbox((0, 0), s, font=f)
+        return (b[2] - b[0]) / self.S
+
+    def fit(self, s, max_w, size, bold=False, emoji=False, min_size=8):
+        while size > min_size and self.tw(s, size, bold, emoji) > max_w:
+            size -= 0.5
+        return size
+
+    def save(self, path):
+        self.img.resize((self.W, self.H), Image.LANCZOS).save(path, optimize=True)
+
+
+def gradient_line(c, x0, x1, y, color, max_a, h=2):
+    w = x1 - x0
+    steps = 120
+    for i in range(steps):
+        t = i / (steps - 1)
+        a = max_a * (1 - abs(2 * t - 1))
+        if a <= 0.005:
+            continue
+        col = blend(BG, color, a)
+        c.rect([x0 + w * i / steps, y, x0 + w * (i + 1) / steps + 0.5, y + h], col)
+
+
+def render(model, W, H, portrait, out_path):
+    """渲染一张收益矩阵图（portrait=True 1080×1440，False 1440×1080）。"""
+    rows, orgs, holds = model["rows"], model["orgs"], model["holds"]
+    by_group, cells = model["by_group"], model["cells"]
+    c = Canvas(W, H)
+    pad_x = 22
+    x0, x1 = pad_x, W - pad_x
+    tw = x1 - x0
+
+    # 右上角署名（同新品图）
+    c.text(x1 - 2, 30, SIGN_TEXT, 22, SIGN_COLOR, bold=True, anchor="rt")
+
+    if portrait:
+        ty0, t_size, sub_size = 62, 46, 19
+        label_w, header_h, row_h = 124, 52, 78
+        v_size, n_size = 16, 10
+        org_size = 14.5
+        head_size, head_n_size, corner_size = 13.5, 10.5, 13.5
+        formula_h, formula_main, formula_note = 68, 17, 13.5
+        legend_gap, note_size, note_lh = 14, 16, 29
+    else:
+        ty0, t_size, sub_size = 54, 44, 18
+        label_w, header_h, row_h = 144, 50, 59
+        v_size, n_size = 18, 11
+        org_size = 16
+        head_size, head_n_size, corner_size = 16, 11.5, 15
+        formula_h, formula_main, formula_note = 60, 16, 13
+        legend_gap, note_size, note_lh = 14, 15.5, 28
+
+    # 标题（墨蓝 + 亮蓝强调）
+    tx = x0
+    for seg, col in [("机构 × 持有期 · ", INK_STRONG), ("近一月", ACCENT), ("平均收益矩阵", INK_STRONG)]:
+        c.text(tx, ty0, seg, t_size, col, bold=True, anchor="lt")
+        tx += c.tw(seg, t_size, bold=True)
+    y = ty0 + round(t_size * 1.42)
+    sub = f"同持有期横向比 + 同机构纵向比 · 数据截至 {model['asof']}"
+    c.text(x0, y, sub, sub_size, INK_SOFT, bold=True, anchor="lt")
+    y += round(sub_size * 1.6) + 6
+    gradient_line(c, x0, x1, y, ACCENT, 0.22, h=2)
+    y += 16
+
+    # 收益计算公式（E332：替代原来源说明行，放在表格上方更醒目）
+    c.rr([x0, y, x1, y + formula_h], 14, fill=FORMULA_BG, outline=FORMULA_BD, width=2)
+    fy = y + (12 if portrait else 10)
+    fx = x0 + 18
+    lab = "近一月收益"
+    c.text(fx, fy, lab, formula_main, ACCENT, bold=True, anchor="lt")
+    fx += c.tw(lab, formula_main, bold=True)
+    rest = " =（最新净值 ÷ 30天前净值 − 1）× 100%"
+    c.text(fx, fy, rest, formula_main, INK_STRONG, bold=True, anchor="lt")
+    win = window_text(rows)
+    note_line = f"{FORMULA_NOTE}　·　窗口 {win}" if win else FORMULA_NOTE
+    c.text(x0 + 18, fy + (27 if portrait else 24), note_line, formula_note, INK_SOFT, bold=True, anchor="lt")
+    y += formula_h + (14 if portrait else 12)
+
+    # 表格
+    ncols = len(holds)
+    gap, right_inset = 4, 6
+    col_start = x0 + label_w + gap
+    col_w = (x0 + tw - col_start - right_inset) / ncols
+    th = header_h + row_h * len(orgs)
+    c.rr([x0, y + 4, x0 + tw, y + th + 4], 18, fill=SHADOW)
+    c.rr([x0, y, x0 + tw, y + th], 18, fill=WHITE, outline=CARD_BD, width=2)
+
+    c.text(x0 + 14, y + header_h / 2, "机构 \\ 持有期", corner_size, INK_SOFT, anchor="lm")
+    for j, hd in enumerate(holds):
+        px0 = col_start + j * col_w
+        px1 = px0 + col_w - gap
+        c.rr([px0, y + 5, px1, y + header_h - 3], 16, fill=HEAD_BG, outline=HEAD_BD, width=2)
+        cx = (px0 + px1) / 2
+        lab = "日开" if hd == 0 else f"{hd}天"
+        hs = c.fit(lab, (px1 - px0) - 8, head_size, bold=True)
+        c.text(cx, y + header_h * 0.355, lab, hs, INK_STRONG, bold=True, anchor="mm")
+        c.text(cx, y + header_h * 0.705, f"n={by_group[hd]['n']}", head_n_size, INK_SOFT, bold=True, anchor="mm")
+
+    ty = y + header_h
+    for i, o in enumerate(orgs):
+        ry = ty + i * row_h
+        cy = ry + row_h / 2
+        c.rr([x0 + 6, ry + 4, x0 + label_w - 2, ry + row_h - 4], 10, fill=COL_BG)
+        c.ellipse([x0 + 14, cy - 5, x0 + 24, cy + 5], fill=hex2rgb(ORG_COLOR.get(o, "#7A93A5")))
+        osz = c.fit(o, label_w - 38, org_size, bold=True)
+        c.text(x0 + 30, cy, o, osz, INK_STRONG, bold=True, anchor="lm")
+        for j, hd in enumerate(holds):
+            cx0 = col_start + j * col_w
+            cx1 = cx0 + col_w - gap
+            cy0, cy1 = ry + 4, ry + row_h - 4
+            cell = cells[o].get(hd)
+            if cell is None:
+                c.rr([cx0, cy0, cx1, cy1], 9, fill=BG)
+                c.text((cx0 + cx1) / 2, cy, "—", v_size - 2, (185, 201, 214), anchor="mm")
+                continue
+            c.rr([cx0, cy0, cx1, cy1], 9, fill=cell["bg"])
+            cx = (cx0 + cx1) / 2
+            val = f"{cell['v']:+.2f}%"
+            vs = c.fit(val, (cx1 - cx0) - 5, v_size, bold=True)
+            c.text(cx, cy - row_h * 0.135, val, vs, cell["fg"], bold=True, anchor="mm")
+            ncol = (236, 243, 250) if cell["fg"] == WHITE else INK_SOFT
+            c.text(cx, cy + row_h * 0.19, f"n={cell['n']}", n_size, ncol, bold=True, anchor="mm")
+    y += th
+
+    # 图例
+    y += legend_gap
+    lf = 14 if portrait else 13.5
+    c.text(x0 + 4, y + 11, "综合偏低", lf, INK_SOFT, bold=True, anchor="lm")
+    lx = x0 + 4 + c.tw("综合偏低", lf, bold=True) + 10
+    for a in (0.10, 0.30, 0.55, 0.85):
+        c.rr([lx, y + 4, lx + 30, y + 18], 4, fill=blend(WHITE, ACCENT, a), outline=CARD_BD, width=1)
+        lx += 34
+    c.text(lx + 4, y + 11, "综合偏高", lf, INK_SOFT, bold=True, anchor="lm")
+    lx += 4 + c.tw("综合偏高", lf, bold=True) + 20
+    c.rr([lx, y + 4, lx + 30, y + 18], 4, fill=blend(WHITE, TERRA, 0.55), outline=CARD_BD, width=1)
+    c.text(lx + 36, y + 11, "橙色=下跌", lf, INK_SOFT, bold=True, anchor="lm")
+    y += 22
+
+    # 读图说明（E332 用户要求：去掉比色说明句，单独呈现样本口径）
+    y += 18 if portrait else 16
+    if portrait:
+        notes = [
+            "竖着看一列：同一持有期下，各机构谁高谁低",
+            "横着看一行：同一家机构，在不同持有期的表现",
+            "— = 该机构在这个持有期没有满月产品；n≤2 的格子参考性有限",
+        ]
+        sample_line = f"全部持有期、成立满 1 个月且不超过 4 个月、剔除现金管理类、近一月净值可算，共 {len(rows)} 只 / {len(orgs)} 家机构"
+    else:
+        notes = [
+            "竖着看一列：同一持有期下各机构对比　｜　横着看一行：同一家机构在不同持有期的表现",
+            "— = 该机构在这个持有期没有满月产品；n≤2 的格子参考性有限",
+        ]
+        sample_line = f"全部持有期、成立满 1 个月且不超过 4 个月、剔除现金管理类、近一月净值可算，共 {len(rows)} 只 / {len(orgs)} 家机构"
+    for line in notes:
+        ns = c.fit(line, tw - 8, note_size)
+        c.text(x0 + 4, y, line, ns, INK_SOFT, anchor="lt")
+        y += note_lh
+    # 样本口径（前缀亮蓝加粗，突出显示）
+    lab_s = "样本口径："
+    c.text(x0 + 4, y, lab_s, note_size, ACCENT, bold=True, anchor="lt")
+    lab_w = c.tw(lab_s, note_size, bold=True)
+    rest_s = sample_line
+    ns = c.fit(rest_s, tw - 8 - lab_w, note_size)
+    c.text(x0 + 4 + lab_w, y, rest_s, ns, INK_SOFT, anchor="lt")
+    y += note_lh
+
+    # 底部免责声明（只留这一行，不展示来源说明）
+    c.text(W / 2, H - 32, DISCLAIMER, 19 if portrait else 17, MUTED, bold=True, anchor="mm")
+
+    # 竖版空白区水印胶囊（同新品图）
+    if portrait:
+        wy = (y + (H - 84)) / 2
+        wtxt = "meimeifire"
+        ww = c.tw(wtxt, 22, bold=True)
+        em_w = c.tw("📕", 22, emoji=True)
+        cap_w = ww + em_w + 42
+        cap_h = 42
+        cap_x0 = W / 2 - cap_w / 2
+        c.rr([cap_x0, wy - cap_h / 2, cap_x0 + cap_w, wy + cap_h / 2], 18,
+             fill=(250, 252, 254), outline=blend(BG, ACCENT, 0.18), width=2)
+        c.text(cap_x0 + 14, wy, "📕", 22, (214, 92, 92), anchor="lm", emoji=True)
+        c.text(cap_x0 + 14 + em_w + 6, wy, wtxt, 22, blend(BG, ACCENT_DEEP, 0.42), bold=True, anchor="lm")
+        gradient_line(c, x0 + 10, cap_x0 - 20, wy, ACCENT, 0.12, h=1)
+        gradient_line(c, cap_x0 + cap_w + 20, x1 - 10, wy, ACCENT, 0.12, h=1)
+
+    c.save(out_path)
+    return {"layout_end_y": y, "H": H, "path": str(out_path)}
+
+
+def generate(asof=None, upload=True, out_dir=None, variant="portrait"):
+    """生成收益矩阵图（默认竖版）。返回 dict：images / imageUrls / portrait / portraitUrl / count 等。
+    variant: portrait | landscape | both。生成失败抛异常，由调用方兜底不阻断主流程。"""
+    lib = json.loads(LIB.read_text(encoding="utf-8"))
+    if asof:
+        asof_d = date.fromisoformat(asof) if isinstance(asof, str) else asof
+    else:
+        raw = (lib.get("asOf") or "").strip()
+        asof_d = date.fromisoformat(raw) if raw else datetime.now(BJ_TZ).date()
+    rows = collect_rows(lib, asof_d)
+    if not rows:
+        raise RuntimeError("E332 收益矩阵无可用样本（成立 1~4 个月、剔除现金类、净值满一个月）")
+    model = build_model(rows)
+    model["asof"] = asof_d.isoformat()
+    out = Path(out_dir) if out_dir else OUT_DIR
+    out.mkdir(parents=True, exist_ok=True)
+    date_compact = asof_d.strftime("%Y%m%d")
+    made = []
+    if variant in ("portrait", "both"):
+        p = out / f"xhs-heatmap-{date_compact}-01.png"
+        render(model, 1080, 1440, True, p)
+        made.append(("portrait", p))
+    if variant in ("landscape", "both"):
+        p = out / f"xhs-heatmap-{date_compact}-landscape.png"
+        render(model, 1440, 1080, False, p)
+        made.append(("landscape", p))
+    urls = {}
+    if upload:
+        try:
+            sys.path.insert(0, str(DAILY))
+            from img_host import upload_self
+            for kind, p in made:
+                u = upload_self(p)
+                if u:
+                    urls[kind] = u
+        except Exception as exc:  # noqa: BLE001
+            print("E332 收益矩阵图上传异常（图仍落本地）：%s" % str(exc)[:160], file=sys.stderr)
+    res = {
+        "asof": asof_d.isoformat(),
+        "images": [str(p) for _, p in made],
+        "imageUrls": [urls.get(k, "") for k, _ in made if urls.get(k)],
+        "portrait": str(made[0][1]) if made else "",
+        "portraitUrl": urls.get("portrait", ""),
+        "count": len(rows),
+        "orgs": len(model["orgs"]),
+        "groups": len(model["holds"]),
+        "window": window_text(rows),
+        "formula": FORMULA_MAIN,
+    }
+    return res
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--asof", default="", help="基准日期 YYYY-MM-DD（默认取 library.json 的 asOf）")
+    ap.add_argument("--no-upload", action="store_true", help="只落本地，不上传图床")
+    ap.add_argument("--out-dir", default="", help="输出目录（默认 snapshots/xhs）")
+    ap.add_argument("--variant", choices=("portrait", "landscape", "both"), default="portrait")
+    args = ap.parse_args()
+    res = generate(asof=args.asof or None, upload=not args.no_upload,
+                   out_dir=args.out_dir or None, variant=args.variant)
+    print(json.dumps(res, ensure_ascii=False, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

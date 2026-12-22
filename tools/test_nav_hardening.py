@@ -6203,5 +6203,144 @@ class E331Tests(unittest.TestCase):
         self.assertIn("E331", self._read("README.md"))
 
 
+class E332Tests(unittest.TestCase):
+    """E332（2026-12-22，用户要求）：机构×持有期收益矩阵竖版图随每次新品推送一起推；
+    图内删除来源说明与比色说明句，呈现收益计算公式与样本口径。"""
+
+    @staticmethod
+    def _read(rel):
+        return (ROOT / rel).read_text(encoding="utf-8", errors="ignore")
+
+    @staticmethod
+    def _hm():
+        import importlib
+        import xhs_heatmap as H
+        importlib.reload(H)
+        return H
+
+    def test_heatmap_formula_sample_no_source(self):
+        H = self._hm()
+        src = self._read("daily/xhs_heatmap.py")
+        self.assertIn("E332", src)
+        self.assertIn("近一月收益 =（最新净值 ÷ 30天前净值 − 1）× 100%", H.FORMULA_MAIN)
+        self.assertIn("30天前净值 = 最新净值日往前 30 天当日或之前最近一个净值", H.FORMULA_NOTE)
+        # 用户要求：不展示来源说明；删除「格子颜色 = 列内位置 + 行内位置各占一半」这句；呈现样本口径
+        self.assertNotIn("数据来源", src)
+        self.assertNotIn("格子颜色", src)
+        self.assertIn("样本口径", src)
+        self.assertIn("成立满 1 个月且不超过 4 个月", src)
+        self.assertIn("剔除现金管理类", src)
+
+    def test_heatmap_parse_and_filters(self):
+        from datetime import date
+        H = self._hm()
+        self.assertEqual(H.months_before(date(2026, 12, 22), 4).isoformat(), "2026-08-22")
+        self.assertEqual(H.months_before(date(2026, 12, 22), 1).isoformat(), "2026-11-22")
+        self.assertEqual(H.months_before(date(2026, 3, 31), 1).isoformat(), "2026-02-28")
+        self.assertEqual(H.hold_days("稳富7天持有期6号"), 7)
+        self.assertEqual(H.hold_days("优盛·鸿锦最短持有14天25号"), 14)
+        self.assertEqual(H.hold_days("稳享慧选日开41号"), 0)
+        self.assertTrue(H.is_cash({"short": "中银理财乐享天天54号", "orgShort": "中银理财"}))
+        self.assertTrue(H.is_cash({"short": "建信龙宝现金管理类150号", "orgShort": "建信理财"}))
+        self.assertFalse(H.is_cash({"short": "阳光金增利稳健乐享天天购7号", "orgShort": "光大理财"}))
+        lib = {"items": [
+            {"short": "稳富7天持有期6号", "orgShort": "建信理财", "inception": "2026-10-01",
+             "dates": ["2026-10-01", "2026-11-20", "2026-12-21"], "nav": [1.0, 1.001, 1.009]},
+            {"short": "中银理财乐享天天54号", "orgShort": "中银理财", "inception": "2026-10-01",
+             "dates": ["2026-10-01", "2026-11-20", "2026-12-21"], "nav": [1.0, 1.0, 1.0]},
+            {"short": "老产品7天持有", "orgShort": "中银理财", "inception": "2026-07-01",
+             "dates": ["2026-07-01", "2026-11-20", "2026-12-21"], "nav": [1.0, 1.0, 1.01]},
+            {"short": "新发14天持有", "orgShort": "光大理财", "inception": "2026-12-01",
+             "dates": ["2026-12-01", "2026-12-21"], "nav": [1.0, 1.01]},
+        ]}
+        rows = H.collect_rows(lib, date(2026, 12, 22))
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["org"], "建信理财")
+        self.assertEqual(rows[0]["hold"], 7)
+        self.assertAlmostEqual(rows[0]["ret"], 0.7992, places=3)
+        model = H.build_model(rows)
+        self.assertEqual(model["holds"], [7])
+        self.assertIn("建信理财", model["cells"])
+
+    def test_heatmap_generate_images(self):
+        from PIL import Image
+        H = self._hm()
+        with tempfile.TemporaryDirectory() as td:
+            res = H.generate(asof="2026-12-22", upload=False, out_dir=td, variant="both")
+            self.assertGreater(res["count"], 0)
+            self.assertEqual(len(res["images"]), 2)
+            self.assertEqual(res["window"], "11-20/21 → 12-21")
+            with Image.open(res["portrait"]) as im:
+                self.assertEqual(im.size, (1080, 1440))
+            with Image.open(res["images"][1]) as im2:
+                self.assertEqual(im2.size, (1440, 1080))
+        xs = self._read("daily/xhs_note.py")
+        for s in ["E332", "xhs_heatmap.generate", '"heatmapImage"', '"heatmapImageUrl"',
+                  "xhs-heatmap-{date_compact}-01.png"]:
+            self.assertIn(s, xs)
+
+    def test_notify_push_includes_heatmap(self):
+        import importlib
+        import notify as N
+        importlib.reload(N)
+        title, desp = N.compose_xhs_push("http://img/a.png", "正文", "http://img/hm.png")
+        self.assertEqual(title, "建行新品")
+        self.assertIn("![建行新品](http://img/a.png)", desp)
+        self.assertIn("![机构×持有期·近一月平均收益矩阵](http://img/hm.png)", desp)
+        self.assertIn("[点此查看原图（可放大）](http://img/hm.png)", desp)
+        self.assertLess(desp.index("正文"), desp.index("http://img/hm.png"))
+        _, desp2 = N.compose_xhs_push("http://img/a.png", "正文")
+        self.assertNotIn("收益矩阵", desp2)
+        self.assertIn("收益矩阵", N.append_heatmap("正文", "http://img/hm.png"))
+        self.assertEqual(N.append_heatmap("正文", ""), "正文")
+
+    def test_xhs_today_heatmap_and_newprod_watch(self):
+        import importlib
+        from datetime import datetime, timedelta, timezone
+        import notify as N
+        importlib.reload(N)
+        today = datetime.now(timezone(timedelta(hours=8))).strftime("%Y%m%d")
+        with tempfile.TemporaryDirectory() as td:
+            note = Path(td) / "note.md"
+            meta = Path(td) / "meta.json"
+            note.write_text("# 测试", encoding="utf-8")
+            meta.write_text(json.dumps({"asOf": today, "images": [], "imageUrls": ["http://img/a.png"],
+                                        "heatmapImage": "snapshots/xhs/xhs-heatmap-x.png",
+                                        "heatmapImageUrl": "http://img/hm.png"}, ensure_ascii=False),
+                            encoding="utf-8")
+            o_n, o_m = N.XHS_NOTE, N.XHS_META
+            N.XHS_NOTE, N.XHS_META = note, meta
+            try:
+                got = N.xhs_today()
+                self.assertEqual(got[0], "http://img/a.png")
+                self.assertEqual(got[1], "# 测试")
+                self.assertEqual(got[2], "http://img/hm.png")
+                self.assertEqual(N.heatmap_today(), "http://img/hm.png")
+            finally:
+                N.XHS_NOTE, N.XHS_META = o_n, o_m
+        import newprod_watch as W
+        importlib.reload(W)
+        desp = W.build_desp([{"short": "稳富7天持有期6号", "establish": "2026-12-24"}],
+                            "正文", "http://img/a.png", "http://img/hm.png")
+        self.assertIn("本轮新增 1 只", desp)
+        self.assertIn("![机构×持有期·近一月平均收益矩阵](http://img/hm.png)", desp)
+        self.assertLess(desp.index("本轮新增"), desp.index("http://img/hm.png"))
+        self.assertNotIn("收益矩阵", W.build_desp([{"short": "x"}], "正文", "http://img/a.png"))
+
+    def test_guard_and_docs_synced_e332(self):
+        g = json.loads((ROOT / "tools" / "code_guard_marks.json").read_text(encoding="utf-8"))
+        self.assertRegex(g["version"], r"^2026-12-18a(8[7-9]|[9][0-9]|[1-9][0-9]{2,})$")
+        self.assertIn("E332", g["protected"]["daily/xhs_heatmap.py"])
+        self.assertIn("E332Tests", g["protected"]["tools/test_nav_hardening.py"])
+        for f in ("daily/xhs_note.py", "daily/notify.py", "daily/newprod_watch.py",
+                  "tools/push_xhs_preview.py"):
+            self.assertIn("E332", g["protected"][f])
+        self.assertIn("## E332", self._read("tools/BUG_REGRESSION.md"))
+        self.assertIn("v2026-12-22.12", self._read("抓取规则.md"))
+        self.assertIn("v2026-12-22.12", self._read("历史Bug汇总与分析.md"))
+        self.assertIn("## 83. E332", self._read("daily/NAV_RULES.md"))
+        self.assertIn("E332", self._read("README.md"))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

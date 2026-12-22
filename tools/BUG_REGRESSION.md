@@ -1990,3 +1990,10 @@
   - `tools/test_nav_hardening.py` 新增 `E331Tests` 4 条；守卫 `2026-12-18a85→a86`；抓取规则 `v2026-12-22.10→.11`。
 - **验证**：回归 442→446 全过；`tools/check_workflow_config.py`（`queue: single` 合法）、`tools/check_sop_sync.py`、`.githooks/pre_push_guard.py` 全过；`remote_seen_keys()` 正常/异常/无 token 三分支单测通过；模拟三路并发调用同一时段闸门与远端基线合并，后两路新增归零。
 - **勿回退**：`newprod-watch` 同组不得改回 `queue: max`（E255 只要求独立于 `nav-data` 组，未要求组内并行）；E295 时段闸门与 E237 指纹基线不得只依赖本地文件，远端复核必须留在推送之前；rebase/push 失败不得再 `|| true` 静默吞掉；`old = old | remote` 不得省略，否则会抹掉远端已推指纹造成基线回退。
+
+## E332（2026-12-22，用户要求）：收益矩阵竖版图随每次新品推送一起推（图内呈现公式+样本口径）
+
+- **需求/现象**：用户要把「机构×持有期·近一月平均收益矩阵」做成竖版图随每次新品推送一起推；图内删除来源说明和比色说明句，需呈现收益计算公式与样本口径。
+- **实现**：新增 `daily/xhs_heatmap.py`（读 `daily/library.json`，样本=全部持有期、成立 1~4 个月、剔除现金管理类、近一月净值可算，共 130 只/10 家机构/15 组；2× 超采样，1080×1440 竖版 / 1440×1080 横版；公式 `近一月收益 =（最新净值 ÷ 30天前净值 − 1）× 100%`；样本口径以亮蓝「样本口径：」前缀突出；无来源说明、无比色说明句）；`xhs_note.py` 生成新品图文时同步出图并写 meta `heatmapImage/heatmapImageUrl`，`expected_names()` 纳入幂等检查；`notify.py` 新增 `heatmap_today()`/`append_heatmap()`，`xhs_today()` 返回三元组，`compose_xhs_push(image_url, note_body, heatmap_url=None)` 在同一条推送末尾附图，兜底文字版也附图；`newprod_watch.py` `build_desp(..., heatmap_url)` 附图，增量轮复制 heatmap 为本轮唯一文件名再上传防微信缓存；`push_xhs_preview.py` 同步校验附图；生成/上传失败静默不阻断。
+- **验证**：新增 `E332Tests` 6 条（公式/样本口径/无来源与比色说明、月份回退与样本筛选、竖横版图尺寸、notify 推送附图、xhs_today/newprod_watch 附图、守卫/文档同步）；回归 446→452；守卫 a86→a87。
+- **勿回退**：图内不得恢复来源说明与比色说明句；推送不得新增条数；heatmap 生成失败不得阻断新品图文；哨兵轮 heatmap 必须换唯一文件名；`compose_xhs_push` 保持 `heatmap_url=None` 可选兼容旧调用。

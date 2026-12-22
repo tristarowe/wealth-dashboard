@@ -20,6 +20,9 @@
      每天最多推 3 条（工作流 3 个时段），与早间 2 条合计 5 条，正好在免费额度内；
      额度用尽（code 40001）按警告处理、不写基线，下轮可重试。
   5. 夜间（北京 20:00–06:00）不推送，仅记录。
+  6. E332（2026-12-22，用户要求）：推送正文末尾附带「机构×持有期·近一月平均收益矩阵」竖版图
+     （xhs_note.py 生成并写入 meta.heatmapImage/heatmapImageUrl）；增量轮同样换本轮唯一文件名上传，
+     避免微信按 URL 缓存旧图。
 
 CLI：
   python daily/newprod_watch.py                 # 正式：检测+生成图+推送+更新基线
@@ -135,10 +138,11 @@ def short_of(it):
     return s[:40]
 
 
-def build_desp(new_items, note_body, image_url):
+def build_desp(new_items, note_body, image_url, heatmap_url=None):
     """E239：输出风格与早间 notify.compose_xhs_push 完全一致——标题「建行新品」、
     正文 = 竖版图 + 点开放大 + 实线分隔线 + 文案全文，不单独造「快讯」格式。
-    本轮新增产品在文案末尾补一段「本轮新增」清单，其余逐字同早间推送。"""
+    本轮新增产品在文案末尾补一段「本轮新增」清单，其余逐字同早间推送。
+    E332：heatmap_url 非空时在末尾再附「机构×持有期·近一月平均收益矩阵」竖版图。"""
     lines = []
     if image_url:
         lines += [f"![建行新品]({image_url})", "",
@@ -153,6 +157,10 @@ def build_desp(new_items, note_body, image_url):
         if est:
             seg.append("成立 " + est)
         lines.append(" ".join(seg))
+    if heatmap_url:
+        lines += ["", DIVIDER, "",
+                  f"![机构×持有期·近一月平均收益矩阵]({heatmap_url})", "",
+                  f"[点此查看原图（可放大）]({heatmap_url})"]
     return "\n".join(lines)
 
 
@@ -219,6 +227,8 @@ def generate_xhs():
     # 早间缓存的旧图（带今日泳道、无新增）。故每轮增量推送必须改用「本轮唯一
     # 文件名 + 唯一 URL」：把当日图复制成带轮次时间戳的快照再上传，逼微信重新拉取。
     image_url = urls[0] if urls else None
+    # E332：收益矩阵竖版图直链（meta 由 xhs_note.py 写入）
+    heatmap_url = (meta.get("heatmapImageUrl") or "").strip() or None
     try:
         made = [ROOT / p for p in (meta.get("images") or []) if p]
         src = made[0] if made else None
@@ -232,12 +242,26 @@ def generate_xhs():
             if fresh:
                 image_url = fresh
                 print("E256 本轮唯一图链：", image_url)
+            # E332：收益矩阵图同样复制成本轮唯一文件名再上传，避免微信缓存旧图
+            hrel = meta.get("heatmapImage") or ""
+            hsrc = ROOT / str(hrel).replace("\\", "/") if hrel else None
+            if hsrc and hsrc.exists():
+                huniq = hsrc.with_name(f"{hsrc.stem}-w{stamp}{hsrc.suffix}")
+                shutil.copyfile(hsrc, huniq)
+                hfresh = upload_self(huniq)
+                if hfresh:
+                    heatmap_url = hfresh
+                    print("E332 收益矩阵本轮唯一图链：", heatmap_url)
+                elif heatmap_url:
+                    heatmap_url = f"{heatmap_url}?t={int(time.time())}"
     except Exception as exc:  # noqa: BLE001
         print("::warning::E256 唯一图链上传失败，回退原图链：%s" % exc, file=sys.stderr)
         # 兜底：即便上传失败也在 URL 后加时间戳参数，尽量击穿缓存
         if image_url:
             image_url = f"{image_url}?t={int(time.time())}"
-    return image_url, body
+        if heatmap_url:
+            heatmap_url = f"{heatmap_url}?t={int(time.time())}"
+    return image_url, body, heatmap_url
 
 
 def main():
@@ -321,21 +345,22 @@ def main():
         print("RESULT new=%d pushed=0 night=1" % len(new_keys))
         return 0
 
-    image_url, body = (None, "")
+    image_url, body, heatmap_url = (None, "", None)
     if args.skip_generate:
         try:
             meta = json.loads(XHS_META.read_text(encoding="utf-8"))
             urls = [u for u in (meta.get("imageUrls") or []) if u]
             image_url = urls[0] if urls else None
+            heatmap_url = (meta.get("heatmapImageUrl") or "").strip() or None
             body = XHS_NOTE.read_text(encoding="utf-8").strip() if XHS_NOTE.exists() else ""
         except Exception:
             pass
     else:
         got = generate_xhs()
         if got:
-            image_url, body = got
+            image_url, body, heatmap_url = got
 
-    desp = build_desp([cur[k] for k in new_keys], body, image_url)
+    desp = build_desp([cur[k] for k in new_keys], body, image_url, heatmap_url)
     # E239：与早间推送标题完全一致（用户要求不要单独的「建行新品快讯」）
     ok = send_wx("建行新品", desp)
     if not ok:

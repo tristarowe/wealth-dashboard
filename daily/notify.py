@@ -102,9 +102,33 @@ def compose_new_products(groups, img_url, img_link=None):
     return "新品预告", desp
 
 
+def heatmap_today():
+    """E332：读取当天「机构×持有期·近一月平均收益矩阵」竖版图直链（meta.asOf 须为北京时间当天）。
+    直链缺失时现传本地图兜底；当天没有/上传失败返回空串（不阻断新品推送）。"""
+    if not XHS_META.exists():
+        return ""
+    try:
+        meta = json.loads(XHS_META.read_text(encoding="utf-8"))
+    except ValueError:
+        return ""
+    if (meta.get("asOf") or "") != datetime.now(BJ_TZ).strftime("%Y%m%d"):
+        return ""
+    u = (meta.get("heatmapImageUrl") or "").strip()
+    if u:
+        return u
+    rel = meta.get("heatmapImage") or ""
+    if rel:
+        p = ROOT / str(rel).replace("\\", "/")
+        if p.exists():
+            got, _ = upload(p)
+            return got or ""
+    return ""
+
+
 def xhs_today():
     """E158：读取当天小红书图文（xhs_note.py 早间先于 notify 生成）。
-    元数据 asOf 必须是北京时间当天紧凑日期且图片直链齐全，否则返回 None 走原新品预告兜底。"""
+    元数据 asOf 必须是北京时间当天紧凑日期且图片直链齐全，否则返回 None 走原新品预告兜底。
+    E332：返回三元组 (主图直链, 文案, 收益矩阵竖版图直链或空串)，供同一条新品推送附带。"""
     if not XHS_NOTE.exists() or not XHS_META.exists():
         return None
     try:
@@ -131,7 +155,7 @@ def xhs_today():
         return None
     if not body:
         return None
-    return urls[0], body
+    return urls[0], body, heatmap_today()
 
 
 def md_hard_breaks(text):
@@ -144,16 +168,29 @@ def md_hard_breaks(text):
     return "\n".join(out)
 
 
-def compose_xhs_push(image_url, note_body):
+def append_heatmap(desp, heatmap_url):
+    """E332：把「机构×持有期·近一月平均收益矩阵」竖版图附在推送末尾（同一条推送，不新增条数）。"""
+    if not heatmap_url:
+        return desp
+    return (
+        desp + f"\n\n{DIVIDER}\n\n"
+        f"![机构×持有期·近一月平均收益矩阵]({heatmap_url})\n\n"
+        f"[点此查看原图（可放大）]({heatmap_url})"
+    )
+
+
+def compose_xhs_push(image_url, note_body, heatmap_url=None):
     """E158：把小红书图文塞进原「新品预告」推送位——标题「建行新品」，
     正文 = 竖版图（可点开放大）+ 分隔线 + 文案全文，不新增推送条数、不额外花额度。
-    E165：正文经 md_hard_breaks 处理，避免 Server酱把多段挤成一段。"""
+    E165：正文经 md_hard_breaks 处理，避免 Server酱把多段挤成一段。
+    E332：heatmap_url 非空时在末尾追加收益矩阵竖版图（可点开放大）。"""
     desp = (
         f"![建行新品]({image_url})\n\n"
         f"[点此查看原图（可放大）]({image_url})\n\n"
         f"{DIVIDER}\n\n"
         f"{md_hard_breaks(note_body)}"
     )
+    desp = append_heatmap(desp, heatmap_url)
     return "建行新品", desp
 
 
@@ -406,6 +443,8 @@ def main():
                 print("早间新品推送改用小红书图文（E158）：", np_title, file=sys.stderr)
             else:
                 np_title, np_desp = compose_new_products(np_items, newprod_url, newprod_link)
+                # E332：兜底文字版新品预告也附带当日收益矩阵竖版图（有则附、无则跳过）
+                np_desp = append_heatmap(np_desp, heatmap_today())
                 if not newprod_url:
                     np_desp += "\n\n（新品预告图片生成失败，本条仅文字）"
             if "--test" in sys.argv:

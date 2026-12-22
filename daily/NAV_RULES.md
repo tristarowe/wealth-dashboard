@@ -862,3 +862,10 @@ ecd_registry.json 唯一源注册表  >  reg_alias.json 别名  >  ccb_map.json 
 - 根因：傍晚三路调度（17:35 小时看门狗经 nav-ccb 补发 17:37:25、GitHub 原生 cron 延迟落地 17:38:45、外部时钟 CJC-NEWPROD-3 17:40:15）在 2~3 分钟内触发同一 `newprod-watch.yml`；`concurrency.queue: max` 允许并行，E295 时段闸门与 E237 指纹基线都还没写回 main，三轮同时读到旧状态各推一条；后两轮 rebase 冲突被 `|| true` 吞掉。
 - 修复：`newprod-watch.yml` 同组改 `queue: single` 串行排队，提交步骤改 `git pull --rebase -X theirs origin main` 且 rebase/push 失败显式 `::error::E331`；`daily/newprod_watch.py` 新增 `remote_seen_keys()`（只读 GitHub Contents API，无 token/异常静默返回空集），推送前剔除远端已推指纹并 `old = old | remote` 合并防回退。
 - **勿回退**：`newprod-watch` 组内不得改回 `queue: max`（E255 只要求独立于 `nav-data` 组）；远端基线复核必须在 `send_wx("建行新品")` 之前；`old = old | remote` 不可省（否则基线回退）；rebase/push 失败不得再 `|| true` 吞掉。回归 446（E331Tests 4 条）；守卫 a86。
+
+## 83. E332 收益矩阵竖版图随新品推送一起推（2026-12-22）
+
+- 背景：用户要求每次新品推送附带「机构×持有期·近一月平均收益矩阵」竖版图；图内删除来源说明与比色说明句，呈现收益计算公式与样本口径。
+- `daily/xhs_heatmap.py`（新增）：读 `daily/library.json`；样本 = 全部持有期、成立满 1 个月且不超过 4 个月、剔除现金管理类（中银乐享天天/现金管理/现金宝）、近一月净值可算；口径 = 最新净值 ÷ 最新净值日往前 30 天当日或之前最近净值 − 1；比色 = 列内相对位置 + 行内相对位置各占一半，正收益蓝色、负收益橙色；2× 超采样渲染 1080×1440 竖版（横版 1440×1080 仅本地预览用）；图内公式「近一月收益 =（最新净值 ÷ 30天前净值 − 1）× 100%」+「样本口径：」亮蓝前缀。
+- 接入：`xhs_note.py` 生成新品图文时同步生成 `snapshots/xhs/xhs-heatmap-YYYYMMDD-01.png` 并写 meta `heatmapImage/heatmapImageUrl`（同时纳入 `expected_names()` 幂等检查）；`notify.py` `xhs_today()` 返回三元组、`compose_xhs_push(..., heatmap_url)` 末尾追加图片块，兜底文字版也经 `append_heatmap(heatmap_today())` 附图；`newprod_watch.py` 哨兵轮同样附 heatmap，并把 heatmap 复制成本轮唯一文件名再上传（E256 防缓存）；`push_xhs_preview.py` 同步校验并附 heatmap。
+- **勿回退**：图内不得再出现来源说明与比色说明句，必须保留公式与样本口径；推送不得新增条数（只能附在同一条末尾）；heatmap 生成/上传失败必须静默跳过不阻断新品图文与推送；哨兵增量轮 heatmap 必须换唯一文件名。回归 452（E332Tests 6 条）；守卫 a87。

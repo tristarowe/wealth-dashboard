@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-18a86",
+  "version": "2026-12-18a87",
   "protected": {
     "index.html": [
       "mv-under",
@@ -1550,7 +1550,8 @@
       "E328",
       "E329",
       "E330",
-      "E331"
+      "E331",
+      "E332"
     ],
     "daily/fetch_newproducts.py": [
       "pymupdf",
@@ -1847,7 +1848,11 @@
       "【未来一周】建行新品速览|",
       "E326",
       "def lanes_to_note_segments(",
-      "compose_note(products, urls, base_date, before9=before9, lane_rows=lane_rows)"
+      "compose_note(products, urls, base_date, before9=before9, lane_rows=lane_rows)",
+      "E332",
+      "xhs_heatmap.generate",
+      "heatmapImageUrl",
+      "xhs-heatmap-{date_compact}-01.png"
     ],
     "assets/privacy.js": [
       "产品详情下钻页 2026-11-30",
@@ -1922,7 +1927,7 @@
       "已入队待补推（不当作已处理）",
       "E158：早间第二条推送位改推小红书图文（标题「建行新品」）",
       "def xhs_today():",
-      "def compose_xhs_push(image_url, note_body):",
+      "def compose_xhs_push(image_url, note_body, heatmap_url=None):",
       "def md_hard_breaks(text):",
       "E165：Server酱 Turbo 渲染时把单个换行吞成空格",
       "XHS_NOTE = Path(__file__).resolve().parent / \"xhs_note.md\"",
@@ -1935,7 +1940,10 @@
       "9点前无当日新品",
       "E330",
       "def _note_shot_error",
-      "长图缺失，已回退文字推送"
+      "长图缺失，已回退文字推送",
+      "E332",
+      "def append_heatmap",
+      "def heatmap_today"
     ],
     "daily/notify_report.py": [
       "from mailer import send",
@@ -2209,7 +2217,8 @@
       "## E328",
       "## E329",
       "## E330",
-      "## E331"
+      "## E331",
+      "## E332"
     ],
     "daily/heal_data.py": [
       "CI 数据自愈：清除数据文件中的 git 冲突标记",
@@ -2276,7 +2285,7 @@
     "tools/push_xhs_preview.py": [
       "E164",
       "from notify import compose_xhs_push",
-      "title, desp = compose_xhs_push(image_url, note)",
+      "compose_xhs_push(image_url, note, hm_url or None)",
       "SERVERCHAN_SENDKEY",
       "def verify_image_url(",
       "SERVER_UA = \"curl/7.68.0\"",
@@ -2284,7 +2293,9 @@
       "cdn.jsdelivr.net/gh",
       "assert_local_image_valid",
       "pngsig",
-      "E221"
+      "E221",
+      "E332",
+      "heatmap check:"
     ],
     ".github/workflows/push-xhs-preview.yml": [
       "E164",
@@ -2564,7 +2575,8 @@
       "## 79. E328",
       "## 80. E329",
       "## 81. E330",
-      "## 82. E331"
+      "## 82. E331",
+      "## 83. E332"
     ],
     "daily/nav_selfheal.py": [
       "E207",
@@ -2690,7 +2702,9 @@
       "E328Tests",
       "E329Tests",
       "E330Tests",
-      "E331Tests"
+      "E331Tests",
+      "E332Tests",
+      "test_guard_and_docs_synced_e332"
     ],
     "daily/manual_nav_overrides.json": [
       "E210 官方截图人工核实净值覆盖表",
@@ -2832,7 +2846,9 @@
       "E331",
       "def remote_seen_keys",
       "E331 远端基线复核",
-      "old = old | remote"
+      "old = old | remote",
+      "E332",
+      "heatmap_url"
     ],
     "daily/fetch_step_status.py": [
       "E251",
@@ -2871,6 +2887,15 @@
       "E298",
       "def fetch_per10k",
       "eachTenThousandProfit"
+    ],
+    "daily/xhs_heatmap.py": [
+      "E332",
+      "FORMULA_MAIN",
+      "样本口径",
+      "def generate(",
+      "def collect_rows(",
+      "def build_model(",
+      "理财非存款"
     ]
   },
   "min_counts": {

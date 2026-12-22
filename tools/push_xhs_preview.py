@@ -6,6 +6,7 @@
 不写 push_state、不影响日常幂等，仅用于人工核对微信真实样式。
 
 E164：人工验证入口；E165：正文分段改由 notify.compose_xhs_push 统一拼装（含硬换行）。
+E332：与早间真实推送一致，同步附带「机构×持有期·近一月平均收益矩阵」竖版图（校验失败则不附）。
 """
 import json
 import os
@@ -87,9 +88,11 @@ def assert_local_image_valid():
 
 assert_local_image_valid()
 
-def verify_image_url(u):
+def verify_image_url(u, expect_bytes=None):
     """服务端 UA 实测：200 + image/* + 字节数与本地图一致（防 CDN 返回旧图）。
+    E332：expect_bytes 可传入另一张本地图（收益矩阵竖版图）的字节数做同样一致性校验。
     返回 (ok, detail)。"""
+    eb = local_bytes if expect_bytes is None else expect_bytes
     try:
         # jsDelivr 强缓存：推送前先 purge，确保回源取到最新图。
         if "jsdelivr.net" in u:
@@ -108,14 +111,14 @@ def verify_image_url(u):
         png_ok = r.content.startswith(b"\x89PNG\r\n\x1a\n")
         # 内容一致性：字节数须与本地图完全相同（±2 容忍 HTTP 传输差异）；
         # 若本地图不可用（local_bytes=0）则退化为「image/* 且 >100KB」。
-        if local_bytes:
+        if eb:
             ok = (r.status_code == 200 and ct.startswith("image/") and png_ok
-                  and abs(len(r.content) - local_bytes) <= 2)
+                  and abs(len(r.content) - eb) <= 2)
         else:
             ok = (r.status_code == 200 and ct.startswith("image/") and png_ok
                   and len(r.content) >= 100000)
         return ok, "HTTP %s %s pngsig=%s len=%d local=%d" % (
-            r.status_code, ct, png_ok, len(r.content), local_bytes)
+            r.status_code, ct, png_ok, len(r.content), eb)
     except Exception as exc:  # noqa: BLE001
         return False, repr(exc)[:120]
 
@@ -133,8 +136,30 @@ if not image_url:
 sep = "&" if "?" in image_url else "?"
 image_url = image_url + sep + "t=" + str(int(time.time()))
 
+# E332：收益矩阵竖版图（随新品推送一起推）；同样用服务端 UA 校验字节一致，校验失败则不附
+hm_url = ""
+hm_rel = str(meta.get("heatmapImage") or "").replace("\\", "/")
+hm_local = (ROOT / hm_rel) if hm_rel else None
+hm_bytes = len(hm_local.read_bytes()) if (hm_local and hm_local.exists()) else 0
+hm_candidates = []
+if hm_rel:
+    hm_candidates += [PAGES + hm_rel, CDN + hm_rel]
+if meta.get("heatmapImageUrl"):
+    hm_candidates.append(meta["heatmapImageUrl"])
+for u in hm_candidates:
+    ok, detail = verify_image_url(u, expect_bytes=hm_bytes)
+    print("heatmap check:", u[:70], "->", detail, "OK" if ok else "SKIP")
+    if ok:
+        hm_url = u
+        break
+if hm_url:
+    hm_url = hm_url + ("&" if "?" in hm_url else "?") + "t=" + str(int(time.time()))
+else:
+    print("::warning::收益矩阵图链校验失败，本次不附收益矩阵图")
+
 print("wechat image:", image_url)
-title, desp = compose_xhs_push(image_url, note)
+print("heatmap image:", hm_url or "(none)")
+title, desp = compose_xhs_push(image_url, note, hm_url or None)
 
 print("title:", title)
 print("image:", image_url)

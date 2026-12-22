@@ -38,6 +38,9 @@
   3 列起仍按 E173 原 2.0 基准计算（LANE_SCALE_BASE3），3-5 列档位不变。
   2026-12-21 E316（用户建议）：单泳道拆分阈值 5→4（>4 即拆）；拆组改为「产品数最多的发行机构
   单独一组、其余零散机构合并一组」（5 只 2+3，避免 E274 信银优先造成的 1+4 失衡）；同机构则按数量对半分。
+  2026-12-22 E332（用户要求）：每次生成新品图文时同步生成「机构×持有期·近一月平均收益矩阵」
+  竖版图（daily/xhs_heatmap.py），路径/直链写入 xhs_note_meta.json 的 heatmapImage/heatmapImageUrl；
+  notify.py 与 newprod_watch.py 的新品推送都会把它附在同一条推送末尾，不新增推送条数。
 
 用法：
   python daily/xhs_note.py [--force] [--no-upload]
@@ -929,7 +932,8 @@ def main():
     total_pages = 1
 
     def expected_names():
-        return [f"xhs-{date_compact}-01.png"]
+        # E332：收益矩阵竖版图也纳入幂等检查，缺失时下次自动补生成
+        return [f"xhs-{date_compact}-01.png", f"xhs-heatmap-{date_compact}-01.png"]
 
     if not args.force and already_done(date_compact, expected_names()):
         print(f"当日 {date_compact} 小红书图文已生成，跳过（--force 强制）", file=sys.stderr)
@@ -1001,6 +1005,21 @@ def main():
         except Exception as exc:  # noqa: BLE001
             print("图床上传异常（图仍落本地）：", exc, file=sys.stderr)
 
+    # E332（2026-12-22，用户要求）：生成「机构×持有期·近一月平均收益矩阵」竖版图，
+    # 随每次新品推送一起推（notify.py / newprod_watch.py 从 meta 读取并附在同一条推送末尾）。
+    # 生成失败不阻断新品图文，仅记录日志。
+    heatmap_image, heatmap_url = "", ""
+    try:
+        sys.path.insert(0, str(DAILY))
+        import xhs_heatmap
+        hm = xhs_heatmap.generate(asof=base_date, upload=not args.no_upload, out_dir=OUT_DIR)
+        if hm.get("portrait"):
+            heatmap_image = str(Path(hm["portrait"]).relative_to(ROOT))
+        heatmap_url = hm.get("portraitUrl") or ""
+        print("E332 收益矩阵图：", heatmap_image, heatmap_url, flush=True)
+    except Exception as exc:  # noqa: BLE001
+        print("E332 收益矩阵图生成失败（不阻断新品图文）：%s" % str(exc)[:160], file=sys.stderr)
+
     # E326：文案与图片共用同一份 lane_rows（已按 E274/E316 拆组），保证文案逐项顺序=图上泳道顺序
     title, body = compose_note(products, urls, base_date, before9=before9, lane_rows=lane_rows)
     NOTE.write_text(body, encoding="utf-8")
@@ -1015,6 +1034,9 @@ def main():
         "pages": total_pages,
         "images": [str(p.relative_to(ROOT)) for p in made],
         "imageUrls": urls,
+        # E332：收益矩阵竖版图（随新品推送一起推）
+        "heatmapImage": heatmap_image,
+        "heatmapImageUrl": heatmap_url,
     }
     META.write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
     print("done:", title, "|", len(products), "products |", total_pages, "pages", flush=True)
