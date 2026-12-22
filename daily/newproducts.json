@@ -1,49 +1,15 @@
 {
-  "asOf": "2026-12-22",
-  "fetchedAt": "2026-12-22 22:29",
+  "asOf": "2026-12-23",
+  "fetchedAt": "2026-12-23 00:47",
   "source": "六大行及股份制银行新品公告 · 销售文件要素表",
   "window": {
-    "start": "2026-12-22",
-    "end": "2026-12-30"
+    "start": "2026-12-23",
+    "end": "2026-12-31"
   },
   "institutions": [
     "建设银行"
   ],
   "items": [
-    {
-      "name": "阳光金增利稳健乐享天天购61号",
-      "issuer": "光大理财有限责任公司",
-      "short": "阳光金增利稳健乐享天天购61号",
-      "regCode": "Z7001426003221",
-      "noticeCode": "",
-      "noticeTitle": "光大理财阳光金增利稳健乐享天天购61号（90天最低持有）理财产品风险揭示书、产品说明书",
-      "raiseStart": "2026-12-16",
-      "raiseEnd": "2026-12-22",
-      "establish": "2026-12-23",
-      "quotaWan": null,
-      "risk": "R2",
-      "riskRaw": "",
-      "mode": "开放式",
-      "saleChannel": "建设银行",
-      "source": "建行官网新品公告·销售文件要素表"
-    },
-    {
-      "name": "阳光金增利稳健乐享天天购26号",
-      "issuer": "光大理财有限责任公司",
-      "short": "阳光金增利稳健乐享天天购26号",
-      "regCode": "Z7001426003227",
-      "noticeCode": "",
-      "noticeTitle": "光大理财阳光金增利稳健乐享天天购26号（180天最低持有）理财产品风险揭示书、产品说明书",
-      "raiseStart": "2026-12-16",
-      "raiseEnd": "2026-12-22",
-      "establish": "2026-12-23",
-      "quotaWan": null,
-      "risk": "R2",
-      "riskRaw": "",
-      "mode": "开放式",
-      "saleChannel": "建设银行",
-      "source": "建行官网新品公告·销售文件要素表"
-    },
     {
       "name": "信银理财慧盈象固收增利六个月持有期165号理财产品",
       "issuer": "信银理财有限责任公司",
@@ -288,40 +254,6 @@
       "channel": "建设银行",
       "products": [
         {
-          "name": "阳光金增利稳健乐享天天购61号",
-          "issuer": "光大理财有限责任公司",
-          "short": "阳光金增利稳健乐享天天购61号",
-          "regCode": "Z7001426003221",
-          "noticeCode": "",
-          "noticeTitle": "光大理财阳光金增利稳健乐享天天购61号（90天最低持有）理财产品风险揭示书、产品说明书",
-          "raiseStart": "2026-12-16",
-          "raiseEnd": "2026-12-22",
-          "establish": "2026-12-23",
-          "quotaWan": null,
-          "risk": "R2",
-          "riskRaw": "",
-          "mode": "开放式",
-          "saleChannel": "建设银行",
-          "source": "建行官网新品公告·销售文件要素表"
-        },
-        {
-          "name": "阳光金增利稳健乐享天天购26号",
-          "issuer": "光大理财有限责任公司",
-          "short": "阳光金增利稳健乐享天天购26号",
-          "regCode": "Z7001426003227",
-          "noticeCode": "",
-          "noticeTitle": "光大理财阳光金增利稳健乐享天天购26号（180天最低持有）理财产品风险揭示书、产品说明书",
-          "raiseStart": "2026-12-16",
-          "raiseEnd": "2026-12-22",
-          "establish": "2026-12-23",
-          "quotaWan": null,
-          "risk": "R2",
-          "riskRaw": "",
-          "mode": "开放式",
-          "saleChannel": "建设银行",
-          "source": "建行官网新品公告·销售文件要素表"
-        },
-        {
           "name": "信银理财慧盈象固收增利六个月持有期165号理财产品",
           "issuer": "信银理财有限责任公司",
           "short": "慧盈象固收增利六个月持有期165号",
@@ -565,7 +497,7 @@
   "stats": {
     "notices": 114,
     "candidates": 28,
-    "kept": 16,
+    "kept": 14,
     "dropped": 6,
     "failed": 0,
     "quotaRejected": 0
@@ -602,6 +534,40 @@
       "quotaWan": null,
       "risk": "R2",
       "riskRaw": "R2 中低风险",
+      "mode": "开放式",
+      "saleChannel": "建设银行",
+      "source": "建行官网新品公告·销售文件要素表"
+    },
+    {
+      "name": "阳光金增利稳健乐享天天购61号",
+      "issuer": "光大理财有限责任公司",
+      "short": "阳光金增利稳健乐享天天购61号",
+      "regCode": "Z7001426003221",
+      "noticeCode": "",
+      "noticeTitle": "光大理财阳光金增利稳健乐享天天购61号（90天最低持有）理财产品风险揭示书、产品说明书",
+      "raiseStart": "2026-12-16",
+      "raiseEnd": "2026-12-22",
+      "establish": "2026-12-23",
+      "quotaWan": null,
+      "risk": "R2",
+      "riskRaw": "",
+      "mode": "开放式",
+      "saleChannel": "建设银行",
+      "source": "建行官网新品公告·销售文件要素表"
+    },
+    {
+      "name": "阳光金增利稳健乐享天天购26号",
+      "issuer": "光大理财有限责任公司",
+      "short": "阳光金增利稳健乐享天天购26号",
+      "regCode": "Z7001426003227",
+      "noticeCode": "",
+      "noticeTitle": "光大理财阳光金增利稳健乐享天天购26号（180天最低持有）理财产品风险揭示书、产品说明书",
+      "raiseStart": "2026-12-16",
+      "raiseEnd": "2026-12-22",
+      "establish": "2026-12-23",
+      "quotaWan": null,
+      "risk": "R2",
+      "riskRaw": "",
       "mode": "开放式",
       "saleChannel": "建设银行",
       "source": "建行官网新品公告·销售文件要素表"
