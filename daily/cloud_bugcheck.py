@@ -79,15 +79,31 @@ def api_get(url, token, timeout=40):
         return json.loads(r.read().decode("utf-8", "replace"))
 
 
-def _bj_date(iso):
-    """GitHub created_at 是 UTC，转换成北京日期 YYYY-MM-DD。"""
+def _bj_dt(iso):
+    """GitHub created_at 是 UTC，转换成北京时间 datetime；解析失败返回 None。"""
     if not iso:
-        return ""
+        return None
     try:
         return (datetime.strptime(iso[:19], "%Y-%m-%dT%H:%M:%S") +
-                timedelta(hours=8)).strftime("%Y-%m-%d")
+                timedelta(hours=8))
     except Exception:
-        return iso[:10]
+        return None
+
+
+def _bj_date(iso):
+    """GitHub created_at 是 UTC，转换成北京日期 YYYY-MM-DD。"""
+    dt = _bj_dt(iso)
+    if dt:
+        return dt.strftime("%Y-%m-%d")
+    return iso[:10] if iso else ""
+
+
+def _bj_time(iso, fmt="%H:%M"):
+    """E328：GitHub created_at（UTC）转北京时间显示，默认 HH:MM。"""
+    dt = _bj_dt(iso)
+    if dt:
+        return dt.strftime(fmt)
+    return iso[:16] if iso else ""
 
 
 def check_ci(token):
@@ -131,7 +147,7 @@ def check_ci(token):
             last = done[0] if done else runs[0]
             rows.append("%s 最近%s/%s(%s) 当天%d轮" % (
                 wf, last.get("status"), last.get("conclusion"),
-                last.get("created_at", "")[:16],
+                _bj_time(last.get("created_at", ""), "%Y-%m-%d %H:%M"),
                 sum(1 for r in runs if _bj_date(r.get("created_at")) == today)))
             day_done = [r for r in done if _bj_date(r.get("created_at")) == today]
             if not day_done:
@@ -150,7 +166,7 @@ def check_ci(token):
                 recovered = any(
                     r.get("conclusion") == "success" and r.get("created_at", "") > bcat
                     for r in day_done)
-                tag = "%s %s@%s" % (wf, br.get("conclusion"), bcat[11:16])
+                tag = "%s %s@%s" % (wf, br.get("conclusion"), _bj_time(bcat))
                 if recovered:
                     warns.append("%s 已被后续成功轮覆盖" % tag)
                 else:
@@ -158,7 +174,8 @@ def check_ci(token):
         except Exception as e:
             rows.append("%s 查询失败 %s" % (wf, repr(e)[:60]))
             bad.append("%s 查询失败" % wf)
-    detail = "；".join(rows)
+    # E328：CI 状态里的 GitHub 时间统一转成北京时间显示，避免把 UTC 当成前一晚。
+    detail = ("时间均为北京时间；" + "；".join(rows)) if rows else ""
     if warns:
         detail += "；提示：" + "；".join(warns)
     if bad:

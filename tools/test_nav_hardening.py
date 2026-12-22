@@ -5814,5 +5814,89 @@ class E327Tests(unittest.TestCase):
         self.assertIn("E327", self._read("README.md"))
 
 
+class E328Tests(unittest.TestCase):
+    """E328（2026-12-22）：排查报告 CI 状态时间统一转北京时间显示。"""
+
+    def _cb(self):
+        sys.path.insert(0, str(ROOT / "daily"))
+        import importlib
+        import cloud_bugcheck as cb
+        importlib.reload(cb)
+        return cb
+
+    def _today_bj_utc(self, hh, mm):
+        from datetime import datetime, timedelta, timezone
+        bj = timezone(timedelta(hours=8))
+        now = datetime.now(bj)
+        bj_dt = now.replace(hour=hh, minute=mm, second=0, microsecond=0)
+        return (bj_dt - timedelta(hours=8)).strftime("%Y-%m-%dT%H:%M:%SZ"), bj_dt.strftime("%Y-%m-%d")
+
+    def _fake_api(self, runs_by_wf):
+        def fake(url, token, timeout=40):
+            for wf, runs in runs_by_wf.items():
+                if wf in url:
+                    return {"workflow_runs": runs}
+            return {"workflow_runs": []}
+        return fake
+
+    def _run_check_ci(self, runs):
+        cb = self._cb()
+        cb.results.clear()
+        orig = cb.api_get
+        cb.api_get = self._fake_api(runs)
+        try:
+            ok = cb.check_ci("fake-token")
+        finally:
+            cb.api_get = orig
+        return ok, cb.results[-1]
+
+    def test_bj_time_cross_day(self):
+        cb = self._cb()
+        self.assertEqual(cb._bj_time("2026-12-21T21:52:00Z"), "05:52")
+        self.assertEqual(cb._bj_time("2026-12-21T21:52:00Z", "%Y-%m-%d %H:%M"), "2026-12-22 05:52")
+        self.assertEqual(cb._bj_date("2026-12-21T21:52:00Z"), "2026-12-22")
+        self.assertEqual(cb._bj_time(""), "")
+
+    def test_check_ci_ok_rows_use_beijing_time(self):
+        utc, bjday = self._today_bj_utc(5, 52)
+        wfs = ["daily-fetch.yml", "nav-ccb.yml", "nav-rotate.yml", "newprod-watch.yml", "fetch-watchdog.yml"]
+        runs = {wf: [{"status": "completed", "conclusion": "success", "created_at": utc}] for wf in wfs}
+        ok, (name, status, detail) = self._run_check_ci(runs)
+        self.assertTrue(ok)
+        self.assertEqual((name, status), ("CI 状态", "OK"))
+        self.assertIn("时间均为北京时间", detail)
+        self.assertIn("(%s 05:52)" % bjday, detail)
+        self.assertNotIn("21:52", detail)
+
+    def test_check_ci_failure_tag_uses_beijing_time(self):
+        utc, bjday = self._today_bj_utc(5, 52)
+        wfs = ["daily-fetch.yml", "nav-ccb.yml", "nav-rotate.yml", "newprod-watch.yml", "fetch-watchdog.yml"]
+        runs = {wf: [{"status": "completed", "conclusion": "success", "created_at": utc}] for wf in wfs}
+        runs["daily-fetch.yml"] = [{"status": "completed", "conclusion": "failure", "created_at": utc}]
+        ok, (name, status, detail) = self._run_check_ci(runs)
+        self.assertFalse(ok)
+        self.assertEqual((name, status), ("CI 状态", "FAIL"))
+        self.assertIn("时间均为北京时间", detail)
+        self.assertIn("daily-fetch.yml failure@05:52", detail)
+        self.assertIn("(%s 05:52)" % bjday, detail)
+        self.assertNotIn("21:52", detail)
+
+    def test_guard_and_docs_synced_e328(self):
+        g = json.loads((ROOT / "tools" / "code_guard_marks.json").read_text(encoding="utf-8"))
+        self.assertRegex(g["version"], r"^2026-12-18a(8[3-9]|[9][0-9]|[1-9][0-9]{2,})$")
+        self.assertIn("E328", g["protected"]["daily/cloud_bugcheck.py"])
+        self.assertIn("E328Tests", g["protected"]["tools/test_nav_hardening.py"])
+        cb = (ROOT / "daily" / "cloud_bugcheck.py").read_text(encoding="utf-8")
+        self.assertIn("def _bj_time", cb)
+        self.assertIn("时间均为北京时间", cb)
+        self.assertNotIn('last.get("created_at", "")[:16]', cb)
+        self.assertNotIn("bcat[11:16]", cb)
+        self.assertIn("## E328", (ROOT / "tools" / "BUG_REGRESSION.md").read_text(encoding="utf-8"))
+        self.assertIn("v2026-12-22.8", (ROOT / "抓取规则.md").read_text(encoding="utf-8"))
+        self.assertIn("v2026-12-22.8", (ROOT / "历史Bug汇总与分析.md").read_text(encoding="utf-8"))
+        self.assertIn("## 79. E328", (ROOT / "daily" / "NAV_RULES.md").read_text(encoding="utf-8"))
+        self.assertIn("E328", (ROOT / "README.md").read_text(encoding="utf-8"))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

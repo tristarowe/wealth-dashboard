@@ -236,3 +236,7 @@
 - `daily/morning_watchdog.py`：新增 `classify_runs()` 按结果分类——有 queued/in_progress 不补发（防互顶）；有 completed+success 不补发；只有 failure/cancelled 才补发，当天判定起点后 run 数达 `MAX_ATTEMPTS=3` 即停，防失败循环刷 dispatch（修 12-19 双失败被误判已触发）。
 - `.github/workflows/daily-fetch.yml`：早间落点守卫放宽为 `inputs.wait_for_nav == 'true' || (github.event_name == 'schedule' && github.event.schedule != '50 13 * * *')`，所有早间 schedule 轮（含旧 `30 23` 延迟事件）落点早于 08:00 都等到 08:00；晚轮与手动轮不受影响。
 - `每日任务SOP时间轴.html` 同步更新（看门狗按结果补发、守卫覆盖所有早间 schedule 轮）；回归 419→426（E327Tests 7 条）；守卫 a81→a82。
+
+### 排查报告 CI 状态时间统一转北京时间（E328，2026-12-22，不涉及页面）
+- `daily/cloud_bugcheck.py`：新增 `_bj_dt()`（UTC→北京 datetime）与 `_bj_time()`（默认 HH:MM）；`check_ci()` 的最近轮时间改用 `_bj_time(..., "%Y-%m-%d %H:%M")`，失败/恢复 tag 的 `@HH:MM` 改用 `_bj_time(bcat)`，detail 前缀注明「时间均为北京时间」；时间先后比较仍用原始 UTC 字符串。
+- 回归 426→430（E328Tests 4 条）；守卫 a82→a83。

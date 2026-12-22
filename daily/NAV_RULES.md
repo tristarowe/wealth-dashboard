@@ -836,3 +836,9 @@ ecd_registry.json 唯一源注册表  >  reg_alias.json 别名  >  ccb_map.json 
 - `.github/workflows/daily-fetch.yml`：早间落点守卫 `if` 放宽为 `inputs.wait_for_nav == 'true' || (github.event_name == 'schedule' && github.event.schedule != '50 13 * * *')`，所有早间 schedule 轮落点早于 08:00 都等到 08:00；晚轮 `50 13` 与手动 dispatch 不受影响。
 - 边界：原生 07:20 槽仍只作弱冗余，早间准点主投仍是外部 07:58 + 09:00 + 看门狗 08:10；不得因本次改动删主投或把看门狗改成无条件 dispatch。
 - **勿回退**：failure/cancelled 不得再算已触发；有进行中/成功 run 不得补发；补发上限 3 轮不得去掉；早间守卫不得回到只认 `20 23` 精确匹配。回归 426（E327Tests 7 条）；守卫 a82；SOP 同步校验通过。
+
+## 79. E328 排查报告 CI 状态时间统一转北京时间（2026-12-22）
+
+- 现象：12-22 06:00 排查报告写 `daily-fetch.yml failure@21:52`，实际为北京 12-22 05:52 的延迟晚轮失败；`最近... (2026-12-21T21:35)` 也是 UTC 原始串。
+- `daily/cloud_bugcheck.py`：新增 `_bj_dt(iso)` 与 `_bj_time(iso, fmt)`；`_bj_date()` 复用 `_bj_dt()`；`check_ci()` 中 `rows` 最近轮时间用 `_bj_time(..., "%Y-%m-%d %H:%M")`，失败/恢复 tag 用 `_bj_time(bcat)`，detail 前缀「时间均为北京时间」。
+- **勿回退**：CI 状态展示时间不得再直接截 `created_at[:16]` / `bcat[11:16]`；时间先后比较仍用原始 UTC 字符串，不得改成北京时间字符串比较。回归 430（E328Tests 4 条）；守卫 a83。
