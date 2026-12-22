@@ -22,6 +22,7 @@ import calendar
 import io
 import json
 import os
+import os
 import re
 import statistics as st
 import sys
@@ -43,9 +44,23 @@ ORG_COLOR = {
     "浦银理财": "#1E7FB0", "光大理财": "#B5613F", "中邮理财": "#8FC2E8", "信银理财": "#2B9BD0",
     "招银理财": "#A9D2EE", "民生理财": "#7A93A5", "农银理财": "#4A90C9",
 }
-FONT_REG = r"C:\Windows\Fonts\msyh.ttc"
-FONT_BOLD = r"C:\Windows\Fonts\msyhbd.ttc"
-FONT_EMOJI = r"C:\Windows\Fonts\seguiemj.ttf"
+# E342：字体按平台自适应——Windows 用微软雅黑（开发环境），Linux（GitHub Actions CI /
+# 本地沙箱）fallback 到 fonts-noto-cjk（workflow 每轮 apt 安装，路径固定）。此前硬编码
+# Windows 路径且 get_font 无 fallback，E332-E341 在 Windows 验证全过、CI（Ubuntu）上
+# 必然 FileNotFoundError，E207 全量自检将挂 → 次日所有抓取轮必失败。Linux 上无 emoji
+# 字体时 📕 降级为豆腐块渲染（出图不崩优先，Windows 行为不变）。
+def _pick_font(*cands):
+    for p in cands:
+        if p and os.path.exists(p):
+            return p
+    return cands[0]
+
+FONT_REG = _pick_font(r"C:\Windows\Fonts\msyh.ttc",
+                      "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc")
+FONT_BOLD = _pick_font(r"C:\Windows\Fonts\msyhbd.ttc",
+                       "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc")
+FONT_EMOJI = _pick_font(r"C:\Windows\Fonts\seguiemj.ttf",
+                        "/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf")
 
 BG = (244, 247, 250)
 WHITE = (255, 255, 255)
@@ -332,6 +347,9 @@ def get_font(size, bold=False, emoji=False):
     key = (round(size * 2), bold, emoji)
     if key not in _fc:
         path = FONT_EMOJI if emoji else (FONT_BOLD if bold else FONT_REG)
+        # E342：Linux/CI 无 emoji 字体时降级用粗体渲染（📕 成豆腐块但不崩，保 E207 自检）
+        if emoji and not os.path.exists(path):
+            path = FONT_BOLD
         _fc[key] = ImageFont.truetype(path, round(size * 2))
     return _fc[key]
 

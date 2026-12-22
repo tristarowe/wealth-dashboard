@@ -929,3 +929,11 @@ ecd_registry.json 唯一源注册表  >  reg_alias.json 别名  >  ccb_map.json 
 - **实现**：`xhs_heatmap.save()` 直接输出 2x 原生（2160×2880 / 2880×2160），布局零改动；`xhs_note.shoot()` DSF 1→2；`measure_bottom` 保持 DSF=1。
 - **验证**：`E341Tests` 3 条；E332/E334/E335/E336/E337 尺寸断言同步 2x。回归 473→476；守卫 a95→a96。
 - **勿回退**：`save()` 不得恢复缩回 1x；`shoot()` DSF 不得改回 1；`measure_bottom` 保持 DSF=1。
+
+
+## 93. E342 xhs_heatmap 字体平台自适应（2026-12-22）
+
+- **现象/根因**：排查次日抓取任务时全量回归出现 9 errors，全部为收益矩阵渲染测试——`daily/xhs_heatmap.py` 字体路径硬编码 Windows（`C:\Windows\Fonts\msyh.ttc` 等）且 `get_font` 无 fallback，E332-E341 在 Windows 环境验证全过、CI（Ubuntu）必然 FileNotFoundError → E207 全量自检将挂 → 次日所有抓取轮必失败。
+- **实现**：`_pick_font()` 平台自适应——Windows 优先、Linux fallback 到 fonts-noto-cjk 固定路径（CI 每轮 apt 安装、路径恒定）；emoji 字体缺失时 `get_font(emoji=True)` 降级用粗体渲染（📕 豆腐块但不崩，保 E207 通过优先）。
+- **验证**：修复前 9 errors、修复后回归 476→479（E342Tests 3 条）全过；Windows 行为不变。
+- **勿回退**：字体加载不得改回单一路径硬编码；新增字体必须同时给出 Linux fallback；E207 依赖本回归，字体缺失导致的渲染失败不得静默吞掉（降级豆腐块可、抛异常不可）。

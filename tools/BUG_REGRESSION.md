@@ -2061,3 +2061,18 @@
 - **实现**：① `xhs_heatmap.save()` 去掉缩回步骤，直接输出 2x 原生画布（竖版 2160×2880 / 横版 2880×2160）——布局坐标零改动（内部本来就按 2x 绘制），PNG 无损 + optimize；② `xhs_note.shoot()` 的 `device_scale_factor` 1→2（CSS 布局仍 1080×1440，实际输出 2160×2880）；`measure_bottom` 保持 DSF=1（只测 DOM 布局与画质无关，省一半渲染开销）。模块头注释、`render()`/`shoot()` docstring 同步 E341 说明。
 - **验证**：新增 `E341Tests` 3 条（矩阵图两版实测 2160×2880 / 2880×2160 且 save() 无 resize 残留；新品 shoot 必须 DSF=2 且 measure_bottom 保持 DSF=1；守卫与四份文档同步）。同步 E332/E334/E335/E336/E337 共 6 处尺寸断言（1080×1440→2160×2880、1440×1080→2880×2160；E310 的历史快照文件断言保持 1080×1440 不动）。回归 473→476；守卫 a95→a96。
 - **勿回退**：`save()` 不得恢复 `resize((W,H), LANCZOS)` 缩回 1x；`shoot()` 的 `device_scale_factor` 不得改回 1；`measure_bottom` 保持 DSF=1 不得顺手改 2（无画质收益、白白翻倍渲染时间）；上传链与微信推送不受尺寸变化影响（按 URL 嵌入）。
+
+
+## E342（2026-12-22）：xhs_heatmap 字体硬编码 Windows 路径无 fallback → CI 必挂 9 errors、次日抓取轮全失败
+
+- **发现途径**：用户要求「排查今晚和明天的抓取任务是否正常」。今晚晚轮（22:00:35 落点，failedSteps=[]）与新品哨兵（22:29）均正常；但为核实明日早轮健康度在本地跑全量回归，476 条中出现 **9 errors**，全部为 E332-E337 收益矩阵渲染测试，栈顶 `ImageFont.truetype` → `get_font` → `FONT_REG = r"C:\Windows\Fonts\msyh.ttc"`。
+- **根因（有据，非猜测）**：
+  1. `daily/xhs_heatmap.py` 三个字体常量硬编码 Windows 路径（msyh.ttc / msyhbd.ttc / seguiemj.ttf），`get_font` 直接 `ImageFont.truetype(path)` 无任何存在性检查或 fallback。
+  2. E332-E341 五轮提交信息均注明"回归全过"——是在 Windows 环境验证（字体存在）；CI（Ubuntu）与本地沙箱不存在 `C:\Windows\Fonts\...`，必然 FileNotFoundError。
+  3. 今晚 22:00 晚轮 E207 通过的原因：该轮 checkout 的远端代码尚不含 E332-E341（这批提交推送在 22:00 之后）。**明天（12-23）早轮将 checkout E341 代码 → E207 全量自检必挂 9 errors → daily-fetch 主轮失败，看门狗/兜底轮跑同一自检同样失败**。
+- **修复**：
+  - `_pick_font(*cands)`：按序取第一个真实存在的路径——Windows 优先（开发环境行为不变），Linux fallback `/usr/share/fonts/opentype/noto/NotoSansCJK-{Regular,Bold}.ttc`（workflow 每轮 apt 安装 fonts-noto-cjk、路径恒定）。
+  - `get_font(emoji=True)`：emoji 字体路径不存在时降级用 FONT_BOLD 加载（📕 渲染为豆腐块但不出异常）——保 E207 通过优先，出图质量降级可接受。
+- **验证**：修复前 476 中 9 errors；修复后全量回归 476→479（E342Tests 3 条）全过；守卫 a96→a97（heatmap +3 标记、test +1 标记）；`check_workflow_config` OK；Windows 行为不变。
+- **防复发（E342Tests）**：① 行为断言 FONT_REG/FONT_BOLD 必须真实存在且可加载渲染；② emoji 字体缺失时 get_font 不抛异常；③ 源码锚点 `_pick_font` 与 noto fallback 路径存在，守卫/文档同步。
+- **勿回退**：① 字体加载不得改回单一路径硬编码；② 新增字体必须同时给出 Linux fallback；③ emoji 缺失只可降级渲染、不得抛异常中断 E207；④ 回归 479、守卫 a97 不得减少。

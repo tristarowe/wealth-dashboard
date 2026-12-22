@@ -6908,5 +6908,54 @@ class E341Tests(unittest.TestCase):
         self.assertIn("## 92. E341", self._read("daily/NAV_RULES.md"))
 
 
+class E342Tests(unittest.TestCase):
+    """E342（2026-12-22）：xhs_heatmap 字体路径硬编码 Windows（C:\\Windows\\Fonts\\msyh.ttc）
+    且 get_font 无 fallback——E332-E341 在 Windows 环境验证全过、CI（Ubuntu）必然
+    FileNotFoundError，E207 全量自检将挂 9 条 → 次日所有抓取轮必失败。
+    修复：字体按平台自适应（Windows 优先，Linux fallback fonts-noto-cjk 固定路径），
+    emoji 字体缺失时降级粗体渲染（📕 成豆腐块但不崩）。"""
+
+    @staticmethod
+    def _read(rel):
+        return (ROOT / rel).read_text(encoding="utf-8", errors="ignore")
+
+    def test_fonts_resolvable_and_renderable(self):
+        import importlib
+        import os
+        import xhs_heatmap as H
+        importlib.reload(H)
+        # 行为断言（任何环境）：所选字体文件必须真实存在，且能加载渲染中文
+        self.assertTrue(os.path.exists(H.FONT_REG), f"FONT_REG 不存在: {H.FONT_REG}")
+        self.assertTrue(os.path.exists(H.FONT_BOLD), f"FONT_BOLD 不存在: {H.FONT_BOLD}")
+        f = H.get_font(22, bold=True)
+        self.assertIsNotNone(f)
+        # 源码结构锚点：fallback 到 fonts-noto-cjk 固定路径，不得回退为纯 Windows 硬编码
+        hm = self._read("daily/xhs_heatmap.py")
+        self.assertIn("_pick_font", hm)
+        self.assertIn("/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc", hm)
+        self.assertIn("/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc", hm)
+
+    def test_emoji_font_graceful_fallback(self):
+        import importlib
+        import os
+        import xhs_heatmap as H
+        importlib.reload(H)
+        # 行为断言：emoji 字体缺失时必须降级加载，不得抛 FileNotFoundError
+        f = H.get_font(22, emoji=True)  # 不抛异常即通过
+        self.assertIsNotNone(f)
+        hm = self._read("daily/xhs_heatmap.py")
+        self.assertIn("if emoji and not os.path.exists(path):", hm)
+
+    def test_guard_and_docs_synced_e342(self):
+        g = json.loads((ROOT / "tools" / "code_guard_marks.json").read_text(encoding="utf-8"))
+        self.assertRegex(g["version"], r"^2026-12-18a(9[7-9]|[1-9][0-9]{2,})$")
+        self.assertIn("E342", g["protected"]["daily/xhs_heatmap.py"])
+        self.assertIn("E342Tests", g["protected"]["tools/test_nav_hardening.py"])
+        self.assertIn("## E342", self._read("tools/BUG_REGRESSION.md"))
+        self.assertIn("| 2026-12-22 | v2026-12-22.22 | E342 |", self._read("抓取规则.md"))
+        self.assertIn("**E342**", self._read("历史Bug汇总与分析.md"))
+        self.assertIn("## 93. E342", self._read("daily/NAV_RULES.md"))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
