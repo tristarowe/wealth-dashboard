@@ -66,10 +66,10 @@ FORMULA_BG = (236, 245, 252)
 FORMULA_BD = (175, 216, 238)
 
 FORMULA_MAIN = "近一月收益 =（最新净值 ÷ 30天前净值 − 1）× 100%"
-# E335：底部融合为单一「口径说明」模块——格子值公式 + 中位数意义 + 胜率/标记 + 样本口径
-CELL_DEF = "中位数（同格各产品近一月收益）　·　" + FORMULA_MAIN
-NOTE_MEDIAN = "中位数 = 按收益从小到大排序取中间值，代表「典型产品」水平，不被少数极端值拉偏"
-NOTE_WIN = "胜率 = 同格产品跑赢同持有期全部产品中位数的比例，≥75% 且 n≥3 标★　·　灰框 = n≤2 仅供参考　·　— = 无满月产品"
+# E336：口径说明模块改为「标签 + 内容」逐行对齐的定义列表，统一格式、整洁美观、无分隔符
+NOTE_MEDIAN = "中位数（同格各产品近一月收益），按收益从小到大排序取中间值，代表「典型产品」水平、不被极端值拉偏"
+NOTE_WIN = "同格产品跑赢同持有期全部产品中位数的比例，≥75% 且 n≥3 标★"
+NOTE_FLAG = "灰框＝n≤2 仅供参考；—＝无满月产品"
 DISCLAIMER = "理财非存款 · 投资须谨慎 · 以产品说明书为准"
 SIGN_TEXT = "From 美美FIRE了"
 
@@ -444,29 +444,29 @@ def render(model, W, H, portrait, out_path):
     c.text(lx + 36, y + 11, "橙色=下跌", lf, INK_SOFT, bold=True, anchor="lm")
     y += 22
 
-    # E335：格子值公式 + 中位数意义 + 胜率/标记 + 样本口径，融合为单一「口径说明」模块
+    # E336：口径说明模块——标签列对齐的定义列表，统一格式、无分隔符、整洁清晰
     y += legend_gap + 4
-    box_h = formula_h
-    c.rr([x0, y, x1, y + box_h], 14, fill=FORMULA_BG, outline=FORMULA_BD, width=2)
-    fy = y + (10 if portrait else 9)
-    fx = x0 + 18
-    lab = "格子值："
-    c.text(fx, fy, lab, formula_main, ACCENT, bold=True, anchor="lt")
-    fx += c.tw(lab, formula_main, bold=True)
-    ns = c.fit(CELL_DEF, tw - 36 - c.tw(lab, formula_main, bold=True), formula_main)
-    c.text(fx, fy, CELL_DEF, ns, INK_STRONG, bold=True, anchor="lt")
     win = window_text(rows)
-    ns = c.fit(NOTE_MEDIAN, tw - 36, formula_note)
-    c.text(x0 + 18, fy + (26 if portrait else 23), NOTE_MEDIAN, ns, INK_SOFT, bold=True, anchor="lt")
-    ns = c.fit(NOTE_WIN, tw - 36, formula_note)
-    c.text(x0 + 18, fy + (46 if portrait else 41), NOTE_WIN, ns, INK_SOFT, bold=True, anchor="lt")
-    lab_s = "样本："
-    c.text(x0 + 18, fy + (66 if portrait else 57), lab_s, formula_note, ACCENT, bold=True, anchor="lt")
-    lab_w = c.tw(lab_s, formula_note, bold=True)
-    l3 = (f"成立满 1 个月且不超过 4 个月、剔除现金管理类　·　共 {len(rows)} 只 / {len(orgs)} 家机构"
-          + (f"　·　窗口 {win}" if win else ""))
-    ns = c.fit(l3, tw - 36 - lab_w, formula_note)
-    c.text(x0 + 18 + lab_w, fy + (66 if portrait else 57), l3, ns, INK_SOFT, bold=True, anchor="lt")
+    rows_info = [
+        ("格子值", NOTE_MEDIAN),
+        ("收益公式", FORMULA_MAIN),
+        ("胜率", NOTE_WIN),
+        ("标记", NOTE_FLAG),
+        ("样本", "成立满 1 个月且不超过 4 个月，剔除现金管理类，共 %d 只 / %d 家机构%s" % (
+            len(rows), len(orgs), ("；窗口 " + win) if win else "")),
+    ]
+    lab_w = 74
+    row_lh = 21 if portrait else 19
+    pad = 11 if portrait else 10
+    box_h = pad * 2 + row_lh * len(rows_info)
+    c.rr([x0, y, x1, y + box_h], 14, fill=FORMULA_BG, outline=FORMULA_BD, width=2)
+    val_x = x0 + 18 + lab_w
+    ry = y + pad
+    for lab, val in rows_info:
+        c.text(x0 + 18, ry, lab, formula_note, ACCENT, bold=True, anchor="lt")
+        ns = c.fit(val, x1 - 14 - val_x, formula_note)
+        c.text(val_x, ry, val, ns, INK_SOFT, bold=True, anchor="lt")
+        ry += row_lh
     y += box_h + (10 if portrait else 8)
 
     # 底部免责声明（只留这一行，不展示来源说明）
