@@ -6223,8 +6223,11 @@ class E332Tests(unittest.TestCase):
         src = self._read("daily/xhs_heatmap.py")
         self.assertIn("E332", src)
         self.assertIn("近一月收益 =（最新净值 ÷ 30天前净值 − 1）× 100%", H.FORMULA_MAIN)
-        # E334：底部说明融合为单一模块，中位数口径行替代原 30 天净值定义行
-        self.assertIn("格子值 = 同格产品收益的中位数（典型收益，非均值）", H.NOTE_MEDIAN)
+        # E334/E335：底部说明融合为单一模块，含中位数意义解析；胜率与标记并入同一模块
+        self.assertIn("不被少数极端值拉偏", H.NOTE_MEDIAN)
+        self.assertIn("≥75% 且 n≥3 标★", H.NOTE_WIN)
+        self.assertIn("灰框 = n≤2 仅供参考", H.NOTE_WIN)
+        self.assertIn("格子值：", src)
         # 用户要求：不展示来源说明；删除「格子颜色 = 列内位置 + 行内位置各占一半」这句；呈现样本口径
         self.assertNotIn("数据来源", src)
         self.assertNotIn("格子颜色", src)
@@ -6381,14 +6384,18 @@ class E333Tests(unittest.TestCase):
         H = self._hm()
         src = self._read("daily/xhs_heatmap.py")
         self.assertIn("E333", src)
-        self.assertIn("收益口径：", src)
-        # 收益口径必须在表格绘制之后、底部说明区，不得再放表格上方
-        self.assertGreater(src.index("收益口径："), src.index("# 表格"))
-        self.assertGreater(src.index("收益口径："), src.index("# 图例"))
-        self.assertLess(src.index("收益口径："), src.index("样本口径："))
+        self.assertIn("E335", src)
+        # E335：格子值公式替代收益口径行，仍在表格绘制之后、底部口径说明模块内
+        self.assertIn("格子值：", src)
+        self.assertGreater(src.index("格子值："), src.index("# 表格"))
+        self.assertGreater(src.index("格子值："), src.index("# 图例"))
+        self.assertLess(src.index("格子值："), src.index('lab_s = "样本："'))
         self.assertNotIn("# 收益计算公式", src)
-        self.assertIn("# E333：收益口径统一放底部", src)
         self.assertIn(H.FORMULA_MAIN, src)
+        self.assertIn("中位数 = 按收益从小到大排序取中间值", H.NOTE_MEDIAN)
+        # 胜率必须列于口径模块内（NOTE_WIN），不得再单独一行
+        self.assertIn("胜率 = 同格产品跑赢同持有期全部产品中位数的比例", H.NOTE_WIN)
+        self.assertNotIn("NOTE_MARKS", src)
 
     def test_render_both_variants_with_bottom_formula(self):
         H = self._hm()
@@ -6459,19 +6466,64 @@ class E334Tests(unittest.TestCase):
         src = self._read("daily/xhs_heatmap.py")
         # ★ 条件：样本≥3 且胜率≥0.75
         self.assertIn('cell["reliable"] and cell["win"] >= 0.75', src)
-        # 机构名下方产品数
-        self.assertIn('cnt = "共%d只" % model["org_totals"].get(o, 0)', src)
+        # 机构名下方产品数（E335：统一 n= 格式）
+        self.assertIn('cnt = "n=%d" % model["org_totals"].get(o, 0)', src)
+        self.assertNotIn('共%d只', src)
         # 不可靠样本灰框
         self.assertIn('outline=(188, 202, 216) if not cell["reliable"] else None', src)
-        # 底部融合模块：读图说明已删，★/灰框/— 一行带过
-        self.assertIn("NOTE_MARKS", src)
-        self.assertNotIn("读图说明", src)
-        self.assertIn("胜率≥75%", H.NOTE_MARKS)
-        self.assertIn("灰框 = 样本≤2 仅供参考", H.NOTE_MARKS)
+        # 底部融合模块：★/灰框/— 与胜率并入同一口径说明模块，不再单独一行
+        self.assertIn("NOTE_WIN", src)
+        self.assertNotIn("NOTE_MARKS", src)
+        self.assertNotIn("标记说明", src)
 
     def test_org_label_and_bottom_module_render(self):
         from PIL import Image
         H = self._hm()
+        with tempfile.TemporaryDirectory() as td:
+            res = H.generate(asof="2026-12-22", upload=False, out_dir=td, variant="both")
+            self.assertGreater(res["count"], 0)
+            with Image.open(res["portrait"]) as im:
+                self.assertEqual(im.size, (1080, 1440))
+
+
+class E335Tests(unittest.TestCase):
+    """E335（2026-12-22，用户要求）：格子值公式替代收益口径行 + 中位数意义解析 +
+    胜率并入口径模块 + 机构产品数统一 n= 格式 + 底部融合为单一口径说明模块。"""
+
+    @staticmethod
+    def _read(rel):
+        return (ROOT / rel).read_text(encoding="utf-8", errors="ignore")
+
+    @staticmethod
+    def _hm():
+        import importlib
+        import xhs_heatmap as H
+        importlib.reload(H)
+        return H
+
+    def test_cell_formula_replaces_yiekou_and_median_meaning(self):
+        H = self._hm()
+        src = self._read("daily/xhs_heatmap.py")
+        # 格子值公式（中位数 + 单产品收益公式同框）替代原「收益口径：」行
+        self.assertIn('CELL_DEF = "中位数（同格各产品近一月收益）　·　" + FORMULA_MAIN', src)
+        self.assertIn('lab = "格子值："', src)
+        self.assertNotIn('lab = "收益口径："', src)
+        # 中位数意义解析行
+        self.assertIn("代表「典型产品」水平，不被少数极端值拉偏", H.NOTE_MEDIAN)
+        # 胜率列于口径模块（NOTE_WIN 在框内渲染），标记行已并入
+        self.assertIn("c.text(x0 + 18, fy + (46 if portrait else 41), NOTE_WIN", src)
+        self.assertIn("NOTE_WIN", src)
+        self.assertIn("胜率 = 同格产品跑赢同持有期全部产品中位数的比例", H.NOTE_WIN)
+
+    def test_org_n_label_and_single_module_render(self):
+        from PIL import Image
+        H = self._hm()
+        src = self._read("daily/xhs_heatmap.py")
+        # 机构名下方统一 n= 格式
+        self.assertIn('cnt = "n=%d" % model["org_totals"].get(o, 0)', src)
+        # 单一模块：样本行同框，框外无独立标记行
+        self.assertIn('lab_s = "样本："', src)
+        self.assertNotIn("NOTE_MARKS", src)
         with tempfile.TemporaryDirectory() as td:
             res = H.generate(asof="2026-12-22", upload=False, out_dir=td, variant="both")
             self.assertGreater(res["count"], 0)
