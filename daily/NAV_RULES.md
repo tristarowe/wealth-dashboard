@@ -855,3 +855,10 @@ ecd_registry.json 唯一源注册表  >  reg_alias.json 别名  >  ccb_map.json 
 - 根因：旧清理把「非 newprod- 开头」全算首页长图，`xhs-*.png` 按字典序排在日期文件之后；xhs 累积超过 `KEEP=7` 后，7 个保留名额全给 xhs，当天新长图落入 `homes[:-KEEP]` 被删。workflow `|| true` 吞错 + notify 谎标成功使问题长期静默。
 - 修复：`daily/shot.py` 新增 `HOME_RE`（仅日期文件名）、`NEWPROD_RE`、`XHS_KEEP`，`cleanup_snapshots()` 三类图独立计数、本轮 `produced` 硬保护，清理前后 `verify_produced()` 双校验；workflow `SHOT_FAILED=1` + `::error::E330`；`fetch_step_status.py` 纳入台账；`notify.py` `_note_shot_error()` 留痕且缺图改标「长图缺失，已回退文字推送」。
 - **勿回退**：首页长图不得再按「非 newprod 即首页长图」识别；xhs 不得占首页长图 KEEP；本轮产物必须清理前后双校验；长图失败不得再 `|| true` 完全吞掉或缺图谎报已推送。回归 442（E330Tests 7 条）；守卫 a85。
+
+## 82. E331 傍晚新品哨兵三路并发重复推送（2026-12-22）
+
+- 现象：12-22 17:40 前后用户连收 3 条「建行新品」，均为同一只 `稳享灵动慧利日开78号`（`R:Z7000926002784`）；Server酱 3 个 pushid 全部 `code=0`，基线 history 只记 1 条。
+- 根因：傍晚三路调度（17:35 小时看门狗经 nav-ccb 补发 17:37:25、GitHub 原生 cron 延迟落地 17:38:45、外部时钟 CJC-NEWPROD-3 17:40:15）在 2~3 分钟内触发同一 `newprod-watch.yml`；`concurrency.queue: max` 允许并行，E295 时段闸门与 E237 指纹基线都还没写回 main，三轮同时读到旧状态各推一条；后两轮 rebase 冲突被 `|| true` 吞掉。
+- 修复：`newprod-watch.yml` 同组改 `queue: single` 串行排队，提交步骤改 `git pull --rebase -X theirs origin main` 且 rebase/push 失败显式 `::error::E331`；`daily/newprod_watch.py` 新增 `remote_seen_keys()`（只读 GitHub Contents API，无 token/异常静默返回空集），推送前剔除远端已推指纹并 `old = old | remote` 合并防回退。
+- **勿回退**：`newprod-watch` 组内不得改回 `queue: max`（E255 只要求独立于 `nav-data` 组）；远端基线复核必须在 `send_wx("建行新品")` 之前；`old = old | remote` 不可省（否则基线回退）；rebase/push 失败不得再 `|| true` 吞掉。回归 446（E331Tests 4 条）；守卫 a86。

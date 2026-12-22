@@ -28,12 +28,14 @@ CLI：
   python daily/newprod_watch.py --asof 2026-12-16 --init  # 手动重建基线（把当前库全量标记为已推）
 """
 import argparse
+import base64
 import json
 import os
 import shutil
 import subprocess
 import sys
 import time
+import urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -96,6 +98,35 @@ def save_seen(state):
     tmp = SEEN_JSON.with_suffix(".json.tmp")
     tmp.write_text(json.dumps(state, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     tmp.replace(SEEN_JSON)
+
+
+REMOTE_SEEN_API = ("https://api.github.com/repos/tristarowe/wealth-dashboard/"
+                   "contents/daily/newprod_seen.json")
+
+
+def remote_seen_keys():
+    """E331：推送前向 GitHub 复核远端指纹基线，防并发/旧 checkout 重复推送同一只新品。
+
+    只读、无 token 或任何网络/解析异常都静默返回空集，绝不阻断正常推送；
+    主防线是 newprod-watch.yml 的 queue: single 串行，本函数是第二层兜底。
+    """
+    tok = os.environ.get("GITHUB_TOKEN", "").strip()
+    if not tok:
+        return set()
+    try:
+        req = urllib.request.Request(
+            REMOTE_SEEN_API,
+            headers={"Authorization": "Bearer " + tok,
+                     "Accept": "application/vnd.github+json",
+                     "User-Agent": "newprod-watch"},
+        )
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        raw = base64.b64decode(data.get("content") or "").decode("utf-8")
+        seen = (json.loads(raw) or {}).get("seen") or []
+        return set(seen)
+    except Exception:  # noqa: BLE001
+        return set()
 
 
 def short_of(it):
@@ -258,6 +289,15 @@ def main():
 
     old = set(seen.get("seen") or [])
     new_keys = sorted(set(cur.keys()) - old)
+    # E331：推送前复核远端基线，把「远端已推但本地 checkout 旧」的指纹剔除；
+    # 同时并入 old，避免写回基线时把远端已推指纹抹掉（防基线回退）。
+    remote = remote_seen_keys()
+    if remote:
+        deduped = sorted(set(new_keys) - remote)
+        if len(deduped) != len(new_keys):
+            print("E331 远端基线复核：剔除已推 %d 只" % (len(new_keys) - len(deduped)))
+        new_keys = deduped
+        old = old | remote
     print("检测：当前 %d 只，基线 %d 只，新增 %d 只" % (len(cur), len(old), len(new_keys)))
     for k in new_keys[:20]:
         print("  + %s | %s" % (k, short_of(cur[k])))

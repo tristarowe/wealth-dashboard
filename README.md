@@ -249,3 +249,8 @@
 - `daily/shot.py`：首页长图/新品预告图/小红书图三类分开计数，`xhs-*` 不再占首页长图 KEEP 名额，本轮产物硬保护 + 清理前后双校验；根治 12-20~22 连续「长图生成失败」。
 - `.github/workflows/daily-fetch.yml` 失败置 `SHOT_FAILED=1` 并打红字错误；`daily/fetch_step_status.py` 纳入步骤台账；`daily/notify.py` 缺图如实留痕并改标「长图缺失，已回退文字推送」。
 - 回归 435→442（E330Tests 7 条）；守卫 a84→a85。
+
+### 傍晚新品哨兵同一只新品连推 3 条（E331，2026-12-22，不涉及页面）
+- `.github/workflows/newprod-watch.yml`：同组 `queue: max` 改 `queue: single`，三路调度（小时看门狗/GitHub cron/外部时钟）串行排队，前一轮基线先落盘、后一轮闸门直接退出；rebase/push 失败显式 `::error::E331`，不再 `|| true` 吞冲突。
+- `daily/newprod_watch.py`：新增 `remote_seen_keys()`，推送前复核远端 `newprod_seen.json` 并合并进基线防回退；无 token/网络异常静默降级。
+- 回归 442→446（E331Tests 4 条）；守卫 a85→a86。

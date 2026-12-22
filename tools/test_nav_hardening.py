@@ -1856,19 +1856,23 @@ class E269WorkflowConfigGuardTests(unittest.TestCase):
         self.assertFalse(self.c._has_max_with_cancel_true("queue: 3\ncancel-in-progress: true"))
 
     def test_E269_core_workflows_are_max_and_grouped(self):
-        """四条 workflow 当前必须 queue=max、分组正确（三条 nav-data + 新品独立组）。"""
+        """三条 nav-data 核心必须 queue=max；新品独立组按 E331 改 queue=single。
+
+        E269 信任根（queue 只能 single/max，禁数字）与分组正确性不变；
+        E331 只调整 newprod-watch 组内并发为串行，防三路调度并发重复推送。
+        """
         expect = {
-            "daily-fetch.yml": "nav-data",
-            "nav-ccb.yml": "nav-data",
-            "nav-rotate.yml": "nav-data",
-            "newprod-watch.yml": "newprod-watch",
+            "daily-fetch.yml": ("nav-data", "max"),
+            "nav-ccb.yml": ("nav-data", "max"),
+            "nav-rotate.yml": ("nav-data", "max"),
+            "newprod-watch.yml": ("newprod-watch", "single"),
         }
-        for wf, group in expect.items():
+        for wf, (group, queue) in expect.items():
             text = self._src(".github/workflows/%s" % wf)
             self.assertIn("group: %s" % group, text, "%s 分组错误" % wf)
             val, found = self.c._queue_value(text[text.find("concurrency:"):text.find("jobs:")])
             self.assertTrue(found, "%s 缺 queue" % wf)
-            self.assertEqual(val, "max", "%s queue 必须为 max" % wf)
+            self.assertEqual(val, queue, "%s queue 必须为 %s" % (wf, queue))
 
     def test_E269_guard_wired_into_prepush_and_bugcheck(self):
         """硬校验必须接入本地 pre-push 与每日排查（两道强制门禁）。"""
@@ -6122,6 +6126,81 @@ class E330Tests(unittest.TestCase):
         self.assertIn("v2026-12-22.10", (ROOT / "历史Bug汇总与分析.md").read_text(encoding="utf-8"))
         self.assertIn("## 81. E330", (ROOT / "daily" / "NAV_RULES.md").read_text(encoding="utf-8"))
         self.assertIn("E330", (ROOT / "README.md").read_text(encoding="utf-8"))
+
+
+class E331Tests(unittest.TestCase):
+    """E331：傍晚新品哨兵三路并发导致同一只新品连推 3 条——同组改串行 + 远端基线复核。"""
+
+    @staticmethod
+    def _read(rel):
+        return (ROOT / rel).read_text(encoding="utf-8")
+
+    def test_workflow_serial_group_and_no_swallowed_rebase(self):
+        wf = self._read(".github/workflows/newprod-watch.yml")
+        conc = wf.split("concurrency:", 1)[1].split("jobs:", 1)[0]
+        self.assertIn("group: newprod-watch", conc)
+        self.assertIn("queue: single", conc)
+        active = [ln for ln in conc.splitlines() if ln.strip() and not ln.strip().startswith("#")]
+        self.assertNotIn("queue: max", "\n".join(active), "生效配置行不得回到 queue: max")
+        self.assertIn("cancel-in-progress: false", conc)
+        self.assertIn("E331", conc)
+        self.assertIn("git pull --rebase -X theirs origin main", wf)
+        self.assertNotIn("git pull --rebase origin main || true", wf)
+        self.assertIn("::error::E331 新品哨兵提交变基冲突", wf)
+        self.assertIn("::error::E331 新品哨兵状态文件推送失败", wf)
+        self.assertNotIn("git push origin HEAD:main || true", wf)
+        # E269/E295 既有护栏不得被破坏
+        self.assertIn("newprod_watchdog.py --slot-check", wf)
+        self.assertIn("newprod_watchdog.py --slot-mark", wf)
+
+    def test_remote_seen_dedup_before_push(self):
+        src = self._read("daily/newprod_watch.py")
+        self.assertIn("def remote_seen_keys", src)
+        self.assertIn("E331 远端基线复核", src)
+        self.assertIn("old = old | remote", src, "合并远端基线，防止写回时抹掉已推指纹")
+        pos_remote = src.find("remote = remote_seen_keys()")
+        pos_send = src.find('send_wx("建行新品"')
+        self.assertGreater(pos_remote, 0)
+        self.assertGreater(pos_send, pos_remote, "远端基线复核必须在推送之前")
+
+    def test_remote_seen_keys_behavior_isolated(self):
+        import base64
+        import importlib
+        from unittest import mock
+        sys.path.insert(0, str(ROOT / "daily"))
+        import newprod_watch as W
+        importlib.reload(W)
+        payload = ("https://api.github.com/repos/tristarowe/wealth-dashboard/"
+                   "contents/daily/newprod_seen.json")
+        self.assertEqual(payload, W.REMOTE_SEEN_API)
+        content = base64.b64encode(json.dumps({"seen": ["R:A", "R:B"]}).encode("utf-8")).decode("ascii")
+        fake = mock.Mock()
+        fake.read.return_value = json.dumps({"content": content}).encode("utf-8")
+        fake.__enter__ = lambda s: s
+        fake.__exit__ = lambda *a: None
+        with mock.patch.dict(os.environ, {"GITHUB_TOKEN": "ghp_test"}):
+            with mock.patch.object(W.urllib.request, "urlopen", return_value=fake) as m:
+                self.assertEqual(W.remote_seen_keys(), {"R:A", "R:B"})
+                self.assertEqual(m.call_args[0][0].full_url, W.REMOTE_SEEN_API)
+            with mock.patch.object(W.urllib.request, "urlopen", side_effect=OSError("offline")):
+                self.assertEqual(W.remote_seen_keys(), set(), "网络异常必须静默降级")
+        with mock.patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(W.remote_seen_keys(), set(), "无 token 不请求")
+
+    def test_guard_and_docs_synced_e331(self):
+        g = json.loads(self._read("tools/code_guard_marks.json"))
+        self.assertRegex(g["version"], r"^2026-12-18a(8[6-9]|[9][0-9]|[1-9][0-9]{2,})$")
+        for rel, mark in ((".github/workflows/newprod-watch.yml", "E331"),
+                          ("daily/newprod_watch.py", "E331"),
+                          ("tools/test_nav_hardening.py", "E331Tests")):
+            self.assertIn(mark, g["protected"][rel])
+        self.assertIn("queue: single", g["protected"][".github/workflows/newprod-watch.yml"])
+        self.assertIn("def remote_seen_keys", g["protected"]["daily/newprod_watch.py"])
+        self.assertIn("## E331", self._read("tools/BUG_REGRESSION.md"))
+        self.assertIn("v2026-12-22.11", self._read("抓取规则.md"))
+        self.assertIn("v2026-12-22.11", self._read("历史Bug汇总与分析.md"))
+        self.assertIn("## 82. E331", self._read("daily/NAV_RULES.md"))
+        self.assertIn("E331", self._read("README.md"))
 
 
 if __name__ == "__main__":

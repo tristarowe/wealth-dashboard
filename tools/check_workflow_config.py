@@ -148,7 +148,8 @@ def main():
             print("  - " + p)
         print("根因参考：E269（E266 把 queue 改成非法数字 3 + 清单同恶，致 12-17 早间全停）")
         return 1
-    print("[workflow-config] OK: 四条 workflow 的 concurrency 配置合法（queue 均为 max）")
+    print("[workflow-config] OK: 四条 workflow 的 concurrency 配置合法"
+          "（三条核心 queue=max，新品独立组 queue=single/E331）")
     return 0
 
 

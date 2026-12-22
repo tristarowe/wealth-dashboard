@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-18a85",
+  "version": "2026-12-18a86",
   "protected": {
     "index.html": [
       "mv-under",
@@ -1404,7 +1404,8 @@
       "single",
       "max",
       "def check",
-      "def _queue_value"
+      "def _queue_value",
+      "E331"
     ],
     "tools/check_sop_sync.py": [
       "E270",
@@ -1548,7 +1549,8 @@
       "E325",
       "E328",
       "E329",
-      "E330"
+      "E330",
+      "E331"
     ],
     "daily/fetch_newproducts.py": [
       "pymupdf",
@@ -2206,7 +2208,8 @@
       "## E325",
       "## E328",
       "## E329",
-      "## E330"
+      "## E330",
+      "## E331"
     ],
     "daily/heal_data.py": [
       "CI 数据自愈：清除数据文件中的 git 冲突标记",
@@ -2560,7 +2563,8 @@
       "## 76. E325 9点前无当日新品跳过新品预告位（2026-12-22）",
       "## 79. E328",
       "## 80. E329",
-      "## 81. E330"
+      "## 81. E330",
+      "## 82. E331"
     ],
     "daily/nav_selfheal.py": [
       "E207",
@@ -2685,7 +2689,8 @@
       "E327Tests",
       "E328Tests",
       "E329Tests",
-      "E330Tests"
+      "E330Tests",
+      "E331Tests"
     ],
     "daily/manual_nav_overrides.json": [
       "E210 官方截图人工核实净值覆盖表",
@@ -2799,7 +2804,11 @@
       "daily/newprod_slot_done.json",
       "force:",
       "E307",
-      "daily/np_retry_pending.json"
+      "daily/np_retry_pending.json",
+      "E331",
+      "queue: single",
+      "git pull --rebase -X theirs origin main",
+      "::error::E331"
     ],
     "daily/newprod_watch.py": [
       "E237",
@@ -2819,7 +2828,11 @@
       "send_wx(\"建行新品\"",
       "E253",
       "E255",
-      "E256（2026-12-16）"
+      "E256（2026-12-16）",
+      "E331",
+      "def remote_seen_keys",
+      "E331 远端基线复核",
+      "old = old | remote"
     ],
     "daily/fetch_step_status.py": [
       "E251",

@@ -1979,3 +1979,14 @@
   - `daily/notify.py`：新增 `_note_shot_error()` 留痕；缺图/上传失败不再谎标「收益长图已推送」，改标「长图缺失，已回退文字推送」。
 - **验证**：新增 `E330Tests` 7 条（复现 12-22 现场/xhs 超 KEEP 当天图仍保留、newprod 联动只删旧图、produced 硬保护与 verify、main 双校验、workflow 可见性、台账/标记不谎报、守卫文档同步）；回归 435→442；守卫 a84→a85；三类清理离线仿真通过。
 - **勿回退**：首页长图识别必须严格按日期文件名正则，不得回到「非 newprod 即首页长图」；`xhs-*` 不得参与首页长图 KEEP 计数；本轮产物清理前后必须双校验；`SHOT_FAILED` 不得再 `|| true` 吞掉；缺图不得再标「收益长图已推送」。
+
+## E331（2026-12-22，用户反馈）：傍晚新品哨兵同一只新品连推 3 条微信
+
+- **现象**：12-22 17:40 前后用户连续收到 3 条「建行新品」通知，内容均为同一只新增新品 `R:Z7000926002784 | 稳享灵动慧利日开78号`；Server酱 pushid `77299638` / `77299967` / `77300420` 全部 `code=0`，`daily/newprod_seen.json` 的 history 只有 1 条 17:40:21 记录。
+- **根因**：傍晚时段三路调度在 2~3 分钟内先后触发同一个 `newprod-watch.yml`——① 17:35 外部小时看门狗经 `nav-ccb.yml` 末尾 `newprod_watchdog.py` 于 17:37:25 dispatch（GitHub 原生 cron 尚未落地，看门狗误判漏跑）；② GitHub 原生 cron `30 9 * * *` 延迟落地于 17:38:45（schedule）；③ 外部时钟 `CJC-NEWPROD-3` 17:40:15 dispatch。workflow `concurrency.group: newprod-watch` 却设了 `queue: max`，三者并行执行；E295 时段闸门 `newprod_slot_done.json` 与 E237 指纹基线 `newprod_seen.json` 都依赖「前一轮先写回 main」，而三轮的 `actions/checkout` 都发生在任何一轮提交之前，于是三次都读到 `done=False` 与同一旧基线 28 只、都判定新增 1 只、各推一条微信；后两轮提交时 `git pull --rebase` 在 `newprod_seen.json` / `newprod_slot_done.json` / `newproducts.json` 等 5 个文件冲突，又被 `|| true` 吞掉。E295 只解决了「同时间段先后触发」场景，未解决「三路并发同时读旧状态」。
+- **修复**：
+  - `.github/workflows/newprod-watch.yml`：`concurrency.queue` 由 `max` 改为 `single`（同组串行排队，前一轮基线先落盘，后一轮闸门读到 done=True 直接退出）；提交步骤不再 `git pull --rebase origin main || true` / `git push ... || true`，改 `git pull --rebase -X theirs origin main` 并在变基/推送失败时打 `::error::E331` 显式报错。
+  - `daily/newprod_watch.py`：新增 `remote_seen_keys()` 只读 GitHub Contents API 复核远端 `daily/newprod_seen.json`；在推送前剔除远端已推指纹，并把 `old = old | remote` 合并进基线防回退；无 token 或网络异常静默返回空集、不阻断推送。
+  - `tools/test_nav_hardening.py` 新增 `E331Tests` 4 条；守卫 `2026-12-18a85→a86`；抓取规则 `v2026-12-22.10→.11`。
+- **验证**：回归 442→446 全过；`tools/check_workflow_config.py`（`queue: single` 合法）、`tools/check_sop_sync.py`、`.githooks/pre_push_guard.py` 全过；`remote_seen_keys()` 正常/异常/无 token 三分支单测通过；模拟三路并发调用同一时段闸门与远端基线合并，后两路新增归零。
+- **勿回退**：`newprod-watch` 同组不得改回 `queue: max`（E255 只要求独立于 `nav-data` 组，未要求组内并行）；E295 时段闸门与 E237 指纹基线不得只依赖本地文件，远端复核必须留在推送之前；rebase/push 失败不得再 `|| true` 静默吞掉；`old = old | remote` 不得省略，否则会抹掉远端已推指纹造成基线回退。

@@ -46,8 +46,13 @@ concurrency:
   # E255：从 nav-data 拆出独立组——早间 daily-fetch 单次可跑 100+ 分钟且共用组会让
   # 哨兵整轮排队甚至跳过（12-16 实测 0 次运行）。新品抓取只读/只写 newproducts.json
   # 的公告字段，与净值链路不冲突，独立组后挂号准点落地、不再被净值长任务饿死。
+  # E331（勿回退）：同组必须 queue: single。傍晚时段三路外部调度（17:35 小时看门狗、
+  # GitHub 原生 cron 延迟落地、17:40 CJC-NEWPROD-3）会在 2~3 分钟内先后触发；
+  # queue: max 让三个 run 并行，E295 时段闸门和指纹基线都还没写回 main，三次都读到
+  # 旧基线并各推一条微信（12-22 17:40 实测同一只新品连发 3 条）。改 single 后同组
+  # 串行排队：前一轮基线先落盘，后一轮闸门读到 done=True 直接退出，双保险不重推。
   group: newprod-watch
-  queue: max
+  queue: single
   cancel-in-progress: false
 
 jobs:
@@ -158,7 +163,16 @@ jobs:
             fi
             git add index.html assets/dashboard.js tools/code_guard_marks.json 2>/dev/null || true
             git commit -m "data: 新品增量哨兵 $(date -u +'%Y-%m-%d %H:%M')" || true
-            git pull --rebase origin main || true
-            git push origin HEAD:main || true
+            # E331：并发改 single 后同组串行，不应再撞；万一仍撞（手动 force 并行），
+            # 不再 `|| true` 吞掉 rebase 冲突，按项目惯例 -X theirs 重放并显式报错。
+            if ! git pull --rebase -X theirs origin main; then
+              echo "::error::E331 新品哨兵提交变基冲突，本轮状态文件未落盘" >&2
+              git rebase --abort 2>/dev/null || true
+              exit 1
+            fi
+            if ! git push origin HEAD:main; then
+              echo "::error::E331 新品哨兵状态文件推送失败，本轮基线未前移" >&2
+              exit 1
+            fi
             if [ "$BUMP_FAILED" = "1" ]; then exit 1; fi
           fi
