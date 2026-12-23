@@ -49,6 +49,8 @@ ORG_COLOR = {
 # Windows 路径且 get_font 无 fallback，E332-E341 在 Windows 验证全过、CI（Ubuntu）上
 # 必然 FileNotFoundError，E207 全量自检将挂 → 次日所有抓取轮必失败。Linux 上无 emoji
 # 字体时 📕 降级为豆腐块渲染（出图不崩优先，Windows 行为不变）。
+# E344：水印书本图标已改为 Canvas.book_icon() 纯矢量绘制，不再走 emoji 字体，
+# CI 上不再出现红叉方框（此前被用户误认为「图片裂了」）；get_font 的降级仍保留保 E207。
 def _pick_font(*cands):
     for p in cands:
         if p and os.path.exists(p):
@@ -362,6 +364,7 @@ def get_font(size, bold=False, emoji=False):
 
 class Canvas:
     S = 2
+    BOOK_W_RATIO = 0.78  # E344：矢量书本宽高比
 
     def __init__(self, W, H, bg=BG):
         self.W, self.H = W, H
@@ -395,6 +398,26 @@ class Canvas:
         while size > min_size and self.tw(s, size, bold, emoji) > max_w:
             size -= 0.5
         return size
+
+    def book_icon(self, x, cy, size=22):
+        """E344：纯矢量红色书本图标，替代水印里的 📕 emoji。
+
+        跨平台零字体依赖：Windows 与 Linux/CI 像素完全一致，彻底消除 CI 上
+        emoji 字体缺失/位图降级导致的「红叉方框」（用户误认为图片裂开）。
+        视觉复刻 Segoe UI Emoji 的 📕：深色圆角书脊 + 红色封面 + 底部白色书页。
+        返回图标宽度（设计稿 1x 单位），供水印胶囊排版使用。
+        """
+        s = self.S
+        w = size * self.BOOK_W_RATIO
+        x0, y0 = round(x * s), round((cy - size / 2) * s)
+        x1, y1 = round((x + w) * s), round((cy + size / 2) * s)
+        self.d.rounded_rectangle([x0, y0, x1, y1], radius=round(2 * s),
+                                 fill=(38, 26, 26), outline=(38, 26, 26), width=max(1, round(s)))
+        pad = round(1.6 * s)
+        page_h = round(2.8 * s)
+        self.d.rectangle([x0 + pad, y0 + pad, x1 - pad, y1 - pad - page_h], fill=(224, 32, 38))
+        self.d.rectangle([x0 + pad, y1 - pad - page_h, x1 - pad, y1 - pad], fill=(255, 255, 255))
+        return w
 
     def save(self, path):
         # E341（2026-12-22，用户反馈「小红书图片放大看模糊」）：不再把 2x 画布缩回 1x，
@@ -535,14 +558,15 @@ def render(model, W, H, portrait, out_path):
     if portrait:
         wtxt = "meimeifire"
         ww = c.tw(wtxt, 22, bold=True)
-        em_w = c.tw("📕", 22, emoji=True)
+        # E344：水印书本图标改纯矢量绘制，零 emoji 字体依赖（CI 上不再出红叉方框）
+        em_w = 22 * c.BOOK_W_RATIO
         cap_w = ww + em_w + 42
         cap_h = 42
         wy = y + cap_h / 2
         cap_x0 = W / 2 - cap_w / 2
         c.rr([cap_x0, wy - cap_h / 2, cap_x0 + cap_w, wy + cap_h / 2], 18,
              fill=(250, 252, 254), outline=blend(BG, ACCENT, 0.18), width=2)
-        c.text(cap_x0 + 14, wy, "📕", 22, (214, 92, 92), anchor="lm", emoji=True)
+        c.book_icon(cap_x0 + 14, wy, 22)
         c.text(cap_x0 + 14 + em_w + 6, wy, wtxt, 22, blend(BG, ACCENT_DEEP, 0.42), bold=True, anchor="lm")
         gradient_line(c, x0 + 10, cap_x0 - 20, wy, ACCENT, 0.12, h=1)
         gradient_line(c, cap_x0 + cap_w + 20, x1 - 10, wy, ACCENT, 0.12, h=1)

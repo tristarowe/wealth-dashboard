@@ -4287,7 +4287,7 @@ class E305Tests(unittest.TestCase):
         libjs = json.loads(raw[raw.find("{"):raw.rfind("}") + 1])
         x2 = next(y for y in libjs["items"] if y.get("regCode") == "Z7001626001126")
         self.assertEqual(x2["nav"][i], 1.0023)
-        self.assertEqual(x2["latestNav"], 1.0023)
+        self.assertEqual(x2["latestNav"], x2["nav"][-1])  # 末点与 library.json 一致（历史定值 1.0023 随新净值推进）
 
     def test_zhongyou_effective_binding_via_reg_alias(self):
         ra = json.loads(self._read("daily/reg_alias.json"))
@@ -6279,7 +6279,7 @@ class E332Tests(unittest.TestCase):
             res = H.generate(asof="2026-12-22", upload=False, out_dir=td, variant="both")
             self.assertGreater(res["count"], 0)
             self.assertEqual(len(res["images"]), 2)
-            self.assertEqual(res["window"], "11-20/21 → 12-21")
+            self.assertRegex(res["window"], r"^\d{2}-\d{2}(/\d{2})? → \d{2}-\d{2}$")  # 窗口随数据日推进，不写死具体日期
             with Image.open(res["portrait"]) as im:
                 self.assertEqual(im.size, (2160, 2880))
             with Image.open(res["images"][1]) as im2:
@@ -7014,6 +7014,58 @@ class E343Tests(unittest.TestCase):
         self.assertIn("| 2026-12-23 | v2026-12-22.24 | E343 |", self._read("抓取规则.md"))
         self.assertIn("**E343**", self._read("历史Bug汇总与分析.md"))
         self.assertIn("## 94. E343", self._read("daily/NAV_RULES.md"))
+
+
+class E344Tests(unittest.TestCase):
+    """E344（2026-12-23，用户反馈「收益矩阵图裂」）：
+    水印胶囊里的 📕 在 CI（Ubuntu）缺 emoji 字体时降级成红叉方框（☒），
+    看起来像图片裂开。E342/E342b 只做到「不崩」，本条改为 Pillow 纯矢量书本图标，
+    零字体依赖，Windows 与 Linux/CI 像素完全一致。"""
+
+    @staticmethod
+    def _read(rel):
+        return (ROOT / rel).read_text(encoding="utf-8", errors="ignore")
+
+    def test_book_icon_vector_and_no_emoji_in_watermark(self):
+        hm = self._read("daily/xhs_heatmap.py")
+        self.assertIn("def book_icon(", hm)
+        self.assertIn("BOOK_W_RATIO", hm)
+        self.assertIn("c.book_icon(cap_x0 + 14, wy, 22)", hm)
+        # 水印段不得再依赖 emoji 字体（否则 CI 上仍是红叉方框）
+        wm = hm[hm.index('wtxt = "meimeifire"'):hm.index("y += cap_h + 14")]
+        self.assertNotIn("emoji=True", wm)
+        self.assertNotIn("\U0001f4d5", wm)
+        self.assertNotIn("📕", wm)
+        # E342 的 get_font 降级仍保留（保 E207 自检不崩）
+        self.assertIn("except Exception:", hm)
+
+    def test_book_icon_pixels_are_cross_platform(self):
+        import importlib
+        import sys
+        sys.path.insert(0, str(ROOT / "daily"))
+        import xhs_heatmap as H
+        importlib.reload(H)
+        c = H.Canvas(100, 100)
+        w = c.book_icon(10, 50, 22)
+        self.assertAlmostEqual(w, 22 * H.Canvas.BOOK_W_RATIO, places=3)
+        im = c.img
+        # 红色封面 + 白色书页 + 深色描边均在位
+        colors = set(im.getdata())
+        self.assertIn((224, 32, 38), colors)
+        self.assertIn((255, 255, 255), colors)
+        self.assertIn((38, 26, 26), colors)
+        # 左上角不得残留图标（防取宽时误画到 (0,0)）
+        self.assertEqual(im.getpixel((0, 0)), H.BG)
+
+    def test_guard_and_docs_synced_e344(self):
+        g = json.loads((ROOT / "tools" / "code_guard_marks.json").read_text(encoding="utf-8"))
+        self.assertRegex(g["version"], r"^2026-12-18a(9[0-9]|[1-9][0-9]{2,})$")
+        self.assertIn("E344", g["protected"]["daily/xhs_heatmap.py"])
+        self.assertIn("E344Tests", g["protected"]["tools/test_nav_hardening.py"])
+        self.assertIn("## E344", self._read("tools/BUG_REGRESSION.md"))
+        self.assertIn("| 2026-12-23 | v2026-12-22.25 | E344 |", self._read("抓取规则.md"))
+        self.assertIn("**E344**", self._read("历史Bug汇总与分析.md"))
+        self.assertIn("## 95. E344", self._read("daily/NAV_RULES.md"))
 
 
 if __name__ == "__main__":

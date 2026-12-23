@@ -2095,3 +2095,11 @@
 - **验证**：dry-run 全链 13s 跑完（预取 4.7s）；回归 479→482（E343Tests 3 条）全过；守卫 a98→a99（autofix +3 标记、test +1、两处 360 标记换 540）；`check_workflow_config` OK；三个旧测试（E214/E280/E284）断言同步 540 并保留原意图。
 - **防复发（E343Tests）**：① 预取通道与缓存键存在、find_source 缓存优先且直调入口保留；② workflow timeout 必为 540 且 360 无残留、continue-on-error 不变；③ 守卫/文档留痕同步。
 - **勿回退**：① E203 预取通道不得删除；② find_source 直调入口必须保留；③ timeout 不得低于 540；④ 并发必须走 E294 线程本地 Session；⑤ `NAV_GAP_AUTOFIX_FAILED` 如要参与推送门禁必须先显式设计，不得静默接入。
+
+## E344（2026-12-23，用户反馈「收益矩阵图裂」）：水印 📕 改纯矢量书本图标，根治 CI 上红叉方框
+
+- **需求/现象**：用户发来截图反馈收益矩阵图「裂了」。抓包今早 CI 推送的 `https://cdn.jsdelivr.net/gh/tristarowe/wealth-dashboard@main/snapshots/xhs-heatmap-20261223-01.png`（2160×2880，HTTP 200）目视核验：整张图完整，唯独水印胶囊「meimeifire」左侧的 📕 被画成**红叉方框（☒）**，视觉上就是裂图图标。
+- **根因**：`daily/xhs_heatmap.py` 水印段用 `c.text(..., "📕", emoji=True)` 依赖 `FONT_EMOJI = C:/Windows/Fonts/seguiemj.ttf`。本地 Windows 有该字体，画出来是正常红色书本；CI（Ubuntu）无 Windows emoji 字体，E342 做了字体平台自适应、E342b 对 `NotoColorEmoji.ttf` 位图字体加载失败降级 `FONT_BOLD`，**只做到「不崩」，📕 被降级成缺字红叉方框**——Windows 全绿、线上必裂，属于跨环境字体依赖导致的质量回归。
+- **实现**：`Canvas` 新增 `BOOK_W_RATIO = 0.78` 与 `book_icon(x, cy, size)`，用 Pillow 矢量绘制红色书本（深色圆角书脊 + 红色封面 `(224,32,38)` + 底部白色书页），返回图标宽度供水印胶囊排版；水印段 `em_w = 22 * c.BOOK_W_RATIO` + `c.book_icon(cap_x0 + 14, wy, 22)`，彻底删除该处的 `emoji=True` 与 `"📕"`。`get_font(emoji=True)` 的 E342 降级逻辑保留（保 E207 自检与 E342Tests 不回退）。模块头注释与 E342 注释补 E344 说明。
+- **验证**：新增 `E344Tests` 3 条（源码水印段无 emoji 字体依赖、book_icon 像素含红封面/白页/深描边且左上角无残留、守卫文档同步）；本地生成 12.23 两版 2x 图，目视核验水印红书与 Windows 📕 视觉一致、排版无偏移；回归 482→485；守卫 a99→a100。
+- **勿回退**：水印书本图标必须为 `Canvas.book_icon()` 纯矢量绘制，不得改回 `emoji=True` / 📕 字符（CI 上必重现红叉方框）；`book_icon` 不得在取宽时于 (0,0) 误画；E342/E342b 的 `get_font` 字体自适应与降级保留不得删（保 E207）；`daily/xhs_note.py` HTML 水印在 Chromium 下渲染正常，本条不改其守卫字符串。
