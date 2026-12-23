@@ -2111,3 +2111,11 @@
 - **实现**：`daily/nav_holdings_t1.py` `NETVALUE_IMPLIED_HARD = 10.5 → None`；`implied_jump_limit()` 仅 `cash_nav` 在册现金类返回 `CASH_IMPLIED_TOL=5.0`，其余净值型返回 `None`；`implied_jump_ok()` 在 `limit is None` 时返回 `(True, implied)`。`daily/nav_gap_autofix.py:validate_hit()` 与 `nlc164_fallback()`、交银官网单点兜底均复用同一入口，口径同步；±5% 量级、日期推进、募集期 1.0 占位、现金类 1.0 占位校验全部保留。
 - **验证**：新增 `E345Tests` 3 条（4 只今日真实大额结转全放行且现金类 ±5 仍拦、±5% 量级/日期/占位护栏未松、守卫与文档同步）；同步 E250/E282 旧断言中「+11.78 仍须拦」为 E345 放行；回归 485→488；守卫 a100→a101。E197/E250/E282 的净值型万收阈值拦截口径正式作废（历史记录保留不删）。
 - **勿回退**：① 净值型不得恢复 `NETVALUE_IMPLIED_HARD` 数值阈值，真实现金类在册产品仍须保留 ±5；② ±5% 量级、唯一 ECD 源、历史重叠一致、日期推进与募集期占位校验不得放宽，它们才是真实有效性与防串份额的守门人。
+
+## E346（2026-12-24）：E207 三条测试写死绝对日期致「日期腐烂」，跨天后必然失败
+
+- **现象**：12-24 03:43 daily-fetch 轮 E207 自检 FAIL，失败单测 `test_e2e_first_404_then_success`（False is not true）与 `test_freshness_yesterday_not_warn`（'WARN' unexpectedly found）；update job 后续抓取/推送步骤全部 skipped，当日早轮主链路中断。
+- **根因**：测试用例写死「编写当天附近」的绝对日期，跨天后逻辑前提失效——① `test_freshness_yesterday_not_warn` 把 fetchedAt 写死为编写当天（12-22）的"昨天"12-21，真实 `check_freshness()` 按 `datetime.now()` 比对，12-24 起 `(lw-12-21).days=3>2` 误触 A1 WARN；② `test_e2e_first_404_then_success` 写死募集 12-23/成立 12-24，跨到成立当天后 `est<=today` 走 established 桶不进 items，断言 False（窗口 mock `add_workdays→"2026-12-29"` 同理过期）；③ `test_freshness_stale_3days_still_warn` 写死 12-19，属同类未爆雷。与 12-22 E322 修的 baichun 快照滚动同属「测试依赖绝对时间/滚动数据」病根：新增测试围着编写当天的日期写死，即埋下一次腐烂。这也解释了「CI 连续几天出问题」的表象——E342 字体（平台差异）、E343 超时（负载差异）、E346 日期（时间推移）各自独立，非同一未修完的 bug。
+- **实现**：三条测试全部改相对动态日期——freshness 两测以 `cb.last_workday(北京时间今天)` 为锚（"昨天"=lw-1 恒差 1 天不触 A1，"停 3 天"=lw-3 恒差 3 天必 WARN）；e2e 测试募集/成立日改 `今天+1/+2`（成立日恒在未来，恒进 items），窗口 mock 改 `今天+7` 动态值。生产代码（fetch_newproducts.py / cloud_bugcheck.py）零改动。
+- **验证**：本地全量回归 488→491（新增 E346Tests 3 条：三个方法体禁绝绝对日期字面量 + 修复后三条定向重跑全绿 + 守卫文档同步）；守卫 a101→a102。
+- **勿回退**：① 日期敏感测试不得再写死绝对日期字面量（用 last_workday/今天推算）；② freshness "昨天"场景必须恒差 1 天、"停 3 天"场景必须恒差 3 天，防跨天/跨周末腐烂；③ e2e 场景成立日必须恒在未来（est>today），否则产品被归 established 桶断言必挂；④ 新增 E207 用例时先自问「这条测试明天/下周一跑还绿吗」。

@@ -4521,10 +4521,18 @@ class E307Tests(unittest.TestCase):
         self.assertIn("import time", src)
 
     def test_e2e_first_404_then_success(self):
-        """首轮 process_url+兜底都404 → 同轮重试救回 → 入库、pending清空。"""
+        """首轮 process_url+兜底都404 → 同轮重试救回 → 入库、pending清空。
+        E346（2026-12-24）：原写死募集/成立日为编写当天附近的绝对日期，跨到成立
+        当天后 est<=today 被归入 established 桶（不再进 items）→ 断言 False。
+        改为相对今天动态取日（成立日恒在未来），窗口 add_workdays 也动态计算。"""
         sys.path.insert(0, str(ROOT / "daily"))
         import fetch_newproducts as f
         from unittest import mock
+        from datetime import datetime as _dt, timedelta as _td
+        today = _dt.now().strftime("%Y-%m-%d")
+        start_d = (_dt.now() + _td(days=1)).strftime("%Y-%m-%d")
+        est_d = (_dt.now() + _td(days=2)).strftime("%Y-%m-%d")
+        window_d = (_dt.now() + _td(days=7)).strftime("%Y-%m-%d")
         td = tempfile.mkdtemp()
         old = (f.RETRY_PENDING, f.CACHE, f.RAW_OUT, f.JS_OUT)
         f.RETRY_PENDING = os.path.join(td, "np_retry_pending.json")
@@ -4541,7 +4549,7 @@ class E307Tests(unittest.TestCase):
             if calls["n"] == 1:
                 raise RuntimeError("GET 失败 %s : HTTP Error 404: Not Found" % url)
             return [{"公告ID": "20261221_1797833319", "产品名称": "建信理财嘉鑫100天",
-                     "募集起始日期": "2026-12-23", "成立日": "2026-12-24",
+                     "募集起始日期": start_d, "成立日": est_d,
                      "产品管理人": "建信理财有限责任公司", "风险等级_R级": "R2",
                      "产品运作模式": "开放式", "投资及收益币种": "人民币",
                      "产品销售机构_简称": "建设银行"}]
@@ -4549,14 +4557,14 @@ class E307Tests(unittest.TestCase):
         def fake_own(url, nid):
             if calls["n"] == 1:
                 raise RuntimeError("详情页未找到 PDF 附件")
-            return "建信理财嘉鑫100天 募集起始日 2026-12-23"
+            return "建信理财嘉鑫100天 募集起始日 %s" % start_d
 
         patches = [
             mock.patch.object(f, "crawl_notices", return_value=[N]),
             mock.patch.object(f, "load_existing_by_title", return_value={}),
             mock.patch.object(f, "process_url", side_effect=fake_pu),
             mock.patch.object(f, "own_detail_text", side_effect=fake_own),
-            mock.patch.object(f, "extract_dates", return_value=("2026-12-23", "2026-12-23", "2026-12-24")),
+            mock.patch.object(f, "extract_dates", return_value=(start_d, start_d, est_d)),
             mock.patch.object(f, "enable_date_of", return_value=""),
             mock.patch.object(f, "extract_manager", return_value="建信理财有限责任公司"),
             mock.patch.object(f, "extract_product_name", return_value="建信理财嘉鑫100天"),
@@ -4568,7 +4576,7 @@ class E307Tests(unittest.TestCase):
             mock.patch.object(f, "product_mode_of", return_value="开放式"),
             mock.patch.object(f, "sale_channel_fallback", return_value="建设银行"),
             mock.patch.object(f, "clean_channels", side_effect=lambda s: s),
-            mock.patch.object(f, "add_workdays", return_value="2026-12-29"),
+            mock.patch.object(f, "add_workdays", return_value=window_d),
             mock.patch.object(f.time, "sleep"),
             mock.patch.object(sys, "argv", ["fetch_newproducts.py"]),
         ]
@@ -5412,14 +5420,18 @@ class E322Tests(unittest.TestCase):
         self.assertIn("(lw - fetch_d).days > 2", src)
 
     def test_freshness_yesterday_not_warn(self):
-        """防复发②行为侧：fetchedAt=昨晚、今天工作日抓取未跑，不得报 A1 WARN。"""
+        """防复发②行为侧：fetchedAt=最近工作日前1天、今天工作日抓取未跑，不得报 A1 WARN。
+        E346（2026-12-24）：原写死编写当天的"昨天"绝对日期，跨天后落后天数逐日增大、
+        超 2 天误触 A1 → E207 自检 FAIL。改为相对最近工作日动态取日期，任何运行日都不腐烂。"""
         import sys
         sys.path.insert(0, str(ROOT / "daily"))
         import cloud_bugcheck as cb
+        lw = cb.last_workday(cb.datetime.now(cb.BJ_TZ).date())
+        y = (lw - cb.timedelta(days=1)).strftime("%Y-%m-%d")
         orig = cb.parse_data_ts
         try:
-            # 今天周二，fetchedAt 停昨晚（差1天）——正常场景
-            cb.parse_data_ts = lambda: ("2026-12-21", "2026-12-21 22:06", "2026-12-21", "2026-12-21 22:06", "2026-12-20")
+            # fetchedAt/asOf 停最近工作日前1天（隔夜差1天）——正常场景
+            cb.parse_data_ts = lambda: (y, y + " 22:06", y, y + " 22:06", y)
             cb.results.clear()
             cb.check_freshness()
             statuses = [s for _, s, _ in cb.results]
@@ -5429,13 +5441,16 @@ class E322Tests(unittest.TestCase):
             cb.parse_data_ts = orig
 
     def test_freshness_stale_3days_still_warn(self):
-        """防复发②行为侧：真 A1（时间戳停3天）仍须 WARN，修复不得掩盖真故障。"""
+        """防复发②行为侧：真 A1（时间戳停最近工作日前3天）仍须 WARN，修复不得掩盖真故障。
+        E346：原写死编写当天的绝对日期，跨天后差距变化；改为 lw-3 动态取日，恒差3天。"""
         import sys
         sys.path.insert(0, str(ROOT / "daily"))
         import cloud_bugcheck as cb
+        lw = cb.last_workday(cb.datetime.now(cb.BJ_TZ).date())
+        d3 = (lw - cb.timedelta(days=3)).strftime("%Y-%m-%d")
         orig = cb.parse_data_ts
         try:
-            cb.parse_data_ts = lambda: ("2026-12-19", "2026-12-19 22:06", "2026-12-19", "2026-12-19 22:06", "2026-12-18")
+            cb.parse_data_ts = lambda: (d3, d3 + " 22:06", d3, d3 + " 22:06", d3)
             cb.results.clear()
             cb.check_freshness()
             statuses = [s for _, s, _ in cb.results]
@@ -7125,6 +7140,58 @@ class E345Tests(unittest.TestCase):
         self.assertIn("| 2026-12-23 | v2026-12-23.1 | E345 |", self._read("抓取规则.md"))
         self.assertIn("**E345**", self._read("历史Bug汇总与分析.md"))
         self.assertIn("## 96. E345", self._read("daily/NAV_RULES.md"))
+
+
+class E346Tests(unittest.TestCase):
+    """E346（2026-12-24）：E207 三条测试写死绝对日期致「日期腐烂」——编写当天全绿、
+    跨 1~3 天后必然失败（12-24 凌晨 CI 实挂 2 条）。与 12-22 E322 修的 baichun 快照
+    滚动同属「测试依赖绝对时间/滚动数据」病根。修复=日期改相对 last_workday/今天
+    动态计算，生产代码零改动；本类防复发：① 三个方法体不得再含绝对日期字面量；
+    ② 修复后的三条测试定向重跑仍全绿；③ 守卫与文档同步。"""
+
+    def _read(self, rel):
+        return (ROOT / rel).read_text(encoding="utf-8")
+
+    def _body(self, cls_name, method):
+        src = self._read("tools/test_nav_hardening.py")
+        start = src.index("def %s(" % method)
+        end = src.index("\n    def ", start + 10)
+        return src[start:end]
+
+    def test_date_sensitive_bodies_have_no_absolute_dates(self):
+        """防复发①源码侧：三条日期敏感测试方法体不得再含绝对日期字面量。"""
+        bads = ("2026-12-19", "2026-12-21", "2026-12-23", "2026-12-28", "2026-12-29")
+        for method in ("test_e2e_first_404_then_success",
+                       "test_freshness_yesterday_not_warn",
+                       "test_freshness_stale_3days_still_warn"):
+            body = self._body("E346Tests", method)
+            for b in bads:
+                self.assertNotIn(b, body, "%s 方法体仍写死绝对日期 %s" % (method, b))
+        # 相对取日必须存在：freshness 用 last_workday 推日期，e2e 用 today 推日期
+        body_y = self._body("E346Tests", "test_freshness_yesterday_not_warn")
+        self.assertIn("cb.last_workday", body_y)
+        body_e = self._body("E346Tests", "test_e2e_first_404_then_success")
+        self.assertIn("_dt.now()", body_e)
+
+    def test_fixed_tests_replay_green(self):
+        """防复发②行为侧：修复后的三条测试定向重跑仍全绿（今天跑绿≠明天绿，重跑只验当下）。"""
+        suite = unittest.TestSuite()
+        suite.addTest(E307Tests("test_e2e_first_404_then_success"))
+        suite.addTest(E322Tests("test_freshness_yesterday_not_warn"))
+        suite.addTest(E322Tests("test_freshness_stale_3days_still_warn"))
+        res = unittest.TextTestRunner(verbosity=0).run(suite)
+        self.assertEqual(res.testsRun, 3)
+        self.assertFalse(res.failures, "重跑出现失败：%s" % res.failures)
+        self.assertFalse(res.errors, "重跑出现异常：%s" % res.errors)
+
+    def test_guard_and_docs_synced_e346(self):
+        g = json.loads((ROOT / "tools" / "code_guard_marks.json").read_text(encoding="utf-8"))
+        self.assertIn("E346Tests", g["protected"]["tools/test_nav_hardening.py"])
+        self.assertRegex(g["version"], r"^2026-12-18a(9[5-9]|1[0-9][0-9])$")
+        self.assertIn("## E346", self._read("tools/BUG_REGRESSION.md"))
+        self.assertIn("| 2026-12-24 | v2026-12-24.1 | E346 |", self._read("抓取规则.md"))
+        self.assertIn("**E346**", self._read("历史Bug汇总与分析.md"))
+        self.assertIn("### E207 测试日期腐烂修复（E346", self._read("README.md"))
 
 
 if __name__ == "__main__":
