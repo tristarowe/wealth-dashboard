@@ -3,14 +3,14 @@
   "healthy": true,
   "page_size": 30,
   "pages": 269,
-  "rows": 6330,
-  "records": 7496,
+  "rows": 6378,
+  "records": 7520,
   "attempts": [
     {
       "size": 30,
       "pages": 269,
-      "records": 7496,
-      "rows": 6330,
+      "records": 7520,
+      "rows": 6378,
       "reason": "",
       "skipped_pages": 0,
       "skip_ratio": 0.0,
@@ -20,5 +20,5 @@
   "reason": "",
   "skipped_pages": 0,
   "note": "",
-  "checkedAt": "2026-12-23 08:16:11"
+  "checkedAt": "2026-12-23 08:38:35"
 }

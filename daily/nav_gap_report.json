@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-23 08:02",
+  "generatedAt": "2026-12-23 08:25",
   "today": "2026-12-23",
   "target": "2026-12-22",
   "lagThreshold": "2026-12-21",
@@ -318,13 +318,19 @@
           "src": "建行NLC164单价",
           "date": "",
           "nav": null,
-          "reject": "NLC164兜底取到更新点但未采纳：单日万份异常+11.00"
+          "reject": "NLC164兜底未取到更新点：单日万份异常+11.00"
         },
         {
           "src": "交银理财官网(交银官网:5811226735｜一致 0/0)",
           "date": "2026-12-22",
           "nav": 1.005,
           "reject": "单日万份收益异常+11.00（超±10.5，需人工核验）"
+        },
+        {
+          "src": "建行官网ECD(JY581122673500000)",
+          "date": "",
+          "nav": null,
+          "reject": "唯一ECD已绑定但NLC165主源无此产品（疑似下架/编码变更），本轮无法核实源端，勿当源端无更新；请核对建行APP历史净值"
         }
       ],
       "suggestBindEcd": "JY581122673500000",
@@ -368,30 +374,6 @@
       "unverified": false
     },
     {
-      "id": "LZ7000726001314",
-      "short": "嘉鑫（稳利）固收类最低持有30天产品第52期",
-      "regCode": "Z7000726001314",
-      "latestDate": "2026-12-21",
-      "reason": "源端疑似更新但无法安全锁定为同产品（防串份额）",
-      "candidates": [
-        {
-          "src": "建行官网ECD精确查询(JXJXZD30D00529052)",
-          "date": "2026-12-22",
-          "nav": 1.011199,
-          "reject": "单日万份收益异常+40.58（超±10.5，需人工核验）"
-        },
-        {
-          "src": "建行NLC164单价",
-          "date": "",
-          "nav": null,
-          "reject": "NLC164兜底取到更新点但未采纳：单日万份异常+40.58"
-        }
-      ],
-      "suggestBindEcd": "",
-      "action": "核对官方历史净值逐点一致后，在 ecd_registry.json 绑定唯一ECD并人工补入",
-      "unverified": false
-    },
-    {
       "id": "LZ7000726001309",
       "short": "嘉鑫（稳利）固收类最低持有7天产品第66期",
       "regCode": "Z7000726001309",
@@ -408,7 +390,13 @@
           "src": "建行NLC164单价",
           "date": "",
           "nav": null,
-          "reject": "NLC164兜底取到更新点但未采纳：单日万份异常+35.12"
+          "reject": "NLC164兜底未取到更新点：单日万份异常+35.12"
+        },
+        {
+          "src": "建行官网ECD(JXJXZDCY7D0529066)",
+          "date": "",
+          "nav": null,
+          "reject": "唯一ECD已绑定但NLC165主源无此产品（疑似下架/编码变更），本轮无法核实源端，勿当源端无更新；请核对建行APP历史净值"
         }
       ],
       "suggestBindEcd": "",
@@ -450,69 +438,15 @@
       "suggestBindEcd": "PY250126015400000",
       "action": "核对官方历史净值逐点一致后，在 ecd_registry.json 绑定唯一ECD并人工补入",
       "unverified": false
-    },
-    {
-      "id": "LZ7000726001292",
-      "short": "嘉鑫（稳利）7天第65期",
-      "regCode": "Z7000726001292",
-      "latestDate": "2026-12-21",
-      "reason": "源端疑似更新但无法安全锁定为同产品（防串份额）",
-      "candidates": [
-        {
-          "src": "建行官网ECD精确查询(JXJXZDCY7D0529065)",
-          "date": "2026-12-22",
-          "nav": 1.014018,
-          "reject": "单日万份收益异常+22.46（超±10.5，需人工核验）"
-        },
-        {
-          "src": "建行NLC164单价",
-          "date": "",
-          "nav": null,
-          "reject": "NLC164兜底取到更新点但未采纳：单日万份异常+22.46"
-        }
-      ],
-      "suggestBindEcd": "",
-      "action": "核对官方历史净值逐点一致后，在 ecd_registry.json 绑定唯一ECD并人工补入",
-      "unverified": false
-    },
-    {
-      "id": "LZ7000926001674",
-      "short": "稳享固收精选日日开12号",
-      "regCode": "Z7000926001674",
-      "latestDate": "2026-12-21",
-      "reason": "源端疑似更新但无法安全锁定为同产品（防串份额）",
-      "candidates": [
-        {
-          "src": "建行官网ECD精确查询(JY581122657900000)",
-          "date": "2026-12-22",
-          "nav": 1.0118,
-          "reject": "单日万份收益异常+11.00（超±10.5，需人工核验）"
-        },
-        {
-          "src": "建行NLC164单价",
-          "date": "",
-          "nav": null,
-          "reject": "NLC164兜底取到更新点但未采纳：单日万份异常+11.00"
-        },
-        {
-          "src": "交银理财官网(交银官网:5811226579｜登记编码锁定销售代码5811226579(单点))",
-          "date": "2026-12-22",
-          "nav": 1.0118,
-          "reject": "单日万份收益异常+11.00（超±10.5，需人工核验）"
-        }
-      ],
-      "suggestBindEcd": "JY581122657900000",
-      "action": "核对官方历史净值逐点一致后，在 ecd_registry.json 绑定唯一ECD并人工补入",
-      "unverified": false
     }
   ],
   "manualVerified": [],
   "baselineNew": [],
   "summary": {
-    "lagCandidates": 49,
+    "lagCandidates": 46,
     "autoFixed": 0,
     "sourceLag": 42,
-    "needsReview": 7,
+    "needsReview": 4,
     "manualVerified": 0,
     "baselineNew": 0,
     "cwPending": 0,
