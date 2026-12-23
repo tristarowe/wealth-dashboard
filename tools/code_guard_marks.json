@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-18a100",
+  "version": "2026-12-18a101",
   "protected": {
     "index.html": [
       "mv-under",
@@ -1233,7 +1233,10 @@
       "for d, nav in hist:",
       "E306",
       "query_nlc165_by_ecd",
-      "NLC165_ECD_LOOKUP_CACHE"
+      "NLC165_ECD_LOOKUP_CACHE",
+      "E345",
+      "NETVALUE_IMPLIED_HARD = None",
+      "if limit is None:"
     ],
     "daily/sources/ccb.py": [
       "E294",
@@ -2238,7 +2241,8 @@
       "## E333",
       "E334",
       "E335",
-      "E336"
+      "E336",
+      "## E345"
     ],
     "daily/heal_data.py": [
       "CI 数据自愈：清除数据文件中的 git 冲突标记",
@@ -2537,7 +2541,8 @@
       "def baseline_new_items",
       "E343",
       "prefetch_nlc164_fallbacks(",
-      "state[\"nlc164_prefetch\"]"
+      "state[\"nlc164_prefetch\"]",
+      "E345"
     ],
     "daily/NAV_RULES.md": [
       "# 净值抓取与更新规则（唯一权威源）",
@@ -2603,7 +2608,8 @@
       "## 84. E333",
       "## 85. E334",
       "## 86. E335",
-      "## 87. E336"
+      "## 87. E336",
+      "## 96. E345"
     ],
     "daily/nav_selfheal.py": [
       "E207",
@@ -2743,7 +2749,8 @@
       "E341Tests",
       "E342Tests",
       "E343Tests",
-      "E344Tests"
+      "E344Tests",
+      "E345Tests"
     ],
     "daily/manual_nav_overrides.json": [
       "E210 官方截图人工核实净值覆盖表",

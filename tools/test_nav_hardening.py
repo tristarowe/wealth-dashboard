@@ -105,11 +105,16 @@ class MatchingTests(unittest.TestCase):
         self.assertIn("ECD", src)
 
     def test_autofix_rejects_abnormal_jump(self):
+        # E345：E197 +11.78 万份为真实一次性收益结转，净值型不再按万收阈值拦
         x = {"inception": "2026-01-01"}
         ok, why = ng.validate_hit(x, "2026-12-08", 1.000330,
                                   "2026-12-10", 1.001508, "建行官网ECD")
-        self.assertFalse(ok, "E197 异常跳升必须进 NEEDS_REVIEW，不得自动补")
-        self.assertIn("异常", why)
+        self.assertTrue(ok, "E345：真实净值型 +11.78 万份不再拦进 NEEDS_REVIEW：%s" % why)
+        # 量级异常仍须拦
+        ok2, why2 = ng.validate_hit(x, "2026-12-08", 1.000330,
+                                    "2026-12-10", 1.100000, "建行官网ECD")
+        self.assertFalse(ok2, "±5% 量级异常仍须拦")
+        self.assertIn("量级异常", why2)
 
 
 class CashAndDataTests(unittest.TestCase):
@@ -1431,7 +1436,7 @@ class E236NoticeEcdTests(unittest.TestCase):
         self.assertIn("queryJylcProductInfo.do", src)
 
     def test_E250_guard_split_by_product_type(self):
-        """E250：净值型正常波动放行、现金型/低净值异常结转仍拦、专享份额锁定。"""
+        """E250/E345：净值型正常波动与大额结转均放行、现金类在册仍 ±5、专享份额锁定。"""
         # 建信嘉鑫数字人民币专享30天：1.066306→1.065733 = -5.73 万份，净值型须放行
         jx = {"regCode": "Z7000722001276"}
         ok, imp = nh.implied_jump_ok(jx, 1.066306, 1.065733)
@@ -1441,18 +1446,18 @@ class E236NoticeEcdTests(unittest.TestCase):
         jy = {"regCode": "Z7000926001674"}
         ok, imp = nh.implied_jump_ok(jy, 1.0091, 1.0099)
         self.assertTrue(ok, "交银12专享份额 +8.00 万份须放行（官方销售代码即ECD）")
-        # E197 稳富14天7号：1.000330→1.001508 = +11.78，超过净值型 ±10.5 仍须拦
+        # E197 稳富14天7号：1.000330→1.001508 = +11.78，E345 起净值型不设万收阈值
         ok, imp = nh.implied_jump_ok({"inception": "2026-01-01"}, 1.000330, 1.001508)
-        self.assertFalse(ok, "E197 异常结转 +11.78（>10.5）仍须拦进 NEEDS_REVIEW")
-        # validate_hit 同源：低净值 +11.78 拦、净值型 +8 放行
+        self.assertTrue(ok, "E345：真实有效净值型 +11.78 不再按万收阈值拦")
+        # validate_hit 同源：净值型 +8 与 +11.78 均放行
         okg, why = ng.validate_hit(jy, "2026-12-14", 1.0091, "2026-12-15", 1.0099, "交银理财官网")
         self.assertTrue(okg, "validate_hit 对净值型 +8 须放行：%s" % why)
         okl, whyl = ng.validate_hit({"inception": "2026-01-01"}, "2026-12-08", 1.000330,
                                     "2026-12-10", 1.001508, "建行官网ECD")
-        self.assertFalse(okl, "validate_hit 对低净值 +11.78 须拦：%s" % whyl)
-        # 现金类 registry 产品：±5 不变；非在册低净值净值型 E282 起统一 ±10.5
+        self.assertTrue(okl, "E345：validate_hit 对净值型 +11.78 须放行：%s" % whyl)
+        # 现金类 registry 产品：±5 不变；净值型 E345 起 None（不设限）
         self.assertEqual(nh.implied_jump_limit(None, {"regCode": "Z7001026001175"}), 5.0)
-        self.assertEqual(nh.implied_jump_limit(1.0000001), 10.5)
+        self.assertIsNone(nh.implied_jump_limit(1.0000001))
 
     def test_E250_adapter_whitelist_and_share_lock(self):
         """查漏级联白名单含浦银/交银；登记编码精确锁销售代码优先于 MIN_HITS。"""
@@ -2584,17 +2589,17 @@ class E282PerfNavAdviceTests(unittest.TestCase):
         return (ROOT / rel).read_text(encoding="utf-8")
 
     def test_low_nav_netvalue_not_cash_tolerance(self):
-        """中银稳富低净值产品按净值型 ±10.5 放行；现金类在册仍 ±5。"""
+        """中银稳富低净值产品按净值型不设万收阈值放行；现金类在册仍 ±5。"""
         boc7 = {"regCode": "Z7001026002195"}
         ok, imp = nh.implied_jump_ok(boc7, 1.001124, 1.001738)
         self.assertTrue(ok, "中银稳富7天9号 +6.14 应放行，不得再按现金类 ±5 拒收")
         ok2, imp2 = nh.implied_jump_ok({"regCode": "Z7001026001505"}, 1.004655, 1.005193)
         self.assertTrue(ok2, "中银稳富14天25号 +5.38 应放行")
-        self.assertEqual(nh.implied_jump_limit(1.001124, boc7), 10.5)
+        self.assertIsNone(nh.implied_jump_limit(1.001124, boc7))
         self.assertEqual(nh.implied_jump_limit(1.001124, {"regCode": "Z7001026001175"}), 5.0)
-        # E197 异常跳升 +11.78 超过 10.5 仍须拦
+        # E345：真实有效净值型 +11.78 不再按万收阈值拦
         ok3, _ = nh.implied_jump_ok({"inception": "2026-01-01"}, 1.000330, 1.001508)
-        self.assertFalse(ok3, "超过 ±10.5 的异常跳升仍须拦")
+        self.assertTrue(ok3, "E345：净值型大额结转不再按万收阈值拦")
 
     def test_backend_writes_disclosure_lag_field(self):
         """SOURCE_LAG（非 cwPending）写入 disclosureLag，补到 T-1 自动清除；跳过未查完项。"""
@@ -7066,6 +7071,60 @@ class E344Tests(unittest.TestCase):
         self.assertIn("| 2026-12-23 | v2026-12-22.25 | E344 |", self._read("抓取规则.md"))
         self.assertIn("**E344**", self._read("历史Bug汇总与分析.md"))
         self.assertIn("## 95. E344", self._read("daily/NAV_RULES.md"))
+
+
+class E345Tests(unittest.TestCase):
+    """E345（2026-12-23，用户定案）：真实有效净值型取消单日万份阈值，仅现金类保留 ±5。"""
+
+    def _read(self, rel):
+        return (ROOT / rel).read_text(encoding="utf-8")
+
+    def test_netvalue_no_implied_limit(self):
+        """今日 4 只被拦的真实净值型大额结转全部放行；现金类 ±5 仍生效。"""
+        self.assertIsNone(nh.NETVALUE_IMPLIED_HARD)
+        cases = [
+            ("Z7000926001942", 1.0039, 1.0050, 11.00),     # 稳享灵动慧利日开140号(7天持有期)
+            ("Z7006926001463", 1.0114, 1.0135, 21.00),     # 天添鑫187号
+            ("Z7000726001309", 1.007124, 1.010636, 35.12), # 嘉鑫稳利7天66期
+            ("Z7006926001762", 1.0037, 1.0075, 38.00),     # 天添鑫中短债196号
+        ]
+        for reg, before, after, want in cases:
+            prod = {"regCode": reg}
+            ok, imp = nh.implied_jump_ok(prod, before, after)
+            self.assertTrue(ok, "%s 真实净值型大额结转不得再按万收拦截" % reg)
+            self.assertAlmostEqual(imp, want, places=1)
+            ok2, why = ng.validate_hit(prod, "2026-12-21", before, "2026-12-22", after, "建行官网ECD精确查询")
+            self.assertTrue(ok2, "%s validate_hit 应放行：%s" % (reg, why))
+        # 现金类在册仍受 ±5 万份护栏保护
+        cash = {"regCode": "Z7001026001175"}
+        self.assertEqual(nh.implied_jump_limit(1.0, cash), 5.0)
+        ok_cash, imp_cash = nh.implied_jump_ok(cash, 1.0, 1.0008)
+        self.assertFalse(ok_cash, "现金管理类 +8 万份仍须拦")
+        self.assertAlmostEqual(imp_cash, 8.0, places=1)
+
+    def test_quantity_and_placeholder_guards_unchanged(self):
+        """取消万收阈值后，±5% 量级、募集期占位、日期推进等真实有效性校验仍在。"""
+        prod = {"regCode": "Z7000926001942"}
+        ok, why = ng.validate_hit(prod, "2026-12-21", 1.0039, "2026-12-22", 1.10, "建行官网ECD")
+        self.assertFalse(ok, "±5% 量级异常仍须拦")
+        self.assertIn("量级异常", why)
+        ok2, why2 = ng.validate_hit(prod, "2026-12-21", 1.0039, "2026-12-21", 1.0050, "建行官网ECD")
+        self.assertFalse(ok2, "日期未推进仍须拦")
+        self.assertIn("无更新点", why2)
+        ok3, why3 = ng.validate_hit({"inception": "2026-12-25"}, "2026-12-22", 1.0,
+                                    "2026-12-23", 1.0, "建行官网ECD")
+        self.assertFalse(ok3, "成立日之前的 1.0 占位仍须拦")
+        self.assertIn("募集期", why3)
+
+    def test_guard_and_docs_synced_e345(self):
+        g = json.loads((ROOT / "tools" / "code_guard_marks.json").read_text(encoding="utf-8"))
+        self.assertIn("E345", g["protected"]["daily/nav_holdings_t1.py"])
+        self.assertIn("E345", g["protected"]["daily/nav_gap_autofix.py"])
+        self.assertIn("E345Tests", g["protected"]["tools/test_nav_hardening.py"])
+        self.assertIn("## E345", self._read("tools/BUG_REGRESSION.md"))
+        self.assertIn("| 2026-12-23 | v2026-12-23.1 | E345 |", self._read("抓取规则.md"))
+        self.assertIn("**E345**", self._read("历史Bug汇总与分析.md"))
+        self.assertIn("## 96. E345", self._read("daily/NAV_RULES.md"))
 
 
 if __name__ == "__main__":

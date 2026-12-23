@@ -646,19 +646,22 @@ def load_ecd_excluded():
         return set()
 
 
-# E250/E282：单日万份护栏按产品口径分层。
+# E250/E282/E345：单日万份护栏按产品口径分层。
 #   - 现金管理类（cash_nav 在册，单位净值恒 1.0）：日收益天然 1~2 万份，沿用 ±5；
-#   - 其余净值型产品（含低净值/新成立产品）：单日万份收益受收益结转日/首日计息影响，
-#     +5~+8 属正常，统一 ±10.5；仍由上游 ±5% 量级 + 历史重叠防串份额。
+#   - 其余净值型产品（含低净值/新成立产品）：E345 起不设单日万份阈值（None），
+#     只要来源真实有效、通过上游 ±5% 量级 + 唯一源/历史重叠校验即采信；收益集中
+#     结转（如 7 天持有期一次结转 +11~+38 万份）属真实净值，不得再按万收误杀。
 # E282（2026-12-17）：旧版把「单位净值 ≤ 1.005」误当现金类用 ±5，导致中银稳富
 # 7天9号/7天7号/14天25号（净值 1.001~1.005，推算单日万份 +6.14/+6.11/+5.38）
 # 被拒收停在 T-2。低净值 ≠ 现金类，现金类只认 cash_nav 注册表。
+# E345（2026-12-23，用户定案）：真实有效净值型不再用万收阈值拦；防串份额由唯一
+# ECD 源、±5% 量级、历史重叠一致承担，E197/E250 的 ±5/±10.5 万收阈值对净值型作废。
 CASH_IMPLIED_TOL = 5.0
-NETVALUE_IMPLIED_HARD = 10.5
+NETVALUE_IMPLIED_HARD = None
 
 
 def implied_jump_limit(curnav, product=None):
-    """E250/E282：按产品口径返回单日万份允许阈值（仅 cash_nav 在册现金类 ±5，其余净值型 ±10.5）。"""
+    """E345：按产品口径返回单日万份允许阈值（仅 cash_nav 在册现金类 ±5，净值型 None=不设限）。"""
     reg = str((product or {}).get("regCode") or "")
     if reg and reg in load_cash_nav_registry():
         return CASH_IMPLIED_TOL
@@ -666,14 +669,16 @@ def implied_jump_limit(curnav, product=None):
 
 
 def implied_jump_ok(product, curnav, nav, tol=CASH_IMPLIED_TOL):
-    """E250/E282：单日万份收益护栏分流，返回 (是否通过, 隐含万份)。
+    """E345：单日万份收益护栏分流，返回 (是否通过, 隐含万份)。
 
-    现金类（cash_nav 在册）沿用 ±5；其余净值型统一放宽到 ±10.5。
+    现金类（cash_nav 在册）沿用 ±5；其余净值型不设万收阈值，恒放行（由量级/唯一源防串）。
     """
     if not curnav or nav is None:
         return True, 0.0
     implied = (float(nav) - float(curnav)) * 10000
     limit = implied_jump_limit(curnav, product)
+    if limit is None:
+        return True, implied
     return (-limit <= implied <= limit), implied
 
 
@@ -775,8 +780,8 @@ def nlc164_fallback(product, reg, bindings=None, start=None, end=None, ecd=None)
         return None, "募集期1.0占位"
     if curnav and (nav < curnav * 0.95 or nav > curnav * 1.05):
         return None, "量级异常%.4f vs %.4f" % (nav, curnav)
-    # E250/E282：单日万份 ±5 只对 cash_nav 在册现金类生效；净值型（含低净值新产品，
-    # 如中银稳富 7 天/14 天 +6.14/+6.11/+5.38 万份）统一放宽到 ±10.5。
+    # E345：单日万份 ±5 只对 cash_nav 在册现金类生效；净值型（含收益集中结转 +11~+38 万份）
+    # 不设万收阈值，真实有效即采信，由上方 ±5% 量级与唯一 ECD 防串。
     ok, implied = implied_jump_ok(product, curnav, nav)
     if not ok:
         return None, "单日万份异常%+.2f" % implied
@@ -2091,8 +2096,8 @@ def main():
             # 必须过隐含万份收益 ±5 校验，防 fundcode 映射错配串份额。
             if hit is None and reg in BOCOM_FUNDCODES:
                 bp = bocom_idx.get(BOCOM_FUNDCODES[reg])
-                # E250：交银12号专享份额(5811226579)官方销售代码即ECD（截图证实），
-                # +8.00 万份属净值型正常波动，沿用现金口径 ±5 会误杀；改按产品口径分流。
+                # E250/E345：交银12号专享份额(5811226579)官方销售代码即ECD（截图证实），
+                # 净值型不再按万收阈值拦截，现金类在册仍走 ±5；登记编码精确锁销售代码防串。
                 if bp:
                     jump_ok, _ = implied_jump_ok(x, curnav, bp[1])
                     if jump_ok:

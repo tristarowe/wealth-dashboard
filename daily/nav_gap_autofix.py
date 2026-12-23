@@ -185,11 +185,11 @@ def write_baseline_new_report(new_items, report, path=None):
 def validate_hit(x, cur, curnav, date, nav, src):
     """通过返回 (True, '')；不通过返回 (False, 原因)。
 
-    E203 比主抓取脚本 --all 更保守：autofix 是「抓取后二次补漏」，宁可把异常跳升
-    送人工复核，也不让大额结转/疑似串份额通过 ECD 路径自动写入（E197 定案）。
-    --all 对 ECD/精确名命中只做 ±5% 量级、不做单日万份±5（E192 为放行跨日累积）；
-    这里额外保留单日万份±5 护栏——跨日累积的真实产品 --all 已补过，autofix 不重复遇
-    到；真正会走到这里的异常跳升（稳富14天7号 +11.78 万份）必须拦进 NEEDS_REVIEW。
+    E345（2026-12-23，用户定案）：真实有效的净值型产品不再设单日万份阈值；
+    防串份额由上方的日期推进、募集期/现金占位、±5% 量级与唯一 ECD 源承担。
+    仅 cash_nav 在册现金管理类沿用 ±5 万收护栏（日收益天然 1~2 万份）。
+    E197/E250 的万收阈值拦截口径对净值型作废，历史真实大额结转（+11~+38 万份）
+    不得再被误判异常而停在 T-2。
     """
     if not date or date <= cur:
         return False, "无更新点"
@@ -201,10 +201,8 @@ def validate_hit(x, cur, curnav, date, nav, src):
         return False, "现金类1.0占位"
     if curnav and (nav < curnav * 0.95 or nav > curnav * 1.05):
         return False, "净值量级异常%.4f vs %.4f" % (nav, curnav)
-    # E250：单日隐含万份收益护栏按产品口径分流（与 nlc164_fallback 同源）。
-    # 现金型/低净值产品沿用 ±5；已积累净值的净值型放宽到 ±10.5——0.05%~0.1%
-    # 日波动属债券理财正常，按现金标定会系统性误杀。E197 异常结转（+11.78）
-    # 仍是低净值产品，继续拦进 NEEDS_REVIEW；串份额由 ±5% 量级 + 历史重叠拦。
+    # E345：单日隐含万份收益护栏仅对 cash_nav 在册现金类生效（±5）；
+    # 净值型不设限，真实有效即采信。串份额仍由 ±5% 量级 + 唯一 ECD + 历史重叠拦。
     if curnav:
         ok, implied = nh.implied_jump_ok(x, curnav, nav)
         if not ok:
