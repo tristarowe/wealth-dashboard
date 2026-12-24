@@ -3041,7 +3041,7 @@ class E288Tests(unittest.TestCase):
         import json
         reg = json.loads(self._read("daily/ecd_registry.json"))
         b = reg["bindings"]
-        self.assertEqual(len(b), 176)
+        self.assertGreaterEqual(len(b), 176)  # E347/E348 新增绑定后只增不减
         want = {
             "Z7000926001562": ("JY581122665900000", "0Y88"),
             "Z7000926002487": ("JY581122690200000", "0Y88"),
@@ -7266,7 +7266,7 @@ class E347ExclusiveSuffixTests(unittest.TestCase):
 
     def test_guard_and_docs_synced_e346(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a103")
+        self.assertEqual(g["version"], "2026-12-18a104")
         self.assertIn("E347", g["protected"]["assets/dashboard.js"])
         self.assertIn("E347ExclusiveSuffixTests", g["protected"]["tools/test_nav_hardening.py"])
         self.assertIn("## E347", self._read("tools/BUG_REGRESSION.md"))
@@ -7279,6 +7279,104 @@ class E347ExclusiveSuffixTests(unittest.TestCase):
         import nav_holdings_t1 as nh
         self.assertIn("房贷专享", nh.CHANNEL_SUFFIX)
         self.assertFalse(nh.is_private_share_ecd("XX999999X00000000", "安盈象日开208号(房贷专享)"))
+
+
+class E348Tests(unittest.TestCase):
+    """E348（2026-12-24）：专享后缀覆盖新品预告网页+微信推送图片，专享份额按实际持有 ECD 入库。"""
+
+    def _read(self, rel):
+        return (ROOT / rel).read_text(encoding="utf-8")
+
+    def test_xhs_load_products_carries_exclusive_tag(self):
+        import xhs_note as xn
+        payload = json.loads(self._read("daily/newproducts.json"))
+        by_short = {it["short"].split("（")[0]: it for it in payload["items"]}
+        products = xn.load_products(payload.get("asOf") or "")
+        self.assertTrue(products, "新品出图样本为空")
+        for p in products:
+            self.assertIn("exclusiveTag", p, "load_products 必须透传 exclusiveTag 唯一源")
+            src = by_short.get(p["short"].split("（")[0])
+            if src:
+                self.assertEqual(p["exclusiveTag"], src.get("exclusiveTag") or "",
+                                 "出图层 exclusiveTag 与唯一源不一致：%s" % p["short"])
+        tagged = [p for p in products if p.get("exclusiveTag")]
+        self.assertTrue(tagged, "当前窗口新品须存在带专享标签的样本")
+        for p in tagged:
+            self.assertIn("（%s）" % p["exclusiveTag"], xn.short_label(p),
+                          "小红书图/文案缺少专享后缀：%s" % p["short"])
+
+    def test_web_and_xhs_newprod_names_match(self):
+        import subprocess as _sp
+        import xhs_note as xn
+        payload = json.loads(self._read("daily/newproducts.json"))
+        tagged = [it for it in payload["items"] if it.get("exclusiveTag")]
+        self.assertTrue(tagged)
+        js = self._read("assets/dashboard.js")
+        np_js = self._read("assets/newproducts.js")
+        script = (
+            "const fs=require('fs');\n"
+            "const js=fs.readFileSync(process.argv[1],'utf8');\n"
+            "function grab(name){const i=js.indexOf('function '+name+'(');"
+            "let d=0,s=js.indexOf('{',i),j=s;"
+            "for(;j<js.length;j++){if(js[j]==='{')d++;else if(js[j]==='}'){d--;if(d===0)break;}}"
+            "return js.slice(i,j+1);}\n"
+            "eval('var _dispNameMemo=Object.create(null);\\n'+"
+            "[grab('orgShort'),grab('prodDispName'),grab('npShortName')].join('\\n'));\n"
+            "const np=eval('('+fs.readFileSync(process.argv[2],'utf8')"
+            ".replace(/^window\\.NEW_PRODUCTS\\s*=\\s*/,'').replace(/;\\s*$/,'')+')');\n"
+            "for(const p of np.items){if(p.exclusiveTag) console.log(JSON.stringify("
+            "[p.regCode,npShortName(p)]));}\n"
+        )
+        r = _sp.run(["node", "-e", script, str(ROOT / "assets/dashboard.js"),
+                     str(ROOT / "assets/newproducts.js")],
+                    capture_output=True, text=True, timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        web = dict(json.loads(line) for line in r.stdout.strip().splitlines() if line)
+        for it in tagged:
+            self.assertIn(it["regCode"], web)
+            self.assertTrue(web[it["regCode"]].endswith("（%s）" % it["exclusiveTag"]))
+            self.assertEqual(web[it["regCode"]],
+                             xn.short_label(dict(it, noticeTitle=it.get("noticeTitle") or "")),
+                             "新品预告网页与小红书图展示名不一致：%s" % it["regCode"])
+
+    def test_guangda_110_q_share_binding(self):
+        reg = json.loads(self._read("daily/ecd_registry.json"))["bindings"]
+        b = reg.get("Z7001426003232") or {}
+        self.assertEqual(b.get("ecd"), "GDEW10370Q0000000", "光大110号代工优享须绑 Q 份额")
+        self.assertEqual(b.get("mkt"), "0EW")
+        self.assertEqual(b.get("sale"), "005")
+        self.assertIn("代工优享", b.get("share", ""))
+        self.assertNotIn(b.get("ecd"), ("GDEW10370D0000000", "GDEW10370I0000000"))
+        import exclusive_tag as et
+        self.assertEqual(et.load_overrides().get("Z7001426003232"), "代工优享")
+        np_ = json.loads(self._read("daily/newproducts.json"))
+        it = next(x for x in np_["items"] if x["regCode"] == "Z7001426003232")
+        self.assertEqual(it.get("exclusiveTag"), "代工优享")
+        self.assertTrue(it["short"].endswith("（代工优享）"))
+        js = self._read("assets/newproducts.js")
+        self.assertIn('"short": "阳光金增利稳健乐享天天购110号（代工优享）"', js)
+
+    def test_d_share_default_forbidden_and_evidence_documented(self):
+        # 光大现有绑定默认 D，但专享持仓必须显式绑 Q；45号 D vs Q 实证写进规则
+        reg = json.loads(self._read("daily/ecd_registry.json"))["bindings"]
+        self.assertEqual(reg.get("Z7001426003205", {}).get("ecd"), "GDEW10369D0000000")
+        for rel, marks in [
+            ("抓取规则.md", ("E348", "GDEW10370Q0000000", "38 个重叠日", "v2026-12-24.3")),
+            ("tools/BUG_REGRESSION.md", ("## E348", "GDEW5913D00000000", "GDEW5913Q00000000")),
+            ("daily/NAV_RULES.md", ("## 99. E348", "GDEW10370Q0000000")),
+            ("历史Bug汇总与分析.md", ("**E348**", "v2026-12-24.3")),
+            ("README.md", ("E348", "GDEW10370Q0000000")),
+        ]:
+            txt = self._read(rel)
+            for m in marks:
+                self.assertIn(m, txt, "%s 缺 E348 证据/口径：%s" % (rel, m))
+
+    def test_guard_and_docs_synced_e348(self):
+        g = json.loads(self._read("tools/code_guard_marks.json"))
+        self.assertEqual(g["version"], "2026-12-18a104")
+        self.assertIn("E348Tests", g["protected"]["tools/test_nav_hardening.py"])
+        self.assertIn("E348", self._read("抓取规则.md"))
+        self.assertIn("| 2026-12-24 | v2026-12-24.3 | E348 |", self._read("抓取规则.md"))
 
 
 if __name__ == "__main__":

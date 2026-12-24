@@ -213,6 +213,8 @@ def load_products(today):
         out.append({
             "name": p.get("name") or "",
             "short": p.get("short") or p.get("name") or "",
+            # E348：专享后缀唯一源必须透传到出图/文案层，不能只靠 short 括号正则兜底
+            "exclusiveTag": p.get("exclusiveTag") or "",
             "noticeTitle": p.get("noticeTitle") or "",  # E276：持有期解析需读公告标题（如「每日开放」=日开）
             "issuer": p.get("issuer") or "",
             "raiseStart": p.get("raiseStart") or "",

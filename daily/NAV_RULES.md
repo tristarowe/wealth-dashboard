@@ -968,3 +968,10 @@ ecd_registry.json 唯一源注册表  >  reg_alias.json 别名  >  ccb_map.json 
 - **链路**：`fetch_newproducts.py`（含 E284 复用补算）、`promote_newproducts.py`、`backfill_library.py` 接入同一唯一源；展示层 `assets/dashboard.js:prodDispName()` 与 `daily/xhs_note.py:prod_name()` 先取标签、剥括号清洗与持有期回填后再追回末尾，两处逐字一致。
 - **验证**：全库 293 只排查出 17 只库内专享 + 2 只新品，逐字段 diff 仅 `short`/`exclusiveTag`；`E347ExclusiveSuffixTests` 5 条；回归 491→497；守卫 a102→a103。
 - **勿回退**：① 后缀仅作展示标签，不参与净值身份核（`CHANNEL_SUFFIX` 保留剥离）、不改变 E292 私行判定；② 展示层两处同步，不得只改一处；③ 人工确认表仅登记有官方 APP 证据的产品；④ 回填基于远端最新数据（E215b）。
+
+## 99. E348 专享后缀覆盖面与专享份额入库 ECD（2026-12-24，用户规则）
+
+- **覆盖面**：专享后缀必须同时出现在**新品预告网页**（`renderNewProds()` → `npShortName()` → `prodDispName()`）与**微信推送图片/文案**（`xhs_note.py` 小红书新品图、早间长图截图、`compose_note()`），两处逐字一致。`xhs_note.load_products()` 必须透传 `exclusiveTag`，不得只靠 `short` 括号正则兜底。
+- **入库代码口径**：`regCode`（登记编码）仍是产品唯一身份；净值抓取唯一源 `daily/ecd_registry.json` `bindings[regCode].ecd` 必须绑用户**实际持有份额的 ECD**，禁止沿用机构默认 D/代销份额。官网公告未写但建行 APP 或 NLC165 源端名明确标注的专享产品，登记 `tools/exclusive_tags_override.json` 并同步 `short` 后缀。
+- **实盘证据**：光大 45 号 D（`GDEW5913D00000000`）vs Q 代工专享（`GDEW5913Q00000000`）38 个重叠日 38 天净值均不同（Q 高 0.0008~0.0011）；110 号（`Z7001426003232`）NLC165 有 D/I/Q 三份额，已按用户持仓绑 Q（`GDEW10370Q0000000`，mkt=0EW、sale=005），当前 1.000000 为募集期占位，成立后按 Q 份额真实序列推进。
+- **勿回退**：① 不得丢 `load_products()` 的 `exclusiveTag`；② 不得把光大等机构默认 D 份额绑到代工优享持仓上；③ 不得为专享份额另造新 `regCode`。
