@@ -7268,7 +7268,7 @@ class E347ExclusiveSuffixTests(unittest.TestCase):
 
     def test_guard_and_docs_synced_e346(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a109")
+        self.assertEqual(g["version"], "2026-12-18a110")
         self.assertIn("E347", g["protected"]["assets/dashboard.js"])
         self.assertIn("E347ExclusiveSuffixTests", g["protected"]["tools/test_nav_hardening.py"])
         self.assertIn("## E347", self._read("tools/BUG_REGRESSION.md"))
@@ -7375,7 +7375,7 @@ class E348Tests(unittest.TestCase):
 
     def test_guard_and_docs_synced_e348(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a109")
+        self.assertEqual(g["version"], "2026-12-18a110")
         self.assertIn("E348Tests", g["protected"]["tools/test_nav_hardening.py"])
         self.assertIn("E348", self._read("抓取规则.md"))
         self.assertIn("| 2026-12-24 | v2026-12-24.3 | E348 |", self._read("抓取规则.md"))
@@ -7452,7 +7452,7 @@ class E349LanesSuffixTests(unittest.TestCase):
 
     def test_guard_and_docs_synced_e349(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a109")
+        self.assertEqual(g["version"], "2026-12-18a110")
         self.assertIn("E349LanesSuffixTests", g["protected"]["tools/test_nav_hardening.py"])
         self.assertIn("NESTED_LISTS", self._read("tools/apply_exclusive_suffix.py"))
         self.assertIn("**E349**", self._read("抓取规则.md"))
@@ -7461,7 +7461,7 @@ class E349LanesSuffixTests(unittest.TestCase):
         self.assertIn("## E349", self._read("tools/BUG_REGRESSION.md"))
         self.assertIn("## 100. E349", self._read("daily/NAV_RULES.md"))
         self.assertIn("E349", self._read("README.md"))
-        self.assertIn("20261224j", self._read("index.html"))
+        assert_asset_stamp_synced(self)
 
 
 class E350Tests(unittest.TestCase):
@@ -7538,7 +7538,7 @@ class E350Tests(unittest.TestCase):
 
     def test_guard_and_docs_synced_e350(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a109")
+        self.assertEqual(g["version"], "2026-12-18a110")
         self.assertIn("E350Tests", g["protected"]["tools/test_nav_hardening.py"])
         self.assertIn("**E350**", self._read("抓取规则.md"))
         self.assertIn("| 2026-12-24 | v2026-12-24.5 | E350 |", self._read("抓取规则.md"))
@@ -7546,7 +7546,7 @@ class E350Tests(unittest.TestCase):
         self.assertIn("## E350", self._read("tools/BUG_REGRESSION.md"))
         self.assertIn("## 101. E350", self._read("daily/NAV_RULES.md"))
         self.assertIn("E350", self._read("README.md"))
-        self.assertIn("20261224j", self._read("index.html"))
+        assert_asset_stamp_synced(self)
 
 
 class E351Tests(unittest.TestCase):
@@ -7628,7 +7628,7 @@ class E351Tests(unittest.TestCase):
 
     def test_guard_and_docs_synced_e351(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a109")
+        self.assertEqual(g["version"], "2026-12-18a110")
         self.assertIn("E351Tests", g["protected"]["tools/test_nav_hardening.py"])
         self.assertIn("test_41_e_share_binding_and_divergence",
                       g["protected"]["tools/test_nav_hardening.py"])
@@ -7638,7 +7638,7 @@ class E351Tests(unittest.TestCase):
         self.assertIn("## E351", self._read("tools/BUG_REGRESSION.md"))
         self.assertIn("## 102. E351", self._read("daily/NAV_RULES.md"))
         self.assertIn("E351", self._read("README.md"))
-        self.assertIn("20261224j", self._read("index.html"))
+        assert_asset_stamp_synced(self)
 
 
 class E352Tests(unittest.TestCase):
@@ -7684,7 +7684,7 @@ class E352Tests(unittest.TestCase):
 
     def test_guard_and_docs_synced_e352(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a109")
+        self.assertEqual(g["version"], "2026-12-18a110")
         self.assertIn("E352Tests", g["protected"]["tools/test_nav_hardening.py"])
         self.assertIn("test_e207_precheck_decoupled_from_fetch",
                       g["protected"]["tools/test_nav_hardening.py"])
@@ -7693,7 +7693,7 @@ class E352Tests(unittest.TestCase):
         self.assertIn("E352", self._read("历史Bug汇总与分析.md"))
         self.assertIn("## E352", self._read("tools/BUG_REGRESSION.md"))
         self.assertIn("E352", self._read("README.md"))
-        self.assertIn("20261224j", self._read("index.html"))
+        assert_asset_stamp_synced(self)
 
 
 class E353Tests(unittest.TestCase):
@@ -7731,7 +7731,7 @@ class E353Tests(unittest.TestCase):
 
     def test_guard_and_docs_synced_e353(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a109")
+        self.assertEqual(g["version"], "2026-12-18a110")
         self.assertIn("E353Tests", g["protected"]["tools/test_nav_hardening.py"])
         self.assertIn("E353 夜间静默", g["protected"][".github/workflows/nav-ccb.yml"])
         self.assertIn("E353 延迟落地放弃", g["protected"][".github/workflows/daily-fetch.yml"])
@@ -7740,7 +7740,24 @@ class E353Tests(unittest.TestCase):
         self.assertIn("E353", self._read("历史Bug汇总与分析.md"))
         self.assertIn("## E353", self._read("tools/BUG_REGRESSION.md"))
         self.assertIn("E353", self._read("README.md"))
-        self.assertIn("20261224j", self._read("index.html"))
+        assert_asset_stamp_synced(self)
+
+
+def assert_asset_stamp_synced(tc):
+    """E354：缓存戳同步校验，只验合法性与双文件一致，不写死具体戳值。
+
+    根因：E349–E353 五条测试曾写死当时的戳「20261224j」，而 CI 的
+    bump_asset_stamp.py 每次数据变动都会把戳递增（20261224j→k→…），
+    导致正常 bump 后回归集体红灯（与 E322→E346 写死日期同类腐烂）。
+    真实不变量是「assets/dashboard.js 的 __NP_LAYOUT_VERSION 合法
+    且 index.html 引用的 ?v= 与之完全一致」，动态读取即可既守住同步又免腐烂。
+    """
+    js = (ROOT / "assets" / "dashboard.js").read_text(encoding="utf-8")
+    m = re.search(r"__NP_LAYOUT_VERSION\s*=\s*'([0-9]{8}[a-z])'", js)
+    tc.assertIsNotNone(m, "assets/dashboard.js 缺少合法缓存戳")
+    stamp = m.group(1)
+    tc.assertIn("?v=" + stamp, (ROOT / "index.html").read_text(encoding="utf-8"),
+                "index.html 未同步缓存戳 %s" % stamp)
 
 
 if __name__ == "__main__":

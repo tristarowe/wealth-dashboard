@@ -2181,3 +2181,11 @@
 - **实现**：① `daily/ecd_registry.json` 登记原缺 ECD 的 2 只中邮产品 `Z7001926001092→2601NC023A0000000`、`Z7001926001090→2601NB045A0000000`（理财网份额码推导，NLC164 0PWM/005 实盘 16 点逐位零差）；`daily/nav_sites.py` 从 `SITES` 摘除 `("中邮理财", psbc_cands)`，保留 `psbc_index`/`psbc_cands` 备查，15/15 中邮产品全部走建行 6 位原始净值源。② `nav-ccb.yml`/`nav-rotate.yml` 的 E284 守卫扩展「E353 夜间静默 00:00–08:00」，末尾 `if: always()` 看门狗不受影响；`daily-fetch.yml` gate 对 `schedule` 且北京 <07:00 延迟落地放弃（手动 dispatch 不受限）；`newprod-watch.yml` gate 对 `schedule` 且北京 <08:00 落地放弃。③ 新增 `E353Tests` 3 条。
 - **验证**：15/15 中邮产品 ECD 覆盖核验通过；2 只新登记 ECD NLC164 16 点与库内逐位零差；凌晨 17 轮日志逐轮核对结论；`py -3 tools/test_nav_hardening.py` 519→522 全过；`pre_push_guard.py`、`check_workflow_config.py`、`check_data.py`、`node --check`、YAML 解析全通过。
 - **勿回退**：① 中邮官网在瑞数 412 与老接口 404 未解除前不得重新挂入 `SITES`，不得为「命中 0」放宽名称匹配或改回名称搜索；② 夜间静默只跳过数据步骤与提交，不得连带摘掉 `if: always()` 看门狗与 06:00 `bugcheck-cloud` 排查邮件；③ 手动 dispatch 不受夜间静默限制，保留紧急补跑能力。
+
+## E354（2026-12-24，SOP 同步与明天早轮自检中暴露）：E349–E353 五条回归测试写死缓存戳，CI 正常 bump 即集体红灯
+
+- **需求/现象**：用户要求「自动更新流程 SOP 并推送给我查阅，自测自检明天早轮抓取任务是否正常执行」。在自检 `.githooks/pre_push_guard.py` 时发现 E207 回归 522 条中 5 条失败（`test_guard_and_docs_synced_e349`～`e353`），而直连终端跑同一脚本却全过；失败信息为 `AssertionError: '20261224j' not found in index.html`。
+- **根因**：① 五条测试的 `self.assertIn("20261224j", self._read("index.html"))` 写死了当时的具体缓存戳；CI 的 `bump_asset_stamp.py` 在数据变动时把戳递增到 `20261224k`（`index.html` 与 `assets/dashboard.js` 两处同步更新），测试便集体误报红灯——与 E322→E346「写死绝对日期致日期腐烂」同类根因。② 为何直连终端全过：自检前本地工作区尚未同步远端 CI 的 `20261224k` 文件，对齐远端后复现。③ 影响面：E352 已把全量回归从 `daily-fetch.yml` 前置硬门禁改为 `continue-on-error: true` 告警，故不阻断抓取，但本地推送前守卫 `.githooks/pre_push_guard.py` 会误拦。
+- **实现**：`tools/test_nav_hardening.py` 新增模块级 `assert_asset_stamp_synced(tc)`，动态从 `assets/dashboard.js` 正则读取 `__NP_LAYOUT_VERSION`（`8位日期+小写字母`），断言 `index.html` 中 `?v=<戳>` 与之完全一致；五处写死断言统一改调该函数。守卫戳 `2026-12-18a109`→`a110`。
+- **验证**：回归 522/522 全过（终端与 `capture_output=True` 管道两种模式一致）；`.githooks/pre_push_guard.py` 退出 0；`tools/check_sop_sync.py` / `tools/check_workflow_config.py` / `tools/check_data.py` / `node --check` 全通过；模拟未来戳 `20261224z` 仍同步通过（证明不再腐烂）。
+- **勿回退**：不得在回归测试里写死具体缓存戳或绝对日期；必须动态读取源码现值并校验双文件一致性（E281/E296c/E346/E354 同源教训）。
