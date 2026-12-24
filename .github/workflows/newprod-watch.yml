@@ -70,6 +70,12 @@ jobs:
             echo "E295 手动 init/dry_run/force，绕过时段闸门"
             echo "skip=false" >> "$GITHUB_OUTPUT"
             echo "slot_key=" >> "$GITHUB_OUTPUT"
+          elif [ "${{ github.event_name }}" = "schedule" ] && python3 -c "from datetime import datetime,timezone,timedelta; import sys; sys.exit(0 if datetime.now(timezone(timedelta(hours=8))).hour < 8 else 1)"; then
+            # E353：E237 哨兵三时段为北京 11:00/14:30/17:30；GitHub cron 延迟至凌晨落地
+            # （12-24 00:47 实测新增 0、无推送无提交），夜间不推不写基线，直接放弃空转。
+            echo "E353 夜间延迟落地放弃：北京时间 $(TZ=Asia/Shanghai date +%H:%M)，哨兵三时段在白天，凌晨落地无意义"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "slot_key=" >> "$GITHUB_OUTPUT"
           else
             python3 daily/newprod_watchdog.py --slot-check
           fi

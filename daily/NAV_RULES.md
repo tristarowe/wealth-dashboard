@@ -992,3 +992,14 @@ ecd_registry.json 唯一源注册表  >  reg_alias.json 别名  >  ccb_map.json 
 
 - **41号份额绑定**：`Z7001626000965`（招银招睿丰和日开41号）按用户实际持仓绑 E 份额 `ZY133096E00000000`（0ZY1/005，源端全称「…（代工优享）」），不得回退 E222 的 A 份额 `ZY133096A00000000`（「…（新客专享）」）。A/E 17 点中 12-16、12-23 分叉（12-23 E=1.0006/A=1.0005）；已订正库内两点并补「（代工优享）」后缀与 `exclusiveTag`。与 E224/E305 一致，招银代工优享按实际持有 E 份额逐只绑定，不批量默认 E。
 - **「1分钱」差异排查顺序（勿跳步）**：① 查注册表唯一 ECD 与 NLC164 6 位原始净值 `Exp_YldRto`，与库内逐点比对（中邮47号 `2601AO047A0000000` 12 点末两位全 `00`，与库内 11 点及理财网逐点一致）；② 查 `per10k` 是否为整数元/万份（中邮47号是，排除 E71 式万收取整误差）；③ 再查持仓份额小数位——看板保存/展示 2 位小数（0.01 份，净值≈1.00 时即≈0.01 元），建行 APP 后台按未取整份额算收益。禁止凭金额差倒推改绑 ECD、改净值或私改全库份额口径。
+
+## 103. E352 E207 门禁解耦、官网地址核实与单机构熔断（2026-12-24，用户诉求）
+
+- **E207 分级**：`daily-fetch.yml` 前置 `check_data.py --quiet` 为硬门禁；全量 `tools/test_nav_hardening.py` 为 `continue-on-error: true` 告警（落 `daily/e207_precheck.json`），不再一票否决整轮抓取；抓完后 `nav_selfheal.py --repair --skip-coverage-repair` 终检仍为硬门禁（含 `check_data` fatal、画像非法、主源健康、重复 ECD），负责拦住坏数据落库。禁止回退前置硬阻断，也禁止摘终检。
+- **官网地址核实（勿回退）**：信银真实接口域名仍是 `https://wechat.citic-wealth.com`（官网展示页 `https://www.citic-wealth.com/yymk/lccs/` 的 `/wechat/product/#/productMarketWeb` 前端 `baseURL` 同此），`www.citic-wealth.com/cms.product/api/...` 返回 404，不得替换；民生现用域名 `https://www.cmbcwm.com.cn/cmbcwm/grlc/index.html`（`CMBC_REF`）与用户给的一致，403 / `IGW0021 当前排队人数过多` 属官网限流。CI 出口对信银超时由 `nav_sites.py` 的 `CONSEC_FAIL_LIMIT=3` 单机构连续失败熔断治理，连续 3 次异常即跳过该机构余下产品并打告警；未匹配/份额判定失败不算网络异常。
+- **交银/中邮「搜索命中 0」排查顺序**：① 交银 `keyWord=regCode` 恒 0，须用产品全称检索，再按 `BOCOM_FUNDCODES` 销售代码锁定；若 `cands=[]`，先查 `[交银检索异常]` 区分接口故障与真无匹配（含未成立占位 `d_setupdate > d_cdate` 且 nav=1.000000 的正确过滤）。② 中邮 `psbc_index()` 已按 `wp_registration_code` 精确匹配；若索引为空，先查 `pswm-api/product/search` 是否 404 / 首页 412（WAF），不得归因于「按名称搜索有差异」。
+
+## 104. E353 中邮官网停用与凌晨静默精减（2026-12-24，用户追问解决方案）
+
+- **中邮官网停用根因与替代**：`www.psbc-wm.com` 首页返回 412 瑞数 WAF（`$_ts` 动态挑战，与光大同类），`/pswm-api/product/search` 返回 Spring Boot 404（接口下线）。两重变化与搜索方式无关，`psbc_index()` 本就按 `wp_registration_code` 精确匹配。已将中邮从 `daily/nav_sites.py:SITES` 摘除，15/15 中邮产品全部走建行 NLC164(0PWM/005) 6 位原始净值源；原缺 ECD 的 `Z7001926001092→2601NC023A0000000`、`Z7001926001090→2601NB045A0000000` 按理财网份额码推导并 NLC164 16 点逐位零差验证后登记。下次不会再产生中邮「搜索命中 0」假告警。
+- **凌晨空转精减**：官网 T-1 净值 08:00 前后披露、看门狗窗口在 08:10 之后，故 `nav-ccb.yml`/`nav-rotate.yml` 守卫在北京 00:00–08:00 静默数据步骤（看门狗 `if: always()` 保留）；`daily-fetch.yml` gate 放弃北京 <07:00 的 `schedule` 延迟落地（手动 dispatch 保留）；`newprod-watch.yml` gate 放弃北京 <08:00 的 `schedule` 延迟落地（E237 三时段在白天）。06:00 `bugcheck-cloud` 排查邮件保留。

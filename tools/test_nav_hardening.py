@@ -7268,7 +7268,7 @@ class E347ExclusiveSuffixTests(unittest.TestCase):
 
     def test_guard_and_docs_synced_e346(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a107")
+        self.assertEqual(g["version"], "2026-12-18a109")
         self.assertIn("E347", g["protected"]["assets/dashboard.js"])
         self.assertIn("E347ExclusiveSuffixTests", g["protected"]["tools/test_nav_hardening.py"])
         self.assertIn("## E347", self._read("tools/BUG_REGRESSION.md"))
@@ -7375,7 +7375,7 @@ class E348Tests(unittest.TestCase):
 
     def test_guard_and_docs_synced_e348(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a107")
+        self.assertEqual(g["version"], "2026-12-18a109")
         self.assertIn("E348Tests", g["protected"]["tools/test_nav_hardening.py"])
         self.assertIn("E348", self._read("抓取规则.md"))
         self.assertIn("| 2026-12-24 | v2026-12-24.3 | E348 |", self._read("抓取规则.md"))
@@ -7452,7 +7452,7 @@ class E349LanesSuffixTests(unittest.TestCase):
 
     def test_guard_and_docs_synced_e349(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a107")
+        self.assertEqual(g["version"], "2026-12-18a109")
         self.assertIn("E349LanesSuffixTests", g["protected"]["tools/test_nav_hardening.py"])
         self.assertIn("NESTED_LISTS", self._read("tools/apply_exclusive_suffix.py"))
         self.assertIn("**E349**", self._read("抓取规则.md"))
@@ -7461,7 +7461,7 @@ class E349LanesSuffixTests(unittest.TestCase):
         self.assertIn("## E349", self._read("tools/BUG_REGRESSION.md"))
         self.assertIn("## 100. E349", self._read("daily/NAV_RULES.md"))
         self.assertIn("E349", self._read("README.md"))
-        self.assertIn("20261224h", self._read("index.html"))
+        self.assertIn("20261224j", self._read("index.html"))
 
 
 class E350Tests(unittest.TestCase):
@@ -7538,7 +7538,7 @@ class E350Tests(unittest.TestCase):
 
     def test_guard_and_docs_synced_e350(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a107")
+        self.assertEqual(g["version"], "2026-12-18a109")
         self.assertIn("E350Tests", g["protected"]["tools/test_nav_hardening.py"])
         self.assertIn("**E350**", self._read("抓取规则.md"))
         self.assertIn("| 2026-12-24 | v2026-12-24.5 | E350 |", self._read("抓取规则.md"))
@@ -7546,7 +7546,7 @@ class E350Tests(unittest.TestCase):
         self.assertIn("## E350", self._read("tools/BUG_REGRESSION.md"))
         self.assertIn("## 101. E350", self._read("daily/NAV_RULES.md"))
         self.assertIn("E350", self._read("README.md"))
-        self.assertIn("20261224h", self._read("index.html"))
+        self.assertIn("20261224j", self._read("index.html"))
 
 
 class E351Tests(unittest.TestCase):
@@ -7628,7 +7628,7 @@ class E351Tests(unittest.TestCase):
 
     def test_guard_and_docs_synced_e351(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a107")
+        self.assertEqual(g["version"], "2026-12-18a109")
         self.assertIn("E351Tests", g["protected"]["tools/test_nav_hardening.py"])
         self.assertIn("test_41_e_share_binding_and_divergence",
                       g["protected"]["tools/test_nav_hardening.py"])
@@ -7638,7 +7638,109 @@ class E351Tests(unittest.TestCase):
         self.assertIn("## E351", self._read("tools/BUG_REGRESSION.md"))
         self.assertIn("## 102. E351", self._read("daily/NAV_RULES.md"))
         self.assertIn("E351", self._read("README.md"))
-        self.assertIn("20261224h", self._read("index.html"))
+        self.assertIn("20261224j", self._read("index.html"))
+
+
+class E352Tests(unittest.TestCase):
+    """E352（2026-12-24）：E207 回归单测与抓取解耦 + 官网单机构熔断与异常留痕"""
+
+    @staticmethod
+    def _read(path):
+        return (ROOT / path).read_text(encoding="utf-8")
+
+    def test_e207_precheck_decoupled_from_fetch(self):
+        yml = self._read(".github/workflows/daily-fetch.yml")
+        # 前置全量回归单测单独成步且告警不阻断
+        self.assertIn("净值链路防回归自检（E207，告警不阻断抓取）", yml)
+        self.assertIn("continue-on-error: true", yml)
+        self.assertIn("daily/e207_precheck.json", yml)
+        self.assertIn("不阻断抓取", yml)
+        # 数据口径自检仍是硬门禁（不含 continue-on-error）
+        data_step = yml.split("- name: 数据口径自检（E207）", 1)[1].split("- name:", 1)[0]
+        self.assertIn("python tools/check_data.py --quiet", data_step)
+        self.assertNotIn("continue-on-error", data_step)
+        # 抓完后的终检仍是硬门禁（防坏数据落库）
+        heal_step = yml.split("- name: 净值链路终检与自修复（E207）", 1)[1].split("- name:", 1)[0]
+        self.assertIn("python daily/nav_selfheal.py --repair --skip-coverage-repair", heal_step)
+        self.assertNotIn("continue-on-error", heal_step)
+        # 旧的「单测与 check_data 同一步硬阻断」不得回退
+        self.assertNotIn("          python tools/test_nav_hardening.py\n          python tools/check_data.py --quiet",
+                         yml)
+
+    def test_website_circuit_breaker_and_bocom_error_visible(self):
+        src = self._read("daily/nav_sites.py")
+        self.assertIn("CONSEC_FAIL_LIMIT = 3", src)
+        self.assertIn("fails_by_org[org] = 0", src)
+        self.assertIn("tripped.add(org)", src)
+        self.assertIn("[E352 熔断机构]", src)
+        self.assertIn("[交银检索异常]", src)
+        self.assertIn("keyWord 填登记编码(regCode)恒返回 0", src)
+        # 用户核实过的两个官网地址与实盘结论均须留档
+        rules = self._read("daily/NAV_RULES.md")
+        self.assertIn("## 103. E352", rules)
+        self.assertIn("https://www.citic-wealth.com/yymk/lccs/", rules)
+        self.assertIn("https://www.cmbcwm.com.cn/cmbcwm/grlc/index.html", rules)
+        self.assertIn("pswm-api/product/search", rules)
+
+    def test_guard_and_docs_synced_e352(self):
+        g = json.loads(self._read("tools/code_guard_marks.json"))
+        self.assertEqual(g["version"], "2026-12-18a109")
+        self.assertIn("E352Tests", g["protected"]["tools/test_nav_hardening.py"])
+        self.assertIn("test_e207_precheck_decoupled_from_fetch",
+                      g["protected"]["tools/test_nav_hardening.py"])
+        self.assertIn("**E352", self._read("抓取规则.md"))
+        self.assertIn("| 2026-12-24 | v2026-12-24.7 | E352 |", self._read("抓取规则.md"))
+        self.assertIn("E352", self._read("历史Bug汇总与分析.md"))
+        self.assertIn("## E352", self._read("tools/BUG_REGRESSION.md"))
+        self.assertIn("E352", self._read("README.md"))
+        self.assertIn("20261224j", self._read("index.html"))
+
+
+class E353Tests(unittest.TestCase):
+    """E353：中邮官网瑞数停用改走建行唯一源 + 凌晨空转任务静默精减。"""
+
+    @staticmethod
+    def _read(path):
+        return (ROOT / path).read_text(encoding="utf-8")
+
+    def test_psbc_official_retired_and_all_15_ecd_bound(self):
+        src = self._read("daily/nav_sites.py")
+        self.assertNotIn('("中邮理财", psbc_cands)', src)
+        self.assertIn("def psbc_index(", src)  # 函数保留备查，仅从 SITES 摘除
+        self.assertIn("瑞数", src)
+        reg = json.loads(self._read("daily/ecd_registry.json"))["bindings"]
+        self.assertEqual(reg["Z7001926001092"]["ecd"], "2601NC023A0000000")
+        self.assertEqual(reg["Z7001926001090"]["ecd"], "2601NB045A0000000")
+        lib = json.loads(self._read("daily/library.json"))
+        psbc = [x for x in lib["items"] if "中邮" in (x.get("orgShort") or "")]
+        self.assertEqual(len(psbc), 15)
+        missing = [x["regCode"] for x in psbc if not reg.get(x["regCode"], {}).get("ecd")]
+        self.assertEqual(missing, [], "中邮产品必须 100% 有建行 ECD")
+
+    def test_night_silence_guards_present(self):
+        for wf in ("nav-ccb.yml", "nav-rotate.yml"):
+            s = self._read(".github/workflows/" + wf)
+            self.assertIn("E353 夜间静默", s)
+            self.assertIn("night = mins < 8 * 60", s)
+            self.assertIn("if: always()", s)  # 看门狗不受静默影响
+        df = self._read(".github/workflows/daily-fetch.yml")
+        self.assertIn("E353 延迟落地放弃", df)
+        self.assertIn("bj.hour < 7", df)
+        nw = self._read(".github/workflows/newprod-watch.yml")
+        self.assertIn("E353 夜间延迟落地放弃", nw)
+
+    def test_guard_and_docs_synced_e353(self):
+        g = json.loads(self._read("tools/code_guard_marks.json"))
+        self.assertEqual(g["version"], "2026-12-18a109")
+        self.assertIn("E353Tests", g["protected"]["tools/test_nav_hardening.py"])
+        self.assertIn("E353 夜间静默", g["protected"][".github/workflows/nav-ccb.yml"])
+        self.assertIn("E353 延迟落地放弃", g["protected"][".github/workflows/daily-fetch.yml"])
+        self.assertIn("**E353", self._read("抓取规则.md"))
+        self.assertIn("| 2026-12-24 | v2026-12-24.8 | E353 |", self._read("抓取规则.md"))
+        self.assertIn("E353", self._read("历史Bug汇总与分析.md"))
+        self.assertIn("## E353", self._read("tools/BUG_REGRESSION.md"))
+        self.assertIn("E353", self._read("README.md"))
+        self.assertIn("20261224j", self._read("index.html"))
 
 
 if __name__ == "__main__":

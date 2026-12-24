@@ -42,7 +42,9 @@ jobs:
       - name: 安装依赖
         run: pip install requests pycryptodome
 
-      - name: 早间让路守卫（E284：北京 07:45–08:40 让路给早间主轮）
+      # E353：凌晨 00:00–08:00 中银/非建信官网亦无新点（01:12/06:50 实测「中银更新 0 只」），
+      # 末尾看门狗 if: always() 不受影响。
+      - name: 早间让路守卫（E284/E353：北京 00:00–08:00 夜间静默 + 07:45–08:40 让路给早间主轮）
         id: guard
         env:
           PYTHONIOENCODING: utf-8
@@ -52,9 +54,12 @@ jobs:
           from datetime import datetime, timezone, timedelta
           bj = datetime.now(timezone(timedelta(hours=8)))
           mins = bj.hour * 60 + bj.minute
-          skip = 'true' if (7 * 60 + 45) <= mins <= (8 * 60 + 40) else 'false'
+          night = mins < 8 * 60
+          morning = (7 * 60 + 45) <= mins <= (8 * 60 + 40)
+          skip = 'true' if (night or morning) else 'false'
           if skip == 'true':
-              print("E284 早间让路：北京 %s 落在 07:45–08:40，跳过本轮数据步骤（看门狗仍执行）" % bj.strftime('%H:%M'), flush=True)
+              why = 'E353 夜间静默 00:00–08:00（官网未披露 T-1，抓空）' if night else 'E284 早间让路 07:45–08:40'
+              print("%s：北京 %s，跳过本轮数据步骤（看门狗仍执行）" % (why, bj.strftime('%H:%M')), flush=True)
           with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
               f.write('skip=%s\n' % skip)
           PY

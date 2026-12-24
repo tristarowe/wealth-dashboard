@@ -70,6 +70,10 @@ TOL = 0.02          # 净值量级容差（2%），与 nav_official.NAME_TOLERAN
 PER_TOL = 0.02      # 万份收益容差（元/万份，两位小数的四舍五入噪声）
 MIN_HITS = 3        # 份额判定：重叠点里至少 3 个精确一致
 MIN_RATE = 0.8      # 份额判定：一致率下限
+# E352：单机构连续网络失败熔断。12-24 早轮信银 wechat.citic-wealth.com 超时
+# 14 只×45s≈630s（占「其他官网刷新」662s 的 95%），民生 403 7 只；同一机构
+# 连续失败说明出口被限流/接口不可达，继续逐只重试只会白耗预算并加重限流。
+CONSEC_FAIL_LIMIT = 3
 
 
 # ---------------- 通用 HTTP（含旧式 TLS 重协商兼容） ----------------
@@ -458,7 +462,8 @@ def spdb_cands(x):
 # 列表 POST /SITE/queryJylcProductInfo.do（REQ_MESSAGE 包裹），返回最新 f_netvalue /
 # f_tenthousincome / d_cdate，按产品名或基金代码检索。历史明细 queryJylcBreakDetail.do 实测
 # 返回空（接口疑似废弃），故与中邮同款走「列表单点」——仅推进最新一个净值/万收点。
-# keyWord 填登记编码效果不稳定，优先用产品全名/简称检索后按名称归一 + 基金代码双重锁定。
+# E352 实盘核实：keyWord 填登记编码(regCode)恒返回 0（接口只认产品名/销售代码），
+# 故优先用产品全名检索；唯一销售代码锁定走 nlc.BOCOM_FUNDCODES（登记编码→c_fundcode）。
 BOCOM_LIST = "https://www.bocommwm.com/SITE/queryJylcProductInfo.do"
 BOCOM_REF = "https://www.bocommwm.com/"
 BOCOM_HEADERS = {"User-Agent": UA, "Referer": BOCOM_REF,
@@ -479,19 +484,26 @@ def bocom_cands(x):
     core = str(x.get("short") or x.get("name") or "")
     # 优先用全称/简称关键字检索，再按名称归一筛同款；避免按登记编码（keyWord 不稳定）
     hits = []
+    errors = []
     for kw in (core, str(x.get("name") or "")):
         if kw:
             try:
                 hits = bocom_list(kw)
-            except Exception:
+            except Exception as exc:
+                errors.append("%s: %s" % (kw[:18], str(exc)[:80]))
                 hits = []
             if hits:
                 break
     if not hits and reg:
         try:
             hits = bocom_list(reg)
-        except Exception:
+        except Exception as exc:
+            errors.append("%s: %s" % (reg, str(exc)[:80]))
             hits = []
+    if not hits and errors:
+        # E352：原 except 静默吞异常，导致「接口失败」与「真无匹配」都打印搜索命中 0，
+        # 排查时无法区分；这里显式留痕，不再把网络故障误报成未匹配。
+        print("  [交银检索异常] %s：%s" % (core[:24], errors[0]), flush=True)
     # 名称归一：keyWord 用全称/简称检索本身已高度收敛，命中唯一时直接采用；
     # 多条时再按「简称去机构/修饰后的序号」子串筛（官网全名常插入「惠享版」等词，
     # 简称整体非连续子串，故放宽为「系列词 + 期号」双向包含）。
@@ -536,7 +548,11 @@ SITES = [
     ("信银理财", citic_cands),
     ("兴银理财", cib_cands),
     ("民生理财", cmbc_cands),
-    ("中邮理财", psbc_cands),
+    # E353：中邮官网 2026-12-24 起被瑞数动态 WAF 接管（首页/products 返回 412 + $_ts 挑战），
+    # 且老接口 /pswm-api/product/search 返回 Spring Boot 404，整表索引为空，导致 5 只产品
+    # 每轮都报「搜索命中 0」假告警。实盘核验 15/15 中邮产品在建行 NLC164(0PWM/005) 均有
+    # 6 位原始净值（比官网 4 位更准），故与光大瑞数同样口径暂停官网直连，统一走建行唯一源。
+    # psbc_index/psbc_cands 保留但不再挂入 SITES，官网恢复后可重新接入。
     ("浦银理财", spdb_cands),
     ("交银理财", bocom_cands),
 ]
@@ -686,16 +702,26 @@ def main():
     ok = adv = skipped = 0
     t1 = last_workday(datetime.now(nlc.CN))
     lagging, rejects = [], []
+    fails_by_org, tripped = {}, set()
     for i, (x, (org, fetch)) in enumerate(todo, 1):
+        if org in tripped:
+            skipped += 1
+            continue
         reg = str(x.get("regCode") or "")
         old = x.get("latestDate") or ""
         tag = "%s %s" % (org, x.get("short") or reg)
         try:
             cands, nraw = fetch(x)
         except Exception as exc:
+            fails_by_org[org] = fails_by_org.get(org, 0) + 1
             print("[%d/%d] %s 抓取失败：%s" % (i, len(todo), tag, str(exc)[:100]), flush=True)
+            if fails_by_org[org] >= CONSEC_FAIL_LIMIT:
+                tripped.add(org)
+                print("::warning::E352 熔断 %s：连续 %d 次抓取失败，跳过该机构余下产品"
+                      "（避免单机构超时/限流拖垮整轮）" % (org, CONSEC_FAIL_LIMIT), flush=True)
             skipped += 1
             continue
+        fails_by_org[org] = 0
         if not cands:
             rejects.append((tag, "官网未匹配到产品（搜索命中 %d）" % nraw))
             skipped += 1
@@ -723,6 +749,8 @@ def main():
         print("  [滞后] %-42s %s  %s" % (tag, d, s), flush=True)
     for tag, why in rejects[:15]:
         print("  [未采纳] %-40s %s" % (tag, why), flush=True)
+    if tripped:
+        print("  [E352 熔断机构] %s" % ", ".join(sorted(tripped)), flush=True)
 
     asof = max((x.get("latestDate") or "") for x in items) or ""
     if a.dry_run:

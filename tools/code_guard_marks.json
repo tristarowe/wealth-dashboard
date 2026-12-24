@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-18a107",
+  "version": "2026-12-18a109",
   "protected": {
     "index.html": [
       "mv-under",
@@ -21,7 +21,7 @@
       "data-stamp",
       "B2/Q2：横屏全表由 11px 提到 11.5px",
       "Q1：手机年表/月表",
-      "v=20261224h",
+      "v=20261224j",
       "var _npvM =",
       "location.replace(location.pathname + location.search",
       ".hold-date-clone-sel",
@@ -305,7 +305,7 @@
       "公开底稿已脱敏",
       "T.items = T.items.filter(function (t) { return !!t.applyDate; })",
       "登录后可保存你的交易与手工产品数据",
-      "auth.js?v=20261224h",
+      "auth.js?v=20261224j",
       "退出后会清除本机交易缓存",
       "label.innerHTML = CHECK",
       "btn.title = '已登录（点击退出登录）'",
@@ -314,7 +314,7 @@
       "window.__GATE_BYPASS__",
       "id=\"gate-submit\"",
       "id=\"privacy-eye\"",
-      "privacy.js?v=20261224h';",
+      "privacy.js?v=20261224j';",
       "window.PRIVACY.maskClone",
       ".hero-title-row",
       "hideEls.forEach(function (el) { if (el) el.style.visibility = ''; });",
@@ -333,7 +333,7 @@
       "multiple size=\"1\"",
       ".ts-cell span{display:block}",
       ".ts-lane{width:176px",
-      "var NP_BUILD = '20261224h';",
+      "var NP_BUILD = '20261224j';",
       "window.__NP_LAYOUT_VERSION !== NP_BUILD",
       ".ts-cell{width:176px;flex:none;padding:6px 2px",
       "2026-11-24 三行版",
@@ -370,7 +370,7 @@
       "nth-child(n+2):nth-child(-n+6){text-align:right!important}",
       "2026-11-24 角标恢复填充/胶囊白底/金额三段对齐/数据说明并入产品库",
       "更新于 2026-11-26（含份额确认日 T+1/T+2 规则）",
-      "数据说明.pdf?v=20261224h",
+      "数据说明.pdf?v=20261224j",
       "mcell{display:inline-grid;grid-template-columns:minmax(0,1fr) auto auto;width:100%",
       "doc-attach-line{border-top:1px solid var(--rule);margin-bottom:12px}",
       "cloud-chip.on,.auth-chip.on{background:#fff!important;font-weight:500!important}",
@@ -544,7 +544,7 @@
       "产品详情_",
       "id=\"trade-nav-label\"",
       "募集期认购（申购日早于产品成立日）按银行确认口径固定使用净值 1.000000",
-      "./assets/data.js?v=20261224h",
+      "./assets/data.js?v=20261224j",
       "id=\"np-fetched\"",
       "E282",
       "will-change:transform",
@@ -765,7 +765,7 @@
       "2026-11-24 卡片改版：三行呈现",
       "'<div class=\"nhead\">' +",
       "class=\"kl kl-e\">成立",
-      "window.__NP_LAYOUT_VERSION = '20261224h';",
+      "window.__NP_LAYOUT_VERSION = '20261224j';",
       "e.target.closest('.csel-wrap')",
       "function bindFloatHeadControls",
       "hold-date-clone-lab",
@@ -1122,6 +1122,7 @@
       "E284：默认停用中国理财网轮换"
     ],
     "daily/nav_sites.py": [
+      "CONSEC_FAIL_LIMIT = 3",
       "OP_LEGACY_SERVER_CONNECT",
       "MIN_HITS = 3",
       "def abc_series(",
@@ -1354,6 +1355,8 @@
       "daily/nav_gap_report.json",
       "NAV_GAP_AUTOFIX_FAILED",
       "E207",
+      "净值链路防回归自检（E207，告警不阻断抓取）",
+      "daily/e207_precheck.json",
       "git add -u",
       "timeout 600 python daily/nav_official.py",
       "timeout 900 python daily/nav_holdings_t1.py --all",
@@ -1380,6 +1383,7 @@
       "needs: gate",
       "if: needs.gate.outputs.skip != 'true'",
       "E284 幂等闸门",
+      "E353 延迟落地放弃",
       "while True:",
       "默认全天加固（E284 已撤自动极速）",
       "timeout 540 python daily/nav_gap_autofix.py --gap 0.15 --psbc-pages 60",
@@ -1931,6 +1935,7 @@
       "新品哨兵漏触发看门狗",
       "--lag --limit ${{ inputs.limit || '26' }} --budget 480",
       "早间让路守卫（E284",
+      "E353 夜间静默",
       "steps.guard.outputs.skip != 'true'"
     ],
     "daily/notify.py": [
@@ -2274,6 +2279,7 @@
       "E135",
       "queue: max",
       "早间让路守卫（E284",
+      "E353 夜间静默",
       "steps.guard.outputs.skip != 'true'"
     ],
     "daily/morning_watchdog.py": [
@@ -2783,7 +2789,11 @@
       "E350Tests",
       "test_identity_key_strips_open_mode_tail_only",
       "E351Tests",
-      "test_41_e_share_binding_and_divergence"
+      "test_41_e_share_binding_and_divergence",
+      "E352Tests",
+      "test_e207_precheck_decoupled_from_fetch",
+      "E353Tests",
+      "test_psbc_official_retired_and_all_15_ecd_bound"
     ],
     "daily/manual_nav_overrides.json": [
       "E210 官方截图人工核实净值覆盖表",
@@ -2897,6 +2907,7 @@
       "BUMP_FAILED=1",
       "if [ \"$BUMP_FAILED\" = \"1\" ]; then exit 1; fi",
       "E295",
+      "E353 夜间延迟落地放弃",
       "newprod_watchdog.py --slot-check",
       "newprod_watchdog.py --slot-mark",
       "daily/newprod_slot_done.json",
