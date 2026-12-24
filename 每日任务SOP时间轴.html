@@ -39,6 +39,11 @@
   .notice{margin:0 26px 8px;background:#fff8e6;border:1px solid #f0d98a;color:#7a5b12;
     border-radius:10px;padding:11px 14px;font-size:13.5px}
   .notice b{color:#8a5a00}
+  .nightband{margin:0 26px 10px;background:linear-gradient(135deg,#1c2c54,#2a3f74);color:#eaf1ff;
+    border-radius:10px;padding:12px 16px;font-size:13.5px;display:flex;gap:11px;align-items:flex-start}
+  .nightband .mi{font-size:20px;line-height:1.25;flex:0 0 auto}
+  .nightband b{color:#ffd77a}
+  .nightband code{background:rgba(255,255,255,.14);color:#fff;padding:1px 6px}
   code{background:#edf1f6;border-radius:5px;padding:1px 6px;font-size:.92em;color:#334}
   .hint{text-align:center;color:var(--muted);font-size:12.5px;margin:8px 0}
 
@@ -138,6 +143,15 @@
     ⚠️ <b>维护规则：</b>凡改动任何调度（cron、外部时钟、看门狗窗口、workflow 步骤/时长），<b>必须同步更新本图</b>。
     自动校验 <code>tools/check_sop_sync.py</code> 在推送前 + 每日排查比对配置与本图，遗漏即拦下。
   </div>
+  <div class="nightband" data-bjt="00:00">
+    <span class="mi">🌙</span>
+    <div><b>E353 夜间静默 00:00–08:00（2026-12-24 落地）：</b>逐轮核查 12-24 凌晨 <b>17 轮</b>中 <b>16 轮零产出</b>
+      （10 轮 nav-ccb「T-1 达标 0/26」、2 轮 nav-rotate「中银更新 0 只」、1 轮 newprod-watch「新增 0」、2 轮 daily-fetch 延迟落地失败只写台账），
+      根因是官网 T-1 净值约 08:00 前后才披露、看门狗窗口均在 08:10 之后，而小时 cron 与外部 dispatch 24 小时无差别触发。
+      精减后凌晨 <b>17 轮 → 1 轮</b>（仅保留 <b>06:00 排查邮件</b> E293）；<code>nav-ccb</code>/<code>nav-rotate</code> 守卫跳过数据与提交，
+      <code>daily-fetch</code> 放弃北京 &lt;07:00 的 <code>schedule</code> 延迟落地，<code>newprod-watch</code> 放弃北京 &lt;08:00 的 <code>schedule</code> 延迟落地；
+      <b>手动 dispatch 与所有末尾 <code>if: always()</code> 看门狗不受影响</b>，08:00 起全链路恢复。</div>
+  </div>
   <div class="hint">📐 全图自适应一屏展示 · 不需左右滑动</div>
 
   <div class="chart-wrap">
@@ -178,8 +192,9 @@
         <div class="node trigger"><span class="t">:07</span>nav-rotate 挂号</div>
         <div class="node trigger"><span class="t">:35</span>看门狗挂号</div>
         <div class="node trigger"><span class="t">:37</span>nav-ccb 挂号</div>
-        <div class="node trigger star" data-bjt="06:00"><span class="n">排查邮件 6 点主轮 ★</span><span class="t">06:00</span>bugcheck-cloud 云端定时（E293）+ CJC-BUGCHECK-DAILY（E271）兜底；发后写标记，07:43 首轮跳过排查报告不重复</div>
+        <div class="node trigger star" data-bjt="06:00"><span class="n">排查邮件 6 点主轮 ★</span><span class="t">06:00</span>bugcheck-cloud 云端定时（E293）+ CJC-BUGCHECK-DAILY（E271）兜底；发后写标记，07:43 首轮跳过排查报告不重复。<b>凌晨唯一有效轮（E353）</b></div>
         <div class="node trigger" data-bjt="03:00"><span class="t">03:00</span>每周扩展（周日）</div>
+        <div class="node wait"><span class="n">夜间静默 00:00–08:00</span>E353：小时 cron/外部 dispatch 仍挂号，守卫跳过数据步骤；延迟落地的 schedule 轮直接放弃（17→1 轮）</div>
       </div>
 
       <!-- 净值主链 -->
@@ -235,7 +250,7 @@
       <div class="cell">
         <div class="node nav" data-bjt="每小时:07"><span class="t">:07</span>轮换补抓：E284 起默认停用理财网<br>仅保留中银官网补抓</div>
         <div class="node nav" data-bjt="每小时:37"><span class="t">:37</span>建信双源补抓 26 只<br><code>--budget 480</code></div>
-        <div class="node guard"><span class="n">早间让路（E284）</span>北京 07:45–08:40 两任务跳过数据步骤，让路主轮</div>
+        <div class="node guard"><span class="n">夜间静默 + 早间让路（E284/E353）</span>北京 00:00–08:00 两任务跳过数据与提交（官网未披露 T-1）；07:45–08:40 让路主轮；末尾看门狗照常执行</div>
       </div>
 
       <!-- 看门狗 -->
@@ -275,6 +290,7 @@
       <div class="cell"></div>
       <div class="cell" data-bjt="每小时:37-pub">
         <div class="node deliver"><span class="n">页面发布</span>双站同步<br>GitHub Pages + 预览站</div>
+        <div class="node trigger"><span class="n">凌晨无交付</span>E353 00:00–08:00 静默<br>仅 06:00 排查邮件</div>
       </div>
 
       <!-- 排查守卫 -->
@@ -292,7 +308,7 @@
       <div class="cell"></div>
       <div class="cell"></div>
       <div class="cell">
-        <div class="node confirm"><span class="n">硬校验</span>E269 workflow 配置<br>E270 SOP 同步</div>
+        <div class="node confirm"><span class="n">硬校验</span>E269 workflow 配置<br>E270 SOP 同步<br>E353 延迟落地放弃</div>
         <span class="flowmark">← 推送前 + 每日排查</span>
       </div>
 
@@ -306,6 +322,7 @@
         <div class="app"><div class="ai">🌅</div><b>早间主链</b><span>07:58 外部主投 + 07:20 GitHub 错峰兜底 + 08:10 看门狗（E327 失败/取消也补发，最多 3 轮）</span></div>
         <div class="app"><div class="ai">🆕</div><b>新品哨兵</b><span>三时段扫描，指纹比对后有新增才推</span></div>
         <div class="app"><div class="ai">🛡️</div><b>异常闭环</b><span>漏跑看门狗补，配置硬校验防复发</span></div>
+        <div class="app"><div class="ai">🌙</div><b>夜间静默</b><span>00:00–08:00 空转精减 17→1 轮，仅留 06:00 排查邮件；手动补跑不受限</span></div>
       </div>
     </div>
     <div class="panel">
@@ -314,6 +331,7 @@
         <li><span class="mi">1</span><div><b>按角色分泳道</b>——谁触发、谁抓取、谁兜底、谁交付，一眼看清。</div></li>
         <li><span class="mi">2</span><div><b>标出卡点与判断</b>——等待落地（排队）、责任确认（指纹比对）、有新增？（分支）。</div></li>
         <li><span class="mi">3</span><div><b>理清兜底链</b>——GitHub 定时 + 外部时钟 + 看门狗，任一层掉了下一层补。</div></li>
+        <li><span class="mi">4</span><div><b>夜间不空转（E353）</b>——官网 T-1 约 08:00 才披露，00:00–08:00 守卫跳过数据与提交；看门狗与手动补跑照常。</div></li>
       </ul>
     </div>
   </div>
@@ -327,6 +345,8 @@
     07:58 外部主投带 <code>wait_for_nav=true</code> 守卫到 ≥08:00；07:45–08:40 小时任务让路；白天已推送由幂等闸门秒退。
     ⑥ <b>E327（2026-12-22）</b>：看门狗改为按结果判定——有进行中/成功 run 不补发，只有 failure/cancelled 才补发（当天最多 3 轮防刷）；
     早间落点守卫放宽到所有早间 schedule 轮（除晚轮 <code>50 13</code>），旧 <code>30 23</code> 延迟事件落点早于 08:00 也会等到 08:00 再抓。
+    ⑦ <b>E353（2026-12-24）</b>：凌晨 17 轮逐轮核查后 16 轮零产出，四处守卫加「夜间静默 00:00–08:00 / 延迟落地放弃」，凌晨 17→1 轮（仅 06:00 排查邮件）；
+    手动 dispatch 与末尾 <code>if: always()</code> 看门狗不受限，08:00 起全链路恢复。
     <br><br><b>改动同步：</b>调整任何 cron / 外部 job / 看门狗窗口 / 步骤时长后，运行
     <code>python tools/check_sop_sync.py</code> 应返回 0；报错即本图漏更新，按提示补齐时间点再推送。每次流程更新必须同步本图并随同推送。
   </div>
