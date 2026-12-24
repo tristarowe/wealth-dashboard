@@ -975,3 +975,9 @@ ecd_registry.json 唯一源注册表  >  reg_alias.json 别名  >  ccb_map.json 
 - **入库代码口径**：`regCode`（登记编码）仍是产品唯一身份；净值抓取唯一源 `daily/ecd_registry.json` `bindings[regCode].ecd` 必须绑用户**实际持有份额的 ECD**，禁止沿用机构默认 D/代销份额。官网公告未写但建行 APP 或 NLC165 源端名明确标注的专享产品，登记 `tools/exclusive_tags_override.json` 并同步 `short` 后缀。
 - **实盘证据**：光大 45 号 D（`GDEW5913D00000000`）vs Q 代工专享（`GDEW5913Q00000000`）38 个重叠日 38 天净值均不同（Q 高 0.0008~0.0011）；110 号（`Z7001426003232`）NLC165 有 D/I/Q 三份额，已按用户持仓绑 Q（`GDEW10370Q0000000`，mkt=0EW、sale=005），当前 1.000000 为募集期占位，成立后按 Q 份额真实序列推进。
 - **勿回退**：① 不得丢 `load_products()` 的 `exclusiveTag`；② 不得把光大等机构默认 D 份额绑到代工优享持仓上；③ 不得为专享份额另造新 `regCode`。
+
+## 100. E349 新品双副本同源与光大份额非默认 Q（2026-12-24，用户截图反馈）
+
+- **双副本同源**：新品数据同时含 `items`（Python/小红书链路）与 `lanes[].products`（网页 `renderNewProds()` 渲染源）。任何补算/回填专享后缀的工具必须覆盖两处（`tools/apply_exclusive_suffix.py` 的 `iter_items()` + `NESTED_LISTS`），回归必须按 `lanes` 实测网页展示名；`fetch_newproducts.py` 保持 `lane["products"].append(it)` 复用对象引用。
+- **份额绑定**：不是「以后都默认绑 Q」。光大 20 只已绑产品中 19 只仍绑 D，仅 `Z7001426003232` 按用户实际持仓绑 Q 代工优享 `GDEW10370Q0000000`；今后每只按实际持有份额逐只核实。`daily/inception_fingerprint_bind.py` 的 `SHARE_SUFFIX` 与 `daily/ecd_patterns.json` 光大 `shares` 对齐含 Q，仅扩展候选探测，不默认选 Q。
+- **勿回退**：不得只回填/只测 `items` 而漏 `lanes`；不得批量把光大默认 D 改为 Q。

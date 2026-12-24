@@ -42,7 +42,9 @@ from sources import ccb
 CN = nh.CN if hasattr(nh, "CN") else None
 LIB = ROOT / "daily" / "library.json"
 REG = ROOT / "daily" / "ecd_registry.json"
-SHARE_SUFFIX = ["D", "I", "A", "C"]  # 光大/D-I 份额变体探测
+# E349：与 daily/ecd_patterns.json 光大 shares 对齐，补 Q/H/S/J；
+# Q 为「代工优享」份额（如 GDEW10370Q0000000），缺 Q 会让指纹自动绑定永远找不到用户实际持有的 Q 份额。
+SHARE_SUFFIX = ["D", "I", "A", "C", "Q", "H", "S", "J"]
 MIN_OVERLAP = 2
 MIN_RATE = 0.9
 MIN_GAP = 0.15

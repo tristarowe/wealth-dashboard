@@ -7266,7 +7266,7 @@ class E347ExclusiveSuffixTests(unittest.TestCase):
 
     def test_guard_and_docs_synced_e346(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a104")
+        self.assertEqual(g["version"], "2026-12-18a105")
         self.assertIn("E347", g["protected"]["assets/dashboard.js"])
         self.assertIn("E347ExclusiveSuffixTests", g["protected"]["tools/test_nav_hardening.py"])
         self.assertIn("## E347", self._read("tools/BUG_REGRESSION.md"))
@@ -7324,8 +7324,8 @@ class E348Tests(unittest.TestCase):
             "[grab('orgShort'),grab('prodDispName'),grab('npShortName')].join('\\n'));\n"
             "const np=eval('('+fs.readFileSync(process.argv[2],'utf8')"
             ".replace(/^window\\.NEW_PRODUCTS\\s*=\\s*/,'').replace(/;\\s*$/,'')+')');\n"
-            "for(const p of np.items){if(p.exclusiveTag) console.log(JSON.stringify("
-            "[p.regCode,npShortName(p)]));}\n"
+            "for(const l of (np.lanes||[]))for(const p of (l.products||[]))"
+            "{if(p.exclusiveTag) console.log(JSON.stringify([p.regCode,npShortName(p)]));}\n"
         )
         r = _sp.run(["node", "-e", script, str(ROOT / "assets/dashboard.js"),
                      str(ROOT / "assets/newproducts.js")],
@@ -7373,10 +7373,93 @@ class E348Tests(unittest.TestCase):
 
     def test_guard_and_docs_synced_e348(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a104")
+        self.assertEqual(g["version"], "2026-12-18a105")
         self.assertIn("E348Tests", g["protected"]["tools/test_nav_hardening.py"])
         self.assertIn("E348", self._read("抓取规则.md"))
         self.assertIn("| 2026-12-24 | v2026-12-24.3 | E348 |", self._read("抓取规则.md"))
+
+
+class E349LanesSuffixTests(unittest.TestCase):
+    """E349（2026-12-24）：新品网页渲染源 lanes[].products 必须与 items 同步专享后缀。"""
+
+    def _read(self, rel):
+        return (ROOT / rel).read_text(encoding="utf-8")
+
+    def _load(self, rel):
+        t = self._read(rel)
+        return json.loads(t[t.index("=") + 1:].strip().rstrip(";") if rel.endswith(".js") else t)
+
+    def test_items_and_lanes_short_tag_identical(self):
+        for rel in ("daily/newproducts.json", "assets/newproducts.js"):
+            d = self._load(rel)
+            by_rc = {it["regCode"]: it for it in d["items"]}
+            lanes = [p for l in d.get("lanes") or [] for p in (l.get("products") or [])]
+            self.assertEqual(len(lanes), len(d["items"]), "%s lanes 与 items 数量不一致" % rel)
+            for p in lanes:
+                src = by_rc[p["regCode"]]
+                self.assertEqual(p.get("short"), src.get("short"),
+                                 "%s lanes 简称与 items 不一致：%s" % (rel, p["regCode"]))
+                self.assertEqual(p.get("exclusiveTag"), src.get("exclusiveTag"),
+                                 "%s lanes 标签与 items 不一致：%s" % (rel, p["regCode"]))
+            tagged = [p for p in lanes if p.get("exclusiveTag")]
+            self.assertTrue(tagged, "%s lanes 中须有带专享标签的样本" % rel)
+            for p in tagged:
+                self.assertTrue(p["short"].endswith("（%s）" % p["exclusiveTag"]),
+                                "%s lanes 缺专享后缀：%s" % (rel, p["regCode"]))
+
+    def test_backfill_tool_covers_lanes(self):
+        import sys as _sys
+        sys.path.insert(0, str(ROOT / "tools"))
+        import apply_exclusive_suffix as aes
+        sample = json.loads(self._read("daily/newproducts.json"))
+        for l in sample.get("lanes") or []:
+            for p in l.get("products") or []:
+                p.pop("exclusiveTag", None)
+                p["short"] = p["short"].split("（")[0]
+        reg, ecd_names, overrides = aes.load_authority(ROOT)
+        # 用临时文件验证实际写盘覆盖 lanes
+        import tempfile
+        with tempfile.NamedTemporaryFile("w", encoding="utf-8", suffix=".json", delete=False) as f:
+            json.dump(sample, f, ensure_ascii=False, indent=2)
+            tmp = f.name
+        try:
+            ch = aes.process_file(tmp, reg, ecd_names, overrides, apply=True)
+            self.assertEqual(len(ch), 3, "回填工具须覆盖 lanes 中 3 只专享产品")
+            fixed = json.load(open(tmp, encoding="utf-8"))
+            for l in fixed["lanes"]:
+                for p in l["products"]:
+                    if p["regCode"] == "Z7001626001377":
+                        self.assertEqual(p["exclusiveTag"], "房贷专享")
+                        self.assertTrue(p["short"].endswith("（房贷专享）"))
+        finally:
+            os.unlink(tmp)
+
+    def test_fetch_and_fingerprint_share_coverage(self):
+        fetch = self._read("daily/fetch_newproducts.py")
+        self.assertIn("lane[\"products\"].append(it)", fetch,
+                      "抓取时 lanes 必须直接复用 items 对象，保证后缀同源")
+        self.assertIn("ET.exclusive_tag_of", fetch)
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(
+            "ifb", ROOT / "daily" / "inception_fingerprint_bind.py")
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        self.assertIn("Q", mod.SHARE_SUFFIX, "指纹自动绑定必须能探测 Q 代工优享份额")
+        pat = json.loads(self._read("daily/ecd_patterns.json"))
+        self.assertIn("Q", pat["institutions"]["光大理财"]["shares"])
+
+    def test_guard_and_docs_synced_e349(self):
+        g = json.loads(self._read("tools/code_guard_marks.json"))
+        self.assertEqual(g["version"], "2026-12-18a105")
+        self.assertIn("E349LanesSuffixTests", g["protected"]["tools/test_nav_hardening.py"])
+        self.assertIn("NESTED_LISTS", self._read("tools/apply_exclusive_suffix.py"))
+        self.assertIn("**E349**", self._read("抓取规则.md"))
+        self.assertIn("| 2026-12-24 | v2026-12-24.4 | E349 |", self._read("抓取规则.md"))
+        self.assertIn("**E349**", self._read("历史Bug汇总与分析.md"))
+        self.assertIn("## E349", self._read("tools/BUG_REGRESSION.md"))
+        self.assertIn("## 100. E349", self._read("daily/NAV_RULES.md"))
+        self.assertIn("E349", self._read("README.md"))
+        self.assertIn("20261224e", self._read("index.html"))
 
 
 if __name__ == "__main__":

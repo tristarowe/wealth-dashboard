@@ -2135,3 +2135,12 @@
 - **实现**：① `daily/xhs_note.py:load_products()` 透传 `exclusiveTag`；② `tools/exclusive_tags_override.json` 人工确认 `Z7001426003232 → 代工优享`（官网公告未写，建行 NLC165 源端名 Q（代工优享）+ 用户本人确认）；③ `daily/ecd_registry.json` 绑 `Z7001426003232 → GDEW10370Q0000000`（mkt=0EW/sale=005/share=Q份额(代工优享)）；④ `daily/newproducts.json` 与 `assets/newproducts.js` 补 `short` 后缀与 `exclusiveTag`；⑤ `抓取规则.md` §3.5 + 变更记录 v2026-12-24.3、`daily/NAV_RULES.md` §99、`历史Bug汇总与分析.md`、README 同步。
 - **验证**：网页 `npShortName()` 与小红书 `short_label()` 双端实测同输出「光大阳光金乐享天天购110号7天（代工优享）」，房贷专享/喜财优享两只在册新品同样带后缀；新增 `E348Tests` 5 条，回归 497→502；守卫 a103→a104；缓存戳 20261224c→20261224d。
 - **勿回退**：① 新品预告网页与微信推送图片（含早间长图、小红书图、同图文案）必须全部带专享后缀，`load_products()` 不得丢 `exclusiveTag`；② 专享份额入库必须按用户实际持有份额 ECD 绑定，禁止沿用机构默认 D/代销份额；③ `regCode` 仍是产品唯一身份，ECD/份额只决定净值抓取源，不得造新 regCode；④ 募集期 1.0 占位不当真实净值，成立后按 Q 份额真实序列推进。
+
+## E349（2026-12-24，用户截图反馈）：新品预告网页 lanes 后缀漏显示根治 + 光大份额非默认 Q 澄清
+
+- **需求/现象**：用户截图「招银招睿丰和7天15号」卡片无「（房贷专享）」后缀，要求「需要抓取新品时就添加后缀显示」；并追问「没明白，是以后都默认绑定q吗？」。
+- **根因**：`daily/newproducts.json` / `assets/newproducts.js` 保存两份产品副本——`items`（Python/小红书链路）与 `lanes[].products`（网页 `renderNewProds()` 实际渲染源）。E347/E348 回填工具 `tools/apply_exclusive_suffix.py` 的 `LIST_KEYS` 只遍历顶层 `items`/`established`/`products`，漏掉 `lanes[].products`；E348 网页回归也只测 `np.items`，形成验证盲区。抓取脚本 `fetch_newproducts.py` 本身是 `lane["products"].append(it)` 直接复用 `items` 对象引用，从源头并未分裂——分裂发生在回填与验证。
+- **实现**：① `apply_exclusive_suffix.py` 新增 `iter_items()` 与 `NESTED_LISTS=(("lanes","products"),)`，回填/审计同时覆盖两份副本；② 回填当前 `daily/newproducts.json`、`assets/newproducts.js` 的 lanes 中 3 只专享产品；③ `E348Tests.test_web_and_xhs_newprod_names_match` 改读 `np.lanes`，新增 `E349LanesSuffixTests` 4 条锁定双副本同源、回填工具覆盖 lanes、抓取与指纹绑定份额覆盖、守卫文档同步；④ `daily/inception_fingerprint_bind.py` 的 `SHARE_SUFFIX` 补 Q/H/S/J 与 `daily/ecd_patterns.json` 光大 `shares` 对齐；⑤ 文档写明「不是以后默认绑 Q」。
+- **澄清（份额绑定口径）**：`regCode` 仍是产品唯一身份；现有 20 只光大绑定中 **19 只仍绑 D**，仅用户明确持有代工优享的 `Z7001426003232` 绑 Q（`GDEW10370Q0000000`）。今后每只新产品按用户实际持有份额逐只核实绑定，不批量切换 Q；指纹绑定补 Q 只是让自动探测能覆盖 Q（仍须历史指纹/唯一性校验，不默认选 Q）。
+- **验证**：Chrome 真实浏览器渲染 DOM 核验 `招银招睿丰和7天15号（房贷专享）` 与 `光大阳光金乐享天天购110号7天（代工优享）`；回归 502→506；守卫 a104→a105；缓存戳 20261224d→20261224e；抓取规则 v2026-12-24.4。
+- **勿回退**：① 新品网页渲染源是 `lanes[].products`，任何回填/校验/回归不得只测 `items`；② 抓取时 `lanes` 必须直接复用 `items` 对象引用；③ 不得把光大全部产品默认绑 Q，专享份额须按实际持仓逐只核实并登记人工确认表。

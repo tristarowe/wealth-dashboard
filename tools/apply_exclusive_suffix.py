@@ -32,6 +32,9 @@ DEFAULT_FILES = [
     "assets/data.js",
 ]
 LIST_KEYS = ("items", "established", "products")
+# E349：新品数据同时保存 items（Python/小红书链路）与 lanes[].products（网页 renderNewProds 渲染源），
+# 两者必须同源；回填工具漏了 lanes 会导致网页后缀不显示（E347/E348 踩坑）。
+NESTED_LISTS = (("lanes", "products"),)
 
 
 def load_authority(root):
@@ -84,6 +87,25 @@ def process_item(item, registry, ecd_names, overrides):
     return changed
 
 
+def iter_items(data):
+    """遍历数据文件中所有产品对象：顶层列表 + 嵌套分组（如 lanes[].products）。
+
+    E349：网页新品预告 renderNewProds() 读的是 NP.lanes[].products 而非 NP.items，
+    回填必须覆盖两份副本，否则网页/微信图出现「有后缀 vs 无后缀」分裂。
+    """
+    for key in LIST_KEYS:
+        for item in data.get(key) or []:
+            if isinstance(item, dict):
+                yield item
+    for parent_key, child_key in NESTED_LISTS:
+        for group in data.get(parent_key) or []:
+            if not isinstance(group, dict):
+                continue
+            for item in group.get(child_key) or []:
+                if isinstance(item, dict):
+                    yield item
+
+
 def process_file(path, registry, ecd_names, overrides, apply=False):
     raw = open(path, encoding="utf-8").read()
     prefix = ""
@@ -101,14 +123,11 @@ def process_file(path, registry, ecd_names, overrides, apply=False):
     indent = 2 if ("\n" in body[:80] and body[:80].lstrip().startswith("{")) else None
     data = json.loads(body)
     changes = []
-    for key in LIST_KEYS:
-        for item in data.get(key) or []:
-            if not isinstance(item, dict):
-                continue
-            cs = process_item(item, registry, ecd_names, overrides)
-            if cs:
-                changes.append((str(item.get("regCode") or item.get("id") or ""),
-                                str(item.get("short") or ""), cs))
+    for item in iter_items(data):
+        cs = process_item(item, registry, ecd_names, overrides)
+        if cs:
+            changes.append((str(item.get("regCode") or item.get("id") or ""),
+                            str(item.get("short") or ""), cs))
     if apply and changes:
         out_body = json.dumps(data, ensure_ascii=False, indent=indent)
         if indent is None:
