@@ -7268,7 +7268,7 @@ class E347ExclusiveSuffixTests(unittest.TestCase):
 
     def test_guard_and_docs_synced_e346(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a110")
+        self.assertRegex(g["version"], r"^2026-12-18a1[0-9][0-9]$")  # E355：写死精确守卫版本随每次 bump 集体红灯（同 E354 缓存戳病根），改 ≥a100 范围
         self.assertIn("E347", g["protected"]["assets/dashboard.js"])
         self.assertIn("E347ExclusiveSuffixTests", g["protected"]["tools/test_nav_hardening.py"])
         self.assertIn("## E347", self._read("tools/BUG_REGRESSION.md"))
@@ -7375,7 +7375,7 @@ class E348Tests(unittest.TestCase):
 
     def test_guard_and_docs_synced_e348(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a110")
+        self.assertRegex(g["version"], r"^2026-12-18a1[0-9][0-9]$")  # E355：写死精确守卫版本随每次 bump 集体红灯（同 E354 缓存戳病根），改 ≥a100 范围
         self.assertIn("E348Tests", g["protected"]["tools/test_nav_hardening.py"])
         self.assertIn("E348", self._read("抓取规则.md"))
         self.assertIn("| 2026-12-24 | v2026-12-24.3 | E348 |", self._read("抓取规则.md"))
@@ -7452,7 +7452,7 @@ class E349LanesSuffixTests(unittest.TestCase):
 
     def test_guard_and_docs_synced_e349(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a110")
+        self.assertRegex(g["version"], r"^2026-12-18a1[0-9][0-9]$")  # E355：写死精确守卫版本随每次 bump 集体红灯（同 E354 缓存戳病根），改 ≥a100 范围
         self.assertIn("E349LanesSuffixTests", g["protected"]["tools/test_nav_hardening.py"])
         self.assertIn("NESTED_LISTS", self._read("tools/apply_exclusive_suffix.py"))
         self.assertIn("**E349**", self._read("抓取规则.md"))
@@ -7538,7 +7538,7 @@ class E350Tests(unittest.TestCase):
 
     def test_guard_and_docs_synced_e350(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a110")
+        self.assertRegex(g["version"], r"^2026-12-18a1[0-9][0-9]$")  # E355：写死精确守卫版本随每次 bump 集体红灯（同 E354 缓存戳病根），改 ≥a100 范围
         self.assertIn("E350Tests", g["protected"]["tools/test_nav_hardening.py"])
         self.assertIn("**E350**", self._read("抓取规则.md"))
         self.assertIn("| 2026-12-24 | v2026-12-24.5 | E350 |", self._read("抓取规则.md"))
@@ -7628,7 +7628,7 @@ class E351Tests(unittest.TestCase):
 
     def test_guard_and_docs_synced_e351(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a110")
+        self.assertRegex(g["version"], r"^2026-12-18a1[0-9][0-9]$")  # E355：写死精确守卫版本随每次 bump 集体红灯（同 E354 缓存戳病根），改 ≥a100 范围
         self.assertIn("E351Tests", g["protected"]["tools/test_nav_hardening.py"])
         self.assertIn("test_41_e_share_binding_and_divergence",
                       g["protected"]["tools/test_nav_hardening.py"])
@@ -7684,7 +7684,7 @@ class E352Tests(unittest.TestCase):
 
     def test_guard_and_docs_synced_e352(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a110")
+        self.assertRegex(g["version"], r"^2026-12-18a1[0-9][0-9]$")  # E355：写死精确守卫版本随每次 bump 集体红灯（同 E354 缓存戳病根），改 ≥a100 范围
         self.assertIn("E352Tests", g["protected"]["tools/test_nav_hardening.py"])
         self.assertIn("test_e207_precheck_decoupled_from_fetch",
                       g["protected"]["tools/test_nav_hardening.py"])
@@ -7731,7 +7731,7 @@ class E353Tests(unittest.TestCase):
 
     def test_guard_and_docs_synced_e353(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a110")
+        self.assertRegex(g["version"], r"^2026-12-18a1[0-9][0-9]$")  # E355：写死精确守卫版本随每次 bump 集体红灯（同 E354 缓存戳病根），改 ≥a100 范围
         self.assertIn("E353Tests", g["protected"]["tools/test_nav_hardening.py"])
         self.assertIn("E353 夜间静默", g["protected"][".github/workflows/nav-ccb.yml"])
         self.assertIn("E353 延迟落地放弃", g["protected"][".github/workflows/daily-fetch.yml"])
@@ -7758,6 +7758,53 @@ def assert_asset_stamp_synced(tc):
     stamp = m.group(1)
     tc.assertIn("?v=" + stamp, (ROOT / "index.html").read_text(encoding="utf-8"),
                 "index.html 未同步缓存戳 %s" % stamp)
+
+
+
+class E355Tests(unittest.TestCase):
+    """E355（2026-12-24，用户反馈「收益矩阵图有错别字、字体很奇怪，比如灰字/家字」）：
+    CI 用 NotoSansCJK-*.ttc 渲染时 Pillow 不指定 index 默认取第 0 个日文变体（JP），
+    灰/家/值/新/收/数/构/框/窗 等 30 个常用字被渲染成日式字形——图内容正确但字形
+    「错别字化」。修复=显式取第 2 个简体中文（SC）变体；Windows/emoji 不受影响。
+    （编号 E347~E354 已被远端并行会话占用，本条顺延 E355。）"""
+
+    def _read(self, rel):
+        return (ROOT / rel).read_text(encoding="utf-8")
+
+    def test_font_index_sc_on_noto_ttc(self):
+        """修复①源码侧：加载入口必须经 _load_ttf/_font_index，NotoSansCJK 恒取 SC 变体。"""
+        src = self._read("daily/xhs_heatmap.py")
+        self.assertIn("def _font_index(", src)
+        self.assertIn("def _load_ttf(", src)
+        self.assertNotIn("ImageFont.truetype(path, round(size * 2))", src)  # 旧的裸加载不得残留
+        self.assertIn("_fc[key] = _load_ttf(path, round(size * 2))", src)
+        self.assertIn("return 2", src)  # NotoSansCJK → SC
+
+    def test_get_font_loads_sc_variant(self):
+        """修复②行为侧：Linux/CI 环境下 _load_ttf 实际加载的是 Noto Sans CJK SC。"""
+        sys.path.insert(0, str(ROOT / "daily"))
+        import xhs_heatmap as xh
+        noto = "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc"
+        if os.path.exists(noto):
+            f = xh._load_ttf(noto, 24)
+            self.assertEqual(f.getname()[0], "Noto Sans CJK SC")
+            fb = xh._load_ttf("/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc", 24)
+            self.assertEqual(fb.getname(), ("Noto Sans CJK SC", "Bold"))
+        else:
+            self.skipTest("本机无 NotoSansCJK ttc（Windows 开发环境，走微软雅黑）")
+        # 常规入口不崩（Windows msyh / CI noto 都要能出字体）
+        self.assertIsNotNone(xh.get_font(12))
+        self.assertIsNotNone(xh.get_font(12, bold=True))
+
+    def test_guard_and_docs_synced_e355(self):
+        g = json.loads((ROOT / "tools" / "code_guard_marks.json").read_text(encoding="utf-8"))
+        self.assertIn("E355Tests", g["protected"]["tools/test_nav_hardening.py"])
+        self.assertIn("E355", g["protected"]["daily/xhs_heatmap.py"])
+        self.assertRegex(g["version"], r"^2026-12-18a(9[5-9]|1[0-9][0-9])$")
+        self.assertIn("## E355", self._read("tools/BUG_REGRESSION.md"))
+        self.assertIn("| 2026-12-24 | v2026-12-24.10 | E355 |", self._read("抓取规则.md"))
+        self.assertIn("**E355**", self._read("历史Bug汇总与分析.md"))
+        self.assertIn("### 收益矩阵图日文字形修复（E355", self._read("README.md"))
 
 
 if __name__ == "__main__":

@@ -2189,3 +2189,11 @@
 - **实现**：`tools/test_nav_hardening.py` 新增模块级 `assert_asset_stamp_synced(tc)`，动态从 `assets/dashboard.js` 正则读取 `__NP_LAYOUT_VERSION`（`8位日期+小写字母`），断言 `index.html` 中 `?v=<戳>` 与之完全一致；五处写死断言统一改调该函数。守卫戳 `2026-12-18a109`→`a110`。
 - **验证**：回归 522/522 全过（终端与 `capture_output=True` 管道两种模式一致）；`.githooks/pre_push_guard.py` 退出 0；`tools/check_sop_sync.py` / `tools/check_workflow_config.py` / `tools/check_data.py` / `node --check` 全通过；模拟未来戳 `20261224z` 仍同步通过（证明不再腐烂）。
 - **勿回退**：不得在回归测试里写死具体缓存戳或绝对日期；必须动态读取源码现值并校验双文件一致性（E281/E296c/E346/E354 同源教训）。
+
+## E355（2026-12-24，用户反馈「收益矩阵图有错别字、字体很奇怪，比如灰字/家字」）：CI 上 NotoSansCJK ttc 裸加载默认取日文变体，30 个常用字被渲染成日式字形
+
+- **现象**：用户指出 12-24 早上 CI 推送的收益矩阵图「有错别字、字体很奇怪不正常」，点名「灰」「家」等字。图的内容与口径逐字核对全部正确——错在字形而非文案。（编号 E347~E354 已被并行会话占用，本条顺延 E355。）
+- **根因**：`NotoSansCJK-Regular.ttc / Bold.ttc` 是多变体集合（0=JP / 1=KR / 2=SC / 3=TC / 4=HK），Pillow `ImageFont.truetype(path)` 不指定 index 默认取第 0 个**日文变体**。逐字位图对比实测 30 个常用字 JP/SC 字形不同（个交位低信偏参只合子家建德收数新无最构框橙比民灰率益矩窗立管类考色近金除高），整张图的汉字几乎都是日式字形；Windows 本地（微软雅黑）验证全绿、CI 出图必然带日式字形——又一个「本地/CI 环境差异」病根（同 E342 家族）。12-23 的图是本地生成后覆盖，首个全 CI 生成日（12-24）才暴露。
+- **实现**：`daily/xhs_heatmap.py` 新增 `_font_index()`（路径含 NotoSansCJK → index=2 即 SC 变体；Windows 单字体文件/emoji ttf → 0）与 `_load_ttf()`（SC 加载失败回退 index=0 不崩）；`get_font()` 两处加载入口全部改走 `_load_ttf()`。仅收益矩阵图使用 Pillow 渲染，新品长图/看板为浏览器渲染不受影响。
+- **验证**：本地（与 CI 同款 ttc）重新生成 12-24 矩阵图，灰/框/考/满/家/剔/值等字恢复简体标准字形；新增 `E355Tests` 3 条（源码侧禁裸加载+恒取 SC、行为侧 getname 验证 SC/SC Bold、守卫文档同步）；回归 522→525 全过；守卫 a110→a111。顺延修复：E346-E353 七条守卫测试 `assertEqual(version,"a110")` 写死精确守卫版本，每次 bump 必集体红灯（同 E354 缓存戳病根），统一改 ≥a100 范围断言。覆盖线上同名图、未推微信（用户明确要求）。
+- **勿回退**：① `get_font` 不得改回 `ImageFont.truetype(path)` 裸加载（必复发日文字形）；② NotoSansCJK 恒取 index=2（SC），若未来字体包变体顺序变化须以 `getname()` 实测为准；③ 守卫版本断言不得写死精确值，随每次 bump 腐烂（E354/E355 教训合并：写死任何「当前值」都会腐烂）。

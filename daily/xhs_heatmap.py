@@ -57,6 +57,24 @@ def _pick_font(*cands):
             return p
     return cands[0]
 
+
+def _font_index(path):
+    """E355（2026-12-24）：NotoSansCJK-*.ttc 是多变体集合（0=JP / 1=KR / 2=SC /
+    3=TC / 4=HK），Pillow 不指定 index 默认取第 0 个**日文变体**——灰/家/值/新/收/
+    数/构/框/窗 等 30 个常用字被渲染成日式字形，用户看到「错别字、字体奇怪」。
+    Linux/CI 必须显式取第 2 个简体中文（SC）变体；Windows 单字体文件与 emoji ttf
+    用 index=0。加载失败（异常变体布局）回退 index=0，不中断出图。"""
+    if "NotoSansCJK" in path:
+        return 2
+    return 0
+
+
+def _load_ttf(path, size):
+    try:
+        return ImageFont.truetype(path, size, index=_font_index(path))
+    except Exception:
+        return ImageFont.truetype(path, size)
+
 FONT_REG = _pick_font(r"C:\Windows\Fonts\msyh.ttc",
                       "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc")
 FONT_BOLD = _pick_font(r"C:\Windows\Fonts\msyhbd.ttc",
@@ -354,11 +372,11 @@ def get_font(size, bold=False, emoji=False):
         # 渲染（📕 成豆腐块但不崩，保 E207 自检）；emoji 加载失败不得中断抓取轮。
         if emoji:
             try:
-                _fc[key] = ImageFont.truetype(path, round(size * 2))
+                _fc[key] = _load_ttf(path, round(size * 2))
                 return _fc[key]
             except Exception:
                 path = FONT_BOLD
-        _fc[key] = ImageFont.truetype(path, round(size * 2))
+        _fc[key] = _load_ttf(path, round(size * 2))
     return _fc[key]
 
 
