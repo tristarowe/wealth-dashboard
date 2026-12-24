@@ -323,10 +323,15 @@ _SHARE_TAIL_RE = re.compile(r"[A-Z]$")
 # 新品（添利日开30号/增鑫30天4号/鑫鼎14天10号）首点一直补不进来。
 # 这里按「整段后缀」剥离，仍只匹配结尾、不做 contains，避免串到别的编号。
 _SHARE_WORD_TAIL_RE = re.compile(r"(?:[A-Z]份额|代工优享|[A-Z]类份额)$")
+# E350：建行 NLC165 对「贝淳27/28期」等每日开放产品会在名称尾部追加运作模式词
+# （如「贝淳固定收益类理财产品27期每日开放」），而官网产品库名不带该词，导致
+# identity_key 精确等值失配、唯一 ECD 找不到。只剥**结尾**的开放模式词，
+# 不做 contains、不剥「最低持有N天」等持有期区分词（E199 防串份额红线）。
+_OPEN_MODE_TAIL_RE = re.compile(r"(?:每日开放|按日开放)$")
 
 
 def identity_key(s):
-    """身份核：机构名(前/后)/渠道专享/尾部份额字母剥离后的稳定核心标识。"""
+    """身份核：机构名(前/后)/渠道专享/尾部份额字母/开放模式词剥离后的稳定核心标识。"""
     k = name_key(s)
     if not k:
         return ""
@@ -345,6 +350,7 @@ def identity_key(s):
             k = k.replace(sk, "")
     k = _SHARE_WORD_TAIL_RE.sub("", k)
     k = _SHARE_TAIL_RE.sub("", k)
+    k = _OPEN_MODE_TAIL_RE.sub("", k)
     return k
 
 

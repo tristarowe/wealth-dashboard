@@ -113,8 +113,12 @@ def bind_one(x, pulled, used_ecds):
     r = str(x["regCode"])
     dates = x.get("dates") or []
     libmap = dict(zip(dates, x.get("nav") or []))
-    if len(libmap) < MIN_OVERLAP:
-        return None, "库内历史点不足%d（募集期占位）" % len(libmap)
+    # E350：成立日 1.0 打底的新品库内仅 1 点，旧版 len<MIN_OVERLAP 直接 return，
+    # 导致「不绑 ECD 抓不到新点、没有 2 点又不允许绑」死锁。改为允许单点进入
+    # 严格新品特批（候选唯一 + 重叠点逐位一致 + 源末点推进 + ECD 未占用），
+    # 多候选/多份额一律拒绑，不放宽防串份额门槛。
+    if len(libmap) < 1:
+        return None, "库内无历史点"
     lo, hi = dates[0], datetime.now(CN).strftime("%Y-%m-%d") if CN else "2026-12-15"
     all_scored = []
     for ecd in candidates(x, pulled):
@@ -124,8 +128,8 @@ def bind_one(x, pulled, used_ecds):
             all_scored.append((res, ecd, mkt, sale))
     scored = [t for t in all_scored if t[0][1] >= MIN_OVERLAP]
 
-    # 特批路径：库内仅少量点（如新品 2 点）导致重叠 <2，但候选唯一、
-    # 成立日锚吻合、无竞争 ECD、末点净值不倒退——无串份额风险，可绑。
+    # 特批路径：库内仅少量点（如新品 1~2 点）导致重叠 <2，但候选唯一、
+    # 重叠点逐位吻合、无竞争 ECD、末点净值不倒退——无串份额风险，可绑。
     if not scored and all_scored:
         uniq_ecd = {t[1] for t in all_scored}
         solo = all_scored[0]
@@ -135,6 +139,10 @@ def bind_one(x, pulled, used_ecds):
         if (len(uniq_ecd) == 1 and diff == 0
                 and snav and ov >= 1):
             cur = x.get("latestNav")
+            # 单点新品额外要求源端日期推进（或成立日锚吻合），避免用 1 个打底点
+            # 绑到长期未更新的旧 ECD。
+            if len(libmap) < MIN_OVERLAP and sdate <= dates[-1] and not anchor:
+                return None, "单点新品无日期推进且成立日锚不符"
             if not cur or snav >= float(cur) - 5e-5:
                 ev = {
                     "reg": r, "short": x.get("short"), "ecd": solo[1], "mkt": solo[2],
@@ -212,7 +220,9 @@ def main():
                 targets.append(x)
             continue
         inc = x.get("inception") or ""
-        if inc and cutoff <= inc <= "2026-12-15":
+        # E350：去掉写死 "2026-12-15" 上限，否则 12-16 之后成立的新品永远不进
+        # 自动绑定窗口；E283 近 N 天窗口仍控制扫描规模。
+        if inc and cutoff <= inc <= now_cn.strftime("%Y-%m-%d"):
             targets.append(x)
     if not targets:
         print("待指纹匹配 0 只（E283：近 %d 天新发/未绑定范围内无候选，跳过 NLC165 索引拉取）"
@@ -258,7 +268,7 @@ def main():
         print("  %-16s %-24s %s" % (r, str(sh)[:24], why), flush=True)
 
     if a.write and ok:
-        reg["updated"] = datetime.now(CN).strftime("%Y-%m-%d")
+        reg["updated"] = datetime.now(CN).strftime("%Y-%m-%d %H:%M:%S")
         REG.write_text(json.dumps(reg, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         print("\n已写入注册表 %d 只" % len(ok), flush=True)
     elif not a.write:

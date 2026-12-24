@@ -981,3 +981,9 @@ ecd_registry.json 唯一源注册表  >  reg_alias.json 别名  >  ccb_map.json 
 - **双副本同源**：新品数据同时含 `items`（Python/小红书链路）与 `lanes[].products`（网页 `renderNewProds()` 渲染源）。任何补算/回填专享后缀的工具必须覆盖两处（`tools/apply_exclusive_suffix.py` 的 `iter_items()` + `NESTED_LISTS`），回归必须按 `lanes` 实测网页展示名；`fetch_newproducts.py` 保持 `lane["products"].append(it)` 复用对象引用。
 - **份额绑定**：不是「以后都默认绑 Q」。光大 20 只已绑产品中 19 只仍绑 D，仅 `Z7001426003232` 按用户实际持仓绑 Q 代工优享 `GDEW10370Q0000000`；今后每只按实际持有份额逐只核实。`daily/inception_fingerprint_bind.py` 的 `SHARE_SUFFIX` 与 `daily/ecd_patterns.json` 光大 `shares` 对齐含 Q，仅扩展候选探测，不默认选 Q。
 - **勿回退**：不得只回填/只测 `items` 而漏 `lanes`；不得批量把光大默认 D 改为 Q。
+
+## 101. E350 新品单点自动绑定 ECD 死锁根治（2026-12-24，用户质疑）
+
+- **身份核**：`identity_key` 仅剥结尾「每日开放|按日开放」（建行 NLC165 名尾运作模式词），不做 contains、不剥「最低持有N天」等持有期区分词（E199 防串份额红线）。变更须做全库 5859 身份核零新增多 ECD 评估。
+- **单点新品自动绑定**：`inception_fingerprint_bind.py` 不得写死 `inc <= "2026-12-15"` 上限；库内仅 1 个成立日 1.0 打底点时，可走严格新品特批——候选唯一 + 重叠点逐位一致(diff==0，5e-5) + 源末点日期推进或成立日锚吻合 + 末点净值不倒退 + ECD 未被占用；多候选/多份额一律拒绑。`nav_selfheal._strict_overlap` 仍保持 `same>=2` 作为二道保险（绑定先于终检完成）。
+- **勿回退**：不得放宽名称匹配为 contains；不得取消唯一性与逐点一致校验；不得把 3 只贝淳 ECD 写死作为通用规则（新成立每日开放产品由上述机制自动发现）。

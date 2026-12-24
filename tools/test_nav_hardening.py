@@ -2707,7 +2707,9 @@ class E283RuntimeOptimizationTests(unittest.TestCase):
         src = self._read("daily/inception_fingerprint_bind.py")
         self.assertIn("DEFAULT_RECENT_DAYS = 30", src)
         self.assertIn('ap.add_argument("--days"', src)
-        self.assertIn('cutoff <= inc <= "2026-12-15"', src)
+        # E350：去掉写死 2026-12-15 上限，改为 today，保留 E283 近 N 天窗口
+        self.assertIn('cutoff <= inc <= now_cn.strftime("%Y-%m-%d")', src)
+        self.assertNotIn('cutoff <= inc <= "2026-12-15"', src)
         self.assertIn("近 %d 天新发/未绑定范围内无候选，跳过 NLC165 索引拉取", src)
         seg = src[src.index("    only = set("):src.index("    nh.pull_nlc165(0.05)")]
         self.assertIn("if only:", seg, "--only 显式点名须绕过近 N 天时间窗")
@@ -7266,7 +7268,7 @@ class E347ExclusiveSuffixTests(unittest.TestCase):
 
     def test_guard_and_docs_synced_e346(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a105")
+        self.assertEqual(g["version"], "2026-12-18a106")
         self.assertIn("E347", g["protected"]["assets/dashboard.js"])
         self.assertIn("E347ExclusiveSuffixTests", g["protected"]["tools/test_nav_hardening.py"])
         self.assertIn("## E347", self._read("tools/BUG_REGRESSION.md"))
@@ -7373,7 +7375,7 @@ class E348Tests(unittest.TestCase):
 
     def test_guard_and_docs_synced_e348(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a105")
+        self.assertEqual(g["version"], "2026-12-18a106")
         self.assertIn("E348Tests", g["protected"]["tools/test_nav_hardening.py"])
         self.assertIn("E348", self._read("抓取规则.md"))
         self.assertIn("| 2026-12-24 | v2026-12-24.3 | E348 |", self._read("抓取规则.md"))
@@ -7450,7 +7452,7 @@ class E349LanesSuffixTests(unittest.TestCase):
 
     def test_guard_and_docs_synced_e349(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a105")
+        self.assertEqual(g["version"], "2026-12-18a106")
         self.assertIn("E349LanesSuffixTests", g["protected"]["tools/test_nav_hardening.py"])
         self.assertIn("NESTED_LISTS", self._read("tools/apply_exclusive_suffix.py"))
         self.assertIn("**E349**", self._read("抓取规则.md"))
@@ -7459,7 +7461,92 @@ class E349LanesSuffixTests(unittest.TestCase):
         self.assertIn("## E349", self._read("tools/BUG_REGRESSION.md"))
         self.assertIn("## 100. E349", self._read("daily/NAV_RULES.md"))
         self.assertIn("E349", self._read("README.md"))
-        self.assertIn("20261224e", self._read("index.html"))
+        self.assertIn("20261224g", self._read("index.html"))
+
+
+class E350Tests(unittest.TestCase):
+    """E350：新品单点自动绑定 ECD 死锁根治（贝淳27/28期 + 添元14天3期）。"""
+
+    def _read(self, rel):
+        return (ROOT / rel).read_text(encoding="utf-8")
+
+    def test_identity_key_strips_open_mode_tail_only(self):
+        sys.path.insert(0, str(ROOT / "daily"))
+        import nav_holdings_t1 as nh
+        self.assertEqual(nh.identity_key("贝淳固定收益类理财产品27期每日开放"),
+                         "贝淳固定收益类理财产品27期")
+        self.assertEqual(nh.identity_key("贝淳固定收益类理财产品28期每日开放"),
+                         "贝淳固定收益类理财产品28期")
+        # 持有期区分词不得剥（E199 防串份额红线）
+        self.assertIn("最低持有270天",
+                      nh.identity_key("贝嘉睿选灵动固定收益类理财产品最低持有270天A"))
+
+    def test_fingerprint_window_and_single_point_rule(self):
+        src = self._read("daily/inception_fingerprint_bind.py")
+        self.assertNotIn('<= "2026-12-15"', src, "不得写死 2026-12-15 新品时间上限")
+        self.assertIn("单点新品无日期推进且成立日锚不符", src)
+        self.assertIn("len(libmap) < 1", src)
+
+    def test_bind_one_single_point_unique_vs_multi(self):
+        import importlib.util
+        sys.path.insert(0, str(ROOT / "daily"))
+        import nav_holdings_t1 as nh
+        spec = importlib.util.spec_from_file_location(
+            "ifb350", ROOT / "daily" / "inception_fingerprint_bind.py")
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        orig = (mod.score_ecd, nh.NLC_ECD_BY_NAMEKEY, nh.NLC_ECD_BY_IDENTITY)
+        try:
+            x = {"regCode": "Z7005126000214", "short": "贝淳27期",
+                 "name": "贝莱德建信理财贝淳固定收益类理财产品27期",
+                 "inception": "2026-12-22", "dates": ["2026-12-22"], "nav": [1.0],
+                 "latestDate": "2026-12-22", "latestNav": 1.0}
+            nh.NLC_ECD_BY_NAMEKEY = {}
+            nh.NLC_ECD_BY_IDENTITY = {"贝淳固定收益类理财产品27期": {"BKBC00GS261112034"}}
+            mod.score_ecd = lambda *a, **kw: (1, 1, "2026-12-23", 1.0, True, 0)
+            ev, why = mod.bind_one(x, None, set())
+            self.assertEqual(why, "")
+            self.assertEqual(ev["ecd"], "BKBC00GS261112034")
+            self.assertTrue(ev["solo"])
+            # 多候选（多份额）必须拒绑，防串份额
+            nh.NLC_ECD_BY_IDENTITY = {"贝淳固定收益类理财产品27期": {
+                "BKBC00GS261112034", "BKBC00GS261112099"}}
+            mod.score_ecd = lambda x, ecd, *a, **kw: (1, 1, "2026-12-23", 1.0, True, 0)
+            ev2, why2 = mod.bind_one(x, None, set())
+            self.assertIsNone(ev2, "多候选份额必须拒绑")
+            self.assertTrue(why2)
+        finally:
+            mod.score_ecd, nh.NLC_ECD_BY_NAMEKEY, nh.NLC_ECD_BY_IDENTITY = orig
+
+    def test_three_baichun_bound_and_nav_filled(self):
+        reg = json.loads(self._read("daily/ecd_registry.json"))["bindings"]
+        lib = {i["regCode"]: i for i in json.loads(self._read("daily/library.json"))["items"]}
+        expect = {"Z7005126000214": ("BKBC00GS261112034", 1.0),
+                  "Z7005126000203": ("BKBC00GS261112035", 1.0001),
+                  "Z7005126000204": ("BKBC00GS261112015", 1.0001)}
+        for rc, (ecd, nav) in expect.items():
+            self.assertEqual(reg[rc]["ecd"], ecd)
+            it = lib[rc]
+            self.assertEqual(it["latestDate"], "2026-12-23")
+            self.assertAlmostEqual(it["latestNav"], nav, places=6)
+            self.assertEqual(it["dates"][-1], "2026-12-23")
+            self.assertAlmostEqual(it["nav"][-1], nav, places=6)
+        # 网页资产文件须含同样的 ECD 来源标记
+        js = self._read("assets/library.js")
+        for ecd, _ in expect.values():
+            self.assertIn(ecd, js)
+
+    def test_guard_and_docs_synced_e350(self):
+        g = json.loads(self._read("tools/code_guard_marks.json"))
+        self.assertEqual(g["version"], "2026-12-18a106")
+        self.assertIn("E350Tests", g["protected"]["tools/test_nav_hardening.py"])
+        self.assertIn("**E350**", self._read("抓取规则.md"))
+        self.assertIn("| 2026-12-24 | v2026-12-24.5 | E350 |", self._read("抓取规则.md"))
+        self.assertIn("**E350**", self._read("历史Bug汇总与分析.md"))
+        self.assertIn("## E350", self._read("tools/BUG_REGRESSION.md"))
+        self.assertIn("## 101. E350", self._read("daily/NAV_RULES.md"))
+        self.assertIn("E350", self._read("README.md"))
+        self.assertIn("20261224g", self._read("index.html"))
 
 
 if __name__ == "__main__":
