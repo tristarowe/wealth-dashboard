@@ -41,10 +41,12 @@ if not os.path.isdir(SKILL_DIR):
     # 云端（GitHub Actions）没有本机 skill，用仓库内置副本兜底
     SKILL_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "np", "skill", "scripts")
 sys.path.insert(0, SKILL_DIR)
+sys.path.insert(0, os.path.join(ROOT, "tools"))
 
 from rules import Rules, norm                      # noqa: E402
 import fetch_notice as FN                          # noqa: E402
 from fetch_notice import process_url, UA           # noqa: E402
+import exclusive_tag as ET                         # noqa: E402 (E347 专享简称后缀唯一源)
 
 
 def _pdf_to_text(pdf_bytes, cache, nid):
@@ -1025,6 +1027,11 @@ def build():
             "saleChannel": clean_channels(channel_raw),
             "source": "建行官网新品公告·销售文件要素表",
         }
+        # E347：专享标签作为简称后缀（房贷专享/喜财优享/代工优享等），
+        # 与 tools/exclusive_tag.py 唯一源一致；人工确认表补官网公告未写的 APP 标签。
+        _tag = ET.exclusive_tag_of(item, None, [n["title"], flat])
+        if _tag:
+            item["short"], item["exclusiveTag"] = ET.normalize_short(item["short"], _tag)
         # 成立当天起不再作为「新品预告」展示，转入已在库清单，由 promote_newproducts.py 并入产品库
         if est <= today:
             established.append(item)
@@ -1037,6 +1044,11 @@ def build():
                      for it in items + established}
         for it in reused:
             it = dict(it)
+            # E347：E284 复用老记录也补算专享后缀，避免旧数据把后缀洗掉
+            _tag = ET.exclusive_tag_of(it, None, [it.get("noticeTitle") or ""])
+            if _tag:
+                it["short"], it["exclusiveTag"] = ET.normalize_short(
+                    it.get("short") or it.get("name") or "", _tag)
             key = str(it.get("regCode") or it.get("name") or "")
             if key in seen_keys:
                 continue

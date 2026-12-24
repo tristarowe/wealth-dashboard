@@ -961,3 +961,10 @@ ecd_registry.json 唯一源注册表  >  reg_alias.json 别名  >  ccb_map.json 
 - **实现**：`daily/nav_holdings_t1.py` `NETVALUE_IMPLIED_HARD = None`，`implied_jump_limit()` 仅对 `cash_nav` 在册现金类返回 `CASH_IMPLIED_TOL=5.0`、净值型返回 `None`；`implied_jump_ok()` 在 `limit is None` 时恒放行；`daily/nav_gap_autofix.py:validate_hit()` 与 `nlc164_fallback()` 同源同步。
 - **验证**：`E345Tests` 3 条 + E250/E282 旧断言同步；回归 485→488；守卫 a100→a101。
 - **勿回退**：① 净值型不得恢复万收数值阈值；② `cash_nav` 在册现金类 ±5 保留；③ ±5% 量级、日期推进、募集期/现金占位、唯一 ECD 与历史重叠校验不得放宽。
+## 98. E347 专享产品简称后缀唯一源（2026-12-24，用户规则）
+
+- **定案**：用户要求「关于任何专享的产品，需作为简称后缀落地执行发布，请将排查产品库所有产品，并调整」。专享标识统一作为简称末尾全角括号后缀，如 `安盈象固收稳利七天持有期269号（房贷专享）`、`招睿丰和7天15号（房贷专享）`。
+- **唯一源**：`tools/exclusive_tag.py` 定义规范标签表（房贷/数字人民币/私行/机构专享、代工/医护/喜财/低波/打新/区域/新春/银发优享等）、否定语境排除、按权威来源优先级判定（`tools/exclusive_tags_override.json` > `exclusiveTag` > 全称/简称/公告标题 > 注册表 `sourceName` > NLC165 源端名）；`tools/apply_exclusive_suffix.py` 负责全库回填（默认只读预览，`--apply` 写盘）。
+- **链路**：`fetch_newproducts.py`（含 E284 复用补算）、`promote_newproducts.py`、`backfill_library.py` 接入同一唯一源；展示层 `assets/dashboard.js:prodDispName()` 与 `daily/xhs_note.py:prod_name()` 先取标签、剥括号清洗与持有期回填后再追回末尾，两处逐字一致。
+- **验证**：全库 293 只排查出 17 只库内专享 + 2 只新品，逐字段 diff 仅 `short`/`exclusiveTag`；`E347ExclusiveSuffixTests` 5 条；回归 491→497；守卫 a102→a103。
+- **勿回退**：① 后缀仅作展示标签，不参与净值身份核（`CHANNEL_SUFFIX` 保留剥离）、不改变 E292 私行判定；② 展示层两处同步，不得只改一处；③ 人工确认表仅登记有官方 APP 证据的产品；④ 回填基于远端最新数据（E215b）。

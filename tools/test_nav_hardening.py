@@ -7194,5 +7194,92 @@ class E346Tests(unittest.TestCase):
         self.assertIn("### E207 测试日期腐烂修复（E346", self._read("README.md"))
 
 
+class E347ExclusiveSuffixTests(unittest.TestCase):
+    """E347（2026-12-24 用户规则）：任何专享产品必须把专享标识作为简称后缀。"""
+
+    def _read(self, rel):
+        return (ROOT / rel).read_text(encoding="utf-8")
+
+    def test_tag_recognition_and_normalization(self):
+        import exclusive_tag as et
+        cases = [
+            ("信银理财安盈象固收稳利七天持有期269号房贷专享", "房贷专享"),
+            ("喜财优享光大理财阳光金增利稳健乐享天天购61号90天最低持有D", "喜财优享"),
+            ("招银理财招睿添利日开30号固定收益类理财计划（代工优享）", "代工优享"),
+            ("稳富固收增强90天持有期05（打新专享）", "打新专享"),
+            ("农银匠心·天天利19号（低波优享）", "低波优享"),
+            ("建信理财嘉鑫（数字人民币专享）固收类最低持有30天产品", "数字人民币专享"),
+            ("交银理财稳享固收精选日日开12号专享理财产品", "专享"),
+            ("房贷专享类资产", "房贷专享"),
+        ]
+        for txt, want in cases:
+            self.assertEqual(et.tag_from_text(txt), want, txt)
+        # 否定语境（剔除私行份额）不得误判为本产品专享
+        self.assertEqual(et.tag_from_text("招银B份额私行专属自动剔除，选择A份额"), "")
+        self.assertEqual(et.apply_suffix("安盈象固收稳利七天持有期269号", "房贷专享"),
+                         "安盈象固收稳利七天持有期269号（房贷专享）")
+        self.assertEqual(et.apply_suffix("安盈象固收稳利七天持有期269号（房贷专享）", "房贷专享"),
+                         "安盈象固收稳利七天持有期269号（房贷专享）")
+        self.assertEqual(et.apply_suffix("嘉鑫（数字人民币专享）固收类最低持有30天", "数字人民币专享"),
+                         "嘉鑫固收类最低持有30天（数字人民币专享）")
+
+    def test_override_and_full_library_coverage(self):
+        import exclusive_tag as et
+        ov = et.load_overrides()
+        self.assertEqual(ov.get("Z7001626001377"), "房贷专享",
+                         "招睿丰和7天15号建行APP房贷专享须人工确认登记")
+        lib = json.loads(self._read("daily/library.json"))
+        tagged = [it for it in lib["items"] if it.get("exclusiveTag")]
+        self.assertGreaterEqual(len(tagged), 17, "全库专享产品须全部带 exclusiveTag")
+        for it in lib["items"]:
+            s = str(it.get("short") or "")
+            tag = it.get("exclusiveTag")
+            if tag:
+                self.assertTrue(s.endswith("（%s）" % tag),
+                                "%s 简称后缀与标签不一致：%s" % (it.get("regCode"), s))
+            else:
+                self.assertFalse(et._PAREN_TAG.search(s),
+                                 "%s 简称仍含未登记专享括号：%s" % (it.get("regCode"), s))
+        np_ = json.loads(self._read("daily/newproducts.json"))
+        npi = {it["regCode"]: it for it in np_["items"]}
+        self.assertEqual(npi["Z7001626001377"]["exclusiveTag"], "房贷专享")
+        self.assertTrue(npi["Z7001626001377"]["short"].endswith("（房贷专享）"))
+        self.assertEqual(npi["Z7000926002784"]["exclusiveTag"], "喜财优享")
+
+    def test_display_layers_both_keep_suffix(self):
+        js = self._read("assets/dashboard.js")
+        py = self._read("daily/xhs_note.py")
+        for mark in ("_exclTag", "String(p.exclusiveTag || '')",
+                     "var _suf = '（' + _exclTag + '）'"):
+            self.assertIn(mark, js, "网页 prodDispName 缺 %s" % mark)
+        for mark in ("_excl", 'p.get("exclusiveTag")', '"（%s）" % _excl'):
+            self.assertIn(mark, py, "小红书 prod_name 缺 %s" % mark)
+
+    def test_crawler_and_promotion_wired(self):
+        for rel, mark in [
+            ("daily/fetch_newproducts.py", "ET.exclusive_tag_of"),
+            ("daily/promote_newproducts.py", "ET.normalize_short"),
+            ("daily/backfill_library.py", "ET.normalize_short"),
+            ("tools/apply_exclusive_suffix.py", "et.exclusive_tag_of"),
+        ]:
+            self.assertIn(mark, self._read(rel), "%s 未接入 E347 唯一源" % rel)
+
+    def test_guard_and_docs_synced_e346(self):
+        g = json.loads(self._read("tools/code_guard_marks.json"))
+        self.assertEqual(g["version"], "2026-12-18a103")
+        self.assertIn("E347", g["protected"]["assets/dashboard.js"])
+        self.assertIn("E347ExclusiveSuffixTests", g["protected"]["tools/test_nav_hardening.py"])
+        self.assertIn("## E347", self._read("tools/BUG_REGRESSION.md"))
+        self.assertIn("## 98. E347", self._read("daily/NAV_RULES.md"))
+        self.assertIn("| 2026-12-24 | v2026-12-24.2 | E347 |", self._read("抓取规则.md"))
+        self.assertIn("**E347**", self._read("历史Bug汇总与分析.md"))
+
+    def test_no_regression_on_identity_and_private(self):
+        # 渠道专享后缀仍须在身份核剥离，且不算私行（E292 勿回退）
+        import nav_holdings_t1 as nh
+        self.assertIn("房贷专享", nh.CHANNEL_SUFFIX)
+        self.assertFalse(nh.is_private_share_ecd("XX999999X00000000", "安盈象日开208号(房贷专享)"))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

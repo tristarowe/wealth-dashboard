@@ -24,8 +24,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 CN = timezone(timedelta(hours=8))
 sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(ROOT, "tools"))
 
 import sources  # noqa: E402
+import exclusive_tag as ET  # noqa: E402 (E347 专享简称后缀唯一源)
 
 LIB_START = "2026-08-01"
 
@@ -181,7 +183,10 @@ def to_item(p, rows):
     return {
         "id": "L" + p["regCode"],
         "name": p.get("name") or "",
-        "short": p.get("short") or p.get("name") or "",
+        # E347：专享标签作为简称后缀，随新品并入产品库保持一致
+        "short": ET.normalize_short(p.get("short") or p.get("name") or "",
+                                    p.get("exclusiveTag") or "")[0],
+        "exclusiveTag": p.get("exclusiveTag") or "",
         # E302：公告标题携带持有期（如「…（90天最低持有）」「…（最低持有120天）」），
         # 部分产品持有期只写在公告标题、全称没有——前端 termOf 需读它才能正确显示持有期。
         "noticeTitle": p.get("noticeTitle") or p.get("title") or "",

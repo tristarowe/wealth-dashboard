@@ -1,7 +1,7 @@
 (function () {
   /* 版本标记：index.html 的 boot() 据此识别旧缓存脚本并强制以时间戳重载
      E138：产品数三处口径统一（顶部/持仓汇总/交易流水），缓存戳 20261216g */
-  window.__NP_LAYOUT_VERSION = '20261224b';
+  window.__NP_LAYOUT_VERSION = '20261224c';
   var DATA = window.REPORT_DATA;
   if (!DATA || !Array.isArray(DATA.products)) return;
 
@@ -3532,8 +3532,15 @@
   function prodDispName(p) {
     if (!p) return '—';
     var _mk = String(p.short || '') + '\u0001' + String(p.name || '') + '\u0001' +
-      String(p.orgShort || '') + '\u0001' + String(p.org || '') + '\u0001' + String(p.issuer || '');
+      String(p.orgShort || '') + '\u0001' + String(p.org || '') + '\u0001' + String(p.issuer || '') +
+      '\u0001' + String(p.exclusiveTag || '');
     if (_dispNameMemo[_mk] !== undefined) return _dispNameMemo[_mk];
+    /* E347：先取专享标签，清洗后再追回末尾（与 xhs_note.prod_name 一致） */
+    var _exclTag = String(p.exclusiveTag || '').trim();
+    if (!_exclTag) {
+      var _em = String(p.short || '').match(/[（(][^）)]*(?:专享|优享|专属|尊享|私享)[^）)]*[）)]/);
+      if (_em) _exclTag = _em[0].replace(/^[（(]|[）)]$/g, '');
+    }
     var base = String(p.short || p.name || '—')
       .replace(/[（(][^）)]*[）)]/g, '')                 // 去所有括号修饰
       .replace(/[\u4e00-\u9fa5]{2,6}[·•\-－—]/, '')     // 去系列子名前缀（优盛·等）
@@ -3603,6 +3610,7 @@
         else base += termText;
       }
     }
+    if (_exclTag) { var _suf = '（' + _exclTag + '）'; if (base.indexOf(_suf) < 0) base += _suf; }
     _dispNameMemo[_mk] = base || '—';
     return _dispNameMemo[_mk];
   }

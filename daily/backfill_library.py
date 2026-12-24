@@ -13,8 +13,10 @@ from datetime import datetime
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(os.path.dirname(HERE), "tools"))
 
 from promote_newproducts import fetch_nav, save, meta_risk  # noqa: E402
+import exclusive_tag as ET  # noqa: E402 (E347 专享简称后缀唯一源)
 
 CAND_JSON = os.path.join(HERE, "library_candidates.json")
 LIB_JSON = os.path.join(HERE, "library.json")
@@ -61,7 +63,8 @@ def clean_short(name):
     s = re.sub(r"^[（(][^）)]{2,12}[）)]", "", s).strip()
     s = re.sub(r"^[\u4e00-\u9fa5]{2,8}理财[·\-－—]?", "", s)
     s = re.sub(r"(固定收益类|混合类|权益类|商品及金融衍生品类|理财产品)", "", s)
-    return s.strip() or (name or "")
+    # E347：专享标签作为简称末尾后缀，不因清洗丢失
+    return ET.normalize_short(s.strip() or (name or ""))[0]
 
 
 def main():

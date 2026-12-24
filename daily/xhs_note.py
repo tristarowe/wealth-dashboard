@@ -241,6 +241,14 @@ def prod_name(p):
     数据层 short 常带「（稳利）/最短持有期/持有期」等冗余；小红书图文与看板必须一致，
     否则同一产品两处显示不同名。规则逐条对齐 assets/dashboard.js，改动需同步两处。
     """
+    # E347：专享标签作为简称后缀，先于去括号清洗取出，清洗/持有期回填完成后再追回末尾；
+    # 与 assets/dashboard.js:prodDispName() 逐字一致。
+    _excl = str(p.get("exclusiveTag") or "").strip()
+    if not _excl:
+        _em = re.search(r"[（(][^）)]*(?:专享|优享|专属|尊享|私享)[^）)]*[）)]",
+                        str(p.get("short") or ""))
+        if _em:
+            _excl = _em.group(0).strip("（）()")
     s = str(p.get("short") or p.get("name") or "—")
     s = re.sub(r"[（(][^）)]*[）)]", "", s)
     # E147：网页 prodDispName 的系列前缀正则无 g 标志，只替换首次；这里 count=1 对齐
@@ -296,6 +304,10 @@ def prod_name(p):
                 s = issue.group(1) + issue.group(2) + term_text + issue.group(3)
             else:
                 s += term_text
+    if _excl:
+        _suf = "（%s）" % _excl
+        if _suf not in s:
+            s += _suf
     return s or "—"
 
 
