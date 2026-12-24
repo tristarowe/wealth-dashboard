@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-18a106",
+  "version": "2026-12-18a107",
   "protected": {
     "index.html": [
       "mv-under",
@@ -2781,7 +2781,9 @@
       "E349LanesSuffixTests",
       "test_items_and_lanes_short_tag_identical",
       "E350Tests",
-      "test_identity_key_strips_open_mode_tail_only"
+      "test_identity_key_strips_open_mode_tail_only",
+      "E351Tests",
+      "test_41_e_share_binding_and_divergence"
     ],
     "daily/manual_nav_overrides.json": [
       "E210 官方截图人工核实净值覆盖表",

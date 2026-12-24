@@ -7268,7 +7268,7 @@ class E347ExclusiveSuffixTests(unittest.TestCase):
 
     def test_guard_and_docs_synced_e346(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a106")
+        self.assertEqual(g["version"], "2026-12-18a107")
         self.assertIn("E347", g["protected"]["assets/dashboard.js"])
         self.assertIn("E347ExclusiveSuffixTests", g["protected"]["tools/test_nav_hardening.py"])
         self.assertIn("## E347", self._read("tools/BUG_REGRESSION.md"))
@@ -7375,7 +7375,7 @@ class E348Tests(unittest.TestCase):
 
     def test_guard_and_docs_synced_e348(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a106")
+        self.assertEqual(g["version"], "2026-12-18a107")
         self.assertIn("E348Tests", g["protected"]["tools/test_nav_hardening.py"])
         self.assertIn("E348", self._read("抓取规则.md"))
         self.assertIn("| 2026-12-24 | v2026-12-24.3 | E348 |", self._read("抓取规则.md"))
@@ -7452,7 +7452,7 @@ class E349LanesSuffixTests(unittest.TestCase):
 
     def test_guard_and_docs_synced_e349(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a106")
+        self.assertEqual(g["version"], "2026-12-18a107")
         self.assertIn("E349LanesSuffixTests", g["protected"]["tools/test_nav_hardening.py"])
         self.assertIn("NESTED_LISTS", self._read("tools/apply_exclusive_suffix.py"))
         self.assertIn("**E349**", self._read("抓取规则.md"))
@@ -7461,7 +7461,7 @@ class E349LanesSuffixTests(unittest.TestCase):
         self.assertIn("## E349", self._read("tools/BUG_REGRESSION.md"))
         self.assertIn("## 100. E349", self._read("daily/NAV_RULES.md"))
         self.assertIn("E349", self._read("README.md"))
-        self.assertIn("20261224g", self._read("index.html"))
+        self.assertIn("20261224h", self._read("index.html"))
 
 
 class E350Tests(unittest.TestCase):
@@ -7538,7 +7538,7 @@ class E350Tests(unittest.TestCase):
 
     def test_guard_and_docs_synced_e350(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a106")
+        self.assertEqual(g["version"], "2026-12-18a107")
         self.assertIn("E350Tests", g["protected"]["tools/test_nav_hardening.py"])
         self.assertIn("**E350**", self._read("抓取规则.md"))
         self.assertIn("| 2026-12-24 | v2026-12-24.5 | E350 |", self._read("抓取规则.md"))
@@ -7546,7 +7546,99 @@ class E350Tests(unittest.TestCase):
         self.assertIn("## E350", self._read("tools/BUG_REGRESSION.md"))
         self.assertIn("## 101. E350", self._read("daily/NAV_RULES.md"))
         self.assertIn("E350", self._read("README.md"))
-        self.assertIn("20261224g", self._read("index.html"))
+        self.assertIn("20261224h", self._read("index.html"))
+
+
+class E351Tests(unittest.TestCase):
+    """E351（2026-12-24）：招银丰和日开41号改绑代工优享 E 份额 + 中邮鸿运47号1分钱差异口径"""
+
+    @staticmethod
+    def _read(path):
+        return (ROOT / path).read_text(encoding="utf-8")
+
+    def _lib_item(self, reg):
+        data = json.loads(self._read("daily/library.json"))
+        return [x for x in data["items"] if x["regCode"] == reg][0]
+
+    def test_41_e_share_binding_and_divergence(self):
+        reg = json.loads(self._read("daily/ecd_registry.json"))["bindings"]["Z7001626000965"]
+        self.assertEqual(reg["ecd"], "ZY133096E00000000")
+        self.assertIn("代工优享", reg["share"])
+        self.assertEqual((reg["mkt"], reg["sale"]), ("0ZY1", "005"))
+        self.assertIn("代工优享", reg["sourceName"])
+        self.assertIn("新客专享", reg["why"])
+        # A 份额仍须被识别为不同份额，不得回退
+        self.assertNotIn("ZY133096A00000000", json.dumps(reg, ensure_ascii=False))
+
+    def test_41_library_nav_and_suffix(self):
+        it = self._lib_item("Z7001626000965")
+        self.assertEqual(it["short"], "招睿丰和日开41号理财计划（代工优享）")
+        self.assertEqual(it["exclusiveTag"], "代工优享")
+        self.assertEqual(it["latestDate"], "2026-12-23")
+        self.assertAlmostEqual(it["latestNav"], 1.0006, places=6)
+        m = dict(zip(it["dates"], it["nav"]))
+        p = dict(zip(it["dates"], it["per10k"]))
+        self.assertAlmostEqual(m["2026-12-16"], 1.0004, places=6)
+        self.assertAlmostEqual(p["2026-12-16"], 1.0, places=6)
+        self.assertAlmostEqual(m["2026-12-23"], 1.0006, places=6)
+        self.assertAlmostEqual(p["2026-12-23"], 1.0, places=6)
+        js = json.loads(self._read("assets/library.js").split("=", 1)[1].strip().rstrip(";"))
+        jt = [x for x in js["items"] if x["regCode"] == "Z7001626000965"][0]
+        self.assertEqual(jt, it)
+        self.assertEqual(json.loads(self._read("tools/exclusive_tags_override.json"))["Z7001626000965"],
+                         "代工优享")
+
+    def test_41_source_series_matches_e_share(self):
+        # NLC164 实盘 ZY133096E00000000 2026-12-04~12-23（募集期占位按 E181 剔除）
+        src = [
+            ("2026-12-04", 1.0), ("2026-12-07", 1.0001), ("2026-12-08", 1.0001),
+            ("2026-12-09", 1.0002), ("2026-12-10", 1.0002), ("2026-12-11", 1.0002),
+            ("2026-12-14", 1.0003), ("2026-12-15", 1.0003), ("2026-12-16", 1.0004),
+            ("2026-12-17", 1.0004), ("2026-12-18", 1.0004), ("2026-12-21", 1.0005),
+            ("2026-12-22", 1.0005), ("2026-12-23", 1.0006),
+        ]
+        it = self._lib_item("Z7001626000965")
+        self.assertEqual(list(zip(it["dates"], it["nav"])), src)
+        # 库内 per10k 与净值差严格一致（首点 null）
+        for i in range(1, len(src)):
+            self.assertAlmostEqual(it["per10k"][i], (src[i][1] - src[i - 1][1]) * 10000, places=6)
+
+    def test_psbc_47_no_source_divergence_and_share_rounding(self):
+        reg = json.loads(self._read("daily/ecd_registry.json"))["bindings"]["Z7001926001607"]
+        self.assertEqual(reg["ecd"], "2601AO047A0000000")
+        self.assertEqual((reg["mkt"], reg["sale"]), ("0PWM", "005"))
+        # 建行 NLC164 实盘 6 位原始净值（末两位均 00，12-08 为成立日前占位）
+        src = [("2026-12-08", 1.000000), ("2026-12-09", 1.000000),
+               ("2026-12-10", 1.000000), ("2026-12-11", 1.000100),
+               ("2026-12-14", 1.000100), ("2026-12-15", 1.001500),
+               ("2026-12-16", 1.001500), ("2026-12-17", 1.002100),
+               ("2026-12-18", 1.002100), ("2026-12-21", 1.002200),
+               ("2026-12-22", 1.002600), ("2026-12-23", 1.002600)]
+        lib = dict(zip(self._lib_item("Z7001926001607")["dates"],
+                       self._lib_item("Z7001926001607")["nav"]))
+        for d, v in src:
+            if d <= "2026-12-08":
+                continue  # 成立日 12-10 前的占位按 E181 不入库
+            self.assertAlmostEqual(lib[d], v, places=6, msg="中邮47号 %s 净值必须逐点一致" % d)
+        it = self._lib_item("Z7001926001607")
+        for i in range(1, len(it["dates"])):
+            self.assertAlmostEqual(it["per10k"][i], (it["nav"][i] - it["nav"][i - 1]) * 10000, places=6)
+        # 1 分钱来自份额 2 位小数取整（0.01 份×净值≈1.0026≈0.01 元），不得为单只产品私改
+        self.assertIn("Math.round(shares * 100) / 100", self._read("assets/dashboard.js"))
+
+    def test_guard_and_docs_synced_e351(self):
+        g = json.loads(self._read("tools/code_guard_marks.json"))
+        self.assertEqual(g["version"], "2026-12-18a107")
+        self.assertIn("E351Tests", g["protected"]["tools/test_nav_hardening.py"])
+        self.assertIn("test_41_e_share_binding_and_divergence",
+                      g["protected"]["tools/test_nav_hardening.py"])
+        self.assertIn("**E351", self._read("抓取规则.md"))
+        self.assertIn("| 2026-12-24 | v2026-12-24.6 | E351 |", self._read("抓取规则.md"))
+        self.assertIn("E351", self._read("历史Bug汇总与分析.md"))
+        self.assertIn("## E351", self._read("tools/BUG_REGRESSION.md"))
+        self.assertIn("## 102. E351", self._read("daily/NAV_RULES.md"))
+        self.assertIn("E351", self._read("README.md"))
+        self.assertIn("20261224h", self._read("index.html"))
 
 
 if __name__ == "__main__":
