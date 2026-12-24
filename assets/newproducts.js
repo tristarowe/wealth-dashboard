@@ -1,6 +1,6 @@
 window.NEW_PRODUCTS = {
   "asOf": "2026-12-24",
-  "fetchedAt": "2026-12-24 08:22",
+  "fetchedAt": "2026-12-24 11:39",
   "source": "六大行及股份制银行新品公告 · 销售文件要素表",
   "window": {
     "start": "2026-12-24",
@@ -176,6 +176,7 @@ window.NEW_PRODUCTS = {
           "name": "阳光金增利稳健乐享天天购110号",
           "issuer": "光大理财有限责任公司",
           "short": "阳光金增利稳健乐享天天购110号（代工优享）",
+          "exclusiveTag": "代工优享",
           "regCode": "Z7001426003232",
           "noticeCode": "",
           "noticeTitle": "光大理财阳光金增利稳健乐享天天购110号（7天最低持有）理财产品风险揭示书、产品说明书",
@@ -187,8 +188,7 @@ window.NEW_PRODUCTS = {
           "riskRaw": "",
           "mode": "开放式",
           "saleChannel": "建设银行",
-          "source": "建行官网新品公告·销售文件要素表",
-          "exclusiveTag": "代工优享"
+          "source": "建行官网新品公告·销售文件要素表"
         },
         {
           "name": "招银理财招睿丰和7天持有期15号固定收益类理财计划",
