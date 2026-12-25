@@ -362,3 +362,7 @@
 - 万收全榜改为**独立微信推送**：`notify.py --rank3m` 单独发「长图 + 3:4 高清分页 + 顶部封面 + 小红书文案」，不再附在早间收益看板同一条里。
 - workflow 顺序调整：数据提交后先跑 `xhs_3m_rank.py`，紧接着 `notify.py --rank3m` 最先推微信，之后才生成看板长图/小红书图文并执行主 `notify.py`，早上尽快送达。
 - 幂等与补推：`push_once.PARTS`、`commit_push_state.PARTS` 新增 `rank3m`（万收全榜），`push_pending` 映射「万收全榜」→`rank3m`；Server酱额度用尽入待补推队列，夜间门禁不变。回归 580 / 守卫 a124。
+
+### 万收全榜独立推送人工预览入口（E371，2026-12-25）
+- 新增 `tools/push_rank3m_preview.py` + `.github/workflows/push-rank3m-preview.yml`（仅 `workflow_dispatch`）：在 Actions 里真实发一条「【预览】万收全榜」独立微信，逐字复用 `notify.compose_3m_rank()`，推送前用服务端 UA 校验长图/分页/封面（PNG 签名+字节一致），不写 `push_state`、不影响日常幂等。
+- 用法：GitHub Actions 手动运行 `push-rank3m-preview` 即可在微信查看长图+5张分页+封面+文案的独立推送效果。回归 582 / 守卫 a125。

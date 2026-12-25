@@ -1,0 +1,25 @@
+name: push-rank3m-preview
+
+# E371：一次性人工验证入口：真实推送一条「万收全榜」独立微信（长图+3:4分页+封面+文案），
+# 核对独立推送渲染与顺序；只在手动 dispatch 时运行，不写 push_state、不影响日常幂等。
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  push:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install requests Pillow
+      - name: 推送万收全榜独立图文到微信
+        env:
+          PYTHONIOENCODING: utf-8
+          SERVERCHAN_SENDKEY: ${{ secrets.SERVERCHAN_SENDKEY }}
+        run: python tools/push_rank3m_preview.py

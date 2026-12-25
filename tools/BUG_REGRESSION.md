@@ -2340,3 +2340,11 @@
 - **用法**：早间数据提交后最先收到「万收全榜」独立微信（长图+分页+封面+文案），随后才是收益看板与建行新品/小红书图文；夜间轮次仍跳过，`PUSH_ONCE_FORCE=1` 可强制补推。
 - **验证**：`compose_3m_rank()` 断言长图/分页1..2/封面/文案顺序齐全；`rank_bundle_today()` 读 meta 分页字段、跨日返回 None；notify 主流程不再含 `r3 = rank_3m_today()`；workflow 顺序 xhs_3m_rank.py < notify.py --rank3m < shot.py < xhs_note.py < 主 notify.py；E370Tests 5 条；回归 575→580 / 守卫 a123→a124 / 规则 v2026-12-25.13。
 - **勿回退**：万收全榜必须独立推送且排在早间所有微信推送最前；不得把 `append_3m_rank` 重新塞回收益看板；`rank3m` 幂等标记/补推映射不得删；夜间静默门禁不变。
+
+## E371 万收全榜独立推送人工预览入口（2026-12-25，用户要求「现在跑一遍，推送看看效果」）
+
+- **需求**：E370 上线后需在真实微信里立刻查看独立推送效果，但 Server酱 SendKey 只存在 GitHub Actions Secret，本机无法直推；沿用 E164/E218 的预览工作流模式新增万收全榜专用预览入口。
+- **实现**：新增 `tools/push_rank3m_preview.py`：调用 `notify.rank_3m_bundle_today()` 取当天全套图与文案，复用 `notify.compose_3m_rank()` 生成与正式推送逐字一致的正文（标题加「【预览】」前缀）；对长图/分页/封面按 Pages→jsDelivr→meta 原链依次做服务端 UA 校验（`curl/7.68.0`，200 + `image/*` + PNG 签名 + 字节数与本地 `snapshots/` 一致），关键图校验失败则拒绝推送；不写 `push_state`、不调用 `mark_sent`。新增 `.github/workflows/push-rank3m-preview.yml`（仅 `workflow_dispatch`，安装 requests/Pillow 后运行脚本，Secret 用 `SERVERCHAN_SENDKEY`）。
+- **用法**：GitHub Actions 手动运行 `push-rank3m-preview`，微信收到「【预览】12.25【今日万收】建行近3个月新品排行榜」，内含长图→分页1..5→顶部封面→小红书文案。
+- **验证**：E371Tests 2 条；回归 580→582 / 守卫 a124→a125 / 规则 v2026-12-25.14；dispatch 实测结果以 Actions 日志 Server酱返回为准（code=0 成功送达；40001 明示当日额度已满）。
+- **勿回退**：预览工具必须复用 `notify.compose_3m_rank()` 且不得写 `push_state`；推送前服务端 UA 图片校验不得删；workflow 仅手动 dispatch，不得加定时触发。

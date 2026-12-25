@@ -1,0 +1,125 @@
+"""E371：人工验证入口——在 GitHub Actions 里真实推送一条「万收全榜」独立微信
+（长图 + 3:4 高清分页 + 顶部封面 + 小红书文案），核对与正式 `notify.py --rank3m` 一致的渲染效果。
+
+- 拼装直接复用 notify.rank_3m_bundle_today() / notify.compose_3m_rank()，与正式推送逐字一致；
+- 推送前用微信服务端常见 UA 逐张校验长图/分页/封面的 URL（200 + image/* + PNG 签名 + 字节一致），
+  避免裂图；标题加「【预览】」前缀便于区分；
+- 不写 push_state、不影响日常推送幂等，仅用于人工核对样式。
+"""
+import json
+import os
+import sys
+import time
+from pathlib import Path
+
+import requests
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "daily"))
+import notify  # noqa: E402
+
+KEY = os.environ.get("SERVERCHAN_SENDKEY", "").strip()
+PAGES = "https://tristarowe.github.io/wealth-dashboard/"
+CDN = "https://cdn.jsdelivr.net/gh/tristarowe/wealth-dashboard@main/"
+SERVER_UA = "curl/7.68.0"
+
+
+def expect_bytes(rel):
+    """本地根目录 snapshots/ 同名图的字节数（用于识别 CDN 旧图/坏图）；不存在返回 0。"""
+    if not rel:
+        return 0
+    p = ROOT / "snapshots" / Path(str(rel)).name
+    return len(p.read_bytes()) if p.exists() else 0
+
+
+def verify_image_url(u, rel):
+    """服务端 UA 实测：200 + image/* + PNG 签名 + 字节数与本地一致。返回 (ok, detail)。"""
+    eb = expect_bytes(rel)
+    try:
+        if "jsdelivr.net" in u:
+            try:
+                requests.get("https://purge.jsdelivr.net/" + u.split("cdn.jsdelivr.net/", 1)[1].split("?")[0],
+                             timeout=20)
+            except Exception:  # noqa: BLE001
+                pass
+            time.sleep(3)
+        sep = "&" if "?" in u else "?"
+        r = requests.get(u + sep + "t=" + str(int(time.time())),
+                         headers={"User-Agent": SERVER_UA}, timeout=30)
+        ct = r.headers.get("Content-Type", "").split(";")[0]
+        png_ok = r.content.startswith(b"\x89PNG\r\n\x1a\n")
+        if eb:
+            ok = (r.status_code == 200 and ct.startswith("image/") and png_ok
+                  and abs(len(r.content) - eb) <= 2)
+        else:
+            ok = (r.status_code == 200 and ct.startswith("image/") and png_ok
+                  and len(r.content) >= 100000)
+        return ok, "HTTP %s %s pngsig=%s len=%d local=%d" % (r.status_code, ct, png_ok, len(r.content), eb)
+    except Exception as exc:  # noqa: BLE001
+        return False, repr(exc)[:120]
+
+
+def pick_url(rel, fallback):
+    """按 Pages → jsDelivr → meta 原链顺序，选出服务端 UA 校验通过的那条；全失败返回空串。"""
+    cands = []
+    if rel:
+        cands += [PAGES + rel, CDN + rel]
+    if fallback and fallback not in cands:
+        cands.append(fallback)
+    for u in cands:
+        ok, detail = verify_image_url(u, rel)
+        print("image check:", u[:80], "->", detail, "OK" if ok else "SKIP")
+        if ok:
+            return u
+    return ""
+
+
+def main():
+    bundle = notify.rank_3m_bundle_today()
+    if not bundle:
+        raise SystemExit("当日万收全榜 meta 缺失或非当天，无法预览推送")
+    meta_path = ROOT / "daily" / "xhs_3m_rank_meta.json"
+    meta = json.loads(meta_path.read_text(encoding="utf-8"))
+
+    long_u = pick_url(str(meta.get("image") or ""), bundle["long"])
+    if not long_u:
+        raise SystemExit("所有长图候选链经服务端 UA 校验均失败，拒绝推送")
+    cover_u = pick_url(str(meta.get("cover") or ""), bundle.get("cover") or "")
+    if not cover_u:
+        print("::warning::顶部封面 URL 校验失败，本次不附封面")
+    pages = []
+    for item in meta.get("pages") or []:
+        pu = pick_url(str(item.get("image") or ""), item.get("imageUrl") or "")
+        if not pu:
+            raise SystemExit("分页 %s 图像校验失败，拒绝推送" % item.get("page"))
+        pages.append({"page": item.get("page"), "url": pu})
+
+    bundle["long"] = long_u
+    bundle["cover"] = cover_u
+    bundle["pages"] = pages
+    title, desp = notify.compose_3m_rank(bundle)
+    title = "【预览】" + title
+    print("title:", title)
+    print("long:", long_u)
+    print("pages:", len(pages))
+    print("desp chars:", len(desp))
+    if not KEY:
+        raise SystemExit("未配置 SERVERCHAN_SENDKEY，无法推送")
+
+    resp = requests.post(
+        f"https://sctapi.ftqq.com/{KEY}.send",
+        data={"title": title[:32], "desp": desp},
+        timeout=30,
+    )
+    data = resp.json() if resp.headers.get("content-type", "").startswith("application/json") else {}
+    print("Server酱返回：", resp.status_code, data)
+    if data.get("code") == 40001:
+        print("Server酱当日额度已满，本条未送达")
+    elif resp.status_code != 200 or data.get("code") not in (0, None):
+        raise SystemExit(f"推送失败：{resp.text[:200]}")
+    else:
+        print("推送成功，请到微信查看「万收全榜」独立推送效果")
+
+
+if __name__ == "__main__":
+    main()

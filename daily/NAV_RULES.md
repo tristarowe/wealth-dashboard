@@ -1098,3 +1098,9 @@ ecd_registry.json 唯一源注册表  >  reg_alias.json 别名  >  ccb_map.json 
 - **最早送达**：`.github/workflows/daily-fetch.yml` 在数据提交后立刻执行 `xhs_3m_rank.py` 与 `notify.py --rank3m`，再执行 `shot.py` / `xhs_note.py` / 主 `notify.py`，成为早间第一条微信。
 - **幂等/补推**：`push_once.PARTS` 与 `commit_push_state.PARTS` 新增 `rank3m`（万收全榜）；`push_pending.py` 映射「万收全榜」→`rank3m`；夜间门禁沿用 `is_night_run()`。
 - **验证**：E370Tests 5 条；守卫 a124；回归 580。
+
+## 119. E371 万收全榜独立推送人工预览入口（2026-12-25）
+
+- **入口**：`tools/push_rank3m_preview.py` + `.github/workflows/push-rank3m-preview.yml`（仅 workflow_dispatch）；复用 `notify.rank_3m_bundle_today()` 与 `notify.compose_3m_rank()`，标题加「【预览】」，不写 push_state/mark_sent。
+- **图片校验**：长图/分页/封面按 Pages→jsDelivr→meta 原链顺序，用服务端 UA 校验 200+image/*+PNG 签名+字节一致，关键图失败拒绝推送。
+- **验证**：E371Tests 2 条；守卫 a125；回归 582。
