@@ -234,7 +234,8 @@ def rank_3m_caption(note):
     body = (note.get("body") or "").strip()
     if not body:
         return ""
-    out = f"\n\n{DIVIDER}\n\n📊 建行近3个月新品万收全榜（小红书文案，可直接复制发布）\n\n"
+    # E363：区块标题与排行榜主标题同步为「建行近3个月新品排行榜」
+    out = f"\n\n{DIVIDER}\n\n📊 建行近3个月新品排行榜（小红书文案，可直接复制发布）\n\n"
     if title:
         out += f"标题：{title}\n\n"
     out += md_hard_breaks(body)

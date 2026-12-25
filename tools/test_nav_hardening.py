@@ -8145,9 +8145,10 @@ class E362Tests(unittest.TestCase):
         import xhs_3m_rank as R3
         m = R3.collect(date(2026, 12, 25))
         self.assertEqual(m["cashExcluded"], 5)
-        self.assertEqual(m["sample"], 111)
-        self.assertEqual(m["ranked"], 102)
-        self.assertEqual(m["pending"], 9)
+        self.assertEqual(m["exclusiveExcluded"], 12)  # E363：专享份额无普通源，整只剔除
+        self.assertEqual(m["sample"], 99)
+        self.assertEqual(m["ranked"], 92)
+        self.assertEqual(m["pending"], 7)
         names = [r["name"] for r in m["rows"]]
         self.assertFalse(any("乐享天天5" in n for n in names))  # 中银现金管理类 50~54 号
         self.assertFalse(any("人民币" in n for n in names))      # E361 展示名同源
@@ -8161,7 +8162,7 @@ class E362Tests(unittest.TestCase):
         m = R3.collect(date(2026, 12, 25))
         doc = R3.render_html(m)
         self.assertIn("建行近3个月新品", doc)
-        self.assertIn("剔除 5 只现金管理类后 111 只", doc)
+        self.assertIn("剔除 5 只现金管理类、12 只专享份额", doc)
         self.assertIn("仅供参考，不构成投资建议", doc)
         self.assertIn("min-height:0", doc)           # 直方图四柱同基线
         self.assertIn("align-items:center", doc)     # 产品名称与序号垂直居中
@@ -8169,7 +8170,7 @@ class E362Tests(unittest.TestCase):
         self.assertNotIn("sparkrow", doc)
         self.assertIn("meimeifire", doc)
         note = R3.rank_note(m)
-        self.assertIn("【建行新品】", note["title"])
+        self.assertIn("【今日万收】", note["title"])
         self.assertIn("不构成投资建议", note["body"])
 
     def test_notify_appends_to_income_push(self):
@@ -8191,6 +8192,61 @@ class E362Tests(unittest.TestCase):
         self.assertIn("## E362", self._read("tools/BUG_REGRESSION.md"))
         self.assertIn("v2026-12-25.5", self._read("抓取规则.md"))
         self.assertIn("**E362**", self._read("历史Bug汇总与分析.md"))
+
+
+class E363Tests(unittest.TestCase):
+    """E363：排行榜标题/领奖台/评分公式/专享份额剔除。"""
+
+    def _read(self, rel):
+        return (ROOT / rel).read_text(encoding="utf-8")
+
+    def test_title_and_podium_layout(self):
+        import xhs_3m_rank as R3
+        m = R3.collect(date(2026, 12, 25))
+        doc = R3.render_html(m)
+        self.assertIn("12.25【今日万收】建行近3个月新品排行榜", doc)
+        self.assertIn('class="main"', doc)
+        self.assertIn('class="left"', doc)
+        self.assertIn('class="right"', doc)
+        self.assertLess(doc.index('class="nm"'), doc.index('class="age"'))  # 成立天数在名称下方
+        self.assertLess(doc.index('class="age"'), doc.index('class="right"'))  # 万收在名称右侧
+        note = R3.rank_note(m)
+        self.assertEqual(note["title"], "12.25【今日万收】建行近3个月新品排行榜")
+
+    def test_exclusive_shares_excluded_and_no_suffix(self):
+        import xhs_3m_rank as R3
+        sys.path.insert(0, str(ROOT / "tools"))
+        import exclusive_tag as ET
+        m = R3.collect(date(2026, 12, 25))
+        self.assertEqual(m["exclusiveExcluded"], 12)
+        for r in m["rows"]:
+            self.assertFalse(ET.tag_from_text(r["name"]), r["name"])
+            self.assertNotIn("专享", r["name"])
+            self.assertNotIn("优享", r["name"])
+        lib = json.loads(self._read("daily/library.json"))
+        for p in lib.get("items") or []:
+            if ET.exclusive_tag_of(p) and (p.get("inception") or "") >= "2026-09-25":
+                self.assertNotIn(p.get("regCode"), [r["regCode"] for r in m["rows"]])
+
+    def test_score_formula_and_disclaimer(self):
+        import xhs_3m_rank as R3
+        doc = R3.render_html(R3.collect(date(2026, 12, 25)))
+        for token in ("A=0.4×年化7日+0.35×年化14日+0.25×年化30日",
+                      "M=clamp((A−1.5)/2.5×10,0,10)",
+                      "P=clamp(((A−全库均值)+1)/2×10,0,10)",
+                      "S=clamp((1−σ30/0.10)×10,0,10)",
+                      "评分=clamp(0.5M+0.2P+0.2S+0.1T,1,10)",
+                      "仅供参考，不构成投资建议"):
+            self.assertIn(token, doc)
+
+    def test_guard_and_docs_synced_e363(self):
+        g = json.loads(self._read("tools/code_guard_marks.json"))
+        self.assertEqual(g["version"], "2026-12-18a117")
+        self.assertIn("E363", g["protected"]["daily/xhs_3m_rank.py"])
+        self.assertIn("E363Tests", g["protected"]["tools/test_nav_hardening.py"])
+        self.assertIn("## E363", self._read("tools/BUG_REGRESSION.md"))
+        self.assertIn("v2026-12-25.6", self._read("抓取规则.md"))
+        self.assertIn("**E363**", self._read("历史Bug汇总与分析.md"))
 
 
 if __name__ == "__main__":

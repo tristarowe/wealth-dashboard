@@ -1042,3 +1042,9 @@ ecd_registry.json 唯一源注册表  >  reg_alias.json 别名  >  ccb_map.json 
 - **基准日**：北京时间当天，不用 `library.json:asOf`（个别占位产品会把 asOf 顶到未来日，导致标题/成立天数/窗口偏移且 `rank_today()` 当天校验落空）。
 - **版式护栏**：`.hbarwrap{min-height:0}` 保四柱同基线；`td.nm{align-items:center}` 保名称与序号垂直居中；TOP3 成立天数在顶栏、近14日走势并入底栏第 4 格；评分规则写明权重含义、设计原因与免责；2x 原生输出 2160px 宽。
 - **推送**：`daily/notify.py:append_3m_rank()` 附在早间「收益看板」同一条推送（不新增条数）；`daily/xhs_3m_rank_note.md` 为可复制发布的小红书标题＋文案；workflow 步骤位于 `xhs_note.py` 之后、`notify.py` 之前。
+
+## 111. E363 建行近3个月新品排行榜专享份额剔除与评分公式（2026-12-25）
+
+- **仅普通份额入榜**：`daily/xhs_3m_rank.py:collect()` 调用 `tools/exclusive_tag.py:exclusive_tag_of()` 剔除全部专享份额；样本统计新增 `exclusiveExcluded` 并写进口径框与 `xhs_3m_rank_meta.json`。禁止「去后缀、留专享净值」的冒充做法。
+- **普通份额接入前提**：须逐只按 E360 四级优先级（普通 > 代工 > 其他专享、私行禁绑）取得完整普通份额历史并登记 `ecd_registry.json`，经历史重叠核后方可放开剔除门禁。
+- **评分公式唯一源**：`assets/dashboard.js:scoreFor()`（MARKET_RATE=1.5、RATE_TOP=4.0、SD_FLOOR=0.10），图面公式区块逐项同源；标题 `MM.DD【今日万收】建行近3个月新品排行榜`，TOP3 左侧名称+下方成立天数、右侧右对齐万收。

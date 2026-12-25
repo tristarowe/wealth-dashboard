@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-18a116",
+  "version": "2026-12-18a117",
   "protected": {
     "index.html": [
       "E356",
@@ -1590,7 +1590,8 @@
       "E350",
       "E360",
       "E361",
-      "E362"
+      "E362",
+      "E363"
     ],
     "daily/fetch_newproducts.py": [
       "pymupdf",
@@ -2014,7 +2015,9 @@
       "E362",
       "def rank_3m_today",
       "def append_3m_rank",
-      "r3 = rank_3m_today()"
+      "r3 = rank_3m_today()",
+      "E363",
+      "建行近3个月新品排行榜"
     ],
     "daily/notify_report.py": [
       "from mailer import send",
@@ -2300,7 +2303,8 @@
       "## E350",
       "## E360",
       "## E361",
-      "## E362"
+      "## E362",
+      "## E363"
     ],
     "daily/heal_data.py": [
       "CI 数据自愈：清除数据文件中的 git 冲突标记",
@@ -2839,7 +2843,8 @@
       "E359Tests",
       "E360Tests",
       "E361Tests",
-      "E362Tests"
+      "E362Tests",
+      "E363Tests"
     ],
     "daily/manual_nav_overrides.json": [
       "E210 官方截图人工核实净值覆盖表",
@@ -3115,14 +3120,16 @@
       "E360",
       "v2026-12-25.4",
       "v2026-12-25.5",
-      "E362"
+      "E362",
+      "v2026-12-25.6"
     ],
     "历史Bug汇总与分析.md": [
       "**E349**",
       "**E350**",
       "**E360**",
       "**E361**",
-      "**E362**"
+      "**E362**",
+      "**E363**"
     ],
     "daily/xhs_3m_rank.py": [
       "E362",
@@ -3130,7 +3137,12 @@
       "def rank_today",
       "def generate",
       "XH.is_cash",
-      "XN.prod_name"
+      "XN.prod_name",
+      "E363",
+      "exclusiveExcluded",
+      "ET.exclusive_tag_of(p)",
+      "class=\"main\"",
+      "计算公式："
     ]
   },
   "min_counts": {

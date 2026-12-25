@@ -26,6 +26,8 @@ ROOT = DAILY.parent
 sys.path.insert(0, str(DAILY))
 import xhs_note as XN          # noqa: E402  展示名/持有期/期号唯一源
 import xhs_heatmap as XH       # noqa: E402  现金管理类剔除唯一源 + months_before
+sys.path.insert(0, str(ROOT / "tools"))
+import exclusive_tag as ET     # noqa: E402  专享份额判定唯一源（E347/E360）
 
 LIB = DAILY / "library.json"
 META = DAILY / "xhs_3m_rank_meta.json"
@@ -210,7 +212,7 @@ def collect(asof):
                 all_blend.append(b)
     peer_avg = statistics.mean(all_blend) if all_blend else 2.0
 
-    rows, n_total, n_cash = [], 0, 0
+    rows, n_total, n_cash, n_excl = [], 0, 0, 0
     for p in lib.get("items") or []:
         inc = p.get("inception") or ""
         if not (lo <= inc <= hi):
@@ -218,6 +220,12 @@ def collect(asof):
         n_total += 1
         if XH.is_cash(p):
             n_cash += 1
+            continue
+        # E363：万收全榜只用普通份额数据。专享份额在库内无对应普通份额历史
+        # （NLC165 展示子集 0 命中、农银/信银官网同码专享），直接去后缀会把
+        # 专享份额净值冒充普通份额展示，故整只剔除，不计入排名。
+        if ET.exclusive_tag_of(p):
+            n_excl += 1
             continue
         m = calc(p)
         if not m:
@@ -248,7 +256,9 @@ def collect(asof):
         r["no"] = i
     return {
         "asOf": hi, "peerAvg": peer_avg, "totalInWindow": n_total, "cashExcluded": n_cash,
-        "sample": n_total - n_cash, "ranked": len(rows), "pending": n_total - n_cash - len(rows),
+        "exclusiveExcluded": n_excl,
+        "sample": n_total - n_cash - n_excl,
+        "ranked": len(rows), "pending": n_total - n_cash - n_excl - len(rows),
         "rows": rows,
     }
 
@@ -288,17 +298,20 @@ h1 em{font-style:normal;color:var(--blue)}
 .sw{display:inline-block;width:26px;height:14px;border-radius:4px;vertical-align:middle;margin-right:4px}
 .negsw{background:#ffe6e3;border:1px solid #f3b7b1}
 .podium{display:grid;grid-template-columns:repeat(3,1fr);margin:0 36px 14px;background:#fff;border:1px solid var(--line);border-radius:16px;overflow:hidden}
-.podium .col{padding:12px 18px 12px;border-right:1px solid #e5eef3;display:flex;flex-direction:column;min-width:0}
+.podium .col{padding:12px 16px 12px;border-right:1px solid #e5eef3;display:flex;flex-direction:column;min-width:0}
 .podium .col:last-child{border-right:none}
 .podium .col.top1{background:linear-gradient(180deg,#edf7fd,#fff 46%)}
-.podium .r1{display:flex;align-items:center;justify-content:space-between;height:28px}
+.podium .r1{display:flex;align-items:center;justify-content:space-between;height:26px}
 .podium .rank{font-size:15px;font-weight:900;color:#fff;background:#2878af;padding:3px 11px;border-radius:8px;letter-spacing:.6px}
 .podium .col.top1 .rank{background:#0e5a8a}
-.podium .age{font-size:14px;color:var(--sub);white-space:nowrap}
-.podium .nm{font-size:20px;font-weight:800;line-height:1.28;height:44px;overflow:hidden;margin-top:6px;color:var(--deep);word-break:break-all}
-.podium .big{font-size:36px;font-weight:900;line-height:1.06;margin-top:6px;font-variant-numeric:tabular-nums}
+.podium .main{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:76px}
+.podium .left{flex:1;min-width:0}
+.podium .nm{font-size:19px;font-weight:800;line-height:1.26;height:48px;overflow:hidden;color:var(--deep);word-break:break-all}
+.podium .age{font-size:13px;color:var(--sub);margin-top:3px;white-space:nowrap}
+.podium .right{flex:none;text-align:right;min-width:124px}
+.podium .big{font-size:34px;font-weight:900;line-height:1.06;font-variant-numeric:tabular-nums;white-space:nowrap}
 .podium .big .ni{width:2.1em}.podium .big .nd{width:1.35em}
-.podium .big small{font-size:15px;font-weight:500;color:var(--sub);margin-left:8px}
+.podium .big small{display:block;font-size:13px;font-weight:500;color:var(--sub);margin-top:3px}
 .podium .mini{display:grid;grid-template-columns:repeat(3,1fr) 1.15fr;gap:4px;margin-top:8px;padding-top:8px;border-top:1px solid #e8eff3}
 .podium .mini div{text-align:center;font-size:13px;color:var(--sub);white-space:nowrap}
 .podium .mini div b{display:block;font-size:16px;color:#25475c;font-weight:600;margin-top:2px;font-variant-numeric:tabular-nums}
@@ -330,8 +343,10 @@ td.sp{line-height:0}
 td.tp.neg{background:#ffe6e3 !important;color:#d9221a !important;font-weight:800}
 td.neg{color:#d9221a !important;font-weight:400;background:transparent}
 .pend{margin:12px 36px 12px;padding:9px 16px;background:#fff;border:1px dashed #c8d7e1;border-radius:12px;font-size:15px;color:var(--sub)}
-.rule2{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin:0 36px 14px;background:#e9f4fb;border:1px solid #cbe3f1;border-radius:14px;padding:13px 18px;font-size:15px;line-height:1.6;color:#3f5868}
+.rule2{display:grid;grid-template-columns:0.95fr 1.5fr;gap:10px 18px;margin:0 36px 14px;background:#e9f4fb;border:1px solid #cbe3f1;border-radius:14px;padding:13px 18px;font-size:14.5px;line-height:1.6;color:#3f5868}
 .rule2 b{color:var(--deep)}
+.rule2 .full{grid-column:1/-1}
+.rule2 .formula{font-size:12.5px;line-height:1.65;font-variant-numeric:tabular-nums;background:#fff;border:1px solid #d7e8f2;border-radius:8px;padding:8px 10px}
 """
 
 
@@ -340,14 +355,14 @@ def render_html(model):
     asof = parse(model["asOf"])
     mmdd = asof.strftime("%m.%d")
     start = XH.months_before(asof, 3).strftime("%m-%d")
-    n_all, n_cash = model["totalInWindow"], model["cashExcluded"]
+    n_all, n_cash, n_excl = model["totalInWindow"], model["cashExcluded"], model["exclusiveExcluded"]
     n_sample, n_rank, n_pending = model["sample"], model["ranked"], model["pending"]
     esc = html.escape
 
     p = ['<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">',
-         '<title>建行近3个月新品万收全榜</title><style>', CSS, '</style></head><body><div class="sheet">']
-    p.append(f"<div class='hd a-hd'><div><h1>{mmdd} 建行近3个月新品｜{n_sample}只万收全榜</h1>"
-             f'<div class="sub">按今日万收降序 ｜ 已披露净值 {n_rank} 只 ｜ 剔除现金管理类</div></div>'
+         '<title>建行近3个月新品排行榜</title><style>', CSS, '</style></head><body><div class="sheet">']
+    p.append(f"<div class='hd a-hd'><div><h1>{mmdd}【今日万收】建行近3个月新品排行榜</h1>"
+             f'<div class="sub">按今日万收降序 ｜ 仅普通份额 ｜ 已披露 {n_rank} 只</div></div>'
              '<div class="from">From 美美FIRE了</div></div>')
     p.append('<div class="kpis">'
              f'<div class="kpi"><div class="k">有效样本</div><div class="v">{n_sample}<small>只</small></div></div>'
@@ -383,10 +398,10 @@ def render_html(model):
         mini += '<div>近14日<span class="sp">%s</span></div>' % spark(
             r["spark"], 66, 20, "#d9221a" if r["todayPer"] < 0 else None)
         p.append(f'<div class="{col}"><div class="r1"><span class="rank">TOP {i}</span>'
-                 f'<span class="age">成立 {r["days"]} 天{badge}</span>'
                  f'<span class="sc" style="background:{sbg};color:{sfg}">评分 {num_html(r["score"], 1, False)}</span></div>'
-                 f'<div class="nm">{esc(r["name"])}</div>'
-                 f'<div class="big{neg}"{big_style}>{num_html(r["todayPer"])}<small>元/万</small></div>'
+                 f'<div class="main"><div class="left"><div class="nm">{esc(r["name"])}</div>'
+                 f'<div class="age">成立 {r["days"]} 天{badge}</div></div>'
+                 f'<div class="right"><div class="big{neg}"{big_style}>{num_html(r["todayPer"])}<small>元/万</small></div></div></div>'
                  f'<div class="mini">{mini}</div></div>')
     p.append('</div>')
     p.append(f'<div class="sec">全量明细 4–{n_rank} 名</div>')
@@ -417,12 +432,17 @@ def render_html(model):
     p.append('</tbody></table>')
     p.append(f'<div class="pend">另 {n_pending} 只 12-23/24 成立，仅有成立日 1.0 打底点，无当日万收与评分，不参与排名。</div>')
     p.append('<div class="rule2">'
-             f'<div><b>口径：</b>成立 {start}～{asof.strftime("%m-%d")} 共 {n_all} 只，剔除 {n_cash} 只现金管理类后 {n_sample} 只；'
-             f'{n_rank} 只已披露参与排名，{n_pending} 只待披露；7/14/30/60/90日与成立至今均为日均万收（元/万元/日）。</div>'
-             '<div><b>评分规则：</b>看重赚钱能力 50%（7/14/30日加权年化，近端优先）＋同类比较 20%（对比全库均值）＋'
-             '稳健 20%（近30日波动越小越高）＋趋势 10%（万收后半段强弱）。新品期短，短窗反映真实速度，波动与趋势抑制单日冲高。'
-             '<b>仅供参考，不构成投资建议。</b></div>'
-             '</div>')
+             f'<div class="full"><b>口径：</b>成立 {start}～{asof.strftime("%m-%d")} 共 {n_all} 只，剔除 {n_cash} 只现金管理类、'
+             f'{n_excl} 只专享份额（无普通份额历史可比）后 {n_sample} 只；{n_rank} 只已披露参与排名，{n_pending} 只待披露；'
+             '7/14/30/60/90日与成立至今均为日均万收（元/万元/日）。</div>'
+             '<div><b>评分规则：</b>看重赚钱能力（7/14/30日加权年化，近端优先），辅以同类比较、波动稳健与万收趋势，'
+             '抑制单日冲高。<b>仅供参考，不构成投资建议。</b></div>'
+             '<div class="formula"><b>计算公式：</b>'
+             'A=0.4×年化7日+0.35×年化14日+0.25×年化30日（缺窗按权重归一化）；<br>'
+             'M=clamp((A−1.5)/2.5×10,0,10)　P=clamp(((A−全库均值)+1)/2×10,0,10)；<br>'
+             'S=clamp((1−σ30/0.10)×10,0,10)　T=clamp(5+(万收后半段均值−前半段均值)×2.5,0,10)；<br>'
+             '评分=clamp(0.5M+0.2P+0.2S+0.1T,1,10)（σ30=近30日净值日收益率标准差%，不足10点记5分）'
+             '</div></div>')
     p.append('<div class="wm">' + book_icon(24) + ' meimeifire</div>'
              '<div class="foot">理财非存款 · 投资须谨慎 · 以产品说明书为准</div>'
              '</div></body></html>')
@@ -448,9 +468,9 @@ def rank_note(model):
     """E362：自动生成该图的小红书标题 + 文案（数字全部来自当轮榜单）。"""
     rows = model["rows"]
     mmdd = parse(model["asOf"]).strftime("%m.%d")
-    title = "%s【建行新品】近3个月建行理财万收全榜" % mmdd
+    title = "%s【今日万收】建行近3个月新品排行榜" % mmdd
     body = [
-        "📊 %s 建行近3个月成立新品，剔除现金管理类后 %d 只、已披露 %d 只，按今日万收排好了。" % (
+        "📊 %s 建行近3个月成立新品，剔除现金管理类与专享份额后 %d 只、已披露 %d 只，按今日万收排好了。" % (
             mmdd, model["sample"], model["ranked"]),
         "",
         "🔥 今日万收 TOP 3",
@@ -462,7 +482,7 @@ def rank_note(model):
     body += [
         "",
         "💡 看榜重点：今日万收＝当日万份收益÷前一日净值，7/14/30日等列为日均万收，同量纲好比较；",
-        "评分看重赚钱能力50%＋同类20%＋稳健20%＋趋势10%，新品期短，波动和趋势用来压住单日冲高。",
+        "评分＝0.5×市场分＋0.2×同类分＋0.2×稳健分＋0.1×趋势分，赚钱能力占一半，波动与趋势压住单日冲高。",
         "样本含 %d 只当日负值、%d 只刚成立待披露；仅作数据记录，理财非存款，仅供参考，不构成投资建议。" % (
             neg, model["pending"]),
         TAGS,
@@ -479,6 +499,8 @@ def generate(asof=None, upload=True, out_dir=None):
     out = Path(out_dir) if out_dir else OUT_DIR
     out.mkdir(parents=True, exist_ok=True)
     png = out / f"xhs-3m-rank-{asof_d.strftime('%Y%m%d')}.png"
+    html_path = out / f"xhs-3m-rank-{asof_d.strftime('%Y%m%d')}.html"
+    html_path.write_text(doc, encoding="utf-8")
     shoot(doc, png)
     note = rank_note(model)
     url = ""
@@ -496,6 +518,7 @@ def generate(asof=None, upload=True, out_dir=None):
         "sample": model["sample"],
         "ranked": model["ranked"],
         "cashExcluded": model["cashExcluded"],
+        "exclusiveExcluded": model["exclusiveExcluded"],
         "pending": model["pending"],
         "note": note,
     }
