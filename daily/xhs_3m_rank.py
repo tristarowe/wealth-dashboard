@@ -437,10 +437,11 @@ tbody tr.grp:first-child td{border-top:none}
 
 # E369：3:4 高清分页专用样式（独立追加，不改动长图 CSS，长图渲染保持原样）。
 # E375：分页去掉顶部标题与标题小字（顶部标题块整块移除），省出的 112px 让给明细行，同机构更易整组同页。
+# E378：分页页脚只保留「仅供参考，不构成投资建议。」+ 页码，单行居中，去掉口径公式与「理财非存款」文案。
 PAGE_CSS = """
 .sheet.page{width:1080px;height:1440px;margin:0;display:flex;flex-direction:column;overflow:hidden}
 .pg-tb{flex:none;margin-top:14px}
-.pg-foot{margin-top:auto;flex:none;padding:10px 36px 12px;display:flex;flex-direction:column;gap:3px;font-size:13px;line-height:1.45;color:#8fa0ac;letter-spacing:.2px;white-space:nowrap;border-top:1px solid #e3ecf2}
+.pg-foot{margin-top:auto;flex:none;padding:10px 36px 12px;text-align:center;font-size:13px;line-height:1.45;color:#8fa0ac;letter-spacing:.2px;white-space:nowrap;border-top:1px solid #e3ecf2}
 """
 
 
@@ -654,9 +655,8 @@ def render_pages(model):
             f'<table class="pg-tb">{colgroup}{thead}<tbody>',
             *pg["body"],
             '</tbody></table>',
-            '<div class="pg-foot">'
-            '<div>今日万收＝当日每万份收益 ÷ 前一日单位净值 ｜ 评分满分 10 分＝赚钱能力 50% ＋ 同类比较 20% ＋ 波动稳健 20% ＋ 万收趋势 10%</div>'
-            f'<div>仅供参考，不构成投资建议 ｜ 理财非存款 · 投资须谨慎 ｜ 第 <b>{i}</b>/<b>{n_pages}</b> 页</div></div>',
+            # E378：页脚只保留免责声明 + 页码，整行居中
+            f'<div class="pg-foot">仅供参考，不构成投资建议。　第 <b>{i}</b>/<b>{n_pages}</b> 页</div>',
             '</div></body></html>',
         ])
         docs.append({"page": i, "count": pg["count"], "html": doc})
