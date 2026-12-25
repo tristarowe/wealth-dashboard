@@ -708,10 +708,22 @@ def render_html_page(lane_rows, date_cn, total_count, today="", scale_override=N
     lane_cls = 'lanes compact' if tight else 'lanes'
     guide_cls = 'guide compact' if guide_tight else 'guide'
     warn_cls = 'warn compact' if guide_tight else 'warn'
-    lanes = (
-        f'<div class="{lane_cls}" style="--cols:{n_lanes};--rows:{max_rows}">'
-        + "".join(heads) + "".join(cards) + '</div>'
-    )
+    if not lane_rows:
+        # E357（2026-12-25，用户规则「无新品也推送，按新品哨兵格式」）：
+        # 当日无新品时不再跳过整张图文，改为生成空态卡，让早间「建行新品」推送格式与哨兵一致。
+        lanes = (
+            '<div style="margin:96px 56px 0;padding:56px 36px;text-align:center;'
+            'background:#F3F9FC;border:1px solid #D8E9F2;border-radius:18px">'
+            '<div style="font-size:46px;font-weight:700;color:#0E5A73">今日暂无首发新品</div>'
+            f'<div style="margin-top:20px;font-size:26px;color:#5D6B76">{html.escape(date_cn)} · 建行当日无 9 点首发预告</div>'
+            '<div style="margin-top:12px;font-size:24px;color:#5D6B76">后续新增新品将由「建行新品」哨兵实时推送</div>'
+            '</div>'
+        )
+    else:
+        lanes = (
+            f'<div class="{lane_cls}" style="--cols:{n_lanes};--rows:{max_rows}">'
+            + "".join(heads) + "".join(cards) + '</div>'
+        )
     guide = (
         f'<div class="{guide_cls}"><h3>抢购攻略</h3>'
         '<div class="notice">⚠️ 仅当日新品可搜 · 9点前买入无效 · 余额只留购买金额（其它可暂存龙钱宝）</div>'
@@ -853,6 +865,13 @@ def compose_note(products, image_urls, base_date, before9=False, lane_rows=None)
             lines.append(" · ".join(bits))
     if len(products) > BODY_ITEM_LIMIT:
         lines.append(f"…… 另有 {len(products) - BODY_ITEM_LIMIT} 只见图片")
+    if not products:
+        # E357：无新品也推送时明确告知今日状态，不回退未来日期新品（E325 根因不变）
+        lines += [
+            "",
+            "今日暂无建行首发新品（0 只预售），本条为每日新品状态播报。",
+            "后续新增新品将由「建行新品」哨兵实时推送。",
+        ]
     lines += [
         "",
         "【抢购攻略】",
@@ -911,9 +930,9 @@ def main():
 
     base_date = args.asof or today_str()
     products = load_products(base_date)
+    # E357（2026-12-25，用户规则）：无新品也推送，改为生成空态图文，不再直接跳过
     if not products:
-        print("无未成立新品，跳过小红书图文生成", file=sys.stderr)
-        return 0
+        print("E357 无未成立新品，仍生成空态图文（供无新品哨兵格式推送）", file=sys.stderr)
 
     # E272（2026-12-17，用户规则）：微信 9 点后推送的建行新品图一律剔除当日泳道、不含今日新品。
     # 故默认阈值由 E171 的「18:00 前保留」收紧为「9:00 前保留」——早间主轮（daily-fetch.yml
@@ -933,9 +952,10 @@ def main():
         print("E313 9点前只推当日新品：保留 %d 只当日，剔除 %d 只未来日期"
               % (len(today_items), len(products) - len(today_items)), file=sys.stderr)
         if not today_items:
-            print("当日无新品，9点前不推送（未来日期新品留到 9 点后哨兵轮次）", file=sys.stderr)
-            return 0
-        products = today_items
+            print("E357 当日无新品，9点前改推空态图文（未来日期新品仍留到 9 点后哨兵轮次）", file=sys.stderr)
+            products = []
+        else:
+            products = today_items
     elif keep_today:
         print("保留今日泳道（当天 9:00 前 / --keep-today）", file=sys.stderr)
     elif future:

@@ -1,7 +1,7 @@
 (function () {
   /* 版本标记：index.html 的 boot() 据此识别旧缓存脚本并强制以时间戳重载
      E138：产品数三处口径统一（顶部/持仓汇总/交易流水），缓存戳 20261216g */
-  window.__NP_LAYOUT_VERSION = '20261225a';
+  window.__NP_LAYOUT_VERSION = '20261225b';
   var DATA = window.REPORT_DATA;
   if (!DATA || !Array.isArray(DATA.products)) return;
 
@@ -3637,6 +3637,73 @@
     return mergeProductModels().map(function (it) { return it.product; });
   }
 
+  /* E356：产品库筛选谓词唯一源——表格渲染与发行机构下拉动态计数共用。
+     opt.ignoreOrg=true 用于 faceted 计数：按「除发行机构外的其他筛选条件」统计，
+     这样已选机构不会把其他机构的计数清零，切换/加选时数字始终反映真实可选数量。 */
+  function prodMatches(item, opt) {
+    opt = opt || {};
+    var p = item.product;
+    if (prodUi.onlyPid && !samePid(p.id, prodUi.onlyPid)) return false;
+    if (!inGlobalScope(p.id)) return false;
+    var h = HOLD_BY_PID[p.id];
+    var term = termOf(p);
+    var isNew = isNewProduct(p, item.m);
+    var favList = opt.favList || null;
+    if (favList === null) favList = favs();
+    var isFav = favList.indexOf(p.id) !== -1;
+    if (prodUi.sale.length && prodUi.sale.indexOf(saleOf(p)) === -1) return false;
+    if (!opt.ignoreOrg && prodUi.org.length && prodUi.org.indexOf(orgShort(p.org)) === -1) return false;
+    if (prodUi.risk.length && prodUi.risk.indexOf(riskOf(p)) === -1) return false;
+    if (prodUi.term.length && prodUi.term.indexOf(termBucket(term)) === -1) return false;
+    /* 成立月份：按产品成立日所在月份筛选（手工添加/无成立日的不参与） */
+    if (prodUi.incep.length && prodUi.incep.indexOf(String(p.inception || '').slice(0, 7)) === -1) return false;
+    /* 2026-12-03 E111：净值日期按表格同款 m.latestDate 精确匹配，多选＝命中任一；待披露（空）不参与 */
+    if (prodUi.navdate.length && prodUi.navdate.indexOf(String(item.m && item.m.latestDate || '').slice(0, 10)) === -1) return false;
+    if (prodUi.flagNew && !isNew) return false;
+    if (prodUi.flagFav && !isFav) return false;
+    /* 仅持仓/仅清仓为唯一选择：未持有的产品不再出现 */
+    if (prodUi.holdHolding !== prodUi.holdCleared) {
+      if (!h) return false;
+      if (!!h.cleared !== prodUi.holdCleared) return false;
+    }
+    var q = prodUi.q.trim().toLowerCase();
+    if (q && (p.name || '').toLowerCase().indexOf(q) === -1 &&
+      (p.short || '').toLowerCase().indexOf(q) === -1 &&
+      prodDispName(p).toLowerCase().indexOf(q) === -1 &&
+      (p.regCode || '').toLowerCase().indexOf(q) === -1) return false;
+    return true;
+  }
+
+  /* E356：发行机构下拉动态计数（仅下拉选项行显示，按钮标签不显示数字）。
+     与其他筛选按钮（代销机构/净值日期/持有期/风险/成立期/持仓状态/搜索/角标）联动；
+     在 renderProductTable 末尾与 populateOrgSelect 后调用，确保数字与表格同一帧口径。 */
+  function updateOrgCounts() {
+    var sel = document.getElementById('org-sel');
+    if (!sel) return;
+    var allModels = mergeProductModels();
+    var favList = favs();
+    var counts = Object.create(null);
+    var total = 0;
+    allModels.forEach(function (item) {
+      if (!prodMatches(item, { ignoreOrg: true, favList: favList })) return;
+      total++;
+      var o = orgShort(item.product.org);
+      if (o) counts[o] = (counts[o] || 0) + 1;
+    });
+    Array.prototype.forEach.call(sel.options, function (opt, i) {
+      opt.setAttribute('data-count', String(i === 0 ? total : (counts[opt.value] || 0)));
+    });
+    /* 复选框多选时弹层保持打开，同步刷新行内数字，避免数字停留在旧筛选结果 */
+    if (selPopSel === sel && selPop) {
+      Array.prototype.forEach.call(selPop.querySelectorAll('.sel-opt'), function (row, j) {
+        var c = row.querySelector('.ocount');
+        var opt = sel.options[j];
+        if (c && opt) c.textContent = '(' + (opt.getAttribute('data-count') || '0') + ')';
+      });
+      placeSelPop(true);
+    }
+  }
+
   function renderProductTable() {
     var tbody = document.getElementById('prod-body');
     if (!tbody) return;
@@ -3644,34 +3711,7 @@
     var favList = favs();
 
     var list = allModels.filter(function (item) {
-      var p = item.product;
-      if (prodUi.onlyPid && !samePid(p.id, prodUi.onlyPid)) return false;
-      if (!inGlobalScope(p.id)) return false;
-      var h = HOLD_BY_PID[p.id];
-      var term = termOf(p);
-      var isNew = isNewProduct(p, item.m);
-      var isFav = favList.indexOf(p.id) !== -1;
-      if (prodUi.sale.length && prodUi.sale.indexOf(saleOf(p)) === -1) return false;
-      if (prodUi.org.length && prodUi.org.indexOf(orgShort(p.org)) === -1) return false;
-      if (prodUi.risk.length && prodUi.risk.indexOf(riskOf(p)) === -1) return false;
-      if (prodUi.term.length && prodUi.term.indexOf(termBucket(term)) === -1) return false;
-      /* 成立月份：按产品成立日所在月份筛选（手工添加/无成立日的不参与） */
-      if (prodUi.incep.length && prodUi.incep.indexOf(String(p.inception || '').slice(0, 7)) === -1) return false;
-      /* 2026-12-03 E111：净值日期按表格同款 m.latestDate 精确匹配，多选＝命中任一；待披露（空）不参与 */
-      if (prodUi.navdate.length && prodUi.navdate.indexOf(String(item.m && item.m.latestDate || '').slice(0, 10)) === -1) return false;
-      if (prodUi.flagNew && !isNew) return false;
-      if (prodUi.flagFav && !isFav) return false;
-      /* 仅持仓/仅清仓为唯一选择：未持有的产品不再出现 */
-      if (prodUi.holdHolding !== prodUi.holdCleared) {
-        if (!h) return false;
-        if (!!h.cleared !== prodUi.holdCleared) return false;
-      }
-      var q = prodUi.q.trim().toLowerCase();
-      if (q && (p.name || '').toLowerCase().indexOf(q) === -1 &&
-        (p.short || '').toLowerCase().indexOf(q) === -1 &&
-        prodDispName(p).toLowerCase().indexOf(q) === -1 &&
-        (p.regCode || '').toLowerCase().indexOf(q) === -1) return false;
-      return true;
+      return prodMatches(item, { favList: favList });
     });
     /* 搜索时先按「名称命中优先、编号命中最后」重排，再按表头排序列排序 */
     list = sortBySearch(list, prodUi.q, function (it) { return it.product; });
@@ -3757,6 +3797,7 @@
 
     applyProductCols();
     renderProductSortMarks();
+    updateOrgCounts();
   }
 
   var pgPop = null;
@@ -3851,6 +3892,7 @@
       Array.prototype.forEach.call(sel.options, function (o, j) { o.selected = (j === 0); });
     }
     syncSelLabel(sel);
+    updateOrgCounts();
   }
 
   /* 2026-12-03 E111：净值日期多选与表格 latestDate 同源，选项与表格「净值日期」列同源（m.latestDate），
@@ -3996,7 +4038,10 @@
       selQ.addEventListener('input', function () {
         var kw = selQ.value.trim().toLowerCase();
         Array.prototype.forEach.call(pop.querySelectorAll('.sel-opt'), function (row, j) {
-          var hitOk = !kw || j === 0 || row.textContent.toLowerCase().indexOf(kw) !== -1;
+          /* E356：搜索只匹配机构名本身，不被行尾数字干扰 */
+          var mtxt = row.querySelector('.mtxt');
+          var kwText = mtxt ? mtxt.textContent : row.textContent;
+          var hitOk = !kw || j === 0 || kwText.toLowerCase().indexOf(kw) !== -1;
           row.style.display = hitOk ? '' : 'none';
         });
         placeSelPop(true);
@@ -4036,6 +4081,13 @@
       txt.textContent = opt.text;
       row.appendChild(cb);
       row.appendChild(txt);
+      /* E356：仅发行机构下拉在名称后追加产品数量；选中后按钮标签仍只显示机构名 */
+      if (sel.id === 'org-sel') {
+        var cnt = document.createElement('span');
+        cnt.className = 'ocount';
+        cnt.textContent = '(' + (opt.getAttribute('data-count') || '0') + ')';
+        row.appendChild(cnt);
+      }
 
       /* 点名称或行内任意空白：仅选这一项（首项＝全部），并立即收起。
          必须绑在整行上——只绑 span 时点到文字旁边的空白处会落进 label 默认行为，
@@ -4295,6 +4347,9 @@
         var hit = null;
         Array.prototype.forEach.call(sel.options, function (o) { if (o.selected && o.value) hit = o.text; });
         label.textContent = hit || firstText;
+      } else if (sel.id === 'org-sel') {
+        /* E356：发行机构选中后按钮不显示数字，产品数量仅在下拉选项行查阅 */
+        label.textContent = firstText;
       } else {
         label.innerHTML = firstText + ' <span class="mcount">' + vals.length + '</span>';
       }

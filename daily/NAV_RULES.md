@@ -1003,3 +1003,9 @@ ecd_registry.json 唯一源注册表  >  reg_alias.json 别名  >  ccb_map.json 
 
 - **中邮官网停用根因与替代**：`www.psbc-wm.com` 首页返回 412 瑞数 WAF（`$_ts` 动态挑战，与光大同类），`/pswm-api/product/search` 返回 Spring Boot 404（接口下线）。两重变化与搜索方式无关，`psbc_index()` 本就按 `wp_registration_code` 精确匹配。已将中邮从 `daily/nav_sites.py:SITES` 摘除，15/15 中邮产品全部走建行 NLC164(0PWM/005) 6 位原始净值源；原缺 ECD 的 `Z7001926001092→2601NC023A0000000`、`Z7001926001090→2601NB045A0000000` 按理财网份额码推导并 NLC164 16 点逐位零差验证后登记。下次不会再产生中邮「搜索命中 0」假告警。
 - **凌晨空转精减**：官网 T-1 净值 08:00 前后披露、看门狗窗口在 08:10 之后，故 `nav-ccb.yml`/`nav-rotate.yml` 守卫在北京 00:00–08:00 静默数据步骤（看门狗 `if: always()` 保留）；`daily-fetch.yml` gate 放弃北京 <07:00 的 `schedule` 延迟落地（手动 dispatch 保留）；`newprod-watch.yml` gate 放弃北京 <08:00 的 `schedule` 延迟落地（E237 三时段在白天）。06:00 `bugcheck-cloud` 排查邮件保留。
+
+## 105. E357 早间无新品改按哨兵格式推送（2026-12-25，取代 E325「无新品跳过」）
+
+- **规则变更**：9 点前当日无新品时不再 `mark_skipped("newprod","9点前无当日新品")`，改为 `notify.compose_sentinel_format([], body, image_url, heatmap_url, heatmap_note)`（复用 `newprod_watch.build_desp`）推送一条「建行新品」；`xhs_note.py` 同步生成「今日暂无首发新品」空态图文与矩阵图，保证图片/文案与哨兵格式一致。
+- **不变护栏**：E313/E325「早间不回退未来日期新品」仍有效；有当日新品时 `compose_xhs_push`/`compose_new_products` 原分支一字未动，微信推送条数与格式照旧；夜间轮次仍跳过新品推送。
+- **验证**：模拟 12-25 08:05 实跑空态图与文案；`compose_sentinel_format` 与 `build_desp` 逐字相等；回归 528 / 守卫 a112。

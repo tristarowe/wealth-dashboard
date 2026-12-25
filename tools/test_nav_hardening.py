@@ -5573,8 +5573,9 @@ class E324Tests(unittest.TestCase):
         self.assertIn("E324", self._read("README.md"))
 
 
-class E325Tests(unittest.TestCase):
-    """E325（2026-12-22，用户确认）：notify.py 9 点前无当日新品直接跳过新品预告位并 mark_skipped。"""
+class E357Tests(unittest.TestCase):
+    """E357（2026-12-25，用户规则）：早间无当日新品也推送，按新品哨兵格式；有新品照旧。
+    原 E325Tests 的「跳过」断言随规则变更更新，E325 历史登记保留在日志/规则文档。"""
 
     def _read(self, rel):
         return (ROOT / rel).read_text(encoding="utf-8")
@@ -5604,40 +5605,69 @@ class E325Tests(unittest.TestCase):
         finally:
             nt.ROOT = old_root
 
-    def test_before9_gate_and_mark_skipped(self):
+    def test_e357_no_newprod_sentinel_format(self):
         src = self._read("daily/notify.py")
-        self.assertIn("E325", src)
-        self.assertIn("skip_newprod_before9 = datetime.now(BJ_TZ).hour < 9 and not _today_new_products()", src)
-        self.assertIn('mark_skipped("newprod", "9点前无当日新品")', src)
-        self.assertIn("if not skip_newprod_before9:", src)
+        self.assertIn("E357", src)
+        self.assertIn("no_today_new_before9 = datetime.now(BJ_TZ).hour < 9 and not _today_new_products()", src)
+        self.assertIn("def compose_sentinel_format", src)
+        self.assertIn("import newprod_watch as NW", src)
+        self.assertIn("NW.build_desp(new_items, note_body, image_url, heatmap_url, heatmap_note)", src)
+        self.assertIn('mark_sent("newprod", "无当日新品，按新品哨兵格式已推送")', src)
+        self.assertNotIn('mark_skipped("newprod", "9点前无当日新品")', src)
+        self.assertNotIn("skip_newprod_before9", src)
+        # 有当日新品时原推送逻辑不变
+        self.assertIn("compose_xhs_push(*xhs, heatmap_note=heatmap_note_today())", src)
+        self.assertIn("if xhs or np_items:", src)
+        # 哨兵格式与 notify 包装逐字一致
+        sys.path.insert(0, str(ROOT / "daily"))
+        import notify as nt
+        import newprod_watch as nw
+        body = "# 12.25【建行新品】今日9点首发｜0只预售\n\n今日暂无建行首发新品（0 只预售）。"
+        a = nt.compose_sentinel_format([], body, "https://e.cn/x.png", "https://e.cn/h.png",
+                                       {"title": "T", "body": "B"})
+        b = nw.build_desp([], body, "https://e.cn/x.png", "https://e.cn/h.png",
+                          {"title": "T", "body": "B"})
+        self.assertEqual(a, b)
+        self.assertIn("本轮新增 0 只：", a)
 
-    def test_before9_gate_precedes_upload_and_fallback(self):
+    def test_e357_gate_precedes_upload_and_fallback(self):
         src = self._read("daily/notify.py")
-        i_gate = src.index("skip_newprod_before9 = datetime.now(BJ_TZ).hour < 9")
+        i_gate = src.index("no_today_new_before9 = datetime.now(BJ_TZ).hour < 9")
         i_upload = src.index('newprod = ROOT / "snapshots"')
         i_fb = src.index("np_items = fallback_groups()")
         self.assertLess(i_gate, i_upload)
         self.assertLess(i_gate, i_fb)
-        self.assertIn("if xhs or np_items:", src)
+
+    def test_e357_xhs_empty_state_image_and_note(self):
+        xsrc = self._read("daily/xhs_note.py")
+        self.assertIn("E357 无未成立新品，仍生成空态图文", xsrc)
+        self.assertIn("E357 当日无新品，9点前改推空态图文", xsrc)
+        self.assertIn("今日暂无首发新品", xsrc)
+        self.assertIn("今日暂无建行首发新品（0 只预售）", xsrc)
+        # 未来日期新品仍不回退到早间
+        self.assertIn("today_items = only_today_products(products, base_date)", xsrc)
 
     def test_fallback_groups_uses_beijing_date(self):
         src = self._read("daily/notify.py")
         self.assertIn('today = datetime.now(BJ_TZ).strftime("%Y-%m-%d")', src)
         self.assertNotIn('today = time.strftime("%Y-%m-%d")', src)
 
-    def test_guard_and_docs_synced_e325(self):
+    def test_guard_and_docs_synced_e357(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertRegex(g["version"], r"^2026-12-18a(7[0-9]|[8-9][0-9]|[1-9][0-9]{2,})$")
-        self.assertIn("E325", g["protected"]["daily/notify.py"])
+        self.assertRegex(g["version"], r"^2026-12-18a1[0-9][0-9]$")
+        self.assertIn("E357", g["protected"]["daily/notify.py"])
+        self.assertIn("def compose_sentinel_format", g["protected"]["daily/notify.py"])
         self.assertIn("def _today_new_products", g["protected"]["daily/notify.py"])
-        self.assertIn("9点前无当日新品", g["protected"]["daily/notify.py"])
-        self.assertIn("E325Tests", g["protected"]["tools/test_nav_hardening.py"])
+        self.assertIn("E357", g["protected"]["daily/xhs_note.py"])
+        self.assertIn("E357Tests", g["protected"]["tools/test_nav_hardening.py"])
+        self.assertIn("## E357", self._read("tools/BUG_REGRESSION.md"))
+        self.assertIn("v2026-12-25.1", self._read("抓取规则.md"))
+        self.assertIn("**E357**", self._read("历史Bug汇总与分析.md"))
+        self.assertIn("E357", self._read("README.md"))
+        # E325 历史留痕不回退
         self.assertIn("## E325", self._read("tools/BUG_REGRESSION.md"))
-        self.assertIn("v2026-12-22.5", self._read("抓取规则.md"))
-        self.assertIn("v2026-12-22.5", self._read("历史Bug汇总与分析.md"))
         self.assertIn("## 76. E325 9点前无当日新品跳过新品预告位（2026-12-22）",
                       self._read("daily/NAV_RULES.md"))
-        self.assertIn("E325", self._read("README.md"))
 
 
 class E326Tests(unittest.TestCase):
@@ -7302,10 +7332,13 @@ class E348Tests(unittest.TestCase):
                 self.assertEqual(p["exclusiveTag"], src.get("exclusiveTag") or "",
                                  "出图层 exclusiveTag 与唯一源不一致：%s" % p["short"])
         tagged = [p for p in products if p.get("exclusiveTag")]
-        self.assertTrue(tagged, "当前窗口新品须存在带专享标签的样本")
+        # E356 顺延（数据推进防腐烂）：当前窗口可能不含专享标签样本，
+        # 用合成样本验证 suffix 渲染不依赖当日数据，同时保留实测窗口的透传核验。
         for p in tagged:
             self.assertIn("（%s）" % p["exclusiveTag"], xn.short_label(p),
                           "小红书图/文案缺少专享后缀：%s" % p["short"])
+        sample = {"short": "合成测试日开1号", "exclusiveTag": "代工优享"}
+        self.assertIn("（代工优享）", xn.short_label(sample))
 
     def test_web_and_xhs_newprod_names_match(self):
         import subprocess as _sp
@@ -7527,10 +7560,13 @@ class E350Tests(unittest.TestCase):
         for rc, (ecd, nav) in expect.items():
             self.assertEqual(reg[rc]["ecd"], ecd)
             it = lib[rc]
-            self.assertEqual(it["latestDate"], "2026-12-23")
-            self.assertAlmostEqual(it["latestNav"], nav, places=6)
-            self.assertEqual(it["dates"][-1], "2026-12-23")
-            self.assertAlmostEqual(it["nav"][-1], nav, places=6)
+            # 数据推进防腐烂（E356 顺延）：12-23 为 E350 定案验证点，之后净值会继续前推
+            self.assertGreaterEqual(it["latestDate"], "2026-12-23")
+            self.assertIn("2026-12-23", it["dates"])
+            i23 = it["dates"].index("2026-12-23")
+            self.assertAlmostEqual(it["nav"][i23], nav, places=6)
+            self.assertAlmostEqual(it["latestNav"], it["nav"][-1], places=6)
+            self.assertEqual(it["dates"][-1], it["latestDate"])
         # 网页资产文件须含同样的 ECD 来源标记
         js = self._read("assets/library.js")
         for ecd, _ in expect.values():
@@ -7574,14 +7610,15 @@ class E351Tests(unittest.TestCase):
         it = self._lib_item("Z7001626000965")
         self.assertEqual(it["short"], "招睿丰和日开41号理财计划（代工优享）")
         self.assertEqual(it["exclusiveTag"], "代工优享")
-        self.assertEqual(it["latestDate"], "2026-12-23")
-        self.assertAlmostEqual(it["latestNav"], 1.0006, places=6)
+        # 数据推进防腐烂（E356 顺延）：12-16 / 12-23 为 E351 定案验证点，之后净值会继续前推
+        self.assertGreaterEqual(it["latestDate"], "2026-12-23")
         m = dict(zip(it["dates"], it["nav"]))
         p = dict(zip(it["dates"], it["per10k"]))
         self.assertAlmostEqual(m["2026-12-16"], 1.0004, places=6)
         self.assertAlmostEqual(p["2026-12-16"], 1.0, places=6)
         self.assertAlmostEqual(m["2026-12-23"], 1.0006, places=6)
         self.assertAlmostEqual(p["2026-12-23"], 1.0, places=6)
+        self.assertAlmostEqual(it["latestNav"], m[it["latestDate"]], places=6)
         js = json.loads(self._read("assets/library.js").split("=", 1)[1].strip().rstrip(";"))
         jt = [x for x in js["items"] if x["regCode"] == "Z7001626000965"][0]
         self.assertEqual(jt, it)
@@ -7598,10 +7635,12 @@ class E351Tests(unittest.TestCase):
             ("2026-12-22", 1.0005), ("2026-12-23", 1.0006),
         ]
         it = self._lib_item("Z7001626000965")
-        self.assertEqual(list(zip(it["dates"], it["nav"])), src)
+        # 数据推进防腐烂（E356 顺延）：实盘 E 份额序列只会向后追加，库内须逐点包含定案序列
+        series = list(zip(it["dates"], it["nav"]))
+        self.assertEqual(series[:len(src)], src)
         # 库内 per10k 与净值差严格一致（首点 null）
-        for i in range(1, len(src)):
-            self.assertAlmostEqual(it["per10k"][i], (src[i][1] - src[i - 1][1]) * 10000, places=6)
+        for i in range(1, len(series)):
+            self.assertAlmostEqual(it["per10k"][i], (series[i][1] - series[i - 1][1]) * 10000, places=6)
 
     def test_psbc_47_no_source_divergence_and_share_rounding(self):
         reg = json.loads(self._read("daily/ecd_registry.json"))["bindings"]["Z7001926001607"]
@@ -7805,6 +7844,42 @@ class E355Tests(unittest.TestCase):
         self.assertIn("| 2026-12-24 | v2026-12-24.10 | E355 |", self._read("抓取规则.md"))
         self.assertIn("**E355**", self._read("历史Bug汇总与分析.md"))
         self.assertIn("### 收益矩阵图日文字形修复（E355", self._read("README.md"))
+
+
+class E356Tests(unittest.TestCase):
+    """E356（2026-12-25，用户截图反馈）：产品库发行机构下拉显示产品数量，选中后按钮不显示数字，随其他筛选联动。"""
+
+    def _read(self, rel):
+        return (ROOT / rel).read_text(encoding="utf-8")
+
+    def test_org_dropdown_counts_linked_to_filters(self):
+        src = self._read("assets/dashboard.js")
+        self.assertIn("function prodMatches(item, opt)", src)
+        self.assertIn("function updateOrgCounts()", src)
+        self.assertIn("ignoreOrg: true", src)
+        self.assertIn("opt.setAttribute('data-count'", src)
+        self.assertIn("if (sel.id === 'org-sel') {", src)
+        self.assertIn("cnt.className = 'ocount'", src)
+        self.assertIn("else if (sel.id === 'org-sel') {", src)
+        self.assertIn("updateOrgCounts();", src[src.index("renderProductSortMarks();"):])
+        # 搜索只匹配机构名，不被行尾数字干扰
+        self.assertIn("var kwText = mtxt ? mtxt.textContent : row.textContent;", src)
+        # 弹层保持打开时行内数字同步刷新
+        self.assertIn("if (selPopSel === sel && selPop)", src)
+        css = self._read("index.html")
+        self.assertIn(".sel-opt.mopt .ocount", css)
+
+    def test_guard_and_docs_synced_e356(self):
+        g = json.loads(self._read("tools/code_guard_marks.json"))
+        self.assertRegex(g["version"], r"^2026-12-18a1[0-9][0-9]$")
+        self.assertIn("E356", g["protected"]["assets/dashboard.js"])
+        self.assertIn("function updateOrgCounts", g["protected"]["assets/dashboard.js"])
+        self.assertIn("E356", g["protected"]["index.html"])
+        self.assertIn("E356Tests", g["protected"]["tools/test_nav_hardening.py"])
+        self.assertIn("## E356", self._read("tools/BUG_REGRESSION.md"))
+        self.assertIn("v2026-12-25.1", self._read("抓取规则.md"))
+        self.assertIn("**E356**", self._read("历史Bug汇总与分析.md"))
+        self.assertIn("E356", self._read("README.md"))
 
 
 if __name__ == "__main__":

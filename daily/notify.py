@@ -231,6 +231,14 @@ def compose_xhs_push(image_url, note_body, heatmap_url=None, heatmap_note=None):
     return "建行新品", desp
 
 
+def compose_sentinel_format(new_items, note_body, image_url, heatmap_url=None, heatmap_note=None):
+    """E357：直接复用新品哨兵 daily/newprod_watch.py:build_desp，保证「无新品也推送」与哨兵逐字同格式。
+    延迟导入避免与 newprod_watch.heatmap_caption 的懒加载形成循环依赖。"""
+    sys.path.insert(0, str(ROOT / "daily"))
+    import newprod_watch as NW
+    return NW.build_desp(new_items, note_body, image_url, heatmap_url, heatmap_note)
+
+
 def _today_new_products(today=None):
     """E325：9 点前门禁——返回 raiseStart == 北京时间今天的未成立新品（与 xhs_note E313 同口径）。"""
     path = ROOT / "assets" / "newproducts.js"
@@ -447,10 +455,28 @@ def main():
         # 2026-11-24：长图缺失时已回退文字推送且 Server酱 返回成功，不应再判整体失败
         return 0
 
-    # E325（2026-12-22，用户规则）：9 点前只推当日新品；当日无新品直接跳过新品预告位，
-    # 不再回退未来日期/未成立新品（E313 只改了 xhs_note，notify 兜底漏改）。
-    skip_newprod_before9 = datetime.now(BJ_TZ).hour < 9 and not _today_new_products()
-    if not skip_newprod_before9:
+    # E357（2026-12-25，用户规则，取代 E325 的「无新品跳过」）：
+    # 9 点前当日无新品也推送，按新品哨兵格式（标题「建行新品」+ 竖版图 + 点开放大
+    # + 文案 + 本轮新增 0 只 + 收益矩阵图）；有当日新品时下方原微信推送逻辑完全不变。
+    # E325 的根因护栏仍保留：无新品绝不回退未来日期新品（E313/E325）。
+    no_today_new_before9 = datetime.now(BJ_TZ).hour < 9 and not _today_new_products()
+    if no_today_new_before9:
+        xhs = xhs_today()
+        if xhs:
+            image_url, body, hm_url = xhs
+            hm_note = heatmap_note_today()
+        else:
+            image_url, body, hm_url, hm_note = None, "", heatmap_today(), heatmap_note_today()
+        desp = compose_sentinel_format([], body, image_url, hm_url, hm_note)
+        if not image_url:
+            desp += "\n\n（新品预告图片生成失败，本条仅文字）"
+        np_title = "【测试】建行新品" if "--test" in sys.argv else "建行新品"
+        if send(np_title, desp):
+            mark_sent("newprod", "无当日新品，按新品哨兵格式已推送")
+        else:
+            _queue_pending("新品预告", np_title, desp)
+            print("Server酱额度用尽：无新品哨兵格式推送已入队待补推", file=sys.stderr)
+    else:
         newprod_url = None
         newprod_link = None
         newprod = ROOT / "snapshots" / f"newprod-{stats['asOf']}.png"
@@ -495,9 +521,6 @@ def main():
         else:
             print("无新品预告数据，跳过该条推送", file=sys.stderr)
             mark_skipped("newprod", "无新品预告数据")
-    else:
-        print("E325 9点前无当日新品，跳过新品预告位（未来日期新品留到 9 点后哨兵轮次）", file=sys.stderr)
-        mark_skipped("newprod", "9点前无当日新品")
 
     # E128：同一天只推一次，收益 + 新品之后把排查报告作为第三条一起发出。
     # E233：排查报告改走邮件；收益/新品仍走微信。若 09:00 云端已推过报告则跳过，避免重复。

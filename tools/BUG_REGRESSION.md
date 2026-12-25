@@ -2197,3 +2197,19 @@
 - **实现**：`daily/xhs_heatmap.py` 新增 `_font_index()`（路径含 NotoSansCJK → index=2 即 SC 变体；Windows 单字体文件/emoji ttf → 0）与 `_load_ttf()`（SC 加载失败回退 index=0 不崩）；`get_font()` 两处加载入口全部改走 `_load_ttf()`。仅收益矩阵图使用 Pillow 渲染，新品长图/看板为浏览器渲染不受影响。
 - **验证**：本地（与 CI 同款 ttc）重新生成 12-24 矩阵图，灰/框/考/满/家/剔/值等字恢复简体标准字形；新增 `E355Tests` 3 条（源码侧禁裸加载+恒取 SC、行为侧 getname 验证 SC/SC Bold、守卫文档同步）；回归 522→525 全过；守卫 a110→a111。顺延修复：E346-E353 七条守卫测试 `assertEqual(version,"a110")` 写死精确守卫版本，每次 bump 必集体红灯（同 E354 缓存戳病根），统一改 ≥a100 范围断言。覆盖线上同名图、未推微信（用户明确要求）。
 - **勿回退**：① `get_font` 不得改回 `ImageFont.truetype(path)` 裸加载（必复发日文字形）；② NotoSansCJK 恒取 index=2（SC），若未来字体包变体顺序变化须以 `getname()` 实测为准；③ 守卫版本断言不得写死精确值，随每次 bump 腐烂（E354/E355 教训合并：写死任何「当前值」都会腐烂）。
+
+## E356（2026-12-25，用户截图反馈）：产品库发行机构下拉缺产品数量，选中后需不显示数字且随其他筛选联动
+
+- **现象**：用户截图指出「02 产品库」的「发行机构」下拉只有机构名，希望名称后显示产品数量；选中后按钮不显示数字，仅下拉查阅；数字须与其他筛选按钮联动、随筛选条件变化。
+- **根因**：`assets/dashboard.js:populateOrgSelect()` 只从 `MODEL.concat(LIB_MODEL)` 去重生成机构名，且 `renderProductTable()` 的筛选谓词内联在渲染函数里，没有可复用的 faceted 计数入口；`syncSelLabel()` 对多选统一追加 `<span class="mcount">已选项数</span>`，若不区分 `org-sel` 会把「已选几项」误当作产品数量显示在按钮上。
+- **实现**：① 抽出 `prodMatches(item, opt)` 作为产品库筛选谓词唯一源，`opt.ignoreOrg=true` 用于 faceted 计数（按除发行机构外的其他筛选条件统计，避免已选机构把其他机构计数清零）；② 新增 `updateOrgCounts()` 写 `data-count`，在 `renderProductTable()` 末尾与 `populateOrgSelect()` 后调用，弹层保持打开（复选框多选）时同步刷新行内 `.ocount`；③ `openSelPop()` 仅对 `org-sel` 在 `.mtxt` 后追加 `.ocount`，搜索框匹配 `.mtxt` 不受数字干扰；④ `syncSelLabel()` 对 `org-sel` 抑制 `.mcount`，按钮标签始终只显示机构名/「发行机构」；⑤ `index.html` 增 `.sel-opt.mopt .ocount` 右对齐等宽样式，缓存戳 `20261225a→20261225b`。
+- **验证**：Playwright 端到端（1440 桌面 + 393 移动）实测：初始 295 只（建信 108 / 贝莱德建信 34 / 光大 21…），选「持有期 1–14 天」后同步变 209 只（建信 95…），搜索「嘉鑫」后变 98 只（建信 98），重置恢复 295；选中后按钮「建信理财」无数字；移动端下拉宽度 210px 不溢出、JS 零报错；回归 525→528、守卫 a111→a112。
+- **勿回退**：发行机构计数必须走 `prodMatches(..., {ignoreOrg:true})` 与其他筛选同源，不得另写一套过滤条件；按钮标签不得出现产品数量（E356 用户定案）。
+
+## E357（2026-12-25，用户规则）：早间当日无新品不再跳过推送，改按新品哨兵格式推送；有新品照旧
+
+- **现象**：用户反馈「之前是今日没新品早上不再推送了，改成无新品也推送，按照新品哨兵的推送格式，有新品的话微信推送不更改照旧」。实证：12-25 08:12 早轮 `daily/push_state.json` 记 `skipped:["newprod"]`，原因「9点前无当日新品」，用户当天未收到「建行新品」推送。
+- **根因**：E325（2026-12-22）为修「9 点前回退未来日期新品」设了 `skip_newprod_before9 = hour < 9 and not _today_new_products()`，命中即整条跳过新品预告位；`xhs_note.py` 的 E313 分支同样在无当日新品时 `return 0`，导致无图无文可推。E325 的「不回退未来日期」护栏本身正确，但「整条跳过」与用户现在要的「每日状态播报」冲突。
+- **实现**：① `daily/notify.py` 新增 `compose_sentinel_format()` 延迟导入并复用 `daily/newprod_watch.py:build_desp`，无当日新品时以标题「建行新品」+ 空态图文 + 「本轮新增 0 只：」+ 收益矩阵图按哨兵格式推送，`mark_sent("newprod", "无当日新品，按新品哨兵格式已推送")`；有当日新品时原 `compose_xhs_push` / `compose_new_products` 分支一字未动；② `daily/xhs_note.py` 9 点前无当日新品不再 `return 0`，改生成「今日暂无首发新品」空态卡与状态文案（未来日期新品仍不回退，继续留给 9 点后哨兵）。
+- **验证**：模拟 12-25 08:05 实跑 `xhs_note.py --no-upload --force`，产出 `12.25【建行新品】今日9点首发｜0只预售` 空态图（2160×2880 2x）+ 矩阵图 + 文案；`compose_sentinel_format([], ...)` 与 `newprod_watch.build_desp([], ...)` 逐字相等（含「本轮新增 0 只：」）；E325Tests 升级为 E357Tests 5 条，回归 525→528、守卫 a111→a112；未调用微信推送通道（本轮无显式推送授权）。
+- **勿回退**：无新品时可推送但**不得回退未来日期新品**（E313/E325 根因护栏仍有效）；有新品时微信推送格式/条数不变；`notify.py` 与 `newprod_watch.py` 的推送正文必须共用 `build_desp`，不得各写一套导致格式漂移。

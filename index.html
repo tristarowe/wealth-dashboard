@@ -8,7 +8,7 @@
 <!-- 2026-11-24 u 首屏优化：看板脚本提前并行下载，云端域名提前握手；
      两者都不阻塞 HTML 解析，避免旧版「大库先下载完才开始拉 dashboard.js」的串行等待。 -->
 <link rel="preconnect" href="https://asqaxvrovorqfqwpgjkb.supabase.co" crossorigin>
-<link rel="preload" as="script" href="./assets/dashboard.js?v=20261225a" fetchpriority="low">
+<link rel="preload" as="script" href="./assets/dashboard.js?v=20261225b" fetchpriority="low">
 <style>
   :root{
     --bg:#f3f5f7; --card:#fff; --soft:#F9FFFF;
@@ -489,6 +489,9 @@
   .sel-opt.mopt.on:hover{filter:none;background:#e2eff5}
   .sel-opt.mopt .mchk{flex:none;width:14px;height:14px;padding:0;margin:0;accent-color:var(--accent);cursor:pointer}
   .sel-opt.mopt .mtxt{overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+  /* E356：发行机构下拉行尾产品数量（只下拉可见，按钮标签不显示） */
+  .sel-opt.mopt .ocount{flex:none;margin-left:auto;padding-left:8px;font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .sel-opt.mopt.on .ocount{color:var(--accent-deep)}
   /* 2026-11-21 四轮：表头「类型 / 状态 / 净值日期 / 数据」与新品「代销机构」这类原生 select，
      手机上点开会弹出接近整屏的系统选择框（占屏太大）。改为盖一层透明按钮 + 自绘紧凑弹层，
      宽度贴合选项文字（width:max-content），高度按行数自适应，不再铺满屏幕。 */
@@ -2971,7 +2974,7 @@
             <div class="att-title">数据说明与口径（PDF）</div>
             <div class="att-sub">含全局口径、顶部指标卡、盈亏、年化口径辨析、交易、新品预告、产品库、添加产品、数据体检九组 · 更新于 2026-11-26（含份额确认日 T+1/T+2 规则）</div>
           </div>
-          <a class="btn primary" href="./assets/数据说明.pdf?v=20261225a" target="_blank" rel="noopener">点击查看</a>
+          <a class="btn primary" href="./assets/数据说明.pdf?v=20261225b" target="_blank" rel="noopener">点击查看</a>
         </div>
       </div>
     </section>
@@ -3198,9 +3201,9 @@
      「新 HTML + 旧渲染」的错位（表现为新品预告仍是拉伸甘特卡片 + 巨大原生多选框）。 -->
 <!-- 2026-11-24 u：ECharts / html2canvas 改按需加载（趋势图、导出长图才拉），
      不再让 338KB + 47KB 的库阻塞首屏；加载器分别在 dashboard.js 与本页导出逻辑内。 -->
-<script src="./assets/data.js?v=20261225a" onerror="this.onerror=null;this.src='./assets/data.js?t='+Date.now()"></script>
-<script src="./assets/risk_levels.js?v=20261225a"></script>
-<script src="./assets/transactions.js?v=20261225a"></script>
+<script src="./assets/data.js?v=20261225b" onerror="this.onerror=null;this.src='./assets/data.js?t='+Date.now()"></script>
+<script src="./assets/risk_levels.js?v=20261225b"></script>
+<script src="./assets/transactions.js?v=20261225b"></script>
 <script>
   /* 公开底稿已脱敏：只含 id+pid 的占位行供后台抓净值，不含 applyDate 等明细。
      前端渲染前剔除这类行，真实交易明细由登录后从 Supabase 云端拉取。 */
@@ -3209,16 +3212,16 @@
     if (T && T.items) T.items = T.items.filter(function (t) { return !!t.applyDate; });
   })();
 </script>
-<script src="./assets/newproducts.js?v=20261225a"></script>
-<script src="./assets/library.js?v=20261225a"></script>
-<script src="./assets/supabase-config.js?v=20261225a"></script>
-<script src="./assets/auth.js?v=20261225a"></script>
-<script src="./assets/store.js?v=20261225a" onerror="this.onerror=null;this.src='./assets/store.js?t='+Date.now()"></script>
+<script src="./assets/newproducts.js?v=20261225b"></script>
+<script src="./assets/library.js?v=20261225b"></script>
+<script src="./assets/supabase-config.js?v=20261225b"></script>
+<script src="./assets/auth.js?v=20261225b"></script>
+<script src="./assets/store.js?v=20261225b" onerror="this.onerror=null;this.src='./assets/store.js?t='+Date.now()"></script>
 <script>
   /* 先用本地缓存/内置底稿立即渲染，云端数据在后台取回后再重绘，避免等待网络白屏 */
   /* 前序脚本缺失或命中旧缓存时（STORE_READY 不存在）也照常加载看板，避免页面停在空白骨架 */
   (function () {
-    var NP_BUILD = '20261225a';
+    var NP_BUILD = '20261225b';
     /* E281：旧缓存脚本（版本标记不匹配）已经在当前页跑过一次 init；同页再插新脚本会
        二次初始化（双份事件监听、双份弹层、浮动表头克隆重复），表现为全站下拉筛选卡顿、
        点不开或关不掉。改为带 _npv 时间戳整页重载一次，重载页直接以 ?t= 只加载一次新脚本。 */
@@ -3258,7 +3261,7 @@
       // 隐私小眼睛：dashboard.js 就绪后再加载，才能包装 DASHBOARD_REFRESH 并在渲染后套用打码
       if (!window.PRIVACY) {
         var pv = document.createElement('script');
-        pv.src = './assets/privacy.js?v=20261225a';
+        pv.src = './assets/privacy.js?v=20261225b';
         document.body.appendChild(pv);
       }
       if (!window.STORE_REFRESH || typeof window.STORE_REFRESH.then !== 'function') return;
@@ -3690,7 +3693,7 @@
       if (h2cLoading) return h2cLoading;
       h2cLoading = new Promise(function (resolve, reject) {
         var s = document.createElement('script');
-        s.src = './assets/html2canvas.min.js?v=20261225a';
+        s.src = './assets/html2canvas.min.js?v=20261225b';
         s.onload = resolve;
         s.onerror = function () { h2cLoading = null; reject(new Error('截图组件加载失败')); };
         document.head.appendChild(s);
