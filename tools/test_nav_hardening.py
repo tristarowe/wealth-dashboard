@@ -8241,7 +8241,7 @@ class E363Tests(unittest.TestCase):
 
     def test_guard_and_docs_synced_e363(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a121")
+        self.assertEqual(g["version"], "2026-12-18a122")
         self.assertIn("E363", g["protected"]["daily/xhs_3m_rank.py"])
         self.assertIn("E363Tests", g["protected"]["tools/test_nav_hardening.py"])
         self.assertIn("## E363", self._read("tools/BUG_REGRESSION.md"))
@@ -8321,7 +8321,7 @@ class E364Tests(unittest.TestCase):
 
     def test_guard_and_docs_synced_e364(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a121")
+        self.assertEqual(g["version"], "2026-12-18a122")
         self.assertIn("E364", g["protected"]["daily/xhs_3m_rank.py"])
         self.assertIn("E364Tests", g["protected"]["tools/test_nav_hardening.py"])
         self.assertIn("## E364", self._read("tools/BUG_REGRESSION.md"))
@@ -8389,7 +8389,7 @@ class E365Tests(unittest.TestCase):
 
     def test_guard_and_docs_synced_e365(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a121")
+        self.assertEqual(g["version"], "2026-12-18a122")
         self.assertIn("E365", g["protected"]["daily/xhs_3m_rank.py"])
         self.assertIn("E365Tests", g["protected"]["tools/test_nav_hardening.py"])
         self.assertIn("## E365", self._read("tools/BUG_REGRESSION.md"))
@@ -8495,7 +8495,7 @@ class E366Tests(unittest.TestCase):
 
     def test_guard_and_docs_synced_e366(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a121")
+        self.assertEqual(g["version"], "2026-12-18a122")
         for token in ("E366", "def shown", 'class="nmrow"', "万收口径：", "评分规则："):
             self.assertIn(token, g["protected"]["daily/xhs_3m_rank.py"])
         self.assertNotIn('class="t3main"', g["protected"]["daily/xhs_3m_rank.py"])
@@ -8529,7 +8529,7 @@ class E367Tests(unittest.TestCase):
 
     def test_guard_and_docs_synced_e367(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a121")
+        self.assertEqual(g["version"], "2026-12-18a122")
         self.assertIn("E367", g["protected"]["daily/xhs_3m_rank.py"])
         self.assertIn("E367Tests", g["protected"]["tools/test_nav_hardening.py"])
         self.assertIn("## E367", self._read("tools/BUG_REGRESSION.md"))
@@ -8537,6 +8537,62 @@ class E367Tests(unittest.TestCase):
         self.assertIn("**E367**", self._read("历史Bug汇总与分析.md"))
         self.assertIn("E367", self._read("README.md"))
         self.assertIn("## 115. E367", self._read("daily/NAV_RULES.md"))
+
+
+class E368Tests(unittest.TestCase):
+    """E368：小红书文案重写+新标签+3:4 顶部封面（信息流缩略图不再居中截断）。"""
+
+    def _read(self, rel):
+        return (ROOT / rel).read_text(encoding="utf-8")
+
+    def test_note_copy_and_tags_rewritten(self):
+        import xhs_3m_rank as R3
+        m = R3.collect(date(2026, 12, 25))
+        note = R3.rank_note(m)
+        self.assertIn("【今日万收】", note["title"])
+        self.assertIn("有效样本 111 只，已披露 102 只", note["body"])
+        self.assertIn("🔥 今日万收 TOP3", note["body"])
+        self.assertIn("赚钱能力占50%", note["body"])
+        self.assertIn("后缀已简写", note["body"])
+        self.assertIn("不构成投资建议", note["body"])
+        tags = ["#建行理财", "#建行新品", "#理财新品", "#银行理财", "#高净值理财",
+                "#存钱理财", "#稳健理财", "#理财收益", "#我的理财日记", "#美美fire了"]
+        for t in tags:
+            self.assertIn(t, R3.TAGS)
+        self.assertIn(" ".join(tags), note["body"])
+        for old in ("#新品测评", "#银行理财测评", "#低波理财", "#理财攻略", "#存款平替"):
+            self.assertNotIn(old, note["body"])
+        idx = [note["body"].index(t) for t in tags]
+        self.assertEqual(idx, sorted(idx))
+
+    def test_top_cover_generated_from_top_of_long_image(self):
+        import tempfile
+        from PIL import Image
+        import xhs_3m_rank as R3
+        with tempfile.TemporaryDirectory() as td:
+            src = Path(td) / "long.png"
+            dst = Path(td) / "cover.png"
+            im = Image.new("RGB", (300, 900), (255, 255, 255))
+            for y in range(0, 400):
+                for x in range(300):
+                    im.putpixel((x, y), (10, 120, 200))
+            im.save(src)
+            out = R3.make_cover(src, dst)
+            c = Image.open(out)
+            self.assertEqual(c.size, (300, 400))  # 3:4 顶部裁切
+            self.assertEqual(c.getpixel((10, 10)), (10, 120, 200))
+
+    def test_guard_and_docs_synced_e368(self):
+        g = json.loads(self._read("tools/code_guard_marks.json"))
+        self.assertEqual(g["version"], "2026-12-18a122")
+        for token in ("E368", "def make_cover", "#美美fire了", "coverImageUrl"):
+            self.assertIn(token, g["protected"]["daily/xhs_3m_rank.py"])
+        self.assertIn("E368Tests", g["protected"]["tools/test_nav_hardening.py"])
+        self.assertIn("## E368", self._read("tools/BUG_REGRESSION.md"))
+        self.assertIn("v2026-12-25.11", self._read("抓取规则.md"))
+        self.assertIn("**E368**", self._read("历史Bug汇总与分析.md"))
+        self.assertIn("E368", self._read("README.md"))
+        self.assertIn("## 116. E368", self._read("daily/NAV_RULES.md"))
 
 
 if __name__ == "__main__":

@@ -1078,3 +1078,9 @@ ecd_registry.json 唯一源注册表  >  reg_alias.json 别名  >  ccb_map.json 
 
 - **规则**：`daily/xhs_3m_rank.py:heat()` 负数分支返回最低档色阶底 `#eef5fa` + 亮红字 `#f5222d`；表格今日万收列统一渲染 `background:{bg};color:{fg}` 内联色阶，不再对负值留白；仍不填红底。
 - **验证**：负值行（交银稳享慧选日开41号90天）恢复浅底色阶且红字；E367Tests 2 条；守卫 a121；回归 569。
+
+## 116. E368 小红书文案重写与 3:4 顶部封面（2026-12-25）
+
+- **文案与标签**：`rank_note()` 重写为「样本/披露数 → TOP3 → 看榜重点 → 负值/待披露/免责」；`TAGS` 固定为 `#建行理财 #建行新品 #理财新品 #银行理财 #高净值理财 #存钱理财 #稳健理财 #理财收益 #我的理财日记 #美美fire了`。
+- **封面机制**：小红书信息流缩略图对单张长图固定 3:4 居中裁切，代码无法改变；新增 `make_cover(png, cover_png)` 从长图顶部裁 3:4 生成 `snapshots/xhs/xhs-3m-rank-YYYYMMDD-cover.png`，上传时同步上传并在 meta 写 `cover/coverImageUrl`。发布时封面放首图、长图放第二张即可。
+- **验证**：E368Tests 3 条；守卫 a122；回归 572。

@@ -35,8 +35,8 @@ META = DAILY / "xhs_3m_rank_meta.json"
 NOTE = DAILY / "xhs_3m_rank_note.md"
 OUT_DIR = ROOT / "snapshots" / "xhs"
 BJ_TZ = timezone(timedelta(hours=8))
-TAGS = ("#建行理财 #银行理财 #理财收益 #稳健理财 #理财日记 #新品测评 "
-        "#银行理财测评 #低波理财 #理财攻略 #存款平替")
+TAGS = ("#建行理财 #建行新品 #理财新品 #银行理财 #高净值理财 #存钱理财 "
+        "#稳健理财 #理财收益 #我的理财日记 #美美fire了")
 
 
 def parse(d):
@@ -45,6 +45,15 @@ def parse(d):
 
 def clamp(x, a, b):
     return max(a, min(b, x))
+
+
+def make_cover(png, cover_png):
+    """E368：从长图顶部裁出 3:4 封面（信息流缩略图不再居中截断）。"""
+    from PIL import Image
+    im = Image.open(png)
+    cw, ch = im.size
+    im.crop((0, 0, cw, min(ch, int(round(cw * 4 / 3))))).save(cover_png)
+    return cover_png
 
 
 def fmt(v, d=2):
@@ -530,15 +539,17 @@ def shoot(doc, out_png):
 
 
 def rank_note(model):
-    """E362：自动生成该图的小红书标题 + 文案（数字全部来自当轮榜单）。"""
+    """E362/E368：自动生成该图的小红书标题 + 文案（数字全部来自当轮榜单）。"""
     rows = model["rows"]
     mmdd = parse(model["asOf"]).strftime("%m.%d")
     title = "%s【今日万收】建行近3个月新品排行榜" % mmdd
     body = [
-        "📊 %s 建行近3个月成立新品，剔除现金管理类后 %d 只（含 %d 只无普通份额替换的专享/代工样本，后缀已简写）、已披露 %d 只，按今日万收排好了。" % (
-            mmdd, model["sample"], model.get("exclusiveIncluded", 0), model["ranked"]),
+        "📊 %s 建行近3个月新品万收榜｜有效样本 %d 只，已披露 %d 只" % (
+            mmdd, model["sample"], model["ranked"]),
+        "已剔除现金管理类，按今日万收从高到低排；含 %d 只无普通份额替换的专享/代工样本，后缀已简写。另有 %d 只刚成立待披露。" % (
+            model.get("exclusiveIncluded", 0), model["pending"]),
         "",
-        "🔥 今日万收 TOP 3",
+        "🔥 今日万收 TOP3",
     ]
     for i, r in enumerate(rows[:3], 1):
         body.append("· %d. %s：%s 元/万（成立 %d 天，评分 %s）" % (
@@ -546,10 +557,11 @@ def rank_note(model):
     neg = sum(1 for r in rows if r["todayPer"] < 0)
     body += [
         "",
-        "💡 看榜重点：今日万收＝当日万份收益÷前一日净值，7/14/30/60 日列为日均万收，同量纲好比较；",
-        "成立或净值记录不足 7 天的新品四个窗口（7/14/30/60日）会显示“—”，但成立至今仍按成立以来净值计算。",
-        "评分按四项加权：赚钱能力占50%、同类比较20%、波动稳健20%、万收趋势10%，赚钱能力最重要，也能压住单日冲高。",
-        "样本含 %d 只当日负值、%d 只刚成立待披露；仅作数据记录，理财非存款，仅供参考，不构成投资建议。" % (
+        "💡 看榜重点",
+        "· 今日万收＝当日每万份收益 ÷ 前一日单位净值；7/14/30/60 日为区间日均万收，同量纲好比较。",
+        "· 成立或净值记录不足 7 天的窗口显示“—”，成立至今仍按成立以来净值计算。",
+        "· 评分按四项加权：赚钱能力占50%、同类比较20%、波动稳健20%、万收趋势10%（满分10分），赚钱能力最重要，也能压住单日冲高。",
+        "· 今日 %d 只当日负值、%d 只刚成立待披露；仅作数据记录，理财非存款，仅供参考，不构成投资建议。" % (
             neg, model["pending"]),
         TAGS,
     ]
@@ -568,19 +580,35 @@ def generate(asof=None, upload=True, out_dir=None):
     html_path = out / f"xhs-3m-rank-{asof_d.strftime('%Y%m%d')}.html"
     html_path.write_text(doc, encoding="utf-8")
     shoot(doc, png)
+    # E368：长图信息流会被居中裁切，额外落一张 3:4 顶部封面（发小红书时放首图即显示顶部）
+    cover_png = out / f"xhs-3m-rank-{asof_d.strftime('%Y%m%d')}-cover.png"
+    try:
+        make_cover(png, cover_png)
+    except Exception as exc:  # noqa: BLE001
+        print("E368 封面裁切异常（长图不受影响）：%s" % str(exc)[:160], file=sys.stderr)
+        cover_png = None
     note = rank_note(model)
     url = ""
+    cover_url = ""
     if upload:
         try:
             from img_host import upload_self
             url = upload_self(png) or ""
         except Exception as exc:  # noqa: BLE001
             print("E362 万收全榜上传异常（图仍落本地）：%s" % str(exc)[:160], file=sys.stderr)
+        if cover_png and cover_png.exists():
+            try:
+                from img_host import upload_self
+                cover_url = upload_self(cover_png) or ""
+            except Exception as exc:  # noqa: BLE001
+                print("E368 封面图上传异常（封面仍落本地）：%s" % str(exc)[:160], file=sys.stderr)
     meta = {
         "asOf": asof_d.strftime("%Y%m%d"),
         "generatedAt": datetime.now(BJ_TZ).strftime("%Y-%m-%d %H:%M:%S"),
         "image": str(png.relative_to(ROOT)).replace("\\", "/"),
         "imageUrl": url,
+        "cover": str(cover_png.relative_to(ROOT)).replace("\\", "/") if cover_png else "",
+        "coverImageUrl": cover_url,
         "sample": model["sample"],
         "ranked": model["ranked"],
         "cashExcluded": model["cashExcluded"],
