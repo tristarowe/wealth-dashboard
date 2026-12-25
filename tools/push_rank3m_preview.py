@@ -47,10 +47,13 @@ def verify_image_url(u, rel):
         r = requests.get(u + sep + "t=" + str(int(time.time())),
                          headers={"User-Agent": SERVER_UA}, timeout=30)
         ct = r.headers.get("Content-Type", "").split(";")[0]
-        is_zip = str(u).split("?")[0].lower().endswith(".zip")
-        if is_zip:
+        low = str(u).split("?")[0].lower()
+        if low.endswith(".zip"):
             sig_ok = r.content.startswith(b"PK\x03\x04")
             type_ok = "zip" in ct.lower() or ct == "application/octet-stream"
+        elif low.endswith((".jpg", ".jpeg")):
+            sig_ok = r.content.startswith(b"\xff\xd8\xff")
+            type_ok = ct.startswith("image/")
         else:
             sig_ok = r.content.startswith(b"\x89PNG\r\n\x1a\n")
             type_ok = ct.startswith("image/")
@@ -65,10 +68,12 @@ def verify_image_url(u, rel):
 
 def pick_url(rel, fallback):
     """按 jsDelivr CDN → Pages → meta 原链顺序，选出服务端 UA 校验通过的那条；全失败返回空串。
-    E372：CDN 优先（与生产 upload_self 一致，且微信内打开更稳），Pages 作为备选。"""
+    E372/E373：CDN 优先（与生产 upload_self 一致，且微信内加载更快）；图片统一上传在仓库根
+    snapshots/<basename>，候选必须用基名拼根路径，否则会误用源目录 snapshots/xhs/ 导致 404。"""
     cands = []
     if rel:
-        cands += [CDN + rel, PAGES + rel]
+        name = Path(str(rel)).name
+        cands += [CDN + "snapshots/" + name, PAGES + "snapshots/" + name]
     if fallback and fallback not in cands:
         cands.append(fallback)
     for u in cands:

@@ -2357,3 +2357,11 @@
 - **用法**：微信推送顶部点「点此一键下载全部图片」直接下载整包（长图+封面+5 分页+文案），主链失败点备用下载链接；单图仍按 CDN 优先加载。
 - **验证**：E372Tests 4 条（ZIP 条目顺序/内容、推送置顶主备链、预览 CDN 优先与 ZIP 校验、守卫同步）；回归 582→586 / 守卫 a125→a126 / 规则 v2026-12-25.15；dispatch 预览实测见 Actions 日志。
 - **勿回退**：ZIP 必须含长图+封面+全部分页+文案且顺序固定；推送正文必须置顶一键下载主链+备用链；预览/推送图片地址优先 CDN 再回退 Pages；ZIP 校验（签名+字节）不得删。
+
+## E373 微信图片空白变问号、ZIP 下载慢：轻量 JPG 推送+轻量 ZIP+CDN 根路径（2026-12-25）
+
+- **现象**：E372 推送后微信里图片仍先空白、过一会变问号；一键下载 ZIP 9.9MB 下载很慢。
+- **根因**：① 推送与 ZIP 用的是 3x PNG（页面每张 1.2~1.3MB、长图 2.9MB、ZIP 9.9MB），手机端微信内加载超时 → 破图问号，下载慢；② 预览候选把源相对路径拼成 `snapshots/xhs/...`（远端只有根 `snapshots/`）导致 CDN/Pages 校验 404，最终回退 meta 的 Pages 链接，没能真正走 CDN 优先。
+- **实现**：`xhs_3m_rank.py` 新增 `make_web_jpgs()`：长图缩到 1242 宽、封面与分页 1242×1656（3:4）、JPEG q82 4:4:4；`generate()` 上传并推送轻量 JPG（缺 JPG 时回退 PNG），`make_zip(..., jpg=True)` 打包 `01_长图_1242宽.jpg`、`02_顶部封面_3比4.jpg`、`03_分页1.jpg…`、`小红书文案.txt`，ZIP 从 9.9MB 降到约 3MB；3x PNG 仍保留本地高清；`tools/push_rank3m_preview.py` 候选改用根路径 `snapshots/<basename>`（CDN→Pages），新增 JPEG 签名（`\xff\xd8\xff`）校验，ZIP 主链 CDN、备用 Pages；`notify.compose_3m_rank()` 提示改为「轻量 ZIP，下载更快」。
+- **验证**：轻量 JPG 实测：页面/封面约 300KB、长图约 1.1MB、ZIP 约 3MB（较 9.9MB 降约 70%）；E373Tests 4 条；回归 586→590 / 守卫 a126→a127 / 规则 v2026-12-25.16；dispatch 预览实测见 Actions 日志。
+- **勿回退**：推送与 ZIP 必须走 1242 宽轻量 JPG，不得回退 3x PNG 推送（防微信超时变问号）；预览/推送候选必须用根路径 `snapshots/<basename>` 且 CDN 优先；JPG 签名校验不得删。

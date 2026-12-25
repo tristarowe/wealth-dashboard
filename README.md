@@ -371,3 +371,8 @@
 - 生成时额外把长图、顶部封面、全部分页与小红书文案打成 ZIP：`snapshots/xhs/xhs-3m-rank-YYYYMMDD-all.zip`，meta 增 `allZip/allZipUrl`。
 - 独立推送置顶「📦 一键下载全部图片」主链 + 另一域名备用链（jsDelivr↔Pages 互备），图片链接优先用 jsDelivr CDN 再回退 Pages（预览与生产一致），解决微信内图片空白/原图打不开时可整包下载。
 - 预览工具同步校验 ZIP（PK 签名+字节一致）与主备两条下载链。回归 586 / 守卫 a126。
+
+### 微信加载与下载提速：轻量 JPG 推送+轻量 ZIP（E373，2026-12-25）
+- 微信里图片空白/变问号、ZIP 下载慢 → 推送与 ZIP 改用轻量 JPG：长图 1242 宽、封面与分页 1242×1656、JPEG q82 4:4:4（页面约 300KB、长图约 1.1MB），ZIP 从 ~9.9MB 降到 ~3MB；3x PNG 仍保留本地高清。
+- 预览/推送候选修正为仓库根 `snapshots/<basename>`：优先 jsDelivr CDN 再回退 Pages（此前误拼源目录 `snapshots/xhs/` 导致 404 后仍落 Pages）；ZIP 主链 CDN、备用 Pages。
+- 预览工具新增 JPG 签名校验（`FF D8 FF`）。回归 590 / 守卫 a127。

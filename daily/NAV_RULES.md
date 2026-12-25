@@ -1110,3 +1110,9 @@ ecd_registry.json 唯一源注册表  >  reg_alias.json 别名  >  ccb_map.json 
 - **问题**：微信 Server酱 页面图片空白、点原图也打不开（手机端域名不稳/多图被分页），用户要求一键下载所有图片。
 - **规则**：`xhs_3m_rank.py` 新增 `make_zip()` 打包 `01_长图`、`02_封面`、`03+_分页`、`小红书文案.txt` 为 `xhs-3m-rank-YYYYMMDD-all.zip`，meta 增 `allZip/allZipUrl`；`rank_bundle_today()` 返回 `zip`/`zipMirror`（jsDelivr↔Pages 互备）；`notify.compose_3m_rank()` 正文置顶「一键下载全部图片」主链+备用下载链；预览工具图片候选改 CDN→Pages→meta 原链，并校验 ZIP 的 PK 签名与字节数，主备链均校验。
 - **验证**：E372Tests 4 条；守卫 a126；回归 586。
+
+## 121. E373 微信加载/下载提速：轻量 JPG 推送 + 轻量 ZIP + CDN 根路径（2026-12-25）
+
+- **问题**：3x PNG 推送/打包过大（页面 1.2~1.3MB、长图 2.9MB、ZIP 9.9MB）导致微信内加载超时变问号、ZIP 下载慢；预览候选误拼源目录 `snapshots/xhs/` 导致总落回 Pages。
+- **规则**：`make_web_jpgs()` 生成轻量 JPG（长图 1242 宽、封面/分页 1242×1656、q82 4:4:4）作为上传/推送/`make_zip(jpg=True)` 交付物；PNG 仅本地留存；预览候选根路径 `snapshots/<basename>` 且 CDN 优先，新增 JPEG 签名校验；ZIP 主链 CDN 备用 Pages。
+- **验证**：E373Tests 4 条；守卫 a127；回归 590。

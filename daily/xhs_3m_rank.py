@@ -45,6 +45,11 @@ PAGE_H = 1440
 PAGE_BUDGET = 1210
 PAGE_ROW_H = 50
 PAGE_GRP_H = 38
+# E373：微信推送与快速下载用轻量 JPG（1242 宽；页面/封面 1242×1656；JPEG q82 4:4:4），
+# 体积约为 3x PNG 的 1/4，微信内加载更快、ZIP 从 ~9.9MB 降到 ~3MB。
+WEB_W = 1242
+WEB_PAGE_H = 1656
+WEB_QUALITY = 82
 
 
 def parse(d):
@@ -695,17 +700,45 @@ def rank_note(model):
     return {"title": title, "body": "\n".join(body)}
 
 
-def make_zip(png, cover_png, page_pngs, note, zip_path):
-    """E372：把长图、顶部封面、全部分页与小红书文案打成一个 ZIP，供微信里「一键下载全部图片」。"""
+def make_web_jpgs(png, cover_png, page_pngs, out_dir, tag):
+    """E373：从 3x/2x 高清 PNG 生成微信推送/快速下载用轻量 JPG。
+    长图缩到 1242 宽、封面与分页 1242×1656（3:4）、JPEG q82 4:4:4，文件约缩小 4 倍。"""
+    from PIL import Image
+    out = Path(out_dir)
+    long_web = out / f"xhs-3m-rank-{tag}-web-long.jpg"
+    im = Image.open(png).convert("RGB")
+    w, h = im.size
+    im.resize((WEB_W, max(1, round(h * WEB_W / w))), Image.LANCZOS).save(
+        long_web, "JPEG", quality=WEB_QUALITY, optimize=True, progressive=True, subsampling=0)
+    cover_web = None
+    if cover_png and Path(cover_png).exists():
+        cover_web = out / f"xhs-3m-rank-{tag}-web-cover.jpg"
+        Image.open(cover_png).convert("RGB").resize((WEB_W, WEB_PAGE_H), Image.LANCZOS).save(
+            cover_web, "JPEG", quality=WEB_QUALITY, optimize=True, progressive=True, subsampling=0)
+    pages_web = []
+    for i, pp in enumerate(page_pngs or [], 1):
+        if not pp or not Path(pp).exists():
+            continue
+        wp = out / f"xhs-3m-rank-{tag}-web-p{i}.jpg"
+        Image.open(pp).convert("RGB").resize((WEB_W, WEB_PAGE_H), Image.LANCZOS).save(
+            wp, "JPEG", quality=WEB_QUALITY, optimize=True, progressive=True, subsampling=0)
+        pages_web.append((i, wp))
+    return long_web, cover_web, pages_web
+
+
+def make_zip(png, cover_png, page_pngs, note, zip_path, jpg=False):
+    """E372/E373：把长图、顶部封面、全部分页与小红书文案打成一个 ZIP，供微信里「一键下载全部图片」。
+    jpg=True 时使用 E373 轻量 JPG 命名（体积更小、下载更快）。"""
     import zipfile
     entries = []
     if png and Path(png).exists():
-        entries.append(("01_长图_2160宽.png", Path(png)))
+        entries.append(("01_长图_1242宽.jpg" if jpg else "01_长图_2160宽.png", Path(png)))
     if cover_png and Path(cover_png).exists():
-        entries.append(("02_顶部封面_3比4_高清.png", Path(cover_png)))
+        entries.append(("02_顶部封面_3比4.jpg" if jpg else "02_顶部封面_3比4_高清.png", Path(cover_png)))
     for i, pp in enumerate(page_pngs or [], 1):
         if pp and Path(pp).exists():
-            entries.append((f"{i + 2:02d}_分页{i}_高清.png", Path(pp)))
+            name = f"{i + 2:02d}_分页{i}.jpg" if jpg else f"{i + 2:02d}_分页{i}_高清.png"
+            entries.append((name, Path(pp)))
     note = note or {}
     txt = ("标题：%s\n\n%s\n" % (note.get("title") or "", note.get("body") or "")).encode("utf-8")
     with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_STORED) as zf:
@@ -756,10 +789,33 @@ def generate(asof=None, upload=True, out_dir=None):
         print("E369 分页渲染异常（长图/封面不受影响）：%s" % str(exc)[:160], file=sys.stderr)
         page_pngs = []
     note = rank_note(model)
-    # E372：把长图+封面+分页+文案打成一个 ZIP，供微信里「一键下载全部图片」（失败不影响单图）
+    # E373：PNG 保留本地高清；另出轻量 JPG（1242 宽）上传并用于微信推送/快速 ZIP，加载与下载更快
+    web_long, web_cover, web_pages = None, None, []
+    try:
+        for old in out.glob(f"xhs-3m-rank-{tag}-web-*.jpg"):
+            old.unlink()
+        web_long, web_cover, web_pages = make_web_jpgs(
+            png, cover_png, [pp for _, _, pp in page_pngs], out, tag)
+    except Exception as exc:  # noqa: BLE001
+        print("E373 轻量 JPG 生成异常（回退高清 PNG 推送）：%s" % str(exc)[:160], file=sys.stderr)
+        web_long, web_cover, web_pages = None, None, []
+    web_map = {i: wp for i, wp in web_pages}
+    use_web = bool(web_long and web_long.exists())
+    long_deliver = web_long if use_web else png
+    cover_deliver = (web_cover if (use_web and web_cover and web_cover.exists()) else cover_png)
+    page_deliver = []
+    for no, cnt, pp in page_pngs:
+        wp = web_map.get(no)
+        page_deliver.append((no, cnt, wp if (use_web and wp and wp.exists()) else pp))
+
+    def rel_path(p):
+        return str(Path(p).relative_to(ROOT)).replace("\\", "/")
+
+    # E372/E373：轻量 ZIP（长图+封面+分页+文案，约 3MB），供微信里「一键下载全部图片」
     zip_path = out / f"xhs-3m-rank-{tag}-all.zip"
     try:
-        make_zip(png, cover_png, [pp for _, _, pp in page_pngs], note, zip_path)
+        make_zip(long_deliver, cover_deliver, [p for _, _, p in page_deliver], note, zip_path,
+                 jpg=use_web)
     except Exception as exc:  # noqa: BLE001
         print("E372 打包异常（长图/封面/分页不受影响）：%s" % str(exc)[:160], file=sys.stderr)
         zip_path = None
@@ -767,46 +823,41 @@ def generate(asof=None, upload=True, out_dir=None):
     cover_url = ""
     zip_url = ""
     if upload:
-        try:
-            from img_host import upload_self
-            url = upload_self(png) or ""
-        except Exception as exc:  # noqa: BLE001
-            print("E362 万收全榜上传异常（图仍落本地）：%s" % str(exc)[:160], file=sys.stderr)
-        if cover_png and cover_png.exists():
+        def _up(p, label):
             try:
                 from img_host import upload_self
-                cover_url = upload_self(cover_png) or ""
+                return upload_self(p) or ""
             except Exception as exc:  # noqa: BLE001
-                print("E368 封面图上传异常（封面仍落本地）：%s" % str(exc)[:160], file=sys.stderr)
+                print("E362 %s上传异常（图仍落本地）：%s" % (label, str(exc)[:120]), file=sys.stderr)
+                return ""
+        url = _up(long_deliver, "万收全榜")
+        if cover_deliver and Path(cover_deliver).exists():
+            cover_url = _up(cover_deliver, "封面图")
         if zip_path and zip_path.exists():
-            try:
-                from img_host import upload_self
-                zip_url = upload_self(zip_path) or ""
-            except Exception as exc:  # noqa: BLE001
-                print("E372 ZIP 上传异常（ZIP 仍落本地）：%s" % str(exc)[:160], file=sys.stderr)
+            zip_url = _up(zip_path, "ZIP")
     page_meta = []
-    for no, cnt, pp in page_pngs:
+    for no, cnt, pdel in page_deliver:
         purl = ""
         if upload:
             try:
                 from img_host import upload_self
-                purl = upload_self(pp) or ""
+                purl = upload_self(pdel) or ""
             except Exception as exc:  # noqa: BLE001
                 print("E369 分页 %d 上传异常（图仍落本地）：%s" % (no, str(exc)[:120]), file=sys.stderr)
         page_meta.append({
             "page": no,
             "count": cnt,
-            "image": str(pp.relative_to(ROOT)).replace("\\", "/"),
+            "image": rel_path(pdel),
             "imageUrl": purl,
         })
     meta = {
         "asOf": tag,
         "generatedAt": datetime.now(BJ_TZ).strftime("%Y-%m-%d %H:%M:%S"),
-        "image": str(png.relative_to(ROOT)).replace("\\", "/"),
+        "image": rel_path(long_deliver),
         "imageUrl": url,
-        "cover": str(cover_png.relative_to(ROOT)).replace("\\", "/") if cover_png else "",
+        "cover": rel_path(cover_deliver) if cover_deliver else "",
         "coverImageUrl": cover_url,
-        "allZip": str(zip_path.relative_to(ROOT)).replace("\\", "/") if zip_path else "",
+        "allZip": rel_path(zip_path) if zip_path else "",
         "allZipUrl": zip_url,
         "pages": page_meta,
         "sample": model["sample"],
