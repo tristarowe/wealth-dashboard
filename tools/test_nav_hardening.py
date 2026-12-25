@@ -8241,7 +8241,7 @@ class E363Tests(unittest.TestCase):
 
     def test_guard_and_docs_synced_e363(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a120")
+        self.assertEqual(g["version"], "2026-12-18a121")
         self.assertIn("E363", g["protected"]["daily/xhs_3m_rank.py"])
         self.assertIn("E363Tests", g["protected"]["tools/test_nav_hardening.py"])
         self.assertIn("## E363", self._read("tools/BUG_REGRESSION.md"))
@@ -8321,7 +8321,7 @@ class E364Tests(unittest.TestCase):
 
     def test_guard_and_docs_synced_e364(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a120")
+        self.assertEqual(g["version"], "2026-12-18a121")
         self.assertIn("E364", g["protected"]["daily/xhs_3m_rank.py"])
         self.assertIn("E364Tests", g["protected"]["tools/test_nav_hardening.py"])
         self.assertIn("## E364", self._read("tools/BUG_REGRESSION.md"))
@@ -8389,7 +8389,7 @@ class E365Tests(unittest.TestCase):
 
     def test_guard_and_docs_synced_e365(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a120")
+        self.assertEqual(g["version"], "2026-12-18a121")
         self.assertIn("E365", g["protected"]["daily/xhs_3m_rank.py"])
         self.assertIn("E365Tests", g["protected"]["tools/test_nav_hardening.py"])
         self.assertIn("## E365", self._read("tools/BUG_REGRESSION.md"))
@@ -8428,6 +8428,9 @@ class E366Tests(unittest.TestCase):
         self.assertNotIn("#158a52", doc)
         self.assertIn('class="tp neg"', doc)
         self.assertNotIn('background:#fdebe1', doc)
+        # E367：负数今日万收仍保留最低档色阶底，仅字体亮红（不填红底）
+        self.assertIn("background:#eef5fa;color:#f5222d", doc)
+        self.assertEqual(R3.heat(-0.997)[0], "#eef5fa")
 
     def test_shown_rounding_keeps_sort_heat_and_bins_consistent(self):
         import xhs_3m_rank as R3
@@ -8492,7 +8495,7 @@ class E366Tests(unittest.TestCase):
 
     def test_guard_and_docs_synced_e366(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a120")
+        self.assertEqual(g["version"], "2026-12-18a121")
         for token in ("E366", "def shown", 'class="nmrow"', "万收口径：", "评分规则："):
             self.assertIn(token, g["protected"]["daily/xhs_3m_rank.py"])
         self.assertNotIn('class="t3main"', g["protected"]["daily/xhs_3m_rank.py"])
@@ -8502,6 +8505,38 @@ class E366Tests(unittest.TestCase):
         self.assertIn("**E366**", self._read("历史Bug汇总与分析.md"))
         self.assertIn("E366", self._read("README.md"))
         self.assertIn("## 114. E366", self._read("daily/NAV_RULES.md"))
+
+
+class E367Tests(unittest.TestCase):
+    """E367：今日万收负数仍保留色阶底色（最低档浅底），仅亮红字体不填红底。"""
+
+    def _read(self, rel):
+        return (ROOT / rel).read_text(encoding="utf-8")
+
+    def test_negative_today_keeps_heat_bg_with_red_text(self):
+        import xhs_3m_rank as R3
+        m = R3.collect(date(2026, 12, 25))
+        doc = R3.render_html(m)
+        self.assertEqual(R3.heat(-0.997)[0], "#eef5fa")
+        self.assertEqual(R3.heat(-0.997)[1], "#f5222d")
+        self.assertIn('style="background:#eef5fa;color:#f5222d"', doc)
+        self.assertIn("td.tp.neg{color:#f5222d !important;font-weight:800}", doc)
+        neg_rows = [r for r in m["rows"] if R3.shown(r["todayPer"]) < 0]
+        self.assertTrue(neg_rows)
+        self.assertIn('class="tp neg"', doc)
+        self.assertNotIn("background:#e6f6ee", doc)
+        self.assertNotIn("background:#ffe6e3", doc)
+
+    def test_guard_and_docs_synced_e367(self):
+        g = json.loads(self._read("tools/code_guard_marks.json"))
+        self.assertEqual(g["version"], "2026-12-18a121")
+        self.assertIn("E367", g["protected"]["daily/xhs_3m_rank.py"])
+        self.assertIn("E367Tests", g["protected"]["tools/test_nav_hardening.py"])
+        self.assertIn("## E367", self._read("tools/BUG_REGRESSION.md"))
+        self.assertIn("v2026-12-25.10", self._read("抓取规则.md"))
+        self.assertIn("**E367**", self._read("历史Bug汇总与分析.md"))
+        self.assertIn("E367", self._read("README.md"))
+        self.assertIn("## 115. E367", self._read("daily/NAV_RULES.md"))
 
 
 if __name__ == "__main__":

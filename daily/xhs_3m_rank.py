@@ -117,7 +117,8 @@ def heat(v):
         return ("#f4f7f9", "#b2c0ca")
     rv = shown(v)
     if rv < 0:
-        return ("#ffffff", "#f5222d")
+        # E367：负数仍保持色阶底（最低档浅底）+ 亮红字体，不填红底
+        return ("#eef5fa", "#f5222d")
     if rv >= 4:
         return ("#4b9fd4", "#ffffff")
     if rv >= 3:
@@ -489,7 +490,7 @@ def render_html(model):
             bg, fg = heat(r["todayPer"])
             sbg, sfg = score_style(r["score"])
             tp_cls = "tp neg" if r["todayPer"] < 0 else "tp"
-            tp_style = '' if r["todayPer"] < 0 else f' style="background:{bg};color:{fg}"'
+            tp_style = f' style="background:{bg};color:{fg}"'
             cells = ''.join(f'<td class="{"neg" if v is not None and v < 0 else ("dim" if v is None else "")}">{num_html(v)}</td>'
                             for v in r["w"])
             since_cls = "neg" if r["sincePer"] is not None and r["sincePer"] < 0 else ("dim" if r["sincePer"] is None else "")
