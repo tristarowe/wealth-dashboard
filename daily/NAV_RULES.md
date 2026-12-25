@@ -1122,3 +1122,9 @@ ecd_registry.json 唯一源注册表  >  reg_alias.json 别名  >  ccb_map.json 
 - **问题**：北京日期翻篇后预览 workflow 因 meta `asOf` 仍是前一天报「非当天」失败。
 - **规则**：`rank_bundle_today(allow_stale=False)` / `rank_3m_bundle_today(allow_stale=False)` 默认严格当天；预览脚本传 `allow_stale=True`；生产 `push_rank3m()` 无参调用严格当天。
 - **验证**：E374Tests 3 条；守卫 a128；回归 593。
+
+## 123. E375 分页去标题+同机构同页（2026-12-26）
+
+- **规则**：`render_pages()` 删除 `.pg-hd` 标题/标题小字；`PAGE_BUDGET` 1210→1295；按发行机构整组优先排页，整组能进整页就换页不拆，仅单机构超整页容量才拆分并标「（续）」；页脚口径/免责/页码与表头保留。
+- **结果**：102 行分 5 页 25/21/22/22/12，仅贝莱德建信（27 行）跨 2 页。
+- **验证**：E375Tests 3 条；守卫 a129；回归 596。

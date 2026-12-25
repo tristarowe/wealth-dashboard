@@ -42,7 +42,7 @@ TAGS = ("#建行理财 #建行新品 #理财新品 #银行理财 #高净值理�
 LONG_SCALE = 2
 HD_SCALE = 3
 PAGE_H = 1440
-PAGE_BUDGET = 1210
+PAGE_BUDGET = 1295
 PAGE_ROW_H = 50
 PAGE_GRP_H = 38
 # E373：微信推送与快速下载用轻量 JPG（1242 宽；页面/封面 1242×1656；JPEG q82 4:4:4），
@@ -436,14 +436,10 @@ tbody tr.grp:first-child td{border-top:none}
 """
 
 # E369：3:4 高清分页专用样式（独立追加，不改动长图 CSS，长图渲染保持原样）。
+# E375：分页去掉顶部标题与标题小字（顶部标题块整块移除），省出的 112px 让给明细行，同机构更易整组同页。
 PAGE_CSS = """
 .sheet.page{width:1080px;height:1440px;margin:0;display:flex;flex-direction:column;overflow:hidden}
-.pg-hd{flex:none;height:112px;padding:22px 36px 0;background:linear-gradient(180deg,#eef6fb 0%,#f6f9fb 100%);position:relative}
-.pg-hd h2{margin:0;font-size:30px;line-height:1.25;color:var(--deep);letter-spacing:-.3px;font-weight:900;white-space:nowrap}
-.pg-hd .pg-sub{margin-top:7px;font-size:15px;line-height:1.4;color:var(--sub);letter-spacing:.2px;white-space:nowrap}
-.pg-hd .pg-sub b{color:var(--deep);font-weight:700}
-.pg-hd .from{right:36px;top:26px;font-size:15px}
-.pg-tb{flex:none}
+.pg-tb{flex:none;margin-top:14px}
 .pg-foot{margin-top:auto;flex:none;padding:10px 36px 12px;display:flex;flex-direction:column;gap:3px;font-size:13px;line-height:1.45;color:#8fa0ac;letter-spacing:.2px;white-space:nowrap;border-top:1px solid #e3ecf2}
 """
 
@@ -568,15 +564,12 @@ def _detail_row(r):
 
 
 def render_pages(model):
-    """E369：把全量明细拆成 1080×1440（3:4）高清分页，配合 3x 渲染供小红书多图发布。
+    """E369/E375：把全量明细拆成 1080×1440（3:4）高清分页，配合 3x 渲染供小红书多图发布。
 
-    小红书对单张超长图会整体降采样再压缩，放大必糊；拆成 3:4 标准比例分页后每页分辨率不被压缩。
-    页内重复表头与口径/免责声明；跨页的机构分区自动带「（续）」。
+    E375：分页不再画顶部标题与标题小字（省出的高度给明细）；按发行机构整组同页排页，
+    能放下的机构整组落在同一页，只有单个机构行数超过整页容量时才拆开并标「（续）」。
     """
     rows = model["rows"]
-    asof = parse(model["asOf"])
-    mmdd = asof.strftime("%m.%d")
-    start = XH.months_before(asof, 3).strftime("%m-%d")
     esc = html.escape
     groups, order = {}, []
     for r in rows:
@@ -588,34 +581,58 @@ def render_pages(model):
     order.sort(key=lambda o: -len(groups[o]))
 
     pages_bodies = []
-    body, count, used, cur_org = [], 0, 0, None
+    body, count, used = [], 0, 0
     seen_orgs = set()
 
     def close_page():
-        nonlocal body, count, used, cur_org
+        nonlocal body, count, used
         if body:
             pages_bodies.append({"body": body, "count": count})
-        body, count, used, cur_org = [], 0, 0, None
+        body, count, used = [], 0, 0
 
-    for org in order:
-        g = groups[org]
-        for r in g:
-            new_grp = cur_org != org
-            need = PAGE_ROW_H + (PAGE_GRP_H if new_grp else 0)
-            if count > 0 and used + need > PAGE_BUDGET:
-                close_page()
-                new_grp = True
-                need = PAGE_ROW_H + PAGE_GRP_H
-            if new_grp:
-                cont = "（续）" if org in seen_orgs else ""
-                body.append(f'<tr class="grp"><td colspan="10"><span class="gname">{esc(org)}{cont}</span>'
-                            f'<span class="gcnt">共 {len(g)} 只</span></td></tr>')
-                seen_orgs.add(org)
-                cur_org = org
-                used += PAGE_GRP_H
+    def emit_chunk(org, total, chunk, cont):
+        nonlocal count, used
+        c = "（续）" if cont else ""
+        body.append(f'<tr class="grp"><td colspan="10"><span class="gname">{esc(org)}{c}</span>'
+                    f'<span class="gcnt">共 {total} 只</span></td></tr>')
+        seen_orgs.add(org)
+        used += PAGE_GRP_H
+        for r in chunk:
             body.append(_detail_row(r))
             count += 1
             used += PAGE_ROW_H
+
+    # E375：整组同页优先——当前页剩余空间放不下整组时，只要整组本身能装进一整页就换页再放，
+    # 避免为填补空白把同一机构拆到两页；仅当单机构超过整页容量（如 27 行）时按整页容量切分并标「（续）」。
+    for org in order:
+        g = groups[org]
+        total = len(g)
+        idx = 0
+        while idx < total:
+            rem = total - idx
+            whole_need = rem * PAGE_ROW_H + PAGE_GRP_H
+            room = (PAGE_BUDGET - used) if count > 0 else PAGE_BUDGET
+            cont = org in seen_orgs or idx > 0
+            if whole_need <= room:
+                emit_chunk(org, total, g[idx:], cont)
+                idx = total
+                continue
+            if count > 0:
+                if whole_need <= PAGE_BUDGET:
+                    close_page()
+                    continue
+                # 单机构本身超一整页容量：先尽量填满当前页，余下续到下一页
+                take = min(rem, max(0, (room - PAGE_GRP_H) // PAGE_ROW_H))
+                if take > 0:
+                    emit_chunk(org, total, g[idx:idx + take], cont)
+                    idx += take
+                close_page()
+                continue
+            take = min(rem, max(1, (PAGE_BUDGET - PAGE_GRP_H) // PAGE_ROW_H))
+            emit_chunk(org, total, g[idx:idx + take], cont)
+            idx += take
+            if idx < total:
+                close_page()
     close_page()
 
     n_pages = len(pages_bodies)
@@ -629,23 +646,17 @@ def render_pages(model):
              '<th>近14日<br>走势</th><th>评分</th></tr></thead>')
     docs = []
     for i, pg in enumerate(pages_bodies, 1):
-        sub = (f'全量明细 · 按发行机构数量降序 ｜ 第 <b>{i}</b>/<b>{n_pages}</b> 页 · 本页 <b>{pg["count"]}</b> 只 ｜ '
-               f'成立 <b>{start}～{asof.strftime("%m-%d")}</b> · 有效样本 <b>{model["sample"]}</b> 只 · '
-               f'参与排名 <b>{model["ranked"]}</b> 只')
         doc = "\n".join([
             '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">',
             '<title>建行近3个月新品排行榜·分页</title><style>', CSS, PAGE_CSS, '</style></head><body>',
             '<div class="sheet page">',
             '<div class="wm-big" aria-hidden="true">美美FIRE了</div>',
-            f'<div class="pg-hd"><h2>{mmdd}【今日万收】建行近3个月新品排行榜</h2>'
-            f'<div class="pg-sub">{sub}</div>'
-            '<div class="from">From 美美FIRE了</div></div>',
             f'<table class="pg-tb">{colgroup}{thead}<tbody>',
             *pg["body"],
             '</tbody></table>',
             '<div class="pg-foot">'
             '<div>今日万收＝当日每万份收益 ÷ 前一日单位净值 ｜ 评分满分 10 分＝赚钱能力 50% ＋ 同类比较 20% ＋ 波动稳健 20% ＋ 万收趋势 10%</div>'
-            f'<div>仅供参考，不构成投资建议 ｜ 理财非存款 · 投资须谨慎 ｜ 第 {i}/{n_pages} 页</div></div>',
+            f'<div>仅供参考，不构成投资建议 ｜ 理财非存款 · 投资须谨慎 ｜ 第 <b>{i}</b>/<b>{n_pages}</b> 页</div></div>',
             '</div></body></html>',
         ])
         docs.append({"page": i, "count": pg["count"], "html": doc})

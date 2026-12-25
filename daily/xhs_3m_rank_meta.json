@@ -1,6 +1,6 @@
 {
   "asOf": "20261225",
-  "generatedAt": "2026-12-25 23:57:50",
+  "generatedAt": "2026-12-26 00:22:34",
   "image": "snapshots/xhs/xhs-3m-rank-20261225-web-long.jpg",
   "imageUrl": "https://cdn.jsdelivr.net/gh/tristarowe/wealth-dashboard@main/snapshots/xhs-3m-rank-20261225-web-long.jpg",
   "cover": "snapshots/xhs/xhs-3m-rank-20261225-web-cover.jpg",
@@ -10,31 +10,31 @@
   "pages": [
     {
       "page": 1,
-      "count": 23,
+      "count": 25,
       "image": "snapshots/xhs/xhs-3m-rank-20261225-web-p1.jpg",
       "imageUrl": "https://cdn.jsdelivr.net/gh/tristarowe/wealth-dashboard@main/snapshots/xhs-3m-rank-20261225-web-p1.jpg"
     },
     {
       "page": 2,
-      "count": 22,
+      "count": 21,
       "image": "snapshots/xhs/xhs-3m-rank-20261225-web-p2.jpg",
       "imageUrl": "https://cdn.jsdelivr.net/gh/tristarowe/wealth-dashboard@main/snapshots/xhs-3m-rank-20261225-web-p2.jpg"
     },
     {
       "page": 3,
-      "count": 21,
+      "count": 22,
       "image": "snapshots/xhs/xhs-3m-rank-20261225-web-p3.jpg",
       "imageUrl": "https://cdn.jsdelivr.net/gh/tristarowe/wealth-dashboard@main/snapshots/xhs-3m-rank-20261225-web-p3.jpg"
     },
     {
       "page": 4,
-      "count": 21,
+      "count": 22,
       "image": "snapshots/xhs/xhs-3m-rank-20261225-web-p4.jpg",
       "imageUrl": "https://cdn.jsdelivr.net/gh/tristarowe/wealth-dashboard@main/snapshots/xhs-3m-rank-20261225-web-p4.jpg"
     },
     {
       "page": 5,
-      "count": 15,
+      "count": 12,
       "image": "snapshots/xhs/xhs-3m-rank-20261225-web-p5.jpg",
       "imageUrl": "https://cdn.jsdelivr.net/gh/tristarowe/wealth-dashboard@main/snapshots/xhs-3m-rank-20261225-web-p5.jpg"
     }
