@@ -15,6 +15,7 @@ import argparse
 import html
 import json
 import math
+import re
 import statistics
 import sys
 import time
@@ -50,6 +51,51 @@ def fmt(v, d=2):
     if v is None:
         return "—"
     return ("+" if v > 0 else "") + f"{v:.{d}f}"
+
+
+# E364：榜图里的专享/代工后缀适当减写（只影响本图展示名，不改全站展示名/权威标签）。
+_TAG_TAIL_RE = re.compile(r"(?:专享|优享|专属|尊享|专项)$")
+_TAG_PAREN_RE = re.compile(r"（([^（）]{1,16}?)）$")
+_SHORT_TAGS = {
+    "代工优享": "代工", "代工专享": "代工", "代工专项": "代工",
+    "房贷专享": "房贷", "房贷专项": "房贷",
+    "喜财优享": "喜财", "低波优享": "低波", "打新专享": "打新",
+    "数字人民币专享": "数币", "手机银行专享": "手机银行",
+    "私行专享": "私行", "机构专享": "机构", "医护优享": "医护",
+    "区域优享": "区域", "新春优享": "新春", "银发优享": "银发",
+}
+
+
+def short_tag(tag):
+    """专享/优享/专项后缀减写：代工优享/代工专项→代工，数字人民币专享→数币。"""
+    t = str(tag or "").strip()
+    if not t:
+        return ""
+    if t in _SHORT_TAGS:
+        return _SHORT_TAGS[t]
+    base = _TAG_TAIL_RE.sub("", t).strip()
+    return base or t
+
+
+def short_name(name):
+    """把展示名末尾括号里的专享/优享/专项标签减写；非专享括号原样保留。"""
+    s = str(name or "")
+    m = _TAG_PAREN_RE.search(s)
+    if not m:
+        return s
+    tag = m.group(1)
+    if not _TAG_TAIL_RE.search(tag):
+        return s
+    return "%s（%s）" % (s[:m.start()], short_tag(tag))
+
+
+def base_name(name):
+    """剥离末尾专享/优享/专项括号后缀，用于判断是否有同款普通份额可替换。"""
+    s = str(name or "")
+    m = _TAG_PAREN_RE.search(s)
+    if m and _TAG_TAIL_RE.search(m.group(1)):
+        return s[:m.start()]
+    return s
 
 
 def num_html(v, d=2, sign=True):
@@ -212,7 +258,17 @@ def collect(asof):
                 all_blend.append(b)
     peer_avg = statistics.mean(all_blend) if all_blend else 2.0
 
-    rows, n_total, n_cash, n_excl = [], 0, 0, 0
+    # E364：先收集窗口内有普通份额（非专享/代工）的产品主体名，供「是否已有普通份额替换」判断。
+    normal_bases = set()
+    for p in lib.get("items") or []:
+        inc = p.get("inception") or ""
+        if not (lo <= inc <= hi) or XH.is_cash(p):
+            continue
+        if ET.exclusive_tag_of(p):
+            continue
+        normal_bases.add(base_name(XN.prod_name(p)))
+
+    rows, n_total, n_cash, n_excl, n_incl = [], 0, 0, 0, 0
     for p in lib.get("items") or []:
         inc = p.get("inception") or ""
         if not (lo <= inc <= hi):
@@ -221,16 +277,19 @@ def collect(asof):
         if XH.is_cash(p):
             n_cash += 1
             continue
-        # E363：万收全榜只用普通份额数据。专享份额在库内无对应普通份额历史
-        # （NLC165 展示子集 0 命中、农银/信银官网同码专享），直接去后缀会把
-        # 专享份额净值冒充普通份额展示，故整只剔除，不计入排名。
+        disp = XN.prod_name(p)
+        # E363（已被 E364 覆盖）：原来对专享份额整只剔除，现废止。
+        # E364：有同款普通份额可替换时才剔除专享样本；没有普通份额替换就保留，
+        # 并在本图展示名里把「代工优享/代工专项」等后缀减写（代工/房贷/低波…）。
         if ET.exclusive_tag_of(p):
-            n_excl += 1
-            continue
+            if base_name(disp) in normal_bases:
+                n_excl += 1
+                continue
+            n_incl += 1
+            disp = short_name(disp)
         m = calc(p)
         if not m:
             continue
-        disp = XN.prod_name(p)
         notice = p.get("noticeTitle") or ""
         days = (asof - parse(inc)).days
         rows.append({
@@ -256,7 +315,7 @@ def collect(asof):
         r["no"] = i
     return {
         "asOf": hi, "peerAvg": peer_avg, "totalInWindow": n_total, "cashExcluded": n_cash,
-        "exclusiveExcluded": n_excl,
+        "exclusiveExcluded": n_excl, "exclusiveIncluded": n_incl,
         "sample": n_total - n_cash - n_excl,
         "ranked": len(rows), "pending": n_total - n_cash - n_excl - len(rows),
         "rows": rows,
@@ -268,6 +327,7 @@ CSS = """
 *{box-sizing:border-box}
 body{margin:0;background:#e9eff3;color:var(--ink);font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
 .sheet{width:1080px;margin:0 auto 28px;background:var(--bg);position:relative;overflow:hidden}
+.wm-big{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) rotate(-20deg);font-size:200px;font-weight:900;letter-spacing:2px;line-height:1;color:rgba(14,74,114,.045);white-space:nowrap;pointer-events:none;user-select:none;z-index:50}
 .hd{padding:34px 36px 20px;background:linear-gradient(180deg,#eef6fb 0%,#f6f9fb 100%)}
 .from{position:absolute;right:36px;top:32px;font-size:17px;color:#9aa9b4;letter-spacing:.4px}
 h1{margin:0;font-size:44px;line-height:1.22;color:var(--deep);letter-spacing:-.5px}
@@ -304,10 +364,11 @@ h1 em{font-style:normal;color:var(--blue)}
 .podium .r1{display:flex;align-items:center;justify-content:space-between;height:26px}
 .podium .rank{font-size:15px;font-weight:900;color:#fff;background:#2878af;padding:3px 11px;border-radius:8px;letter-spacing:.6px}
 .podium .col.top1 .rank{background:#0e5a8a}
-.podium .main{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:76px}
-.podium .left{flex:1;min-width:0}
-.podium .nm{font-size:19px;font-weight:800;line-height:1.26;height:48px;overflow:hidden;color:var(--deep);word-break:break-all}
-.podium .age{font-size:13px;color:var(--sub);margin-top:3px;white-space:nowrap}
+.podium .main{display:block;min-height:0}
+.podium .nm{font-size:20px;font-weight:800;line-height:1.3;height:27px;overflow:hidden;color:var(--deep);white-space:nowrap;text-overflow:ellipsis}
+.podium .row2{display:flex;align-items:flex-end;justify-content:space-between;gap:8px;margin-top:4px;min-height:44px}
+.podium .left{flex:1;min-width:0;padding-bottom:5px}
+.podium .age{font-size:13px;color:var(--sub);white-space:nowrap}
 .podium .right{flex:none;text-align:right;min-width:124px}
 .podium .big{font-size:34px;font-weight:900;line-height:1.06;font-variant-numeric:tabular-nums;white-space:nowrap}
 .podium .big .ni{width:2.1em}.podium .big .nd{width:1.35em}
@@ -343,10 +404,10 @@ td.sp{line-height:0}
 td.tp.neg{background:#ffe6e3 !important;color:#d9221a !important;font-weight:800}
 td.neg{color:#d9221a !important;font-weight:400;background:transparent}
 .pend{margin:12px 36px 12px;padding:9px 16px;background:#fff;border:1px dashed #c8d7e1;border-radius:12px;font-size:15px;color:var(--sub)}
-.rule2{display:grid;grid-template-columns:0.95fr 1.5fr;gap:10px 18px;margin:0 36px 14px;background:#e9f4fb;border:1px solid #cbe3f1;border-radius:14px;padding:13px 18px;font-size:14.5px;line-height:1.6;color:#3f5868}
+.rule2{display:grid;grid-template-columns:1fr 1.6fr;gap:10px 18px;margin:0 36px 14px;background:#e9f4fb;border:1px solid #cbe3f1;border-radius:14px;padding:13px 18px;font-size:14px;line-height:1.62;color:#3f5868}
 .rule2 b{color:var(--deep)}
 .rule2 .full{grid-column:1/-1}
-.rule2 .formula{font-size:12.5px;line-height:1.65;font-variant-numeric:tabular-nums;background:#fff;border:1px solid #d7e8f2;border-radius:8px;padding:8px 10px}
+.rule2 .guide{font-size:13px;line-height:1.7;background:#fff;border:1px solid #d7e8f2;border-radius:8px;padding:8px 11px}
 """
 
 
@@ -356,13 +417,15 @@ def render_html(model):
     mmdd = asof.strftime("%m.%d")
     start = XH.months_before(asof, 3).strftime("%m-%d")
     n_all, n_cash, n_excl = model["totalInWindow"], model["cashExcluded"], model["exclusiveExcluded"]
+    n_incl = model.get("exclusiveIncluded", 0)
     n_sample, n_rank, n_pending = model["sample"], model["ranked"], model["pending"]
     esc = html.escape
 
     p = ['<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">',
-         '<title>建行近3个月新品排行榜</title><style>', CSS, '</style></head><body><div class="sheet">']
+         '<title>建行近3个月新品排行榜</title><style>', CSS, '</style></head><body><div class="sheet">',
+         '<div class="wm-big" aria-hidden="true">美美FIRE了</div>']
     p.append(f"<div class='hd a-hd'><div><h1>{mmdd}【今日万收】建行近3个月新品排行榜</h1>"
-             f'<div class="sub">按今日万收降序 ｜ 仅普通份额 ｜ 已披露 {n_rank} 只</div></div>'
+             f'<div class="sub">按今日万收降序 ｜ 含专享/代工份额（后缀简写） ｜ 已披露 {n_rank} 只</div></div>'
              '<div class="from">From 美美FIRE了</div></div>')
     p.append('<div class="kpis">'
              f'<div class="kpi"><div class="k">有效样本</div><div class="v">{n_sample}<small>只</small></div></div>'
@@ -397,11 +460,12 @@ def render_html(model):
             for lab, v in [("7日", r["w"][0]), ("30日", r["w"][2]), ("成立至今", r["sincePer"])])
         mini += '<div>近14日<span class="sp">%s</span></div>' % spark(
             r["spark"], 66, 20, "#d9221a" if r["todayPer"] < 0 else None)
+        nm_fs = 21 if len(r["name"]) <= 10 else (19 if len(r["name"]) <= 13 else 17)
         p.append(f'<div class="{col}"><div class="r1"><span class="rank">TOP {i}</span>'
                  f'<span class="sc" style="background:{sbg};color:{sfg}">评分 {num_html(r["score"], 1, False)}</span></div>'
-                 f'<div class="main"><div class="left"><div class="nm">{esc(r["name"])}</div>'
-                 f'<div class="age">成立 {r["days"]} 天{badge}</div></div>'
-                 f'<div class="right"><div class="big{neg}"{big_style}>{num_html(r["todayPer"])}<small>元/万</small></div></div></div>'
+                 f'<div class="main"><div class="nm" style="font-size:{nm_fs}px">{esc(r["name"])}</div>'
+                 f'<div class="row2"><div class="left"><div class="age">成立 {r["days"]} 天{badge}</div></div>'
+                 f'<div class="right"><div class="big{neg}"{big_style}>{num_html(r["todayPer"])}<small>元/万</small></div></div></div></div>'
                  f'<div class="mini">{mini}</div></div>')
     p.append('</div>')
     p.append(f'<div class="sec">全量明细 4–{n_rank} 名</div>')
@@ -430,19 +494,21 @@ def render_html(model):
                  f'<td class="sp">{spark(r["spark"], 72, 24, "#d9221a" if r["todayPer"] < 0 else None)}</td>'
                  f'<td><span class="sc" style="background:{sbg};color:{sfg}">{num_html(r["score"], 1, False)}</span></td></tr>')
     p.append('</tbody></table>')
-    p.append(f'<div class="pend">另 {n_pending} 只 12-23/24 成立，仅有成立日 1.0 打底点，无当日万收与评分，不参与排名。</div>')
+    p.append(f'<div class="pend">另 {n_pending} 只刚成立，仅有成立日 1.0 打底点或已披露数据不足，无当日万收与评分，不参与排名。</div>')
+    excl_txt = (f'剔除 {n_excl} 只已有普通份额替换的专享份额；' if n_excl else '')
     p.append('<div class="rule2">'
-             f'<div class="full"><b>口径：</b>成立 {start}～{asof.strftime("%m-%d")} 共 {n_all} 只，剔除 {n_cash} 只现金管理类、'
-             f'{n_excl} 只专享份额（无普通份额历史可比）后 {n_sample} 只；{n_rank} 只已披露参与排名，{n_pending} 只待披露；'
-             '7/14/30/60/90日与成立至今均为日均万收（元/万元/日）。</div>'
-             '<div><b>评分规则：</b>看重赚钱能力（7/14/30日加权年化，近端优先），辅以同类比较、波动稳健与万收趋势，'
+             f'<div class="full"><b>口径：</b>成立 {start}～{asof.strftime("%m-%d")} 共 {n_all} 只，剔除 {n_cash} 只现金管理类后 '
+             f'{n_sample} 只（含 {n_incl} 只无普通份额替换的专享/代工样本，名称后缀已简写）；{excl_txt}'
+             f'{n_rank} 只已披露参与排名，{n_pending} 只待披露；7/14/30/60/90日与成立至今均为日均万收（元/万元/日）。'
+             '“—”表示成立或净值记录不足该窗口：新品成立或净值记录不足 7 天时五列窗口均为“—”，但成立至今仍按成立以来净值计算。</div>'
+             '<div><b>评分规则：</b>满分 10 分，赚钱能力占 50%，再结合同类比较、波动稳健与万收趋势，'
              '抑制单日冲高。<b>仅供参考，不构成投资建议。</b></div>'
-             '<div class="formula"><b>计算公式：</b>'
-             'A=0.4×年化7日+0.35×年化14日+0.25×年化30日（缺窗按权重归一化）；<br>'
-             'M=clamp((A−1.5)/2.5×10,0,10)　P=clamp(((A−全库均值)+1)/2×10,0,10)；<br>'
-             'S=clamp((1−σ30/0.10)×10,0,10)　T=clamp(5+(万收后半段均值−前半段均值)×2.5,0,10)；<br>'
-             '评分=clamp(0.5M+0.2P+0.2S+0.1T,1,10)（σ30=近30日净值日收益率标准差%，不足10点记5分）'
-             '</div></div>')
+             '<div class="guide"><b>评分怎么看（文字版）：</b><br>'
+             '① 赚钱能力（50%）：近 7 / 14 / 30 日年化收益近端优先加权，越会赚分越高；<br>'
+             '② 同类比较（20%）：比全部样本平均收益高得越多，分越高；<br>'
+             '③ 波动稳健（20%）：近 30 天净值起伏越小，分越高（数据不足按中等分）；<br>'
+             '④ 万收趋势（10%）：近 30 天万收后半段比前半段越高，分越高。<br>'
+             '四项加权后限定在 1～10 分，单日冲高很难把总分拉高。</div></div>')
     p.append('<div class="wm">' + book_icon(24) + ' meimeifire</div>'
              '<div class="foot">理财非存款 · 投资须谨慎 · 以产品说明书为准</div>'
              '</div></body></html>')
@@ -470,8 +536,8 @@ def rank_note(model):
     mmdd = parse(model["asOf"]).strftime("%m.%d")
     title = "%s【今日万收】建行近3个月新品排行榜" % mmdd
     body = [
-        "📊 %s 建行近3个月成立新品，剔除现金管理类与专享份额后 %d 只、已披露 %d 只，按今日万收排好了。" % (
-            mmdd, model["sample"], model["ranked"]),
+        "📊 %s 建行近3个月成立新品，剔除现金管理类后 %d 只（含 %d 只无普通份额替换的专享/代工样本，后缀已简写）、已披露 %d 只，按今日万收排好了。" % (
+            mmdd, model["sample"], model.get("exclusiveIncluded", 0), model["ranked"]),
         "",
         "🔥 今日万收 TOP 3",
     ]
@@ -482,7 +548,8 @@ def rank_note(model):
     body += [
         "",
         "💡 看榜重点：今日万收＝当日万份收益÷前一日净值，7/14/30日等列为日均万收，同量纲好比较；",
-        "评分＝0.5×市场分＋0.2×同类分＋0.2×稳健分＋0.1×趋势分，赚钱能力占一半，波动与趋势压住单日冲高。",
+        "成立或净值记录不足 7 天的新品五列窗口会显示“—”，但成立至今仍按成立以来净值计算。",
+        "评分按四项加权：赚钱能力占50%、同类比较20%、波动稳健20%、万收趋势10%，赚钱能力最重要，也能压住单日冲高。",
         "样本含 %d 只当日负值、%d 只刚成立待披露；仅作数据记录，理财非存款，仅供参考，不构成投资建议。" % (
             neg, model["pending"]),
         TAGS,
@@ -519,6 +586,7 @@ def generate(asof=None, upload=True, out_dir=None):
         "ranked": model["ranked"],
         "cashExcluded": model["cashExcluded"],
         "exclusiveExcluded": model["exclusiveExcluded"],
+        "exclusiveIncluded": model.get("exclusiveIncluded", 0),
         "pending": model["pending"],
         "note": note,
     }
