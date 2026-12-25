@@ -273,11 +273,18 @@ def compose_3m_rank(bundle):
 
     note = bundle.get("note") or {}
     title = (note.get("title") or "").strip() or "建行近3个月新品万收全榜"
-    long_u = stamped(bundle["long"])
-    blocks = [
-        f"![建行近3个月新品万收全榜]({long_u})\n\n[点此查看长图原图（可放大）]({long_u})"
-    ]
     pages = bundle.get("pages") or []
+    blocks = []
+    # E372：置顶「一键下载全部图片」ZIP（微信里图片被压缩/打不开时可直接整包下载），附另一域名备用链
+    if bundle.get("zip"):
+        zu = stamped(bundle["zip"])
+        tip = (f"📦 **一键下载全部图片**（长图 + {len(pages)} 张分页 + 封面 + 文案，ZIP）\n\n"
+               f"[点此一键下载全部图片]({zu})")
+        if bundle.get("zipMirror"):
+            tip += f"\n\n[备用下载链接（主链打不开时点这个）]({stamped(bundle['zipMirror'])})"
+        blocks.append(tip)
+    long_u = stamped(bundle["long"])
+    blocks.append(f"![建行近3个月新品万收全榜]({long_u})\n\n[点此查看长图原图（可放大）]({long_u})")
     if pages:
         blocks.append(f"{DIVIDER}\n\n**高清分页（3:4，共 {len(pages)} 张，点图放大更清晰）**")
         for i, p in enumerate(pages, 1):

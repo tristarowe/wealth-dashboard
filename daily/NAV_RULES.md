@@ -1104,3 +1104,9 @@ ecd_registry.json 唯一源注册表  >  reg_alias.json 别名  >  ccb_map.json 
 - **入口**：`tools/push_rank3m_preview.py` + `.github/workflows/push-rank3m-preview.yml`（仅 workflow_dispatch）；复用 `notify.rank_3m_bundle_today()` 与 `notify.compose_3m_rank()`，标题加「【预览】」，不写 push_state/mark_sent。
 - **图片校验**：长图/分页/封面按 Pages→jsDelivr→meta 原链顺序，用服务端 UA 校验 200+image/*+PNG 签名+字节一致，关键图失败拒绝推送。
 - **验证**：E371Tests 2 条；守卫 a125；回归 582。
+
+## 120. E372 一键下载全部图片 ZIP（万收全榜，2026-12-25）
+
+- **问题**：微信 Server酱 页面图片空白、点原图也打不开（手机端域名不稳/多图被分页），用户要求一键下载所有图片。
+- **规则**：`xhs_3m_rank.py` 新增 `make_zip()` 打包 `01_长图`、`02_封面`、`03+_分页`、`小红书文案.txt` 为 `xhs-3m-rank-YYYYMMDD-all.zip`，meta 增 `allZip/allZipUrl`；`rank_bundle_today()` 返回 `zip`/`zipMirror`（jsDelivr↔Pages 互备）；`notify.compose_3m_rank()` 正文置顶「一键下载全部图片」主链+备用下载链；预览工具图片候选改 CDN→Pages→meta 原链，并校验 ZIP 的 PK 签名与字节数，主备链均校验。
+- **验证**：E372Tests 4 条；守卫 a126；回归 586。

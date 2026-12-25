@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-18a125",
+  "version": "2026-12-18a126",
   "protected": {
     "index.html": [
       "E356",
@@ -2024,6 +2024,9 @@
       "def compose_3m_rank",
       "def push_rank3m",
       "if \"--rank3m\" in sys.argv:",
+      "E372",
+      "一键下载全部图片",
+      "zipMirror",
       "E363",
       "建行近3个月新品排行榜"
     ],
@@ -2407,7 +2410,11 @@
       "【预览】",
       "def verify_image_url(",
       "SERVER_UA = \"curl/7.68.0\"",
-      "拒绝推送"
+      "拒绝推送",
+      "E372",
+      "zipMirror",
+      "CDN + rel, PAGES + rel",
+      "PK\\x03\\x04"
     ],
     ".github/workflows/push-rank3m-preview.yml": [
       "E371",
@@ -2876,7 +2883,8 @@
       "E368Tests",
       "E369Tests",
       "E370Tests",
-      "E371Tests"
+      "E371Tests",
+      "E372Tests"
     ],
     "daily/manual_nav_overrides.json": [
       "E210 官方截图人工核实净值覆盖表",
@@ -3190,6 +3198,10 @@
       "PAGE_BUDGET",
       "E370",
       "def rank_bundle_today",
+      "E372",
+      "def make_zip",
+      "allZipUrl",
+      "zipMirror",
       "class=\"nmrow\"",
       "class=\"hdiv\"",
       "万收口径：",

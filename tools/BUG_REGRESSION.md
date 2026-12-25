@@ -2348,3 +2348,12 @@
 - **用法**：GitHub Actions 手动运行 `push-rank3m-preview`，微信收到「【预览】12.25【今日万收】建行近3个月新品排行榜」，内含长图→分页1..5→顶部封面→小红书文案。
 - **验证**：E371Tests 2 条；回归 580→582 / 守卫 a124→a125 / 规则 v2026-12-25.14；dispatch 实测结果以 Actions 日志 Server酱返回为准（code=0 成功送达；40001 明示当日额度已满）。
 - **勿回退**：预览工具必须复用 `notify.compose_3m_rank()` 且不得写 `push_state`；推送前服务端 UA 图片校验不得删；workflow 仅手动 dispatch，不得加定时触发。
+
+## E372 微信图片空白/原图打不开：新增一键下载全部图片 ZIP（2026-12-25，用户反馈点开空白页图、原图打不开）
+
+- **现象**：E371 预览推送在微信 Server酱 Turbo 页面中点开图片为空白框，点「查看原图」也打不开；用户要求能否一键下载所有图片。
+- **排查**：图片 URL 从服务器与本地实测均为 200 PNG（字节一致）；微信内打不开指向 github.io/CDN 域名在手机端不稳定 + 多图长消息被 Server酱拆成 5 页；解题方向：图片优先 CDN（与生产 `upload_self` 主链一致），并额外提供不依赖逐张打开的整包 ZIP 下载（主/备两个域名）。
+- **实现**：`xhs_3m_rank.py` 新增 `make_zip()`：把 `01_长图_2160宽.png`、`02_顶部封面_3比4_高清.png`、`03_分页1_高清.png…`、`小红书文案.txt` 打包为 `xhs-3m-rank-YYYYMMDD-all.zip`，`generate()` 上传并写 meta `allZip/allZipUrl`；`rank_bundle_today()` 返回 `zip` 与另一域名 `zipMirror`（jsDelivr↔Pages 互备）；`notify.compose_3m_rank()` 在正文置顶「📦 一键下载全部图片」主链+备用下载链，再排长图/分页/封面；`tools/push_rank3m_preview.py` 图片候选改为 CDN→Pages→meta 原链，并支持 ZIP 校验（PK 签名 + Content-Type + 与本地 `snapshots/` 字节一致），主备链均校验。
+- **用法**：微信推送顶部点「点此一键下载全部图片」直接下载整包（长图+封面+5 分页+文案），主链失败点备用下载链接；单图仍按 CDN 优先加载。
+- **验证**：E372Tests 4 条（ZIP 条目顺序/内容、推送置顶主备链、预览 CDN 优先与 ZIP 校验、守卫同步）；回归 582→586 / 守卫 a125→a126 / 规则 v2026-12-25.15；dispatch 预览实测见 Actions 日志。
+- **勿回退**：ZIP 必须含长图+封面+全部分页+文案且顺序固定；推送正文必须置顶一键下载主链+备用链；预览/推送图片地址优先 CDN 再回退 Pages；ZIP 校验（签名+字节）不得删。

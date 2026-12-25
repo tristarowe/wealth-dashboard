@@ -1,10 +1,12 @@
 {
   "asOf": "20261225",
-  "generatedAt": "2026-12-25 22:59:44",
+  "generatedAt": "2026-12-25 23:41:20",
   "image": "snapshots/xhs/xhs-3m-rank-20261225.png",
   "imageUrl": "https://tristarowe.github.io/wealth-dashboard/snapshots/xhs-3m-rank-20261225.png",
   "cover": "snapshots/xhs/xhs-3m-rank-20261225-cover.png",
   "coverImageUrl": "https://tristarowe.github.io/wealth-dashboard/snapshots/xhs-3m-rank-20261225-cover.png",
+  "allZip": "snapshots/xhs/xhs-3m-rank-20261225-all.zip",
+  "allZipUrl": "https://tristarowe.github.io/wealth-dashboard/snapshots/xhs-3m-rank-20261225-all.zip",
   "pages": [
     {
       "page": 1,

@@ -33,7 +33,7 @@ def expect_bytes(rel):
 
 
 def verify_image_url(u, rel):
-    """服务端 UA 实测：200 + image/* + PNG 签名 + 字节数与本地一致。返回 (ok, detail)。"""
+    """服务端 UA 实测：200 + 正确 Content-Type + 文件签名（PNG/ZIP）+ 字节数与本地一致。返回 (ok, detail)。"""
     eb = expect_bytes(rel)
     try:
         if "jsdelivr.net" in u:
@@ -47,23 +47,28 @@ def verify_image_url(u, rel):
         r = requests.get(u + sep + "t=" + str(int(time.time())),
                          headers={"User-Agent": SERVER_UA}, timeout=30)
         ct = r.headers.get("Content-Type", "").split(";")[0]
-        png_ok = r.content.startswith(b"\x89PNG\r\n\x1a\n")
-        if eb:
-            ok = (r.status_code == 200 and ct.startswith("image/") and png_ok
-                  and abs(len(r.content) - eb) <= 2)
+        is_zip = str(u).split("?")[0].lower().endswith(".zip")
+        if is_zip:
+            sig_ok = r.content.startswith(b"PK\x03\x04")
+            type_ok = "zip" in ct.lower() or ct == "application/octet-stream"
         else:
-            ok = (r.status_code == 200 and ct.startswith("image/") and png_ok
-                  and len(r.content) >= 100000)
-        return ok, "HTTP %s %s pngsig=%s len=%d local=%d" % (r.status_code, ct, png_ok, len(r.content), eb)
+            sig_ok = r.content.startswith(b"\x89PNG\r\n\x1a\n")
+            type_ok = ct.startswith("image/")
+        if eb:
+            ok = r.status_code == 200 and type_ok and sig_ok and abs(len(r.content) - eb) <= 2
+        else:
+            ok = r.status_code == 200 and type_ok and sig_ok and len(r.content) >= 100000
+        return ok, "HTTP %s %s sig=%s len=%d local=%d" % (r.status_code, ct, sig_ok, len(r.content), eb)
     except Exception as exc:  # noqa: BLE001
         return False, repr(exc)[:120]
 
 
 def pick_url(rel, fallback):
-    """按 Pages → jsDelivr → meta 原链顺序，选出服务端 UA 校验通过的那条；全失败返回空串。"""
+    """按 jsDelivr CDN → Pages → meta 原链顺序，选出服务端 UA 校验通过的那条；全失败返回空串。
+    E372：CDN 优先（与生产 upload_self 一致，且微信内打开更稳），Pages 作为备选。"""
     cands = []
     if rel:
-        cands += [PAGES + rel, CDN + rel]
+        cands += [CDN + rel, PAGES + rel]
     if fallback and fallback not in cands:
         cands.append(fallback)
     for u in cands:
@@ -94,14 +99,30 @@ def main():
             raise SystemExit("分页 %s 图像校验失败，拒绝推送" % item.get("page"))
         pages.append({"page": item.get("page"), "url": pu})
 
+    zip_u = ""
+    zip_mirror = ""
+    if meta.get("allZip"):
+        zip_u = pick_url(str(meta.get("allZip") or ""), bundle.get("zip") or "")
+        if zip_u:
+            name = Path(str(meta.get("allZip"))).name
+            mirror = (PAGES + "snapshots/" + name) if "cdn.jsdelivr.net" in zip_u else (CDN + "snapshots/" + name)
+            ok, detail = verify_image_url(mirror, str(meta.get("allZip") or ""))
+            print("zip mirror check:", mirror[:90], "->", detail, "OK" if ok else "SKIP")
+            zip_mirror = mirror if ok else ""
+        else:
+            print("::warning::一键下载 ZIP 校验失败，本次不附下载链接")
+
     bundle["long"] = long_u
     bundle["cover"] = cover_u
     bundle["pages"] = pages
+    bundle["zip"] = zip_u
+    bundle["zipMirror"] = zip_mirror
     title, desp = notify.compose_3m_rank(bundle)
     title = "【预览】" + title
     print("title:", title)
     print("long:", long_u)
     print("pages:", len(pages))
+    print("zip:", zip_u, "mirror:", bool(zip_mirror))
     print("desp chars:", len(desp))
     if not KEY:
         raise SystemExit("未配置 SERVERCHAN_SENDKEY，无法推送")

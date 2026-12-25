@@ -695,6 +695,26 @@ def rank_note(model):
     return {"title": title, "body": "\n".join(body)}
 
 
+def make_zip(png, cover_png, page_pngs, note, zip_path):
+    """E372：把长图、顶部封面、全部分页与小红书文案打成一个 ZIP，供微信里「一键下载全部图片」。"""
+    import zipfile
+    entries = []
+    if png and Path(png).exists():
+        entries.append(("01_长图_2160宽.png", Path(png)))
+    if cover_png and Path(cover_png).exists():
+        entries.append(("02_顶部封面_3比4_高清.png", Path(cover_png)))
+    for i, pp in enumerate(page_pngs or [], 1):
+        if pp and Path(pp).exists():
+            entries.append((f"{i + 2:02d}_分页{i}_高清.png", Path(pp)))
+    note = note or {}
+    txt = ("标题：%s\n\n%s\n" % (note.get("title") or "", note.get("body") or "")).encode("utf-8")
+    with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_STORED) as zf:
+        for name, p in entries:
+            zf.write(p, arcname=name)
+        zf.writestr("小红书文案.txt", txt)
+    return zip_path
+
+
 def generate(asof=None, upload=True, out_dir=None):
     # 用北京时间当天而非 library.json:asOf：库内个别占位产品可能把 asOf 顶到未来日（如 12-28），
     # 会导致标题日期、成立天数与窗口起点整体偏移；且与 notify.rank_today() 的当天校验一致。
@@ -736,8 +756,16 @@ def generate(asof=None, upload=True, out_dir=None):
         print("E369 分页渲染异常（长图/封面不受影响）：%s" % str(exc)[:160], file=sys.stderr)
         page_pngs = []
     note = rank_note(model)
+    # E372：把长图+封面+分页+文案打成一个 ZIP，供微信里「一键下载全部图片」（失败不影响单图）
+    zip_path = out / f"xhs-3m-rank-{tag}-all.zip"
+    try:
+        make_zip(png, cover_png, [pp for _, _, pp in page_pngs], note, zip_path)
+    except Exception as exc:  # noqa: BLE001
+        print("E372 打包异常（长图/封面/分页不受影响）：%s" % str(exc)[:160], file=sys.stderr)
+        zip_path = None
     url = ""
     cover_url = ""
+    zip_url = ""
     if upload:
         try:
             from img_host import upload_self
@@ -750,6 +778,12 @@ def generate(asof=None, upload=True, out_dir=None):
                 cover_url = upload_self(cover_png) or ""
             except Exception as exc:  # noqa: BLE001
                 print("E368 封面图上传异常（封面仍落本地）：%s" % str(exc)[:160], file=sys.stderr)
+        if zip_path and zip_path.exists():
+            try:
+                from img_host import upload_self
+                zip_url = upload_self(zip_path) or ""
+            except Exception as exc:  # noqa: BLE001
+                print("E372 ZIP 上传异常（ZIP 仍落本地）：%s" % str(exc)[:160], file=sys.stderr)
     page_meta = []
     for no, cnt, pp in page_pngs:
         purl = ""
@@ -772,6 +806,8 @@ def generate(asof=None, upload=True, out_dir=None):
         "imageUrl": url,
         "cover": str(cover_png.relative_to(ROOT)).replace("\\", "/") if cover_png else "",
         "coverImageUrl": cover_url,
+        "allZip": str(zip_path.relative_to(ROOT)).replace("\\", "/") if zip_path else "",
+        "allZipUrl": zip_url,
         "pages": page_meta,
         "sample": model["sample"],
         "ranked": model["ranked"],
@@ -849,11 +885,24 @@ def rank_bundle_today():
                     print("E370 分页补传异常：%s" % str(exc)[:120], file=sys.stderr)
         if pu:
             pages.append({"page": item.get("page"), "url": pu})
+    # E372：一键下载全部图片 ZIP（主链 + 另一域名的备用链，防某一个域名在微信里打不开）
+    zip_url = pick_url(meta.get("allZip"), "allZipUrl", "打包")
+    zip_mirror = ""
+    if zip_url and meta.get("allZip"):
+        name = Path(str(meta["allZip"]).replace("\\", "/")).name
+        site = "https://tristarowe.github.io/wealth-dashboard/snapshots/" + name
+        cdn = "https://cdn.jsdelivr.net/gh/tristarowe/wealth-dashboard@main/snapshots/" + name
+        if "cdn.jsdelivr.net" in zip_url:
+            zip_mirror = site
+        elif "tristarowe.github.io" in zip_url:
+            zip_mirror = cdn
     return {
         "asOf": meta.get("asOf") or "",
         "long": long_url,
         "cover": cover_url,
         "pages": pages,
+        "zip": zip_url,
+        "zipMirror": zip_mirror,
         "note": meta.get("note") or {},
     }
 

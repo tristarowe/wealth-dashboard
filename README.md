@@ -366,3 +366,8 @@
 ### 万收全榜独立推送人工预览入口（E371，2026-12-25）
 - 新增 `tools/push_rank3m_preview.py` + `.github/workflows/push-rank3m-preview.yml`（仅 `workflow_dispatch`）：在 Actions 里真实发一条「【预览】万收全榜」独立微信，逐字复用 `notify.compose_3m_rank()`，推送前用服务端 UA 校验长图/分页/封面（PNG 签名+字节一致），不写 `push_state`、不影响日常幂等。
 - 用法：GitHub Actions 手动运行 `push-rank3m-preview` 即可在微信查看长图+5张分页+封面+文案的独立推送效果。回归 582 / 守卫 a125。
+
+### 万收全榜一键下载全部图片 ZIP（E372，2026-12-25）
+- 生成时额外把长图、顶部封面、全部分页与小红书文案打成 ZIP：`snapshots/xhs/xhs-3m-rank-YYYYMMDD-all.zip`，meta 增 `allZip/allZipUrl`。
+- 独立推送置顶「📦 一键下载全部图片」主链 + 另一域名备用链（jsDelivr↔Pages 互备），图片链接优先用 jsDelivr CDN 再回退 Pages（预览与生产一致），解决微信内图片空白/原图打不开时可整包下载。
+- 预览工具同步校验 ZIP（PK 签名+字节一致）与主备两条下载链。回归 586 / 守卫 a126。
