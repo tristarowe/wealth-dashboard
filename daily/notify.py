@@ -10,7 +10,7 @@ import requests
 
 # E233：排查报告改走邮件（收益长图/新品预告仍走微信 Server酱）
 import mailer
-from img_host import upload
+from img_host import upload, upload_origin_zip
 from push_once import (already_pushed_today, force_enabled, has_sent_today,
                        mark_sent, mark_skipped, status_text, today_str)
 
@@ -34,6 +34,47 @@ DIVIDER = "─" * 22
 # 用北京时间判断而非 event.schedule，因 Gitee 走 workflow_dispatch 无 schedule 字段。
 NIGHT_SKIP_NEWPROD = True
 BJ_TZ = timezone(timedelta(hours=8))
+
+# E377：微信里点图片链接只会打开网页预览，保存/下载会被再次压缩并加白边背景。
+# 所有推送的「查看原图」统一改为直接下载原图 ZIP（ZIP_STORED 不压缩画质），解压即原图。
+ORIGIN_ZIP_LABEL = "⬇️ 下载原图（无损 PNG，ZIP 直下，解压即原图，不压缩不加背景）"
+
+
+def _origin_link_lines(primary, mirror="", label=ORIGIN_ZIP_LABEL):
+    """E377：原图 ZIP 直下链接（主链 + 备用链）；未提供时返回空列表（调用方走旧兜底）。"""
+    if not primary:
+        return []
+    out = [f"[{label}]({primary})"]
+    if mirror:
+        out.append(f"[原图备用下载链接]({mirror})")
+    return out
+
+
+def xhs_origin_zip_today(unique_suffix=""):
+    """E377：把当天小红书主图 + 收益矩阵原图打包成 ZIP 直下，返回 (主链, 备用链)。
+    unique_suffix 供哨兵增量轮拼唯一文件名，避免微信缓存上一轮 ZIP。"""
+    if not XHS_META.exists():
+        return "", ""
+    try:
+        meta = json.loads(XHS_META.read_text(encoding="utf-8"))
+    except ValueError:
+        return "", ""
+    tag = (meta.get("asOf") or "").strip()
+    if tag != datetime.now(BJ_TZ).strftime("%Y%m%d"):
+        return "", ""
+    items = []
+    for i, rel in enumerate(meta.get("images") or [], 1):
+        p = ROOT / str(rel).replace("\\", "/")
+        if p.is_file():
+            items.append((p, f"{tag}_建行新品_{i}_原图.png"))
+    hm = str(meta.get("heatmapImage") or "").replace("\\", "/")
+    if hm:
+        hp = ROOT / hm
+        if hp.is_file():
+            items.append((hp, f"{tag}_收益矩阵_原图.png"))
+    if not items:
+        return "", ""
+    return upload_origin_zip(f"xhs-{tag}-hd{unique_suffix}.zip", items)
 
 
 def is_night_run():
@@ -61,23 +102,22 @@ def _note_shot_error(msg):
         err.write_text((text + "\n" if text else "") + msg, encoding="utf-8")
 
 
-def compose(stats, img_url, income, img_link=None):
+def compose(stats, img_url, income, img_link=None, origin_zip=None, origin_zip_mirror=None):
     title = "理财产品收益看板"
     lines = [
         f"**当日收益总计**：{income or '—'} 元",
         f"**本月产品表现**：正收益 {stats['pos']} · 回撤 {stats['neg']} · 挂0 {stats['flat']}",
     ]
     if img_url:
-        lines += [
-            "",
-            DIVIDER,
-            f"![看板长图]({img_url})",
-            f"[点此查看原图（可放大）]({img_link or img_url})",
-        ]
+        lines += ["", DIVIDER, f"![看板长图]({img_url})"]
+        if origin_zip:
+            lines += _origin_link_lines(origin_zip, origin_zip_mirror or "")
+        else:
+            lines.append(f"[点此查看原图（可放大）]({img_link or img_url})")
     return title, "\n\n".join(lines)
 
 
-def compose_new_products(groups, img_url, img_link=None):
+def compose_new_products(groups, img_url, img_link=None, origin_zip=None, origin_zip_mirror=None):
     blocks = []
     groups = sorted(
         groups,
@@ -98,7 +138,12 @@ def compose_new_products(groups, img_url, img_link=None):
     if img_url:
         desp += f"\n\n{DIVIDER}\n\n"
         desp += f"![新品预告]({img_url})"
-        desp += f"\n\n[点此查看原图（可放大）]({img_link or img_url})"
+        # E377：原图下载改走 ZIP 直下（避免微信网页保存压缩/加背景）
+        if origin_zip:
+            for ln in _origin_link_lines(origin_zip, origin_zip_mirror or ""):
+                desp += f"\n\n{ln}"
+        else:
+            desp += f"\n\n[点此查看原图（可放大）]({img_link or img_url})"
     return "新品预告", desp
 
 
@@ -186,16 +231,22 @@ def heatmap_note_today():
     return {"title": (note.get("title") or "").strip(), "body": body}
 
 
-def append_heatmap(desp, heatmap_url, heatmap_note=None):
+def append_heatmap(desp, heatmap_url, heatmap_note=None, origin_zip=None, origin_zip_mirror=None):
     """E332：把「机构×持有期·近一月典型收益矩阵」竖版图附在推送末尾（同一条推送，不新增条数）。
-    E338：图下再附该图的小红书标题 + 文案（整段可复制发布）。"""
+    E338：图下再附该图的小红书标题 + 文案（整段可复制发布）。
+    E377：原图下载改走 ZIP 直下（无损原图，避免微信网页保存压缩/加背景）。"""
     if not heatmap_url:
         return desp
     block = (
         desp + f"\n\n{DIVIDER}\n\n"
-        f"![机构×持有期·近一月典型收益矩阵]({heatmap_url})\n\n"
-        f"[点此查看原图（可放大）]({heatmap_url})"
+        f"![机构×持有期·近一月典型收益矩阵]({heatmap_url})"
     )
+    if origin_zip:
+        for ln in _origin_link_lines(origin_zip, origin_zip_mirror or "",
+                                    ORIGIN_ZIP_LABEL + "（含收益矩阵原图）"):
+            block += f"\n\n{ln}"
+    else:
+        block += f"\n\n[点此查看原图（可放大）]({heatmap_url})"
     block += heatmap_caption(heatmap_note)
     return block
 
@@ -289,18 +340,22 @@ def compose_3m_rank(bundle):
                     f"({stamped(bundle['hdZip'])})")
             if bundle.get("hdZipMirror"):
                 tip += f"\n\n[高清原图包备用链接]({stamped(bundle['hdZipMirror'])})"
+        tip += "\n\n（轻量包是 JPG 预览版；要无损原始画质请点上方「高清原图包」，解压即 3x PNG 原图）"
         blocks.append(tip)
     long_u = stamped(bundle["long"])
-    blocks.append(f"![建行近3个月新品万收全榜]({long_u})\n\n[点此查看长图原图（可放大）]({long_u})")
+    blocks.append(f"![建行近3个月新品万收全榜]({long_u})")
     if pages:
-        blocks.append(f"{DIVIDER}\n\n**高清分页（3:4，共 {len(pages)} 张，点图放大更清晰）**")
+        blocks.append(f"{DIVIDER}\n\n**高清分页（3:4，共 {len(pages)} 张）**")
         for i, p in enumerate(pages, 1):
             pu = stamped(p["url"])
-            blocks.append(f"![分页{i}]({pu})\n\n[点此查看分页{i}原图（可放大）]({pu})")
+            blocks.append(f"![分页{i}]({pu})")
     if bundle.get("cover"):
         cu = stamped(bundle["cover"])
         blocks.append(f"{DIVIDER}\n\n**3:4 顶部封面（小红书首图用）**")
-        blocks.append(f"![封面3:4]({cu})\n\n[点此查看封面原图（可放大）]({cu})")
+        blocks.append(f"![封面3:4]({cu})")
+    # E377：不再把轻量预览 JPG 链接标成「查看原图」（微信打开会被二次压缩/加背景）
+    blocks.append("📌 以上为轻量预览图（1242 宽 JPG）；点击页面顶部「高清原图包」"
+                  "直接下载 3x PNG 原始画质 ZIP，解压即原图（不压缩、不加背景）。")
     return title, "\n\n".join(blocks) + rank_3m_caption(note)
 
 
@@ -325,27 +380,35 @@ def push_rank3m():
     return 0
 
 
-def compose_xhs_push(image_url, note_body, heatmap_url=None, heatmap_note=None):
+def compose_xhs_push(image_url, note_body, heatmap_url=None, heatmap_note=None,
+                     origin_zip=None, origin_zip_mirror=None):
     """E158：把小红书图文塞进原「新品预告」推送位——标题「建行新品」，
     正文 = 竖版图（可点开放大）+ 分隔线 + 文案全文，不新增推送条数、不额外花额度。
     E165：正文经 md_hard_breaks 处理，避免 Server酱把多段挤成一段。
     E332：heatmap_url 非空时在末尾追加收益矩阵竖版图（可点开放大）。
-    E338：同时附收益矩阵图的小红书标题 + 文案。"""
-    desp = (
-        f"![建行新品]({image_url})\n\n"
-        f"[点此查看原图（可放大）]({image_url})\n\n"
-        f"{DIVIDER}\n\n"
-        f"{md_hard_breaks(note_body)}"
-    )
-    desp = append_heatmap(desp, heatmap_url, heatmap_note)
+    E338：同时附收益矩阵图的小红书标题 + 文案。
+    E377：原图下载改走 ZIP 直下（无损原图，避免微信网页保存压缩/加背景）。"""
+    lines = [f"![建行新品]({image_url})"]
+    if origin_zip:
+        lines += _origin_link_lines(origin_zip, origin_zip_mirror or "")
+    else:
+        lines.append(f"[点此查看原图（可放大）]({image_url})")
+    desp = "\n\n".join(lines) + f"\n\n{DIVIDER}\n\n{md_hard_breaks(note_body)}"
+    desp = append_heatmap(desp, heatmap_url, heatmap_note,
+                          origin_zip=origin_zip, origin_zip_mirror=origin_zip_mirror)
     return "建行新品", desp
 
 
-def compose_sentinel_format(new_items, note_body, image_url, heatmap_url=None, heatmap_note=None):
+def compose_sentinel_format(new_items, note_body, image_url, heatmap_url=None, heatmap_note=None,
+                            origin_zip=None, origin_zip_mirror=None):
     """E357：直接复用新品哨兵 daily/newprod_watch.py:build_desp，保证「无新品也推送」与哨兵逐字同格式。
-    延迟导入避免与 newprod_watch.heatmap_caption 的懒加载形成循环依赖。"""
+    延迟导入避免与 newprod_watch.heatmap_caption 的懒加载形成循环依赖。
+    E377：透传原图 ZIP 直下链接。"""
     sys.path.insert(0, str(ROOT / "daily"))
     import newprod_watch as NW
+    if origin_zip:
+        return NW.build_desp(new_items, note_body, image_url, heatmap_url, heatmap_note,
+                             origin_zip=origin_zip, origin_zip_mirror=origin_zip_mirror)
     return NW.build_desp(new_items, note_body, image_url, heatmap_url, heatmap_note)
 
 
@@ -551,7 +614,15 @@ def main():
         print("缺少长图，回退文字推送：", snap, file=sys.stderr)
         _note_shot_error("看板长图文件缺失（shot.py 未生成或被清理）：%s" % snap.name)
 
-    title, desp = compose(stats, img_url, income, img_link)
+    # E377：看板长图「原图」= shot.py 保留的原始导出 PNG，打成 ZIP 直下（不压缩画质）
+    origin_zip = origin_zip_mirror = None
+    shot_png = ROOT / "snapshots" / f"{stats['asOf']}.png"
+    if shot_png.exists():
+        origin_zip, origin_zip_mirror = upload_origin_zip(
+            f"shot-{stats['asOf']}-hd.zip",
+            [(shot_png, f"{stats['asOf']}_看板长图_原图.png")])
+    title, desp = compose(stats, img_url, income, img_link,
+                          origin_zip=origin_zip, origin_zip_mirror=origin_zip_mirror)
     if not img_url:
         desp += "\n\n（长图生成失败，已回退文字推送）"
         err = Path(__file__).resolve().parent / "shot_error.txt"
@@ -606,7 +677,11 @@ def main():
             hm_note = heatmap_note_today()
         else:
             image_url, body, hm_url, hm_note = None, "", heatmap_today(), heatmap_note_today()
-        desp = compose_sentinel_format(window_items, body, image_url, hm_url, hm_note)
+        # E377：原图 ZIP 直下（含当日小红书 PNG + 收益矩阵 PNG）
+        xhs_zip, xhs_zip_mirror = xhs_origin_zip_today() if (image_url or hm_url) else ("", "")
+        desp = compose_sentinel_format(window_items, body, image_url, hm_url, hm_note,
+                                       origin_zip=xhs_zip or None,
+                                       origin_zip_mirror=xhs_zip_mirror or None)
         if not image_url:
             desp += "\n\n（新品预告图片生成失败，本条仅文字）"
         np_title = "【测试】建行新品" if "--test" in sys.argv else "建行新品"
@@ -642,13 +717,29 @@ def main():
                     print("截图元数据缺失，改用页面底稿生成新品预告", file=sys.stderr)
         if xhs or np_items:
             if xhs:
-                np_title, np_desp = compose_xhs_push(*xhs, heatmap_note=heatmap_note_today())
+                # E377：原图 ZIP 直下（含当日小红书 PNG + 收益矩阵 PNG）
+                xhs_zip, xhs_zip_mirror = xhs_origin_zip_today()
+                np_title, np_desp = compose_xhs_push(
+                    *xhs, heatmap_note=heatmap_note_today(),
+                    origin_zip=xhs_zip or None, origin_zip_mirror=xhs_zip_mirror or None)
                 print("早间新品推送改用小红书图文（E158）：", np_title, file=sys.stderr)
             else:
-                np_title, np_desp = compose_new_products(np_items, newprod_url, newprod_link)
+                # E377：仅在回退到新品预告图时上传其原图 ZIP（常规小红书路径不额外上传）
+                newprod_zip, newprod_zip_mirror = None, None
+                if newprod.exists() and newprod_url:
+                    newprod_zip, newprod_zip_mirror = upload_origin_zip(
+                        f"newprod-{stats['asOf']}-hd.zip",
+                        [(newprod, f"newprod-{stats['asOf']}_新品预告_原图.png")])
+                np_title, np_desp = compose_new_products(
+                    np_items, newprod_url, newprod_link,
+                    origin_zip=newprod_zip, origin_zip_mirror=newprod_zip_mirror)
                 # E332：兜底文字版新品预告也附带当日收益矩阵竖版图（有则附、无则跳过）
                 # E338：同时附带收益矩阵图的小红书标题 + 文案
-                np_desp = append_heatmap(np_desp, heatmap_today(), heatmap_note_today())
+                # E377：收益矩阵原图同样走 ZIP 直下
+                xhs_zip, xhs_zip_mirror = xhs_origin_zip_today()
+                np_desp = append_heatmap(np_desp, heatmap_today(), heatmap_note_today(),
+                                         origin_zip=xhs_zip or None,
+                                         origin_zip_mirror=xhs_zip_mirror or None)
                 if not newprod_url:
                     np_desp += "\n\n（新品预告图片生成失败，本条仅文字）"
             if "--test" in sys.argv:

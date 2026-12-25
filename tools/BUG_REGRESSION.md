@@ -2387,3 +2387,12 @@
 - **实现**：`xhs_3m_rank.py` 生成时同时打两份包：轻量 `xhs-3m-rank-YYYYMMDD-all.zip`（JPG）与高清 `xhs-3m-rank-YYYYMMDD-hd.zip`（原始 3x PNG：`01_长图_2160宽.png`、`02_顶部封面_3比4_高清.png`、`03_分页1_高清.png…` + `小红书文案.txt`，约 9.9MB），上传并写 meta `hdZip/hdZipUrl`；`rank_bundle_today()` 增 `hdZip/hdZipMirror`（jsDelivr↔Pages 互备）；`notify.compose_3m_rank()` 在「一键下载全部图片」块内追加「高清原图包（3x PNG 原始画质，约 9.9MB，下载稍慢）」+备用链接，位于长图之前；`tools/push_rank3m_preview.py` 同样校验高清包主/备链（PK 签名+字节一致）。
 - **验证**：E376Tests 4 条（生成 hd.zip 与 meta、推送同列轻量与高清双链且顺序正确、预览校验 hdZip/镜像、守卫同步）；回归 596→600 / 守卫 a129→a130 / 规则 v2026-12-25.19。
 - **勿回退**：3x PNG 高清包与推送高清链接不得删；轻量 JPG 仍用于微信内秒开；高清包必须包含原始 3x PNG（长图 2160 宽）与文案。
+
+## E377 所有微信推送「查看原图」被压缩/加背景 → 统一改原图 ZIP 直下（2026-12-26）
+
+- **现象**：用户点击微信推送里「查看原图」下载后，图片被自动加白边/背景、尺寸变化且明显压缩；所有微信推送都有此问题。
+- **根因**：① 微信内点击图片 URL 只会打开网页预览，长按保存/下载被二次缩放压缩并合成白边背景；② `shot.py` 生成 1400 宽 JPG 后 `home.unlink()` 删掉原始导出 PNG，「看板原图」本身就是压缩图；③ 万收全榜逐图「点此查看分页i原图」指向 1242 宽轻量 JPG（非 3x PNG）；④ qu.ax 原图链本质上也是图片 URL。
+- **修复**：① `shot.py` 保留原始导出 PNG（`{YYYY-MM-DD}.png`）并纳入 cleanup 硬保护；② `img_host.py` 新增 `upload_origin_zip(name, items)`：ZIP_STORED 打包原图（不二次压缩画质）→ `upload_self` 上传 → 返回主链+可用备用链；③ `notify.py` 新增 `ORIGIN_ZIP_LABEL`、`_origin_link_lines()`、`xhs_origin_zip_today()`：收益看板（`shot-{asOf}-hd.zip` 保修原始 PNG）、新品预告（`newprod-{asOf}-hd.zip`）、小红书+收益矩阵（`xhs-{asOf}-hd.zip`）全部改为「⬇️ 下载原图（无损 PNG，ZIP 直下，解压即原图，不压缩不加背景）」；④ `compose_3m_rank` 删除逐图「点此查看…原图」指向轻量 JPG 的链接，改为提示「以上为轻量预览图，高清原图包在顶部（解压即 3x PNG 原图）」；⑤ `newprod_watch.build_desp` 同步支持 `origin_zip/origin_zip_mirror`；⑥ `tools/push_xhs_preview.py` 预览推送同步构造原图 ZIP，`push-xhs-preview.yml` 权限 contents: write。
+- **兼容性**：未传 `origin_zip` 的旧调用仍走旧链接兜底（保证历史单测/降级路径不崩）；生产主链全部传 ZIP 直下。新品增量哨兵（newprod_watch.py）每轮用 `xhs_origin_zip_today("-w"+时间)` 生成唯一 ZIP 名并传入 build_desp，避免微信缓存上一轮 ZIP。
+- **验证**：E377Tests 5 条；全量回归 600→605；守卫 a130→a131；规则 v2026-12-25.20。用户要求本次不推微信，未真机发送。
+- **勿回退**：不得删除 shot.py 保留的原始 PNG；不得把推送「查看原图」改回图片 URL（微信会压缩/加背景）；原图 ZIP 必须 ZIP_STORED 保证解压后与原图逐字节一致；万收全榜逐图不得再出现指向轻量 JPG 的「原图」链接。

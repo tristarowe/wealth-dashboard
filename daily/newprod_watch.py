@@ -169,16 +169,25 @@ def short_of(it):
     return s[:40]
 
 
-def build_desp(new_items, note_body, image_url, heatmap_url=None, heatmap_note=None):
+def build_desp(new_items, note_body, image_url, heatmap_url=None, heatmap_note=None,
+               origin_zip=None, origin_zip_mirror=None):
     """E239：输出风格与早间 notify.compose_xhs_push 完全一致——标题「建行新品」、
     正文 = 竖版图 + 点开放大 + 实线分隔线 + 文案全文，不单独造「快讯」格式。
     本轮新增产品在文案末尾补一段「本轮新增」清单，其余逐字同早间推送。
     E332：heatmap_url 非空时在末尾再附「机构×持有期·近一月典型收益矩阵」竖版图。
-    E338：收益矩阵图下再附该图的小红书标题 + 文案（与早间主轮同源）。"""
+    E338：收益矩阵图下再附该图的小红书标题 + 文案（与早间主轮同源）。
+    E377：原图下载改走 ZIP 直下（无损原图，避免微信网页保存压缩/加背景）。"""
     lines = []
     if image_url:
-        lines += [f"![建行新品]({image_url})", "",
-                  f"[点此查看原图（可放大）]({image_url})", "", DIVIDER, ""]
+        lines += [f"![建行新品]({image_url})", ""]
+        if origin_zip:
+            lab = "⬇️ 下载原图（无损 PNG，ZIP 直下，解压即原图，不压缩不加背景）"
+            lines += [f"[{lab}]({origin_zip})"]
+            if origin_zip_mirror:
+                lines.append(f"[原图备用下载链接]({origin_zip_mirror})")
+        else:
+            lines.append(f"[点此查看原图（可放大）]({image_url})")
+        lines += ["", DIVIDER, ""]
     if note_body:
         lines.append(md_hard_breaks(note_body))
     # 本轮新增清单（附在图文之后，不改变早间图文主体）
@@ -191,8 +200,14 @@ def build_desp(new_items, note_body, image_url, heatmap_url=None, heatmap_note=N
         lines.append(" ".join(seg))
     if heatmap_url:
         lines += ["", DIVIDER, "",
-                  f"![机构×持有期·近一月典型收益矩阵]({heatmap_url})", "",
-                  f"[点此查看原图（可放大）]({heatmap_url})"]
+                  f"![机构×持有期·近一月典型收益矩阵]({heatmap_url})", ""]
+        if origin_zip:
+            lab = "⬇️ 下载原图（无损 PNG，ZIP 直下，解压即原图，不压缩不加背景）（含收益矩阵原图）"
+            lines.append(f"[{lab}]({origin_zip})")
+            if origin_zip_mirror:
+                lines.append(f"[原图备用下载链接]({origin_zip_mirror})")
+        else:
+            lines.append(f"[点此查看原图（可放大）]({heatmap_url})")
     cap = heatmap_caption(heatmap_note)
     if cap:
         lines.append(cap)
@@ -412,7 +427,18 @@ def main():
         if got:
             image_url, body, heatmap_url, heatmap_note = got
 
-    desp = build_desp([cur[k] for k in new_keys], body, image_url, heatmap_url, heatmap_note)
+    # E377：原图 ZIP 直下（本轮唯一文件名，避免微信缓存上一轮 ZIP）；失败则回退旧链接
+    origin_zip = origin_zip_mirror = None
+    try:
+        sys.path.insert(0, str(DAILY))
+        import notify as _notify_mod
+        _zu, _zm = _notify_mod.xhs_origin_zip_today("-w" + now_bj().strftime("%H%M%S"))
+        if _zu:
+            origin_zip, origin_zip_mirror = _zu, _zm or None
+    except Exception as exc:  # noqa: BLE001
+        print("::warning::E377 哨兵原图 ZIP 构造失败（回退旧链接）：%s" % str(exc)[:160], file=sys.stderr)
+    desp = build_desp([cur[k] for k in new_keys], body, image_url, heatmap_url, heatmap_note,
+                      origin_zip=origin_zip, origin_zip_mirror=origin_zip_mirror)
     # E239：与早间推送标题完全一致（用户要求不要单独的「建行新品快讯」）
     ok = send_wx("建行新品", desp)
     if not ok:

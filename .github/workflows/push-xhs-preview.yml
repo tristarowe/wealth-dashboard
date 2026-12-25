@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write  # E377：预览推送需上传原图 ZIP 到 snapshots/
 
 jobs:
   push:

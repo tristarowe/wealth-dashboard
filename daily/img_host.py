@@ -6,6 +6,7 @@ CDN 未就绪时回退 GitHub Pages 直链，再失败回退匿名图床 qu.ax�
 import base64
 import os
 import time
+import zipfile
 from pathlib import Path
 
 import requests
@@ -104,6 +105,46 @@ def upload_quax(p):
     except Exception as exc:  # noqa: BLE001
         print("qu.ax 上传失败：", exc)
     return None
+
+
+def upload_origin_zip(name, items):
+    """E377：把原图直接打包成 ZIP（ZIP_STORED 不二次压缩画质）上传到自有图床。
+
+    微信里点击图片链接会打开网页预览，再保存/下载会被缩放压缩并加白边背景；
+    链接指向 ZIP 时微信会直接下载文件，解压后与本地原图逐字节一致。
+    items: [(本地路径, ZIP 内文件名), ...]；返回 (主链, 备用链)，失败返回 ("", "")。
+    """
+    pairs = [(Path(p), arc) for p, arc in items if Path(p).is_file()]
+    if not pairs:
+        return "", ""
+    out = ROOT / "snapshots" / name
+    out.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        with zipfile.ZipFile(out, "w", zipfile.ZIP_STORED) as zf:
+            for p, arc in pairs:
+                zf.write(p, arc)
+    except Exception as exc:  # noqa: BLE001
+        print("E377 原图 ZIP 打包失败：%s" % str(exc)[:160])
+        return "", ""
+    url = upload_self(out)
+    if not url:
+        return "", ""
+    site = SITE + "snapshots/" + name
+    cdn = CDN + "snapshots/" + name
+    if "cdn.jsdelivr.net" in url:
+        mirror = site
+    elif "github.io" in url:
+        mirror = cdn
+    else:
+        mirror = ""
+    if mirror:
+        try:
+            if not requests.get(mirror, timeout=20).ok:
+                mirror = ""
+        except Exception:  # noqa: BLE001
+            mirror = ""
+    print("原图 ZIP 已上传：", url, flush=True)
+    return url, mirror
 
 
 def upload(image_path):

@@ -157,12 +157,28 @@ if hm_url:
 else:
     print("::warning::收益矩阵图链校验失败，本次不附收益矩阵图")
 
+# E377：原图 ZIP 直下（小红书 PNG + 收益矩阵 PNG）；上传失败则退化旧链接
+origin_items = []
+for _i, _rel in enumerate(meta.get("images") or [], 1):
+    _p = ROOT / str(_rel).replace("\\", "/")
+    if _p.is_file():
+        origin_items.append((_p, f"{meta.get('asOf') or 'xhs'}_建行新品_{_i}_原图.png"))
+if hm_local and hm_local.is_file():
+    origin_items.append((hm_local, f"{meta.get('asOf') or 'xhs'}_收益矩阵_原图.png"))
+zip_url, zip_mirror = "", ""
+if origin_items:
+    from img_host import upload_origin_zip
+    zip_url, zip_mirror = upload_origin_zip(f"xhs-{meta.get('asOf') or 'today'}-hd.zip", origin_items)
+print("origin zip:", zip_url or "(none)")
+
 print("wechat image:", image_url)
 print("heatmap image:", hm_url or "(none)")
-title, desp = compose_xhs_push(image_url, note, hm_url or None)
+title, desp = compose_xhs_push(image_url, note, hm_url or None,
+                               origin_zip=zip_url or None, origin_zip_mirror=zip_mirror or None)
 
 print("title:", title)
 print("image:", image_url)
+print("origin zip:", zip_url or "(none)")
 print("desp chars:", len(desp))
 if not KEY:
     raise SystemExit("未配置 SERVERCHAN_SENDKEY，无法推送")

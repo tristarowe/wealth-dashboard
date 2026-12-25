@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-18a130",
+  "version": "2026-12-18a131",
   "protected": {
     "index.html": [
       "E356",
@@ -1747,7 +1747,9 @@
       "E330",
       "def cleanup_snapshots",
       "HOME_RE",
-      "def verify_produced"
+      "def verify_produced",
+      "E377",
+      "保留原始导出 PNG"
     ],
     "daily/xhs_note.py": [
       "E357",
@@ -1991,7 +1993,7 @@
       "已入队待补推（不当作已处理）",
       "E158：早间第二条推送位改推小红书图文（标题「建行新品」）",
       "def xhs_today():",
-      "def compose_xhs_push(image_url, note_body, heatmap_url=None, heatmap_note=None):",
+      "def compose_xhs_push(image_url, note_body, heatmap_url=None, heatmap_note=None,",
       "def md_hard_breaks(text):",
       "E165：Server酱 Turbo 渲染时把单个换行吞成空格",
       "XHS_NOTE = Path(__file__).resolve().parent / \"xhs_note.md\"",
@@ -2036,7 +2038,18 @@
       "高清原图包（3x PNG 原始画质，约 9.9MB，下载稍慢）",
       "hdZipMirror",
       "E363",
-      "建行近3个月新品排行榜"
+      "建行近3个月新品排行榜",
+      "E377",
+      "ORIGIN_ZIP_LABEL",
+      "def _origin_link_lines",
+      "def xhs_origin_zip_today",
+      "upload_origin_zip"
+    ],
+    "daily/img_host.py": [
+      "E377",
+      "def upload_origin_zip",
+      "ZIP_STORED",
+      "原图 ZIP 已上传"
     ],
     "daily/notify_report.py": [
       "from mailer import send",
@@ -2391,7 +2404,9 @@
     "tools/push_xhs_preview.py": [
       "E164",
       "from notify import compose_xhs_push",
-      "compose_xhs_push(image_url, note, hm_url or None)",
+      "compose_xhs_push(image_url, note, hm_url or None,",
+      "E377",
+      "upload_origin_zip",
       "SERVERCHAN_SENDKEY",
       "def verify_image_url(",
       "SERVER_UA = \"curl/7.68.0\"",
@@ -2902,7 +2917,8 @@
       "E373Tests",
       "E374Tests",
       "E375Tests",
-      "E376Tests"
+      "E376Tests",
+      "E377Tests"
     ],
     "daily/manual_nav_overrides.json": [
       "E210 官方截图人工核实净值覆盖表",
@@ -3062,7 +3078,10 @@
       "E338",
       "def heatmap_caption(",
       "E358",
-      "def mark_pushed"
+      "def mark_pushed",
+      "E377",
+      "origin_zip",
+      "xhs_origin_zip_today"
     ],
     "daily/fetch_step_status.py": [
       "E251",

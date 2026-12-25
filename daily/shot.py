@@ -133,7 +133,8 @@ def capture_home(page, date):
         img = img.resize((1400, round(img.height * 1400 / img.width)), Image.LANCZOS)
     jpg = home.with_suffix(".jpg")
     img.save(jpg, quality=85, optimize=True)
-    home.unlink()
+    # E377：保留原始导出 PNG（无损原图）供推送「原图 ZIP」下载；JPG 仅作内嵌预览
+    print("保留原始导出 PNG（原图）：", home, home.stat().st_size, "bytes", flush=True)
     print("saved", jpg, jpg.stat().st_size, "bytes", flush=True)
     return jpg, today_income
 
@@ -254,10 +255,12 @@ def main():
                 browser.close()
 
             # E330：清理前后双校验，绝不允许清理逻辑吃掉本轮刚生成的图
-            verify_produced(jpg, newprod)
-            for name in cleanup_snapshots(SNAP, KEEP, produced=(jpg, newprod)):
+            # E377：原始 PNG 与本轮产物一起硬保护
+            home_png = jpg.with_suffix(".png")
+            verify_produced(jpg, home_png, newprod)
+            for name in cleanup_snapshots(SNAP, KEEP, produced=(jpg, home_png, newprod)):
                 print("清理旧截图", name)
-            verify_produced(jpg, newprod)
+            verify_produced(jpg, home_png, newprod)
 
             META.write_text(
                 json.dumps({"asOf": date, "todayIncome": income, "newProducts": groups},
