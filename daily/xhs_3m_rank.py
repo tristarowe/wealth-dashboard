@@ -830,9 +830,17 @@ def generate(asof=None, upload=True, out_dir=None):
     except Exception as exc:  # noqa: BLE001
         print("E372 打包异常（长图/封面/分页不受影响）：%s" % str(exc)[:160], file=sys.stderr)
         zip_path = None
+    # E376：另保留 3x PNG 原始画质高清包（不压缩画质，体积约 9.9MB，供需要原图时下载）
+    hd_zip_path = out / f"xhs-3m-rank-{tag}-hd.zip"
+    try:
+        make_zip(png, cover_png, [pp for _, _, pp in page_pngs], note, hd_zip_path, jpg=False)
+    except Exception as exc:  # noqa: BLE001
+        print("E376 高清原图包异常（轻量包/推送不受影响）：%s" % str(exc)[:160], file=sys.stderr)
+        hd_zip_path = None
     url = ""
     cover_url = ""
     zip_url = ""
+    hd_zip_url = ""
     if upload:
         def _up(p, label):
             try:
@@ -846,6 +854,8 @@ def generate(asof=None, upload=True, out_dir=None):
             cover_url = _up(cover_deliver, "封面图")
         if zip_path and zip_path.exists():
             zip_url = _up(zip_path, "ZIP")
+        if hd_zip_path and hd_zip_path.exists():
+            hd_zip_url = _up(hd_zip_path, "高清ZIP")
     page_meta = []
     for no, cnt, pdel in page_deliver:
         purl = ""
@@ -870,6 +880,9 @@ def generate(asof=None, upload=True, out_dir=None):
         "coverImageUrl": cover_url,
         "allZip": rel_path(zip_path) if zip_path else "",
         "allZipUrl": zip_url,
+        # E376：3x PNG 原始画质高清包路径与上传直链
+        "hdZip": rel_path(hd_zip_path) if hd_zip_path else "",
+        "hdZipUrl": hd_zip_url,
         "pages": page_meta,
         "sample": model["sample"],
         "ranked": model["ranked"],
@@ -949,16 +962,23 @@ def rank_bundle_today(allow_stale=False):
         if pu:
             pages.append({"page": item.get("page"), "url": pu})
     # E372：一键下载全部图片 ZIP（主链 + 另一域名的备用链，防某一个域名在微信里打不开）
-    zip_url = pick_url(meta.get("allZip"), "allZipUrl", "打包")
-    zip_mirror = ""
-    if zip_url and meta.get("allZip"):
-        name = Path(str(meta["allZip"]).replace("\\", "/")).name
+    def mirror_for(url, rel):
+        if not url or not rel:
+            return ""
+        name = Path(str(rel).replace("\\", "/")).name
         site = "https://tristarowe.github.io/wealth-dashboard/snapshots/" + name
         cdn = "https://cdn.jsdelivr.net/gh/tristarowe/wealth-dashboard@main/snapshots/" + name
-        if "cdn.jsdelivr.net" in zip_url:
-            zip_mirror = site
-        elif "tristarowe.github.io" in zip_url:
-            zip_mirror = cdn
+        if "cdn.jsdelivr.net" in url:
+            return site
+        if "tristarowe.github.io" in url:
+            return cdn
+        return ""
+
+    zip_url = pick_url(meta.get("allZip"), "allZipUrl", "打包")
+    zip_mirror = mirror_for(zip_url, meta.get("allZip"))
+    # E376：3x PNG 原始画质高清包（不压缩画质）
+    hd_url = pick_url(meta.get("hdZip"), "hdZipUrl", "高清打包")
+    hd_mirror = mirror_for(hd_url, meta.get("hdZip"))
     return {
         "asOf": meta.get("asOf") or "",
         "long": long_url,
@@ -966,6 +986,8 @@ def rank_bundle_today(allow_stale=False):
         "pages": pages,
         "zip": zip_url,
         "zipMirror": zip_mirror,
+        "hdZip": hd_url,
+        "hdZipMirror": hd_mirror,
         "note": meta.get("note") or {},
     }
 

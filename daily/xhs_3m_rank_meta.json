@@ -1,12 +1,14 @@
 {
   "asOf": "20261225",
-  "generatedAt": "2026-12-26 00:22:34",
+  "generatedAt": "2026-12-26 00:32:56",
   "image": "snapshots/xhs/xhs-3m-rank-20261225-web-long.jpg",
   "imageUrl": "https://cdn.jsdelivr.net/gh/tristarowe/wealth-dashboard@main/snapshots/xhs-3m-rank-20261225-web-long.jpg",
   "cover": "snapshots/xhs/xhs-3m-rank-20261225-web-cover.jpg",
   "coverImageUrl": "https://cdn.jsdelivr.net/gh/tristarowe/wealth-dashboard@main/snapshots/xhs-3m-rank-20261225-web-cover.jpg",
   "allZip": "snapshots/xhs/xhs-3m-rank-20261225-all.zip",
   "allZipUrl": "https://cdn.jsdelivr.net/gh/tristarowe/wealth-dashboard@main/snapshots/xhs-3m-rank-20261225-all.zip",
+  "hdZip": "snapshots/xhs/xhs-3m-rank-20261225-hd.zip",
+  "hdZipUrl": "https://cdn.jsdelivr.net/gh/tristarowe/wealth-dashboard@main/snapshots/xhs-3m-rank-20261225-hd.zip",
   "pages": [
     {
       "page": 1,

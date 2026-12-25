@@ -283,6 +283,12 @@ def compose_3m_rank(bundle):
                f"[点此一键下载全部图片]({zu})")
         if bundle.get("zipMirror"):
             tip += f"\n\n[备用下载链接（主链打不开时点这个）]({stamped(bundle['zipMirror'])})"
+        # E376：另附 3x PNG 原始画质高清包，需要无损原图时点这条（体积较大、下载稍慢）
+        if bundle.get("hdZip"):
+            tip += (f"\n\n[高清原图包（3x PNG 原始画质，约 9.9MB，下载稍慢）]"
+                    f"({stamped(bundle['hdZip'])})")
+            if bundle.get("hdZipMirror"):
+                tip += f"\n\n[高清原图包备用链接]({stamped(bundle['hdZipMirror'])})"
         blocks.append(tip)
     long_u = stamped(bundle["long"])
     blocks.append(f"![建行近3个月新品万收全榜]({long_u})\n\n[点此查看长图原图（可放大）]({long_u})")

@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-18a129",
+  "version": "2026-12-18a130",
   "protected": {
     "index.html": [
       "E356",
@@ -2032,6 +2032,9 @@
       "zipMirror",
       "E373",
       "轻量 ZIP，下载更快",
+      "E376",
+      "高清原图包（3x PNG 原始画质，约 9.9MB，下载稍慢）",
+      "hdZipMirror",
       "E363",
       "建行近3个月新品排行榜"
     ],
@@ -2422,7 +2425,10 @@
       "E373",
       "CDN + \"snapshots/\" + name, PAGES + \"snapshots/\" + name",
       "PK\\x03\\x04",
-      "\\xff\\xd8\\xff"
+      "\\xff\\xd8\\xff",
+      "E376",
+      "hd zip mirror check:",
+      "bundle[\"hdZip\"]"
     ],
     ".github/workflows/push-rank3m-preview.yml": [
       "E371",
@@ -2895,7 +2901,8 @@
       "E372Tests",
       "E373Tests",
       "E374Tests",
-      "E375Tests"
+      "E375Tests",
+      "E376Tests"
     ],
     "daily/manual_nav_overrides.json": [
       "E210 官方截图人工核实净值覆盖表",
@@ -3222,6 +3229,10 @@
       "E375",
       "整组同页",
       ".pg-tb{flex:none;margin-top:14px}",
+      "E376",
+      "hd_zip_path",
+      "hdZipUrl",
+      "hdZipMirror",
       "class=\"nmrow\"",
       "class=\"hdiv\"",
       "万收口径：",

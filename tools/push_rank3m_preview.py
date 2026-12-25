@@ -118,17 +118,34 @@ def main():
         else:
             print("::warning::一键下载 ZIP 校验失败，本次不附下载链接")
 
+    # E376：3x PNG 原始画质高清包（体积约 9.9MB），同样校验主/备域名
+    hd_zip_u = ""
+    hd_zip_mirror = ""
+    if meta.get("hdZip"):
+        hd_zip_u = pick_url(str(meta.get("hdZip") or ""), bundle.get("hdZip") or "")
+        if hd_zip_u:
+            name = Path(str(meta.get("hdZip"))).name
+            mirror = (PAGES + "snapshots/" + name) if "cdn.jsdelivr.net" in hd_zip_u else (CDN + "snapshots/" + name)
+            ok, detail = verify_image_url(mirror, str(meta.get("hdZip") or ""))
+            print("hd zip mirror check:", mirror[:90], "->", detail, "OK" if ok else "SKIP")
+            hd_zip_mirror = mirror if ok else ""
+        else:
+            print("::warning::高清原图包 ZIP 校验失败，本次不附高清下载链接")
+
     bundle["long"] = long_u
     bundle["cover"] = cover_u
     bundle["pages"] = pages
     bundle["zip"] = zip_u
     bundle["zipMirror"] = zip_mirror
+    bundle["hdZip"] = hd_zip_u
+    bundle["hdZipMirror"] = hd_zip_mirror
     title, desp = notify.compose_3m_rank(bundle)
     title = "【预览】" + title
     print("title:", title)
     print("long:", long_u)
     print("pages:", len(pages))
     print("zip:", zip_u, "mirror:", bool(zip_mirror))
+    print("hdZip:", hd_zip_u, "mirror:", bool(hd_zip_mirror))
     print("desp chars:", len(desp))
     if not KEY:
         raise SystemExit("未配置 SERVERCHAN_SENDKEY，无法推送")
