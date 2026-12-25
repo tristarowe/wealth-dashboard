@@ -2651,7 +2651,8 @@ class E282PerfNavAdviceTests(unittest.TestCase):
 
     def test_prod_disp_name_memoized(self):
         js = self._read("assets/dashboard.js")
-        seg = js[js.index("function prodDispName"):js.index("function prodDispName") + 4500]
+        # E361：按函数边界切片，避免函数内新增注释/规则后写死 4500 字符窗口误报
+        seg = js[js.index("function prodDispName"):js.index("/* 产品库合并去重")]
         self.assertIn("_dispNameMemo", seg)
         self.assertIn("_dispNameMemo[_mk] = base", seg)
 
@@ -8089,6 +8090,48 @@ class E360Tests(unittest.TestCase):
         self.assertIn("v2026-12-25.3", self._read("抓取规则.md"))
         self.assertIn("**E360**", self._read("历史Bug汇总与分析.md"))
         self.assertIn("E360", self._read("README.md"))
+
+
+class E361Tests(unittest.TestCase):
+    """E361：全站产品展示名统一去「人民币」币种字眼，保留「数字人民币专享」专享后缀。"""
+
+    def _read(self, rel):
+        return (ROOT / rel).read_text(encoding="utf-8")
+
+    def test_prod_name_and_short_label_strip_currency(self):
+        import xhs_note as xn
+        p = {"name": "中邮理财灵活·鸿运最短持有14天16号人民币理财产品",
+             "short": "灵活·鸿运最短持有14天16号人民币",
+             "orgShort": "中邮理财", "org": "中邮理财", "exclusiveTag": ""}
+        self.assertEqual(xn.prod_name(p), "中邮鸿运14天16号")
+        self.assertEqual(xn.short_label(p), "中邮鸿运14天16号")
+        # 专享标签不得被误伤为「数字专享」
+        q = {"name": "建信理财嘉鑫（数字人民币专享）固收类最低持有30天产品",
+             "short": "嘉鑫固收类最低持有30天（数字人民币专享）",
+             "orgShort": "建信理财", "org": "建信理财", "exclusiveTag": "数字人民币专享"}
+        self.assertEqual(xn.prod_name(q), "建信嘉鑫30天（数字人民币专享）")
+        self.assertEqual(xn.short_label(q), "建信嘉鑫30天（数字人民币专享）")
+
+    def test_frontend_prod_disp_name_strips_currency(self):
+        js = self._read("assets/dashboard.js")
+        self.assertIn("E361", js)
+        self.assertIn("base = base.replace(/人民币/g, '');", js)
+        self.assertIn("replace(/(?<!数字)人民币/g, '')", js)
+        # 真实库内中邮16号展示名不得再含「人民币」
+        lib = json.loads(self._read("daily/library.json"))
+        p = next(x for x in lib["items"] if x.get("regCode") == "Z7001925000012")
+        self.assertIn("人民币", p["short"])
+        self.assertIn("base = base.replace(/人民币/g, '');", js)
+
+    def test_guard_and_docs_synced_e361(self):
+        g = json.loads(self._read("tools/code_guard_marks.json"))
+        self.assertIn("E361", g["protected"]["assets/dashboard.js"])
+        self.assertIn("E361", g["protected"]["daily/xhs_note.py"])
+        self.assertIn("E361Tests", g["protected"]["tools/test_nav_hardening.py"])
+        self.assertIn("## E361", self._read("tools/BUG_REGRESSION.md"))
+        self.assertIn("v2026-12-25.4", self._read("抓取规则.md"))
+        self.assertIn("**E361**", self._read("历史Bug汇总与分析.md"))
+        self.assertIn("E361", self._read("README.md"))
 
 
 if __name__ == "__main__":

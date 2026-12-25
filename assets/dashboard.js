@@ -1,7 +1,7 @@
 (function () {
   /* 版本标记：index.html 的 boot() 据此识别旧缓存脚本并强制以时间戳重载
      E138：产品数三处口径统一（顶部/持仓汇总/交易流水），缓存戳 20261216g */
-  window.__NP_LAYOUT_VERSION = '20261225e';
+  window.__NP_LAYOUT_VERSION = '20261225f';
   var DATA = window.REPORT_DATA;
   if (!DATA || !Array.isArray(DATA.products)) return;
 
@@ -3610,6 +3610,9 @@
         else base += termText;
       }
     }
+    /* E361（用户反馈「中邮鸿运14天16号人民币全站去掉人民币字眼」）：币种字样属冗余，
+       在追回专享后缀前统一去掉（此时括号修饰已剥，不会误伤「数字人民币专享」标签）。 */
+    base = base.replace(/人民币/g, '');
     if (_exclTag) { var _suf = '（' + _exclTag + '）'; if (base.indexOf(_suf) < 0) base += _suf; }
     _dispNameMemo[_mk] = base || '—';
     return _dispNameMemo[_mk];
@@ -6991,9 +6994,9 @@
   // 统一简称规则：与全站共用 prodDispName（发行机构简称 + 产品系列 + 持有期 + 期数）
   // 代销机构（如建设银行）不参与产品名拼接
   function npShortName(p) {
-    /* 2026-11-24：新品卡片简称不显示「人民币」（如「中邮鸿运14天16号人民币」→「中邮鸿运14天16号」）。
-       只改新品展示，产品库/持仓全称仍走 prodDispName 原值。 */
-    return String(prodDispName(p) || '').replace(/人民币/g, '').trim();
+    /* 2026-11-24 去「人民币」；E361 起 prodDispName 已全站统一去币种，
+       这里保留兜底但加负向后顾，避免误伤「数字人民币专享」专享后缀。 */
+    return String(prodDispName(p) || '').replace(/(?<!数字)人民币/g, '').trim();
   }
 
   /* 方案C 辅助：代销机构显示名（空→待核实）、按发行机构取稳定色、多选按钮弹层绑定 */

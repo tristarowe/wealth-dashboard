@@ -307,6 +307,9 @@ def prod_name(p):
                 s = issue.group(1) + issue.group(2) + term_text + issue.group(3)
             else:
                 s += term_text
+    # E361（全站展示名去「人民币」币种字眼）：与 assets/dashboard.js:prodDispName() 逐字同步；
+    # 此时括号修饰已剥、专享后缀尚未追回，不会误伤「数字人民币专享」标签。
+    s = s.replace("人民币", "")
     if _excl:
         _suf = "（%s）" % _excl
         if _suf not in s:
@@ -316,8 +319,9 @@ def prod_name(p):
 
 def short_label(p):
     """E147：与网页新品卡片 npShortName() 完全一致 = prodDispName() 去「人民币」。
+    E361：prod_name 已统一去币种，兜底用负向后顾保护「数字人民币专享」后缀。
     网页保留机构前缀（如「中邮鸿运14天9号」「交银稳享灵动慧利日开127号90天」）。"""
-    return prod_name(p).replace("人民币", "").strip() or "—"
+    return re.sub(r"(?<!数字)人民币", "", prod_name(p)).strip() or "—"
 
 
 def quota_text(p):
