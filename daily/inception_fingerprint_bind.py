@@ -35,7 +35,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "daily"))
+sys.path.insert(0, str(ROOT / "tools"))
 
+import exclusive_tag as ET
 import nav_holdings_t1 as nh
 from sources import ccb
 
@@ -84,8 +86,22 @@ def candidates(x, pulled):
         for pos in letters:
             for suf in SHARE_SUFFIX:
                 out.add(ecd[:pos] + suf + ecd[pos + 1:])
-    # E288/E289：不限发行机构，所有发行机构 B 份额均为私行专属，自动剔除，只选 A 等公开份额
-    return sorted(z for z in out if len(z) >= 12 and not nh.is_private_share_ecd(z))
+    # 历史：E288/E289 曾按 B 字母一律剔除私行，E292 修正为名单+真私行字样，
+    # E360（下）进一步收紧名称尾 B 并引入普通>代工>专享优先级。
+    # E360（2026-12-25，用户定案）：份额绑定优先级唯一源 = tools/exclusive_tag.share_priority。
+    # 私行份额与名称尾 B 份额（建行 A/B 成对产品的 B 常为私行专属）一律剔除；
+    # 其余按「普通(0) < 代工(1) < 其他专享(2)」排序，严格重叠核仍在 bind_one 兜底防串份额。
+    ecd_names = {}
+    for src_nm, es in (nh.NLC_ECD_BY_NAMEKEY or {}).items():
+        for e in es:
+            ecd_names.setdefault(e, []).append(src_nm)
+    priv = nh._load_private_ecd_set()
+
+    def _prio(e):
+        return ET.share_priority(e, nm, sh, *ecd_names.get(e, []), private_ecds=priv)
+
+    return sorted((z for z in out if len(z) >= 12 and _prio(z) < ET.SHARE_PRIORITY["PRIVATE"]),
+                  key=lambda e: (_prio(e), e))
 
 
 def score_ecd(x, ecd, mkt, sale, lo, hi, libmap):
@@ -201,8 +217,18 @@ def bind_one(x, pulled, used_ecds):
         if prev is None or (res[0] / res[1]) > (prev[0][0] / prev[0][1]):
             by_ecd[ecd] = (res, ecd, mkt, sale)
     uniq = list(by_ecd.values())
-    # 按 (一致率, 一致数) 排序
-    uniq.sort(key=lambda t: (t[0][0] / t[0][1], t[0][0]), reverse=True)
+    # E360：按 (一致率, 一致数, 份额优先级) 排序——严格重叠核命中后，同分优先普通份额
+    ecd_names = {}
+    for src_nm, es in (nh.NLC_ECD_BY_NAMEKEY or {}).items():
+        for e in es:
+            ecd_names.setdefault(e, []).append(src_nm)
+    priv = nh._load_private_ecd_set()
+
+    def _share_rank(t):
+        return ET.share_priority(t[1], x.get("name"), x.get("short"),
+                                 *ecd_names.get(t[1], []), private_ecds=priv)
+
+    uniq.sort(key=lambda t: (t[0][0] / t[0][1], t[0][0], -_share_rank(t)), reverse=True)
     best = uniq[0]
     good, ov, sdate, snav, anchor, diff = best[0]
     rate = good / ov

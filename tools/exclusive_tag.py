@@ -147,3 +147,50 @@ def normalize_short(short, tag=None):
     if not t:
         return str(short or "").strip(), ""
     return apply_suffix(base, t), t
+
+
+# ---------------- E360 份额绑定优先级（唯一源） ----------------
+# 用户 2026-12-25 定案：以后默认绑定普通份额，没有普通份额再考虑代工，
+# 最后才考虑其他专享份额；私行份额绝不绑定（持仓产品按用户实际持有份额锁定，不在此列）。
+_PRIVATE_WORDS = ("私行", "私享", "私人银行", "高净值")
+_TAIL_SHARE_B = re.compile(r"(?:[（(]?B[)）]?|B类份额)\s*$")
+
+SHARE_PRIORITY = {
+    "NORMAL": 0,       # 普通份额（无专享/代工/私行标识）
+    "AGENCY": 1,       # 代工优享/代工专享
+    "EXCLUSIVE": 2,    # 房贷专享/喜财优享/低波优享/打新专享/数字人民币专享等
+    "PRIVATE": 99,     # 私行或名称尾 B 份额：禁绑
+}
+
+
+def share_priority(ecd="", *texts, private_ecds=None):
+    """返回份额绑定优先级数值：0 普通 < 1 代工 < 2 其他专享 < 99 私行禁绑。
+
+    判据（任一命中即截断，按私行 → B 尾 → 代工 → 专享 → 普通顺序）：
+      1) ecd 在 E292 私行 ECD 名单，或任一文本含真私行字样（私行/私享/私人银行/高净值）；
+      2) 任一文本以 B / B类份额 /（B）结尾——建行代销 A/B 成对产品的 B 份额
+         在 APP 侧常标私行专属，按用户口径一律禁绑，避免误绑私行；
+         注意这与「ECD 编码内份额位为 B」不同：信银 AF266977B00000000 的源端名
+         「慧盈象固收增利六个月持有期165号理财产品」无 B 后缀，234/244 信银 ECD
+         均为编码内 B（公开份额），私行名单中仅 1 个 B，故不按字母位判私行（E292）。
+      3) 任一文本含「代工」→ 1；
+      4) tag_from_text 命中任一专享标签 → 2；
+      5) 其余 → 0（普通份额）。
+
+    private_ecds 由调用方传入 E292 权威名单（daily/nav_holdings_t1.py:_load_private_ecd_set）；
+    不传时只读文本判据，不额外读文件，保持本模块纯标准库无副作用。
+    """
+    e = str(ecd or "").strip().upper()
+    if private_ecds and e and e in private_ecds:
+        return SHARE_PRIORITY["PRIVATE"]
+    parts = [str(t or "") for t in texts if t]
+    joined = " ".join(parts)
+    if any(w in joined for w in _PRIVATE_WORDS):
+        return SHARE_PRIORITY["PRIVATE"]
+    if any(_TAIL_SHARE_B.search(t.strip()) for t in parts):
+        return SHARE_PRIORITY["PRIVATE"]
+    if "代工" in joined:
+        return SHARE_PRIORITY["AGENCY"]
+    if any(tag_from_text(t) for t in parts):
+        return SHARE_PRIORITY["EXCLUSIVE"]
+    return SHARE_PRIORITY["NORMAL"]

@@ -11,6 +11,7 @@
   - E205 附带：check_data 的 asOf 告警模板不得再触发 NameError；
   - E207：自修复必须能重置非法画像、识别重复 ECD。
 """
+import importlib
 import json
 import os
 import re
@@ -1470,9 +1471,9 @@ class E236NoticeEcdTests(unittest.TestCase):
         self.assertIn("E250", ns)
         self.assertIn("登记编码锁定销售代码", ns)
         self.assertIn("BOCOM_FUNDCODES", ns)
-        # 交银12号映射保持官方专享销售代码，未被改成普通份额
+        # E360（2026-12-25）取代 E250/E288 专享口径：非持仓交银12号改回普通份额
         h = (ROOT / "daily" / "nav_holdings_t1.py").read_text(encoding="utf-8")
-        self.assertIn('"Z7000926001674": "5811226579"', h)
+        self.assertIn('"Z7000926001674": "5811226578"', h)
 
     def test_E253_sentinel_drops_today_lane(self):
         """非早间哨兵推送的小红书图须剔除当日泳道；早间主轮行为不变。"""
@@ -2944,7 +2945,6 @@ class E286Tests(unittest.TestCase):
         want = {
             "Z7001926001636": ("2601BS009A0000000", "0PWM"),
             "Z7001925000012": ("2501MC016A0000000", "0PWM"),
-            "Z7000926001674": ("JY581122657900000", "0Y88"),
             "Z7000926002539": ("JY581122690500000", "0Y88"),
             "Z7000726001720": ("JXRX30DGS26062308", "0JH"),
             "Z7006926002518": ("PY250126155000000", "066"),
@@ -2958,12 +2958,16 @@ class E286Tests(unittest.TestCase):
             self.assertEqual(b[reg].get("mkt"), mkt)
             self.assertEqual(b[reg].get("sale"), "005")
             self.assertIn("E286", b[reg].get("why", ""))
+        # E360：交银12号非持仓专享已解绑换普通份额，记入 excluded 防 BIND_MISSING 误报
+        self.assertNotIn("Z7000926001674", b)
+        self.assertIn("5811226578", self._reg()["excluded"]["Z7000926001674"])
 
     def test_previously_unbindable_confirmed_bound_e288(self):
         b = self._reg()["bindings"]
-        # E288 用户确认：交银133号绑专享份额、127号绑喜财优享份额、招银12号选A剔除B
-        self.assertEqual((b.get("Z7000926001562") or {}).get("ecd"), "JY581122665900000")
-        self.assertEqual((b.get("Z7000926002487") or {}).get("ecd"), "JY581122690200000")
+        # E288 历史口径已被 E360 取代：非持仓交银133/127号改走官网普通份额、解绑专享 ECD；
+        # 招银12号选 A 剔除 B（持仓锁定）不变
+        self.assertNotIn("Z7000926001562", b)
+        self.assertNotIn("Z7000926002487", b)
         self.assertEqual((b.get("Z7001626001421") or {}).get("ecd"), "ZY667429A00000000")
 
     def test_bindings_integrity(self):
@@ -3044,9 +3048,8 @@ class E288Tests(unittest.TestCase):
         reg = json.loads(self._read("daily/ecd_registry.json"))
         b = reg["bindings"]
         self.assertGreaterEqual(len(b), 176)  # E347/E348 新增绑定后只增不减
+        # E360 取代 E288 非持仓口径：133/127 号解绑专享 ECD 改走官网普通份额；招银12号持仓锁定不变
         want = {
-            "Z7000926001562": ("JY581122665900000", "0Y88"),
-            "Z7000926002487": ("JY581122690200000", "0Y88"),
             "Z7001626001421": ("ZY667429A00000000", "0ZY1"),
         }
         for r, (ecd, mkt) in want.items():
@@ -3056,8 +3059,8 @@ class E288Tests(unittest.TestCase):
             self.assertEqual(b[r].get("sale"), "005")
             self.assertIn("E288", b[r].get("why", ""))
         src = self._read("daily/nav_holdings_t1.py")
-        self.assertIn('"Z7000926001562": "5811226659"', src)
-        self.assertIn('"Z7000926002487": "5811226902"', src)
+        self.assertIn('"Z7000926001562": "5811226658"', src)
+        self.assertIn('"Z7000926002487": "5811226901"', src)
         lib = json.loads(self._read("daily/library.json"))
         by = {it.get("regCode"): it for it in lib.get("items", [])}
         # E297（2026-12-21）：库内净值随后续 E203 自动查漏滚动前进（p133 已到 12-18/71 点），
@@ -7368,7 +7371,11 @@ class E347ExclusiveSuffixTests(unittest.TestCase):
                          "招睿丰和7天15号建行APP房贷专享须人工确认登记")
         lib = json.loads(self._read("daily/library.json"))
         tagged = [it for it in lib["items"] if it.get("exclusiveTag")]
-        self.assertGreaterEqual(len(tagged), 17, "全库专享产品须全部带 exclusiveTag")
+        # E360：交银 12/133/127 号非持仓专享换绑普通份额后清标签，20-4=16 只带标签
+        self.assertGreaterEqual(len(tagged), 16, "全库专享产品须全部带 exclusiveTag")
+        for rc in ("Z7000926001674", "Z7000926001562", "Z7000926002487", "Z7000926002784"):
+            it = next(z for z in lib["items"] if z["regCode"] == rc)
+            self.assertFalse(it.get("exclusiveTag"), "%s E360 换绑普通份额后不应带专享标签" % rc)
         for it in lib["items"]:
             s = str(it.get("short") or "")
             tag = it.get("exclusiveTag")
@@ -7986,6 +7993,102 @@ class E356Tests(unittest.TestCase):
         self.assertIn("v2026-12-25.1", self._read("抓取规则.md"))
         self.assertIn("**E356**", self._read("历史Bug汇总与分析.md"))
         self.assertIn("E356", self._read("README.md"))
+
+
+class E360Tests(unittest.TestCase):
+    """E360（2026-12-25）：份额绑定优先级 普通>代工>其他专享，私行绝不绑；非持仓专享换绑普通。"""
+
+    def _read(self, rel):
+        return (ROOT / rel).read_text(encoding="utf-8")
+
+    @classmethod
+    def setUpClass(cls):
+        sys.path.insert(0, str(ROOT / "tools"))
+        sys.path.insert(0, str(ROOT / "daily"))
+        cls.ET = importlib.import_module("exclusive_tag")
+        cls.NH = importlib.import_module("nav_holdings_t1")
+
+    def test_share_priority_order_and_private_block(self):
+        ET = self.ET
+        self.assertEqual(ET.share_priority("ZY133096A00000000", "招银理财招睿丰和日开41号"),
+                         ET.SHARE_PRIORITY["NORMAL"])
+        self.assertEqual(ET.share_priority("ZY133096E00000000", "招睿丰和日开41号（代工优享）"),
+                         ET.SHARE_PRIORITY["AGENCY"])
+        self.assertEqual(ET.share_priority("AF267040B00000000", "安盈象固收稳利七天持有期269号房贷专享"),
+                         ET.SHARE_PRIORITY["EXCLUSIVE"])
+        self.assertEqual(ET.share_priority("XY9N26983B0000000", "某产品私行专属"),
+                         ET.SHARE_PRIORITY["PRIVATE"])
+        self.assertEqual(ET.share_priority("AF267040B00000000", "安盈象固收稳利七天持有期269号",
+                                           private_ecds={"AF267040B00000000"}),
+                         ET.SHARE_PRIORITY["PRIVATE"])
+        self.assertLess(ET.SHARE_PRIORITY["NORMAL"], ET.SHARE_PRIORITY["AGENCY"])
+        self.assertLess(ET.SHARE_PRIORITY["AGENCY"], ET.SHARE_PRIORITY["EXCLUSIVE"])
+        self.assertLess(ET.SHARE_PRIORITY["EXCLUSIVE"], ET.SHARE_PRIORITY["PRIVATE"])
+
+    def test_tail_b_blocked_but_citic_code_b_public(self):
+        ET = self.ET
+        self.assertEqual(ET.share_priority("", "建信理财嘉鑫稳利固收类封闭式产品2026年第868期B"),
+                         ET.SHARE_PRIORITY["PRIVATE"])
+        self.assertEqual(ET.share_priority("", "建信理财嘉鑫稳利固收类封闭式产品2026年第868期B类份额"),
+                         ET.SHARE_PRIORITY["PRIVATE"])
+        self.assertEqual(ET.share_priority("", "建信理财嘉鑫稳利固收类封闭式产品2026年第868期（B）"),
+                         ET.SHARE_PRIORITY["PRIVATE"])
+        # E292 实证：信银编码内 B 为公开份额，源端名无 B 后缀，不按字母位判私行
+        self.assertEqual(ET.share_priority("AF266977B00000000",
+                                           "慧盈象固收增利六个月持有期165号理财产品"),
+                         ET.SHARE_PRIORITY["NORMAL"])
+
+    def test_inception_bind_uses_priority(self):
+        src = self._read("daily/inception_fingerprint_bind.py")
+        self.assertIn("import exclusive_tag as ET", src)
+        self.assertIn('ET.SHARE_PRIORITY["PRIVATE"]', src)
+        self.assertIn("-_share_rank(t)", src)
+        self.assertIn("E360", src)
+
+    def test_rebind_normal_products_and_holdings_untouched(self):
+        lib = json.loads(self._read("daily/library.json"))
+        items = {x["regCode"]: x for x in lib["items"]}
+        reg = json.loads(self._read("daily/ecd_registry.json"))
+        binds = reg["bindings"]
+        excl = reg["excluded"]
+        # 3 只非持仓专享已换绑普通份额官网源
+        expect = {
+            "Z7000926001674": ("5811226578", "JY581122657900000", ""),
+            "Z7000926001562": ("5811226658", "JY581122665900000", ""),
+            "Z7000926002487": ("5811226901", "JY581122690200000", ""),
+        }
+        for rc, (fc, old_ecd, old_tag) in expect.items():
+            self.assertNotIn(rc, binds)
+            self.assertIn(rc, excl)
+            self.assertIn(fc, excl[rc])
+            self.assertIn(old_ecd, excl[rc])
+            self.assertEqual(items[rc].get("exclusiveTag"), old_tag)
+            self.assertNotIn("（专享）", items[rc]["short"])
+            self.assertNotIn("（喜财优享）", items[rc]["short"])
+            self.assertIn("E360", items[rc]["source"])
+            self.assertEqual(len(items[rc]["dates"]), len(items[rc]["nav"]))
+            self.assertEqual(len(items[rc]["dates"]), len(items[rc]["per10k"]))
+        self.assertIn("E360", self._read("daily/nav_holdings_t1.py"))
+        self.assertIn('"Z7000926001674": "5811226578"', self._read("daily/nav_holdings_t1.py"))
+        self.assertIn('"Z7000926001562": "5811226658"', self._read("daily/nav_holdings_t1.py"))
+        self.assertIn('"Z7000926002784": "5811226965"', self._read("daily/nav_holdings_t1.py"))
+        self.assertIn("E360", self._read("daily/nav_sites.py"))
+        # 持仓专享份额按实际持有锁定，一字未改（用户例外）
+        self.assertEqual(binds["Z7001626000965"]["ecd"], "ZY133096E00000000")
+        self.assertEqual(binds["Z7001626001160"]["ecd"], "ZY132173E00000000")
+        self.assertEqual(binds["Z7001426003232"]["ecd"], "GDEW10370Q0000000")
+        self.assertEqual(binds["Z7000722001276"]["ecd"], "JXJXZDCY30D111001")
+        self.assertEqual(binds["Z7001626001126"]["ecd"], "ZY667607E00000000")
+
+    def test_guard_and_docs_synced_e360(self):
+        g = json.loads(self._read("tools/code_guard_marks.json"))
+        self.assertRegex(g["version"], r"^2026-12-18a1[0-9][0-9]$")
+        self.assertIn("E360", g["protected"]["tools/exclusive_tag.py"])
+        self.assertIn("E360Tests", g["protected"]["tools/test_nav_hardening.py"])
+        self.assertIn("## E360", self._read("tools/BUG_REGRESSION.md"))
+        self.assertIn("v2026-12-25.3", self._read("抓取规则.md"))
+        self.assertIn("**E360**", self._read("历史Bug汇总与分析.md"))
+        self.assertIn("E360", self._read("README.md"))
 
 
 if __name__ == "__main__":

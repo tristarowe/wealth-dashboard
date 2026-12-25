@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-18a113",
+  "version": "2026-12-18a114",
   "protected": {
     "index.html": [
       "E356",
@@ -1144,7 +1144,9 @@
       "(\"交银理财\", bocom_cands)",
       "subShareCode",
       "queryJylcProductInfo.do",
-      "E250"
+      "E250",
+      "E360",
+      "lock_fc"
     ],
     "daily/nav_holdings_t1.py": [
       "def pull_nlc165(",
@@ -1224,8 +1226,6 @@
       "E284（2026-12-18）：先抓 page1 拿 TOTAL_PAGE",
       "E288",
       "def is_private_share_ecd",
-      "\"Z7000926001562\": \"5811226659\"",
-      "\"Z7000926002487\": \"5811226902\"",
       "private_ecd_list.json",
       "def is_private_share_name",
       "if ecd and is_private_share_ecd(ecd, x.get(\"Fnd_Nm\")):",
@@ -1247,7 +1247,12 @@
       "NETVALUE_IMPLIED_HARD = None",
       "if limit is None:",
       "E350",
-      "_OPEN_MODE_TAIL_RE"
+      "_OPEN_MODE_TAIL_RE",
+      "\"Z7000926001562\": \"5811226658\"",
+      "\"Z7000926002487\": \"5811226901\"",
+      "E360",
+      "\"Z7000926001674\": \"5811226578\"",
+      "\"Z7000926002784\": \"5811226965\""
     ],
     "daily/sources/ccb.py": [
       "E294",
@@ -1578,7 +1583,8 @@
       "E336",
       "专享后缀覆盖与专享份额入库（E348",
       "E349",
-      "E350"
+      "E350",
+      "E360"
     ],
     "daily/fetch_newproducts.py": [
       "pymupdf",
@@ -2279,7 +2285,8 @@
       "## E345",
       "## E348",
       "## E349",
-      "## E350"
+      "## E350",
+      "## E360"
     ],
     "daily/heal_data.py": [
       "CI 数据自愈：清除数据文件中的 git 冲突标记",
@@ -2507,7 +2514,6 @@
       "E286",
       "2601BS009A0000000",
       "2501MC016A0000000",
-      "JY581122657900000",
       "JY581122690500000",
       "JXRX30DGS26062308",
       "PY250126155000000",
@@ -2521,7 +2527,8 @@
       "E348：用户确认建行持仓为Q代工优享",
       "BKBC00GS261112034",
       "BKBC00GS261112035",
-      "BKBC00GS261112015"
+      "BKBC00GS261112015",
+      "E360 非持仓专享份额换绑普通份额"
     ],
     "daily/nav_gap_autofix.py": [
       "E203 全库 T-2 滞后自动查漏补缺",
@@ -2655,7 +2662,8 @@
       "## 96. E345",
       "## 99. E348",
       "## 100. E349",
-      "## 101. E350"
+      "## 101. E350",
+      "## 108. E360"
     ],
     "daily/nav_selfheal.py": [
       "E207",
@@ -2814,7 +2822,8 @@
       "test_psbc_official_retired_and_all_15_ecd_bound",
       "E355Tests",
       "E358Tests",
-      "E359Tests"
+      "E359Tests",
+      "E360Tests"
     ],
     "daily/manual_nav_overrides.json": [
       "E210 官方截图人工核实净值覆盖表",
@@ -2851,7 +2860,8 @@
       "NP.sanitize_product_name"
     ],
     "daily/library.json": [
-      "信银理财安盈象固收稳利七天持有期269号理财产品"
+      "信银理财安盈象固收稳利七天持有期269号理财产品",
+      "E360 换绑普通份额"
     ],
     "daily/boc_ecd.py": [
       "E220",
@@ -2905,7 +2915,9 @@
       "now_cn.strftime(\"%Y-%m-%d\")",
       "E359",
       "pre_inception_placeholder",
-      "len(libmap) == 1 and len(cands) == 1"
+      "len(libmap) == 1 and len(cands) == 1",
+      "E360",
+      "-_share_rank(t)"
     ],
     "daily/notice_ecd.py": [
       "E236",
@@ -3060,7 +3072,10 @@
       "E347",
       "TAG_PATTERNS",
       "def exclusive_tag_of(",
-      "def apply_suffix("
+      "def apply_suffix(",
+      "E360",
+      "SHARE_PRIORITY",
+      "def share_priority"
     ],
     "tools/exclusive_tags_override.json": [
       "E347",
@@ -3079,11 +3094,14 @@
       "**E349**",
       "v2026-12-24.4",
       "**E350**",
-      "v2026-12-24.5"
+      "v2026-12-24.5",
+      "v2026-12-25.3",
+      "E360"
     ],
     "历史Bug汇总与分析.md": [
       "**E349**",
-      "**E350**"
+      "**E350**",
+      "**E360**"
     ]
   },
   "min_counts": {

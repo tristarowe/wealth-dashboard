@@ -519,6 +519,13 @@ def bocom_cands(x):
         series = re.sub(r"\d+.*$", "", ck)[:4]
         return bool(m and m.group(1) in hk and series and series[:2] in hk)
 
+    # E360：登记编码精确锁普通份额优先（避免同名检索先命中专享/喜财优享版本）
+    import nav_holdings_t1 as _nh
+    lock_fc = (_nh.BOCOM_FUNDCODES or {}).get(reg)
+    if lock_fc:
+        locked = [h for h in hits if str(h.get("c_fundcode") or "").strip() == lock_fc]
+        if locked:
+            hits = locked
     same = [h for h in hits if _loose_match(h)] if len(hits) > 1 else hits
     out = []
     for h in same[:8]:
