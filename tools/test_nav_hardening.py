@@ -18,6 +18,7 @@ import re
 import sys
 import tempfile
 import unittest
+from datetime import date
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -8132,6 +8133,64 @@ class E361Tests(unittest.TestCase):
         self.assertIn("v2026-12-25.4", self._read("抓取规则.md"))
         self.assertIn("**E361**", self._read("历史Bug汇总与分析.md"))
         self.assertIn("E361", self._read("README.md"))
+
+
+class E362Tests(unittest.TestCase):
+    """E362：建行近3个月新品万收全榜随早间收益看板同条推送 + 小红书标题文案。"""
+
+    def _read(self, rel):
+        return (ROOT / rel).read_text(encoding="utf-8")
+
+    def test_collect_excludes_cash_and_sorts_correctly(self):
+        import xhs_3m_rank as R3
+        m = R3.collect(date(2026, 12, 25))
+        self.assertEqual(m["cashExcluded"], 5)
+        self.assertEqual(m["sample"], 111)
+        self.assertEqual(m["ranked"], 102)
+        self.assertEqual(m["pending"], 9)
+        names = [r["name"] for r in m["rows"]]
+        self.assertFalse(any("乐享天天5" in n for n in names))  # 中银现金管理类 50~54 号
+        self.assertFalse(any("人民币" in n for n in names))      # E361 展示名同源
+        keys = [(-(r["todayPer"] if r["todayPer"] is not None else -999), r["name"],
+                 r["holdDays"] is None, r["holdDays"] if r["holdDays"] is not None else 0,
+                 r["issueNo"], -r["days"]) for r in m["rows"]]
+        self.assertEqual(keys, sorted(keys))
+
+    def test_render_html_layout_and_copy_rules(self):
+        import xhs_3m_rank as R3
+        m = R3.collect(date(2026, 12, 25))
+        doc = R3.render_html(m)
+        self.assertIn("建行近3个月新品", doc)
+        self.assertIn("剔除 5 只现金管理类后 111 只", doc)
+        self.assertIn("仅供参考，不构成投资建议", doc)
+        self.assertIn("min-height:0", doc)           # 直方图四柱同基线
+        self.assertIn("align-items:center", doc)     # 产品名称与序号垂直居中
+        self.assertIn("近14日<span class=\"sp\">", doc)  # 走势并入底栏第4格
+        self.assertNotIn("sparkrow", doc)
+        self.assertIn("meimeifire", doc)
+        note = R3.rank_note(m)
+        self.assertIn("【建行新品】", note["title"])
+        self.assertIn("不构成投资建议", note["body"])
+
+    def test_notify_appends_to_income_push(self):
+        import notify
+        desp = notify.append_3m_rank("基础收益", "https://cdn.example/xhs-3m-rank.png",
+                                     {"title": "T", "body": "正文"})
+        self.assertIn("![建行近3个月新品万收全榜]", desp)
+        self.assertIn("标题：T", desp)
+        self.assertIn("正文", desp)
+        wf = self._read(".github/workflows/daily-fetch.yml")
+        self.assertIn("python daily/xhs_3m_rank.py", wf)
+        self.assertIn("python daily/notify.py", wf)
+        self.assertLess(wf.index("python daily/xhs_3m_rank.py"), wf.index("python daily/notify.py"))
+
+    def test_guard_and_docs_synced_e362(self):
+        g = json.loads(self._read("tools/code_guard_marks.json"))
+        self.assertIn("E362", g["protected"]["daily/notify.py"])
+        self.assertIn("E362Tests", g["protected"]["tools/test_nav_hardening.py"])
+        self.assertIn("## E362", self._read("tools/BUG_REGRESSION.md"))
+        self.assertIn("v2026-12-25.5", self._read("抓取规则.md"))
+        self.assertIn("**E362**", self._read("历史Bug汇总与分析.md"))
 
 
 if __name__ == "__main__":

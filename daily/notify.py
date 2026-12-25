@@ -215,6 +215,42 @@ def heatmap_caption(heatmap_note):
     return out
 
 
+def rank_3m_today():
+    """E362：读取当天「建行近3个月新品万收全榜」(imageUrl, note)；缺失/异常返回 None，不阻断推送。"""
+    try:
+        sys.path.insert(0, str(ROOT / "daily"))
+        import xhs_3m_rank as R3
+        return R3.rank_today()
+    except Exception as exc:  # noqa: BLE001
+        print("E362 万收全榜读取异常（跳过附图）：%s" % str(exc)[:160], file=sys.stderr)
+        return None
+
+
+def rank_3m_caption(note):
+    """E362：万收全榜图下方的小红书标题 + 文案区块（整段可复制发布）。"""
+    if not note:
+        return ""
+    title = (note.get("title") or "").strip()
+    body = (note.get("body") or "").strip()
+    if not body:
+        return ""
+    out = f"\n\n{DIVIDER}\n\n📊 建行近3个月新品万收全榜（小红书文案，可直接复制发布）\n\n"
+    if title:
+        out += f"标题：{title}\n\n"
+    out += md_hard_breaks(body)
+    return out
+
+
+def append_3m_rank(desp, url, note=None):
+    """E362：把万收全榜长图 + 小红书标题文案附在「收益看板」同一条推送末尾（不新增推送条数）。"""
+    if not url:
+        return desp
+    u = f"{url}{'&' if '?' in url else '?'}t={int(time.time())}"
+    return (desp + f"\n\n{DIVIDER}\n\n"
+            f"![建行近3个月新品万收全榜]({u})\n\n"
+            f"[点此查看原图（可放大）]({u})" + rank_3m_caption(note))
+
+
 def compose_xhs_push(image_url, note_body, heatmap_url=None, heatmap_note=None):
     """E158：把小红书图文塞进原「新品预告」推送位——标题「建行新品」，
     正文 = 竖版图（可点开放大）+ 分隔线 + 文案全文，不新增推送条数、不额外花额度。
@@ -444,6 +480,10 @@ def main():
             desp += f"\n\n截图错误：{err.read_text(encoding='utf-8').strip()[:180]}"
     elif shot_failed:
         print("SHOT_FAILED=1 但长图已存在并上传，按实际结果认定成功", file=sys.stderr)
+    # E362：万收全榜长图 + 小红书标题文案随早间「收益看板」同一条推送（不额外花 Server酱额度）
+    r3 = rank_3m_today()
+    if r3:
+        desp = append_3m_rank(desp, r3[0], r3[1])
     # 2026-12-01：抓取步骤失败已在 workflow 里重试三次后消化，不再阻断本条推送。
     # 如实标注异常步骤，避免用户把滞后净值误当成当日完整数据。
     alerts = []

@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-18a115",
+  "version": "2026-12-18a116",
   "protected": {
     "index.html": [
       "E356",
@@ -1406,7 +1406,9 @@
       "github.event_name == 'schedule'",
       "E327",
       "E330",
-      "SHOT_FAILED=1"
+      "SHOT_FAILED=1",
+      "E362",
+      "python daily/xhs_3m_rank.py"
     ],
     "tools/sync_pages.py": [
       "def guard_marks"
@@ -1587,7 +1589,8 @@
       "E349",
       "E350",
       "E360",
-      "E361"
+      "E361",
+      "E362"
     ],
     "daily/fetch_newproducts.py": [
       "pymupdf",
@@ -2007,7 +2010,11 @@
       "def _window_new_products",
       "def _mark_sentinel_seen",
       "compose_sentinel_format(window_items",
-      "无当日新品，按哨兵格式推送窗口内全部 %d 只新品"
+      "无当日新品，按哨兵格式推送窗口内全部 %d 只新品",
+      "E362",
+      "def rank_3m_today",
+      "def append_3m_rank",
+      "r3 = rank_3m_today()"
     ],
     "daily/notify_report.py": [
       "from mailer import send",
@@ -2292,7 +2299,8 @@
       "## E349",
       "## E350",
       "## E360",
-      "## E361"
+      "## E361",
+      "## E362"
     ],
     "daily/heal_data.py": [
       "CI 数据自愈：清除数据文件中的 git 冲突标记",
@@ -2830,7 +2838,8 @@
       "E358Tests",
       "E359Tests",
       "E360Tests",
-      "E361Tests"
+      "E361Tests",
+      "E362Tests"
     ],
     "daily/manual_nav_overrides.json": [
       "E210 官方截图人工核实净值覆盖表",
@@ -3104,13 +3113,24 @@
       "v2026-12-24.5",
       "v2026-12-25.3",
       "E360",
-      "v2026-12-25.4"
+      "v2026-12-25.4",
+      "v2026-12-25.5",
+      "E362"
     ],
     "历史Bug汇总与分析.md": [
       "**E349**",
       "**E350**",
       "**E360**",
-      "**E361**"
+      "**E361**",
+      "**E362**"
+    ],
+    "daily/xhs_3m_rank.py": [
+      "E362",
+      "def rank_note",
+      "def rank_today",
+      "def generate",
+      "XH.is_cash",
+      "XN.prod_name"
     ]
   },
   "min_counts": {

@@ -1035,3 +1035,10 @@ ecd_registry.json 唯一源注册表  >  reg_alias.json 别名  >  ccb_map.json 
 - **唯一源同步**：`assets/dashboard.js:prodDispName()` 与 `daily/xhs_note.py:prod_name()` 逐字一致，括号清洗与持有期回填完成后、追回 `exclusiveTag` 专享后缀之前执行 `replace(/人民币/g, '')` / `s.replace("人民币", "")`。
 - **保护专享标签**：`npShortName()` / `short_label()` 兜底用 `(?<!数字)人民币` 负向后顾，避免「数字人民币专享」被误伤成「数字专享」。
 - **勿回退**：不改 `daily/library.json` 的 `name`/`short` 原始字段（ECD 身份核、名称归一、来源映射均依赖源端全称）；仅展示层统一去币种。
+
+## 110. E362 建行近3个月新品万收全榜与早间推送（2026-12-25）
+
+- **唯一源**：`daily/xhs_3m_rank.py` 复用 `xhs_heatmap.is_cash()`（现金管理类剔除）、`xhs_note.prod_name()`（展示名，E361 去「人民币」+E347 专享后缀）、`xhs_note.hold_period_days()/issue_number()`（多级排序）。
+- **基准日**：北京时间当天，不用 `library.json:asOf`（个别占位产品会把 asOf 顶到未来日，导致标题/成立天数/窗口偏移且 `rank_today()` 当天校验落空）。
+- **版式护栏**：`.hbarwrap{min-height:0}` 保四柱同基线；`td.nm{align-items:center}` 保名称与序号垂直居中；TOP3 成立天数在顶栏、近14日走势并入底栏第 4 格；评分规则写明权重含义、设计原因与免责；2x 原生输出 2160px 宽。
+- **推送**：`daily/notify.py:append_3m_rank()` 附在早间「收益看板」同一条推送（不新增条数）；`daily/xhs_3m_rank_note.md` 为可复制发布的小红书标题＋文案；workflow 步骤位于 `xhs_note.py` 之后、`notify.py` 之前。

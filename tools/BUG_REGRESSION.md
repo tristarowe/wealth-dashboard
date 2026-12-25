@@ -2254,3 +2254,18 @@
   3. 前后端展示名逐字一致：中邮16号 → `中邮鸿运14天16号`；嘉鑫数字人民币专享 → `建信嘉鑫30天（数字人民币专享）` 标签完整保留。
 - **验证**：`node _prod_disp_name.js` 实算全库 116 只展示名，中邮16号不再含「人民币」；Python `prod_name()`/`short_label()` 双测专享后缀不被误伤；新增 E361Tests 3 条；守卫 a114→a115；回归 540→543；两站发布核验。
 - **勿回退**：去币种必须在追回专享后缀之前，兜底正则必须带 `(?<!数字)` 负向后顾；不得修改 `daily/library.json` 原始 `name`/`short` 字段（身份核与来源映射仍依赖源端全称）。
+
+## E362 建行近3个月新品万收全榜随早间收益看板推送 + 小红书标题文案（2026-12-25，用户反馈「加上建行2个字…随早上的收益看板一起推送，需附上小红书标题和文案」，并指出直方图未水平对齐、评分规则需讲清看重什么/为什么/免责、产品名称未与序号上下居中、样本需剔除现金管理类、TOP3 零散留白过多）
+
+- **现象**：成立3个月内新品万收全榜为手工图稿，尚未接入每日推送；且存在 6 处版式/口径问题：标题缺「建行」、直方图四柱基线与标签不齐、评分规则只列权重未讲原因与免责、表格产品名称底部对齐与序号错位、样本混入 5 只中银乐享天天现金管理类（净值恒1.0、万收全 0.00）、TOP3 领奖台「成立天数」单独一行且「近14日走势」单独一行导致零散留白。
+- **根因**：
+  1. 直方图 `.hbarwrap{flex:1}` 未设 `min-height:0`，flex 子项默认 `min-height:auto` 会被最高柱（56px）撑开，导致第一列 `.hbarwrap` 高 56px、其余 41px，四根柱子和底部分类标签整体错位 15px（实盘测量 bar bottom = 431/416/416/416，hlab top = 437/422/422/422）；
+  2. `td.nm` 用 `display:flex;align-items:flex-end`，名称贴底而序号单元格默认 `vertical-align:middle`，中心差 16px；
+  3. 样本只按成立日窗口筛，未复用项目现金管理类唯一源 `xhs_heatmap.is_cash()`（E332），把 5 只中银「乐享天天50~54号」算进排名；
+  4. 图稿为一次性静态脚本，未落地项目代码，早间 `notify.py` 只推收益看板 + 新品图文两条，没有万收全榜的位置与文案。
+- **实现**：
+  1. 新增 `daily/xhs_3m_rank.py`（唯一源）：`collect()` 按北京时间当天往前 3 个月筛 `daily/library.json`，复用 `xhs_heatmap.is_cash()` 剔现金类、`xhs_note.prod_name()` 取展示名（E361 去「人民币」/E347 专享后缀）、`xhs_note.hold_period_days()/issue_number()` 多级排序；`render_html()` 输出 1080px 宽定稿版式（`.hbarwrap{min-height:0}` 四柱同基线、`td.nm{align-items:center}`、TOP3 成立天数进顶栏＋近14日走势并入底栏第4格、评分规则写明看重什么/为什么/免责、标题含「建行」）；`shoot()` 2x 原生输出 2160px 宽；`rank_note()` 自动生成小红书标题+文案；落盘 `snapshots/xhs/xhs-3m-rank-YYYYMMDD.png`、`daily/xhs_3m_rank_note.md`、`daily/xhs_3m_rank_meta.json`。
+  2. `daily/notify.py` 新增 `rank_3m_today()` / `rank_3m_caption()` / `append_3m_rank()`，把当日万收全榜长图＋小红书标题文案附在早间「收益看板」**同一条推送**末尾（不新增推送条数、不额外花 Server酱额度）；`.github/workflows/daily-fetch.yml` 在 `xhs_note.py` 后、`notify.py` 前新增 `生成建行近3个月新品万收全榜（E362）` 步骤，失败写 warning 不阻断。
+  3. 基准日取北京时间当天而非 `library.json:asOf`：库内个别占位产品会把 asOf 顶到未来日（如 12-28），导致标题日期/成立天数/窗口起点偏移，也会让 `rank_today()` 的当天校验落空。
+- **验证**：`python daily/xhs_3m_rank.py --no-upload` 实测样本 116→剔 5 只现金类→111 只、已披露 102 只、待披露 9 只，PNG 2160×11786；Playwright 断言四柱 bottom 全为 407、分类标签 top 全为 414、序号中心与名称中心同为 867、现金类 0 行、名称 0 裁切、每列小数点 x 唯一、评分块含免责；E362Tests 4 条；守卫 a115→a116；回归 543→547；两站发布核验。
+- **勿回退**：现金管理类剔除必须走 `xhs_heatmap.is_cash()` 唯一源；展示名必须走 `xhs_note.prod_name()`，不得用 `short` 原字段；`.hbarwrap` 必须保留 `min-height:0`；`td.nm` 必须 `align-items:center`；基准日必须北京时间当天而非 `library.json:asOf`；全榜只附在收益看板同一条，不新增推送条数。
