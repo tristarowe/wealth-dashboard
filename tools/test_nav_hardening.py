@@ -8207,11 +8207,14 @@ class E363Tests(unittest.TestCase):
         m = R3.collect(date(2026, 12, 25))
         doc = R3.render_html(m)
         self.assertIn("12.25【今日万收】建行近3个月新品排行榜", doc)
-        self.assertIn('class="main"', doc)
-        self.assertIn('class="left"', doc)
-        self.assertIn('class="right"', doc)
-        self.assertLess(doc.index('class="nm"'), doc.index('class="age"'))  # 成立天数在名称下方
-        self.assertLess(doc.index('class="age"'), doc.index('class="right"'))  # 万收在名称右侧
+        # E365 改为三行领奖台：主行（名次+名称+万收）与副行（评分/成立/窗口/走势）
+        self.assertIn('class="t3main"', doc)
+        self.assertIn('class="t3meta"', doc)
+        self.assertEqual(doc.count('class="t3main"'), 3)
+        self.assertLess(doc.index('class="t3main"'), doc.index('class="nm"'))
+        self.assertLess(doc.index('class="nm"'), doc.index('class="big'))
+        self.assertLess(doc.index('class="big'), doc.index('class="t3meta"'))
+        self.assertLess(doc.index('class="t3meta"'), doc.index('class="age"'))
         note = R3.rank_note(m)
         self.assertEqual(note["title"], "12.25【今日万收】建行近3个月新品排行榜")
 
@@ -8232,16 +8235,16 @@ class E363Tests(unittest.TestCase):
     def test_score_formula_and_disclaimer(self):
         import xhs_3m_rank as R3
         doc = R3.render_html(R3.collect(date(2026, 12, 25)))
-        for token in ("评分怎么看（文字版）", "赚钱能力（50%）", "同类比较（20%）",
-                      "波动稳健（20%）", "万收趋势（10%）",
-                      "仅供参考，不构成投资建议"):
+        for token in ("评分规则：", "赚钱能力占 50%", "同类比较 20%", "波动稳健 20%",
+                      "万收趋势 10%", "仅供参考，不构成投资建议"):
             self.assertIn(token, doc)
+        self.assertNotIn("评分怎么看（文字版）", doc)
         self.assertNotIn("clamp", doc)
         self.assertNotIn("A=0.4×", doc)
 
     def test_guard_and_docs_synced_e363(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a118")
+        self.assertEqual(g["version"], "2026-12-18a119")
         self.assertIn("E363", g["protected"]["daily/xhs_3m_rank.py"])
         self.assertIn("E363Tests", g["protected"]["tools/test_nav_hardening.py"])
         self.assertIn("## E363", self._read("tools/BUG_REGRESSION.md"))
@@ -8275,15 +8278,14 @@ class E364Tests(unittest.TestCase):
         self.assertEqual(R3.short_name("某产品（三年封闭）"), "某产品（三年封闭）")
         self.assertEqual(R3.base_name("某产品（代工优享）"), "某产品")
 
-    def test_top3_name_nowrap_and_today_moved_down(self):
+    def test_top3_name_nowrap_and_today_same_row(self):
         import xhs_3m_rank as R3
         doc = R3.render_html(R3.collect(date(2026, 12, 25)))
-        self.assertIn('class="row2"', doc)
-        self.assertIn("white-space:nowrap;text-overflow:ellipsis", doc)
+        self.assertIn('class="t3main"', doc)
+        self.assertIn("white-space:nowrap;overflow:hidden;text-overflow:ellipsis", doc)
         self.assertNotIn("word-break:break-all", doc)
-        self.assertIn("align-items:flex-end", doc)
-        self.assertLess(doc.index('class="nm"'), doc.index('class="row2"'))
-        self.assertLess(doc.index('class="age"'), doc.index('class="right"'))
+        self.assertIn(".podium .t3main{display:flex;align-items:center;gap:14px;min-width:0}", doc)
+        self.assertLess(doc.index('class="nm"'), doc.index('class="big'))
 
     def test_big_centered_faint_watermark(self):
         import xhs_3m_rank as R3
@@ -8291,13 +8293,16 @@ class E364Tests(unittest.TestCase):
         self.assertIn('<div class="wm-big" aria-hidden="true">美美FIRE了</div>', doc)
         self.assertIn("left:50%;top:50%", doc)
         self.assertIn("font-size:200px", doc)
-        self.assertIn("rgba(14,74,114,.045)", doc)
+        self.assertIn("-webkit-text-stroke:2.5px rgba(14,74,114,.075)", doc)
+        self.assertIn("rgba(14,74,114,.065)", doc)
 
     def test_score_guide_and_dash_explained(self):
         import xhs_3m_rank as R3
         m = R3.collect(date(2026, 12, 25))
         doc = R3.render_html(m)
-        self.assertIn("评分怎么看（文字版）", doc)
+        self.assertIn("评分规则：", doc)
+        self.assertNotIn("评分怎么看（文字版）", doc)
+        self.assertNotIn('class="guide"', doc)
         self.assertNotIn("clamp", doc)
         self.assertNotIn("公式", doc)
         self.assertIn("“—”表示成立或净值记录不足该窗口", doc)
@@ -8316,13 +8321,87 @@ class E364Tests(unittest.TestCase):
 
     def test_guard_and_docs_synced_e364(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a118")
+        self.assertEqual(g["version"], "2026-12-18a119")
         self.assertIn("E364", g["protected"]["daily/xhs_3m_rank.py"])
         self.assertIn("E364Tests", g["protected"]["tools/test_nav_hardening.py"])
         self.assertIn("## E364", self._read("tools/BUG_REGRESSION.md"))
         self.assertIn("v2026-12-25.7", self._read("抓取规则.md"))
         self.assertIn("**E364**", self._read("历史Bug汇总与分析.md"))
         self.assertIn("## 112. E364", self._read("daily/NAV_RULES.md"))
+
+
+class E365Tests(unittest.TestCase):
+    """E365：TOP3 改三行领奖台（名称与万收同行对齐）、水印加深描边、评分压成一段、副标题去专享字样。"""
+
+    def _read(self, rel):
+        return (ROOT / rel).read_text(encoding="utf-8")
+
+    def test_top3_leaderboard_rows_name_and_today_aligned(self):
+        import xhs_3m_rank as R3
+        doc = R3.render_html(R3.collect(date(2026, 12, 25)))
+        # 旧三列卡片已改为纵向三行，名称与今日万收在同一个 .t3main 行内垂直居中
+        self.assertIn(".podium{display:flex;flex-direction:column", doc)
+        self.assertNotIn('class="col top1"', doc)
+        self.assertNotIn('class="row2"', doc)
+        self.assertEqual(doc.count('class="t3main"'), 3)
+        self.assertEqual(doc.count('class="t3meta"'), 3)
+        self.assertIn(".podium .t3main{display:flex;align-items:center;gap:14px;min-width:0}", doc)
+        self.assertIn(".podium .t3meta{display:flex;align-items:center", doc)
+        seg = doc[doc.index('class="t3main"'):doc.index('class="t3meta"')]
+        self.assertIn('class="rank"', seg)
+        self.assertIn('class="nm"', seg)
+        self.assertIn('class="big', seg)
+        self.assertLess(seg.index('class="nm"'), seg.index('class="big'))
+        self.assertIn("white-space:nowrap", doc)
+        self.assertNotIn("word-break:break-all", doc)
+
+    def test_watermark_stroke_deepened_but_light(self):
+        import xhs_3m_rank as R3
+        doc = R3.render_html(R3.collect(date(2026, 12, 25)))
+        self.assertIn('<div class="wm-big" aria-hidden="true">美美FIRE了</div>', doc)
+        self.assertIn("left:50%;top:50%", doc)
+        self.assertIn("transform:translate(-50%,-50%) rotate(-18deg)", doc)
+        self.assertIn("font-size:200px", doc)
+        self.assertIn("color:rgba(14,74,114,.065)", doc)
+        self.assertIn("-webkit-text-stroke:2.5px rgba(14,74,114,.075)", doc)
+        self.assertIn("paint-order:stroke fill", doc)
+        self.assertIn("pointer-events:none", doc)
+        self.assertNotIn("rgba(14,74,114,.3)", doc)
+
+    def test_score_rules_merged_into_one_paragraph(self):
+        import xhs_3m_rank as R3
+        doc = R3.render_html(R3.collect(date(2026, 12, 25)))
+        self.assertNotIn("评分怎么看（文字版）", doc)
+        self.assertNotIn('class="guide"', doc)
+        # 四项权重压进同一段「评分规则」
+        seg = doc[doc.index("<b>评分规则：</b>"):]
+        seg = seg[:seg.index("</div>")]
+        for token in ("满分 10 分", "赚钱能力占 50%", "同类比较 20%", "波动稳健 20%",
+                      "万收趋势 10%", "1～10 分", "仅供参考，不构成投资建议"):
+            self.assertIn(token, seg)
+        self.assertNotIn("<br>", seg)
+        self.assertNotIn("①", seg)
+        self.assertNotIn("clamp", doc)
+
+    def test_subtitle_drops_exclusive_note(self):
+        import xhs_3m_rank as R3
+        doc = R3.render_html(R3.collect(date(2026, 12, 25)))
+        self.assertIn('<div class="sub">按今日万收降序 ｜ 已披露 102 只</div>', doc)
+        self.assertNotIn("含专享/代工份额（后缀简写）", doc)
+        # 底部口径仍保留样本来源说明，不丢事实
+        self.assertIn("含 12 只无普通份额替换的专享/代工样本", doc)
+
+    def test_guard_and_docs_synced_e365(self):
+        g = json.loads(self._read("tools/code_guard_marks.json"))
+        self.assertEqual(g["version"], "2026-12-18a119")
+        self.assertIn("E365", g["protected"]["daily/xhs_3m_rank.py"])
+        self.assertNotIn('class="row2"', g["protected"]["daily/xhs_3m_rank.py"])
+        self.assertIn("E365Tests", g["protected"]["tools/test_nav_hardening.py"])
+        self.assertIn("## E365", self._read("tools/BUG_REGRESSION.md"))
+        self.assertIn("v2026-12-25.8", self._read("抓取规则.md"))
+        self.assertIn("**E365**", self._read("历史Bug汇总与分析.md"))
+        self.assertIn("E365", self._read("README.md"))
+        self.assertIn("## 113. E365", self._read("daily/NAV_RULES.md"))
 
 
 if __name__ == "__main__":

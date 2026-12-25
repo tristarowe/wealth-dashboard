@@ -327,7 +327,7 @@ CSS = """
 *{box-sizing:border-box}
 body{margin:0;background:#e9eff3;color:var(--ink);font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
 .sheet{width:1080px;margin:0 auto 28px;background:var(--bg);position:relative;overflow:hidden}
-.wm-big{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) rotate(-20deg);font-size:200px;font-weight:900;letter-spacing:2px;line-height:1;color:rgba(14,74,114,.045);white-space:nowrap;pointer-events:none;user-select:none;z-index:50}
+.wm-big{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) rotate(-18deg);font-size:200px;font-weight:900;letter-spacing:4px;line-height:1;color:rgba(14,74,114,.065);-webkit-text-stroke:2.5px rgba(14,74,114,.075);paint-order:stroke fill;white-space:nowrap;pointer-events:none;user-select:none;z-index:50}
 .hd{padding:34px 36px 20px;background:linear-gradient(180deg,#eef6fb 0%,#f6f9fb 100%)}
 .from{position:absolute;right:36px;top:32px;font-size:17px;color:#9aa9b4;letter-spacing:.4px}
 h1{margin:0;font-size:44px;line-height:1.22;color:var(--deep);letter-spacing:-.5px}
@@ -357,28 +357,26 @@ h1 em{font-style:normal;color:var(--blue)}
 .a-legend .sw{width:22px;height:13px}
 .sw{display:inline-block;width:26px;height:14px;border-radius:4px;vertical-align:middle;margin-right:4px}
 .negsw{background:#ffe6e3;border:1px solid #f3b7b1}
-.podium{display:grid;grid-template-columns:repeat(3,1fr);margin:0 36px 14px;background:#fff;border:1px solid var(--line);border-radius:16px;overflow:hidden}
-.podium .col{padding:12px 16px 12px;border-right:1px solid #e5eef3;display:flex;flex-direction:column;min-width:0}
-.podium .col:last-child{border-right:none}
-.podium .col.top1{background:linear-gradient(180deg,#edf7fd,#fff 46%)}
-.podium .r1{display:flex;align-items:center;justify-content:space-between;height:26px}
-.podium .rank{font-size:15px;font-weight:900;color:#fff;background:#2878af;padding:3px 11px;border-radius:8px;letter-spacing:.6px}
-.podium .col.top1 .rank{background:#0e5a8a}
-.podium .main{display:block;min-height:0}
-.podium .nm{font-size:20px;font-weight:800;line-height:1.3;height:27px;overflow:hidden;color:var(--deep);white-space:nowrap;text-overflow:ellipsis}
-.podium .row2{display:flex;align-items:flex-end;justify-content:space-between;gap:8px;margin-top:4px;min-height:44px}
-.podium .left{flex:1;min-width:0;padding-bottom:5px}
-.podium .age{font-size:13px;color:var(--sub);white-space:nowrap}
-.podium .right{flex:none;text-align:right;min-width:124px}
-.podium .big{font-size:34px;font-weight:900;line-height:1.06;font-variant-numeric:tabular-nums;white-space:nowrap}
+.podium{display:flex;flex-direction:column;margin:0 36px 14px;background:#fff;border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.podium .t3{padding:13px 20px 12px;border-top:1px solid #e9f0f4;display:flex;flex-direction:column;gap:9px;min-width:0}
+.podium .t3:first-child{border-top:none}
+.podium .t3.top1{background:linear-gradient(90deg,#eaf5fc,#fff 58%)}
+.podium .t3main{display:flex;align-items:center;gap:14px;min-width:0}
+.podium .rank{flex:none;font-size:15px;font-weight:900;color:#fff;background:#2878af;padding:4px 12px;border-radius:8px;letter-spacing:.6px}
+.podium .t3.top1 .rank{background:#0e5a8a}
+.podium .nm{flex:1;min-width:0;font-size:23px;font-weight:800;line-height:1.28;color:var(--deep);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.podium .big{flex:none;font-size:34px;font-weight:900;line-height:1;font-variant-numeric:tabular-nums;white-space:nowrap;display:flex;align-items:baseline;gap:4px}
 .podium .big .ni{width:2.1em}.podium .big .nd{width:1.35em}
-.podium .big small{display:block;font-size:13px;font-weight:500;color:var(--sub);margin-top:3px}
-.podium .mini{display:grid;grid-template-columns:repeat(3,1fr) 1.15fr;gap:4px;margin-top:8px;padding-top:8px;border-top:1px solid #e8eff3}
-.podium .mini div{text-align:center;font-size:13px;color:var(--sub);white-space:nowrap}
-.podium .mini div b{display:block;font-size:16px;color:#25475c;font-weight:600;margin-top:2px;font-variant-numeric:tabular-nums}
-.podium .mini div b.neg{color:#d9221a;font-weight:400}
-.podium .mini .num .ni{width:1.5em}.podium .mini .num .nd{width:1.25em}
-.podium .mini .sp{display:block;line-height:0;margin-top:4px}
+.podium .big small{font-size:14px;font-weight:500;color:var(--sub)}
+.podium .t3meta{display:flex;align-items:center;gap:15px;font-size:14px;color:var(--sub);white-space:nowrap;min-width:0}
+.podium .t3meta .sc{flex:none}
+.podium .t3meta .age{flex:none;font-size:13px;color:var(--sub)}
+.podium .t3meta .m{display:inline-flex;align-items:baseline;gap:5px;flex:none}
+.podium .t3meta .m b{font-size:16px;font-weight:700;color:#25475c;font-variant-numeric:tabular-nums}
+.podium .t3meta .m b.neg{color:#d9221a;font-weight:400}
+.podium .t3meta .m .num .ni{width:1.5em}.podium .t3meta .m .num .nd{width:1.25em}
+.podium .t3meta .tsp{display:inline-flex;align-items:center;gap:6px;margin-left:auto;line-height:0}
+.podium .t3meta .sp{display:inline-flex;line-height:0}
 .hist{display:flex;align-items:stretch;gap:18px;height:118px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px 22px;margin:0 36px 14px}
 .hcol{flex:1;display:flex;flex-direction:column;align-items:center;height:100%}
 .hbarwrap{flex:1;min-height:0;width:100%;display:flex;align-items:flex-end;justify-content:center;border-bottom:1px solid #dfe8ee}
@@ -396,7 +394,7 @@ td.nm .pn{flex:1;min-width:0;line-height:1.26}
 td.nm .nmeta{flex:none;white-space:nowrap;text-align:right;align-self:center}
 td.nm .age{font-size:13px;font-weight:500;color:#93a3ae}
 td.nm i.new{position:absolute;top:1px;right:2px;font-style:normal;font-size:11px;font-weight:800;line-height:1.1;color:#fff;background:#d9221a;border-radius:3px;padding:1px 4px;white-space:nowrap}
-.podium .meta i.new{font-style:normal;font-size:11px;font-weight:800;color:#fff;background:#d9221a;border-radius:3px;padding:1px 4px;margin-left:5px;white-space:nowrap}
+.podium .t3meta i.new{font-style:normal;font-size:11px;font-weight:800;color:#fff;background:#d9221a;border-radius:3px;padding:1px 4px;margin-left:5px;white-space:nowrap}
 td.tp{font-weight:800;font-size:19px;border-radius:6px}
 td.tp .num .ni{width:1.45em}td.tp .num .nd{width:1.15em}
 td.dim{color:#9fb0bc}
@@ -404,10 +402,9 @@ td.sp{line-height:0}
 td.tp.neg{background:#ffe6e3 !important;color:#d9221a !important;font-weight:800}
 td.neg{color:#d9221a !important;font-weight:400;background:transparent}
 .pend{margin:12px 36px 12px;padding:9px 16px;background:#fff;border:1px dashed #c8d7e1;border-radius:12px;font-size:15px;color:var(--sub)}
-.rule2{display:grid;grid-template-columns:1fr 1.6fr;gap:10px 18px;margin:0 36px 14px;background:#e9f4fb;border:1px solid #cbe3f1;border-radius:14px;padding:13px 18px;font-size:14px;line-height:1.62;color:#3f5868}
+.rule2{margin:0 36px 14px;background:#e9f4fb;border:1px solid #cbe3f1;border-radius:14px;padding:13px 18px;font-size:14px;line-height:1.62;color:#3f5868}
 .rule2 b{color:var(--deep)}
-.rule2 .full{grid-column:1/-1}
-.rule2 .guide{font-size:13px;line-height:1.7;background:#fff;border:1px solid #d7e8f2;border-radius:8px;padding:8px 11px}
+.rule2 div+div{margin-top:7px}
 """
 
 
@@ -425,7 +422,7 @@ def render_html(model):
          '<title>建行近3个月新品排行榜</title><style>', CSS, '</style></head><body><div class="sheet">',
          '<div class="wm-big" aria-hidden="true">美美FIRE了</div>']
     p.append(f"<div class='hd a-hd'><div><h1>{mmdd}【今日万收】建行近3个月新品排行榜</h1>"
-             f'<div class="sub">按今日万收降序 ｜ 含专享/代工份额（后缀简写） ｜ 已披露 {n_rank} 只</div></div>'
+             f'<div class="sub">按今日万收降序 ｜ 已披露 {n_rank} 只</div></div>'
              '<div class="from">From 美美FIRE了</div></div>')
     p.append('<div class="kpis">'
              f'<div class="kpi"><div class="k">有效样本</div><div class="v">{n_sample}<small>只</small></div></div>'
@@ -448,25 +445,25 @@ def render_html(model):
         f'<div class="hbar {c}" style="height:{max(6, int(n / mx * 40))}px"></div></div>'
         f'<div class="hlab">{lab}</div></div>'
         for lab, n, c in bins) + '</div>')
+    # E365：TOP3 改三行领奖台——主行（名次+名称+今日万收同行水平对齐）+ 副行（评分/成立天数/窗口/走势）。
     p.append('<div class="sec">今日万收 TOP 3</div><div class="podium">')
     for i, r in enumerate(rows[:3], 1):
         sbg, sfg = score_style(r["score"])
-        col = "col top1" if i == 1 else "col"
+        col = "t3 top1" if i == 1 else "t3"
         neg = " neg" if r["todayPer"] < 0 else ""
         big_style = "" if r["todayPer"] < 0 else ' style="color:%s"' % heat_text(r["todayPer"])
         badge = '<i class="new">新</i>' if r["days"] <= 7 else ""
-        mini = ''.join(
-            f'<div>{lab}<b class="{"neg" if v is not None and v < 0 else ""}">{num_html(v)}</b></div>'
+        nm_fs = 23 if len(r["name"]) <= 12 else (21 if len(r["name"]) <= 15 else 19)
+        metas = ''.join(
+            f'<span class="m">{lab}<b class="{"neg" if v is not None and v < 0 else ""}">{num_html(v)}</b></span>'
             for lab, v in [("7日", r["w"][0]), ("30日", r["w"][2]), ("成立至今", r["sincePer"])])
-        mini += '<div>近14日<span class="sp">%s</span></div>' % spark(
-            r["spark"], 66, 20, "#d9221a" if r["todayPer"] < 0 else None)
-        nm_fs = 21 if len(r["name"]) <= 10 else (19 if len(r["name"]) <= 13 else 17)
-        p.append(f'<div class="{col}"><div class="r1"><span class="rank">TOP {i}</span>'
-                 f'<span class="sc" style="background:{sbg};color:{sfg}">评分 {num_html(r["score"], 1, False)}</span></div>'
-                 f'<div class="main"><div class="nm" style="font-size:{nm_fs}px">{esc(r["name"])}</div>'
-                 f'<div class="row2"><div class="left"><div class="age">成立 {r["days"]} 天{badge}</div></div>'
-                 f'<div class="right"><div class="big{neg}"{big_style}>{num_html(r["todayPer"])}<small>元/万</small></div></div></div></div>'
-                 f'<div class="mini">{mini}</div></div>')
+        sp_html = spark(r["spark"], 66, 20, "#d9221a" if r["todayPer"] < 0 else None)
+        p.append(f'<div class="{col}"><div class="t3main"><span class="rank">TOP {i}</span>'
+                 f'<div class="nm" style="font-size:{nm_fs}px">{esc(r["name"])}</div>'
+                 f'<div class="big{neg}"{big_style}>{num_html(r["todayPer"])}<small>元/万</small></div></div>'
+                 f'<div class="t3meta"><span class="sc" style="background:{sbg};color:{sfg}">评分 {num_html(r["score"], 1, False)}</span>'
+                 f'<span class="age">成立 {r["days"]} 天{badge}</span>{metas}'
+                 f'<span class="tsp">近14日<span class="sp">{sp_html}</span></span></div></div>')
     p.append('</div>')
     p.append(f'<div class="sec">全量明细 4–{n_rank} 名</div>')
     p.append('<table><colgroup>'
@@ -497,18 +494,14 @@ def render_html(model):
     p.append(f'<div class="pend">另 {n_pending} 只刚成立，仅有成立日 1.0 打底点或已披露数据不足，无当日万收与评分，不参与排名。</div>')
     excl_txt = (f'剔除 {n_excl} 只已有普通份额替换的专享份额；' if n_excl else '')
     p.append('<div class="rule2">'
-             f'<div class="full"><b>口径：</b>成立 {start}～{asof.strftime("%m-%d")} 共 {n_all} 只，剔除 {n_cash} 只现金管理类后 '
+             f'<div><b>口径：</b>成立 {start}～{asof.strftime("%m-%d")} 共 {n_all} 只，剔除 {n_cash} 只现金管理类后 '
              f'{n_sample} 只（含 {n_incl} 只无普通份额替换的专享/代工样本，名称后缀已简写）；{excl_txt}'
              f'{n_rank} 只已披露参与排名，{n_pending} 只待披露；7/14/30/60/90日与成立至今均为日均万收（元/万元/日）。'
              '“—”表示成立或净值记录不足该窗口：新品成立或净值记录不足 7 天时五列窗口均为“—”，但成立至今仍按成立以来净值计算。</div>'
-             '<div><b>评分规则：</b>满分 10 分，赚钱能力占 50%，再结合同类比较、波动稳健与万收趋势，'
-             '抑制单日冲高。<b>仅供参考，不构成投资建议。</b></div>'
-             '<div class="guide"><b>评分怎么看（文字版）：</b><br>'
-             '① 赚钱能力（50%）：近 7 / 14 / 30 日年化收益近端优先加权，越会赚分越高；<br>'
-             '② 同类比较（20%）：比全部样本平均收益高得越多，分越高；<br>'
-             '③ 波动稳健（20%）：近 30 天净值起伏越小，分越高（数据不足按中等分）；<br>'
-             '④ 万收趋势（10%）：近 30 天万收后半段比前半段越高，分越高。<br>'
-             '四项加权后限定在 1～10 分，单日冲高很难把总分拉高。</div></div>')
+             '<div><b>评分规则：</b>满分 10 分——赚钱能力占 50%（近 7/14/30 日年化收益近端优先加权），'
+             '再叠加同类比较 20%（对比全部样本平均收益）、波动稳健 20%（近 30 天净值起伏越小分越高，数据不足按中等分）'
+             '与万收趋势 10%（近 30 天万收后半段比前半段），四项加权后限定 1～10 分，单日冲高难把总分拉高。'
+             '<b>仅供参考，不构成投资建议。</b></div></div>')
     p.append('<div class="wm">' + book_icon(24) + ' meimeifire</div>'
              '<div class="foot">理财非存款 · 投资须谨慎 · 以产品说明书为准</div>'
              '</div></body></html>')
