@@ -85,7 +85,8 @@ def main():
             from push_once import mark_sent
             for it in items:
                 kind = it.get("kind", "")
-                part = {"收益长图": "income", "新品预告": "newprod", "排查报告": "bugcheck"}.get(kind)
+                part = {"万收全榜": "rank3m", "收益长图": "income",
+                        "新品预告": "newprod", "排查报告": "bugcheck"}.get(kind)
                 if part:
                     mark_sent(part, "补推成功（排查报告走邮件）" if part == "bugcheck" else "额度恢复后补推成功")
             print("补推全部成功，队列已清除")

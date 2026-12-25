@@ -626,6 +626,24 @@ jobs:
             echo "changed=true" >> "$GITHUB_OUTPUT"
           fi
 
+      # E370（2026-12-25，用户定案）：万收全榜最先出图并最先单独推送微信（长图+3:4分页+封面），
+      # 不混在收益看板里；放在数据提交之后、看板长图/小红书图文之前，早上尽快送达。
+      - name: 生成建行近3个月新品万收全榜（E362/E369）
+        if: steps.commit.outputs.changed == 'true' && inputs.skip_push != 'true'
+        env:
+          PYTHONIOENCODING: utf-8
+          PW_CHANNEL: ""
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python daily/xhs_3m_rank.py || echo "::warning::E362 万收全榜生成失败，收益推送仍照常进行"
+
+      - name: 微信推送-万收全榜（E370 早间最先单独推送）
+        if: steps.commit.outputs.changed == 'true' && inputs.skip_push != 'true'
+        env:
+          PYTHONIOENCODING: utf-8
+          SERVERCHAN_SENDKEY: ${{ secrets.SERVERCHAN_SENDKEY }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python daily/notify.py --rank3m || echo "::warning::E370 万收全榜独立推送失败，后续收益/新品推送不受影响"
+
       - name: 生成看板长图
         # 只有本轮真的抓到并提交了新数据才生成长图/推送，避免源端未披露时空推打扰
         # skip_push=true 的手动补跑连长图一起跳过（纯静默补数据）
@@ -654,16 +672,6 @@ jobs:
           PW_CHANNEL: ""
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python daily/xhs_note.py || true
-
-      # E362：生成「建行近3个月新品万收全榜」2x 长图 + 小红书标题/文案，由 notify.py
-      # 附在早间「收益看板」同一条推送末尾；失败不阻断主流程，异常写入 Actions 日志。
-      - name: 生成建行近3个月新品万收全榜（E362）
-        if: steps.commit.outputs.changed == 'true' && inputs.skip_push != 'true'
-        env:
-          PYTHONIOENCODING: utf-8
-          PW_CHANNEL: ""
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: python daily/xhs_3m_rank.py || echo "::warning::E362 万收全榜生成失败，收益推送仍照常进行"
 
       - name: 微信推送
         # 2026-11-26：推送唯一触发条件 = 全部抓取步骤跑完 + 确有新数据提交（不再按钟点无条件发）

@@ -1091,3 +1091,10 @@ ecd_registry.json 唯一源注册表  >  reg_alias.json 别名  >  ccb_map.json 
 - **规则**：`daily/xhs_3m_rank.py` 新增 `LONG_SCALE=2` / `HD_SCALE=3` / `PAGE_H=1440` / `PAGE_BUDGET=1210`；`shoot()` 支持 `scale/clip`；3:4 封面改 3x 原生 clip 渲染（3240×4320，`make_cover` 保留回退）；`render_pages()` 把 102 行明细拆成 5 张 3:4 分页（3x 3240×4320，页头/表头/口径免责页脚重复、跨页机构带「（续）」），输出 `xhs-3m-rank-YYYYMMDD-p1..pN.png` 并写 meta `pages`。
 - **发布**：首图 3:4 封面 + 5 张分页共 6 张；长图仅存档。
 - **验证**：分页 23/22/21/21/15=102 行不重不漏；封面/分页均 3240×4320；长图 2160×12334 不变；E369Tests 3 条；守卫 a123；回归 575。
+
+## 118. E370 万收全榜独立首推微信（长图+分页+封面，不混收益看板）（2026-12-25）
+
+- **推送拆分**：`daily/notify.py --rank3m` 独立推送万收全榜（`compose_3m_rank()`：长图 → 3:4 高清分页 → 顶部封面 → 小红书文案）；`notify.py` 主流程删除 `r3 = rank_3m_today()` 的 `append_3m_rank()` 拼接，收益看板不再混入万收全榜。
+- **最早送达**：`.github/workflows/daily-fetch.yml` 在数据提交后立刻执行 `xhs_3m_rank.py` 与 `notify.py --rank3m`，再执行 `shot.py` / `xhs_note.py` / 主 `notify.py`，成为早间第一条微信。
+- **幂等/补推**：`push_once.PARTS` 与 `commit_push_state.PARTS` 新增 `rank3m`（万收全榜）；`push_pending.py` 映射「万收全榜」→`rank3m`；夜间门禁沿用 `is_night_run()`。
+- **验证**：E370Tests 5 条；守卫 a124；回归 580。

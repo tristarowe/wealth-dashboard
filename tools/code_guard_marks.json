@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-18a123",
+  "version": "2026-12-18a124",
   "protected": {
     "index.html": [
       "E356",
@@ -1408,7 +1408,10 @@
       "E330",
       "SHOT_FAILED=1",
       "E362",
-      "python daily/xhs_3m_rank.py"
+      "python daily/xhs_3m_rank.py",
+      "E370",
+      "微信推送-万收全榜",
+      "python daily/notify.py --rank3m"
     ],
     "tools/sync_pages.py": [
       "def guard_marks"
@@ -1512,7 +1515,8 @@
       "跨日以较新日期为准"
     ],
     "daily/push_once.py": [
-      "PARTS = (\"income\", \"newprod\", \"bugcheck\")",
+      "PARTS = (\"rank3m\", \"income\", \"newprod\", \"bugcheck\")",
+      "\"rank3m\": \"万收全榜\"",
       "def has_sent_today",
       "def already_pushed_today",
       "def mark_sent",
@@ -2015,7 +2019,11 @@
       "E362",
       "def rank_3m_today",
       "def append_3m_rank",
-      "r3 = rank_3m_today()",
+      "E370",
+      "def rank_3m_bundle_today",
+      "def compose_3m_rank",
+      "def push_rank3m",
+      "if \"--rank3m\" in sys.argv:",
       "E363",
       "建行近3个月新品排行榜"
     ],
@@ -2850,7 +2858,8 @@
       "E366Tests",
       "E367Tests",
       "E368Tests",
-      "E369Tests"
+      "E369Tests",
+      "E370Tests"
     ],
     "daily/manual_nav_overrides.json": [
       "E210 官方截图人工核实净值覆盖表",
@@ -3162,6 +3171,8 @@
       "def render_pages",
       "HD_SCALE",
       "PAGE_BUDGET",
+      "E370",
+      "def rank_bundle_today",
       "class=\"nmrow\"",
       "class=\"hdiv\"",
       "万收口径：",

@@ -243,13 +243,72 @@ def rank_3m_caption(note):
 
 
 def append_3m_rank(desp, url, note=None):
-    """E362：把万收全榜长图 + 小红书标题文案附在「收益看板」同一条推送末尾（不新增推送条数）。"""
+    """E362：把万收全榜长图 + 小红书标题文案附在「收益看板」同一条推送末尾（不新增推送条数）。
+    E370 起收益看板不再调用，保留为独立推送正文的图块拼装工具。"""
     if not url:
         return desp
     u = f"{url}{'&' if '?' in url else '?'}t={int(time.time())}"
     return (desp + f"\n\n{DIVIDER}\n\n"
             f"![建行近3个月新品万收全榜]({u})\n\n"
             f"[点此查看原图（可放大）]({u})" + rank_3m_caption(note))
+
+
+def rank_3m_bundle_today():
+    """E370：读取当天万收全榜全套（长图/分页/封面/文案）；异常返回 None，不阻断其它推送。"""
+    try:
+        sys.path.insert(0, str(ROOT / "daily"))
+        import xhs_3m_rank as R3
+        return R3.rank_bundle_today()
+    except Exception as exc:  # noqa: BLE001
+        print("E370 万收全榜读取异常：%s" % str(exc)[:160], file=sys.stderr)
+        return None
+
+
+def compose_3m_rank(bundle):
+    """E370：万收全榜独立推送正文——长图 + 3:4 高清分页 + 顶部封面（+ 小红书文案）。"""
+    t = int(time.time())
+
+    def stamped(u):
+        return f"{u}{'&' if '?' in u else '?'}t={t}"
+
+    note = bundle.get("note") or {}
+    title = (note.get("title") or "").strip() or "建行近3个月新品万收全榜"
+    long_u = stamped(bundle["long"])
+    blocks = [
+        f"![建行近3个月新品万收全榜]({long_u})\n\n[点此查看长图原图（可放大）]({long_u})"
+    ]
+    pages = bundle.get("pages") or []
+    if pages:
+        blocks.append(f"{DIVIDER}\n\n**高清分页（3:4，共 {len(pages)} 张，点图放大更清晰）**")
+        for i, p in enumerate(pages, 1):
+            pu = stamped(p["url"])
+            blocks.append(f"![分页{i}]({pu})\n\n[点此查看分页{i}原图（可放大）]({pu})")
+    if bundle.get("cover"):
+        cu = stamped(bundle["cover"])
+        blocks.append(f"{DIVIDER}\n\n**3:4 顶部封面（小红书首图用）**")
+        blocks.append(f"![封面3:4]({cu})\n\n[点此查看封面原图（可放大）]({cu})")
+    return title, "\n\n".join(blocks) + rank_3m_caption(note)
+
+
+def push_rank3m():
+    """E370：万收全榜独立微信推送（长图+分页+封面），早间最先发，不再混在收益看板里。"""
+    if has_sent_today("rank3m") and not force_enabled():
+        print("当日万收全榜已推送：%s；本轮跳过" % status_text(), file=sys.stderr)
+        return 0
+    bundle = rank_3m_bundle_today()
+    if not bundle:
+        print("万收全榜缺失或未生成，跳过独立推送", file=sys.stderr)
+        mark_skipped("rank3m", "万收全榜缺失或未生成")
+        return 0
+    title, desp = compose_3m_rank(bundle)
+    if "--test" in sys.argv:
+        title = "【测试】" + title
+    if not send(title, desp):
+        _queue_pending("万收全榜", title, desp)
+        print("Server酱额度用尽：万收全榜已入队待补推", file=sys.stderr)
+        return 0
+    mark_sent("rank3m", "万收全榜（长图+分页+封面）已单独推送")
+    return 0
 
 
 def compose_xhs_push(image_url, note_body, heatmap_url=None, heatmap_note=None):
@@ -438,6 +497,11 @@ def main():
         print("夜间轮次：整轮不推送微信（收益长图+新品预告均跳过，早间轮次正常）", file=sys.stderr)
         return 0
 
+    # E370：万收全榜独立推送（长图+3:4分页+封面），workflow 在生成后立即调用，
+    # 是早间最早一条微信，排在收益看板/新品推送之前，也不占用收益看板那条正文。
+    if "--rank3m" in sys.argv:
+        return push_rank3m()
+
     # E128：北京自然日内首轮已完成收益推送后，后续轮次只静默补数据。
     # 排查报告可能由 09:00 云端任务先推，此时收益仍可补发，但报告不重复。
     if has_sent_today("income") and not force_enabled():
@@ -481,10 +545,7 @@ def main():
             desp += f"\n\n截图错误：{err.read_text(encoding='utf-8').strip()[:180]}"
     elif shot_failed:
         print("SHOT_FAILED=1 但长图已存在并上传，按实际结果认定成功", file=sys.stderr)
-    # E362：万收全榜长图 + 小红书标题文案随早间「收益看板」同一条推送（不额外花 Server酱额度）
-    r3 = rank_3m_today()
-    if r3:
-        desp = append_3m_rank(desp, r3[0], r3[1])
+    # E370：万收全榜已改为早间单独的「--rank3m」推送（长图+分页+封面），收益看板不再混入。
     # 2026-12-01：抓取步骤失败已在 workflow 里重试三次后消化，不再阻断本条推送。
     # 如实标注异常步骤，避免用户把滞后净值误当成当日完整数据。
     alerts = []

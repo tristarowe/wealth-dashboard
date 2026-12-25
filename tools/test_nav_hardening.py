@@ -8241,7 +8241,7 @@ class E363Tests(unittest.TestCase):
 
     def test_guard_and_docs_synced_e363(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a123")
+        self.assertEqual(g["version"], "2026-12-18a124")
         self.assertIn("E363", g["protected"]["daily/xhs_3m_rank.py"])
         self.assertIn("E363Tests", g["protected"]["tools/test_nav_hardening.py"])
         self.assertIn("## E363", self._read("tools/BUG_REGRESSION.md"))
@@ -8321,7 +8321,7 @@ class E364Tests(unittest.TestCase):
 
     def test_guard_and_docs_synced_e364(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a123")
+        self.assertEqual(g["version"], "2026-12-18a124")
         self.assertIn("E364", g["protected"]["daily/xhs_3m_rank.py"])
         self.assertIn("E364Tests", g["protected"]["tools/test_nav_hardening.py"])
         self.assertIn("## E364", self._read("tools/BUG_REGRESSION.md"))
@@ -8389,7 +8389,7 @@ class E365Tests(unittest.TestCase):
 
     def test_guard_and_docs_synced_e365(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a123")
+        self.assertEqual(g["version"], "2026-12-18a124")
         self.assertIn("E365", g["protected"]["daily/xhs_3m_rank.py"])
         self.assertIn("E365Tests", g["protected"]["tools/test_nav_hardening.py"])
         self.assertIn("## E365", self._read("tools/BUG_REGRESSION.md"))
@@ -8495,7 +8495,7 @@ class E366Tests(unittest.TestCase):
 
     def test_guard_and_docs_synced_e366(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a123")
+        self.assertEqual(g["version"], "2026-12-18a124")
         for token in ("E366", "def shown", 'class="nmrow"', "万收口径：", "评分规则："):
             self.assertIn(token, g["protected"]["daily/xhs_3m_rank.py"])
         self.assertNotIn('class="t3main"', g["protected"]["daily/xhs_3m_rank.py"])
@@ -8529,7 +8529,7 @@ class E367Tests(unittest.TestCase):
 
     def test_guard_and_docs_synced_e367(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a123")
+        self.assertEqual(g["version"], "2026-12-18a124")
         self.assertIn("E367", g["protected"]["daily/xhs_3m_rank.py"])
         self.assertIn("E367Tests", g["protected"]["tools/test_nav_hardening.py"])
         self.assertIn("## E367", self._read("tools/BUG_REGRESSION.md"))
@@ -8584,7 +8584,7 @@ class E368Tests(unittest.TestCase):
 
     def test_guard_and_docs_synced_e368(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a123")
+        self.assertEqual(g["version"], "2026-12-18a124")
         for token in ("E368", "def make_cover", "#美美fire了", "coverImageUrl"):
             self.assertIn(token, g["protected"]["daily/xhs_3m_rank.py"])
         self.assertIn("E368Tests", g["protected"]["tools/test_nav_hardening.py"])
@@ -8645,7 +8645,7 @@ class E369Tests(unittest.TestCase):
 
     def test_guard_and_docs_synced_e369(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a123")
+        self.assertEqual(g["version"], "2026-12-18a124")
         for token in ("E369", "def render_pages", "HD_SCALE", "PAGE_BUDGET"):
             self.assertIn(token, g["protected"]["daily/xhs_3m_rank.py"])
         self.assertIn("E369Tests", g["protected"]["tools/test_nav_hardening.py"])
@@ -8654,6 +8654,122 @@ class E369Tests(unittest.TestCase):
         self.assertIn("**E369**", self._read("历史Bug汇总与分析.md"))
         self.assertIn("E369", self._read("README.md"))
         self.assertIn("## 117. E369", self._read("daily/NAV_RULES.md"))
+
+
+class E370Tests(unittest.TestCase):
+    """E370：万收全榜（长图+分页+封面）单独推送微信，早间最先发，不再混在收益看板里。"""
+
+    def _read(self, rel):
+        return (ROOT / rel).read_text(encoding="utf-8")
+
+    def test_compose_3m_rank_includes_long_pages_cover_caption(self):
+        import notify
+        bundle = {
+            "long": "https://cdn.example/long.png",
+            "cover": "https://cdn.example/cover.png",
+            "pages": [{"page": 1, "url": "https://cdn.example/p1.png"},
+                      {"page": 2, "url": "https://cdn.example/p2.png"}],
+            "note": {"title": "12.25【今日万收】建行近3个月新品排行榜",
+                     "body": "正文行一\n正文行二"},
+        }
+        title, desp = notify.compose_3m_rank(bundle)
+        self.assertEqual(title, "12.25【今日万收】建行近3个月新品排行榜")
+        self.assertIn("![建行近3个月新品万收全榜](https://cdn.example/long.png?t=", desp)
+        self.assertIn("高清分页（3:4，共 2 张", desp)
+        self.assertIn("![分页1](https://cdn.example/p1.png?t=", desp)
+        self.assertIn("![分页2](https://cdn.example/p2.png?t=", desp)
+        self.assertIn("3:4 顶部封面", desp)
+        self.assertIn("![封面3:4](https://cdn.example/cover.png?t=", desp)
+        self.assertIn("建行近3个月新品排行榜（小红书文案", desp)
+        order = [desp.index(t) for t in ("long.png?t=", "p1.png?t=", "p2.png?t=", "cover.png?t=")]
+        self.assertEqual(order, sorted(order))
+
+    def test_rank_bundle_today_reads_long_cover_pages(self):
+        import tempfile
+        import xhs_3m_rank as R3
+        today = R3.datetime.now(R3.BJ_TZ).strftime("%Y%m%d")
+        meta = {
+            "asOf": today,
+            "image": "snapshots/xhs/xhs-3m-rank-29990101.png",
+            "imageUrl": "https://cdn.example/long.png",
+            "cover": "snapshots/xhs/xhs-3m-rank-29990101-cover.png",
+            "coverImageUrl": "https://cdn.example/cover.png",
+            "pages": [
+                {"page": 1, "count": 23, "image": "snapshots/xhs/xhs-3m-rank-29990101-p1.png",
+                 "imageUrl": "https://cdn.example/p1.png"},
+                {"page": 2, "count": 22, "image": "snapshots/xhs/xhs-3m-rank-29990101-p2.png",
+                 "imageUrl": "https://cdn.example/p2.png"},
+            ],
+            "note": {"title": "T", "body": "B"},
+        }
+        with tempfile.TemporaryDirectory() as td:
+            mp = Path(td) / "meta.json"
+            mp.write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
+            old = R3.META
+            try:
+                R3.META = mp
+                b = R3.rank_bundle_today()
+                self.assertEqual(b["long"], "https://cdn.example/long.png")
+                self.assertEqual(b["cover"], "https://cdn.example/cover.png")
+                self.assertEqual([p["url"] for p in b["pages"]],
+                                 ["https://cdn.example/p1.png", "https://cdn.example/p2.png"])
+                self.assertEqual(b["note"]["title"], "T")
+                meta["asOf"] = "20000101"
+                mp.write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
+                self.assertIsNone(R3.rank_bundle_today())  # 跨日旧图不得误推
+            finally:
+                R3.META = old
+
+    def test_notify_rank3m_standalone_not_mixed_with_income(self):
+        src = self._read("daily/notify.py")
+        self.assertIn('if "--rank3m" in sys.argv:', src)
+        self.assertIn("def push_rank3m", src)
+        self.assertIn("def compose_3m_rank", src)
+        self.assertIn('mark_sent("rank3m"', src)
+        self.assertIn('_queue_pending("万收全榜"', src)
+        self.assertNotIn("r3 = rank_3m_today()", src)
+        self.assertNotIn("desp = append_3m_rank(desp, r3[0], r3[1])", src)
+        main_src = src[src.index("def main():"):]
+        self.assertLess(main_src.index('if "--rank3m" in sys.argv:'),
+                        main_src.index('if has_sent_today("income")'))
+        po = self._read("daily/push_once.py")
+        self.assertIn('PARTS = ("rank3m", "income", "newprod", "bugcheck")', po)
+        self.assertIn('"rank3m": "万收全榜"', po)
+        self.assertIn('"rank3m"', self._read("tools/commit_push_state.py"))
+        self.assertIn('"万收全榜": "rank3m"', self._read("daily/push_pending.py"))
+
+    def test_workflow_rank3m_first_push_before_dashboard(self):
+        wf = self._read(".github/workflows/daily-fetch.yml")
+        gen = wf.index("python daily/xhs_3m_rank.py")
+        early = wf.index("python daily/notify.py --rank3m")
+        shot = wf.index("python daily/shot.py ||")
+        note = wf.index("python daily/xhs_note.py || true")
+        main_notify = wf.index("\n        run: python daily/notify.py\n")
+        self.assertLess(gen, early)
+        self.assertLess(early, shot)
+        self.assertLess(shot, note)
+        self.assertLess(note, main_notify)
+        self.assertIn("微信推送-万收全榜", wf)
+
+    def test_guard_and_docs_synced_e370(self):
+        g = json.loads(self._read("tools/code_guard_marks.json"))
+        self.assertEqual(g["version"], "2026-12-18a124")
+        for token in ("E370", "def rank_3m_bundle_today", "def compose_3m_rank",
+                      "def push_rank3m", 'if "--rank3m" in sys.argv:'):
+            self.assertIn(token, g["protected"]["daily/notify.py"])
+        self.assertNotIn("r3 = rank_3m_today()", g["protected"]["daily/notify.py"])
+        self.assertIn('PARTS = ("rank3m", "income", "newprod", "bugcheck")',
+                      g["protected"]["daily/push_once.py"])
+        for token in ("E370", "def rank_bundle_today"):
+            self.assertIn(token, g["protected"]["daily/xhs_3m_rank.py"])
+        self.assertIn("python daily/notify.py --rank3m",
+                      g["protected"][".github/workflows/daily-fetch.yml"])
+        self.assertIn("E370Tests", g["protected"]["tools/test_nav_hardening.py"])
+        self.assertIn("## E370", self._read("tools/BUG_REGRESSION.md"))
+        self.assertIn("v2026-12-25.13", self._read("抓取规则.md"))
+        self.assertIn("**E370**", self._read("历史Bug汇总与分析.md"))
+        self.assertIn("E370", self._read("README.md"))
+        self.assertIn("## 118. E370", self._read("daily/NAV_RULES.md"))
 
 
 if __name__ == "__main__":

@@ -29,7 +29,7 @@ ROOT = Path(__file__).resolve().parent.parent
 REL = "daily/push_state.json"
 TARGET = ROOT / REL
 BJ_TZ = timezone(timedelta(hours=8))
-PARTS = ("income", "newprod", "bugcheck")
+PARTS = ("rank3m", "income", "newprod", "bugcheck")
 OWNER = "tristarowe"
 REPO = "wealth-dashboard"
 BRANCH = "main"

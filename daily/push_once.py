@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
 """当日推送幂等标记（E128）。
 
-北京自然日维度记录三类推送是否已处理：
+北京自然日维度记录四类推送是否已处理：
+  rank3m   建行近3个月新品万收全榜（E370：长图+3:4分页独立首条推送）
   income   收益长图 + 当日摘要
   newprod  新品预告（无数据时记为 skipped）
   bugcheck 全站排查报告
@@ -19,8 +20,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 STATE = Path(__file__).resolve().parent / "push_state.json"
 BJ_TZ = timezone(timedelta(hours=8))
-PARTS = ("income", "newprod", "bugcheck")
-LABELS = {"income": "收益长图", "newprod": "新品预告", "bugcheck": "排查报告"}
+PARTS = ("rank3m", "income", "newprod", "bugcheck")
+LABELS = {"rank3m": "万收全榜", "income": "收益长图", "newprod": "新品预告", "bugcheck": "排查报告"}
 FORCE_ENV = "PUSH_ONCE_FORCE"
 
 

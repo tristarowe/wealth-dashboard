@@ -808,6 +808,56 @@ def rank_today():
     return (url, meta.get("note") or {}) if url else None
 
 
+def rank_bundle_today():
+    """E370：读取当天万收全榜全套（长图 + 3:4 分页 + 顶部封面 + 文案），供独立微信推送。
+    任一图直链缺失时按 meta 相对路径现传本地图兜底；长图缺失/非当天返回 None。"""
+    if not META.exists():
+        return None
+    try:
+        meta = json.loads(META.read_text(encoding="utf-8"))
+    except ValueError:
+        return None
+    if (meta.get("asOf") or "") != datetime.now(BJ_TZ).strftime("%Y%m%d"):
+        return None
+
+    def pick_url(rel, key, tag):
+        u = (meta.get(key) or "").strip()
+        if not u and rel:
+            p = ROOT / str(rel).replace("\\", "/")
+            if p.exists():
+                try:
+                    from img_host import upload_self
+                    u = upload_self(p) or ""
+                except Exception as exc:  # noqa: BLE001
+                    print("E370 %s补传异常：%s" % (tag, str(exc)[:120]), file=sys.stderr)
+        return u
+
+    long_url = pick_url(meta.get("image"), "imageUrl", "长图")
+    if not long_url:
+        return None
+    cover_url = pick_url(meta.get("cover"), "coverImageUrl", "封面")
+    pages = []
+    for item in meta.get("pages") or []:
+        pu = (item.get("imageUrl") or "").strip()
+        if not pu and item.get("image"):
+            p = ROOT / str(item["image"]).replace("\\", "/")
+            if p.exists():
+                try:
+                    from img_host import upload_self
+                    pu = upload_self(p) or ""
+                except Exception as exc:  # noqa: BLE001
+                    print("E370 分页补传异常：%s" % str(exc)[:120], file=sys.stderr)
+        if pu:
+            pages.append({"page": item.get("page"), "url": pu})
+    return {
+        "asOf": meta.get("asOf") or "",
+        "long": long_url,
+        "cover": cover_url,
+        "pages": pages,
+        "note": meta.get("note") or {},
+    }
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--asof", default="", help="基准日期 YYYY-MM-DD（默认取 library.json 的 asOf）")
