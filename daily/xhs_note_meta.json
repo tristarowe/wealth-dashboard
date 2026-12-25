@@ -1,14 +1,20 @@
 {
-  "asOf": "20261222",
-  "generatedAt": "2026-12-22 17:40:16",
-  "title": "12.22【未来一周】建行新品速览|11只预售",
-  "count": 11,
-  "orgCount": 5,
+  "asOf": "20261225",
+  "generatedAt": "2026-12-25 11:40:22",
+  "title": "12.25【建行新品】未来一周最新速览｜7只预售",
+  "count": 7,
+  "orgCount": 2,
   "pages": 1,
   "images": [
-    "snapshots/xhs/xhs-20261222-01.png"
+    "snapshots/xhs/xhs-20261225-01.png"
   ],
   "imageUrls": [
-    "https://cdn.jsdelivr.net/gh/tristarowe/wealth-dashboard@main/snapshots/xhs-20261222-01.png"
-  ]
+    "https://cdn.jsdelivr.net/gh/tristarowe/wealth-dashboard@main/snapshots/xhs-20261225-01.png"
+  ],
+  "heatmapImage": "snapshots/xhs/xhs-heatmap-20261225-01.png",
+  "heatmapImageUrl": "https://cdn.jsdelivr.net/gh/tristarowe/wealth-dashboard@main/snapshots/xhs-heatmap-20261225-01.png",
+  "heatmapNote": {
+    "title": "12.25【收益对比】建行理财近1个月谁更强",
+    "body": "🔥 可靠样本里的领先组合（n≥3）\n· 中银理财 30天 +0.36%（n=3，胜率100% ★）\n· 中银理财 7天 +0.32%（n=5，胜率80% ★）\n· 中银理财 日开 +0.31%（n=6，胜率100% ★）\n· 交银理财 日开 +0.29%（n=7，胜率57%）\n· 中银理财 14天 +0.29%（n=5，胜率60%）\n· 贝莱德建信理财 日开 +0.27%（n=8，胜率75% ★）\n· 光大理财 日开 +0.27%（n=3，胜率100% ★）\n\n💡 理财非存款，投资须谨慎；以产品说明书为准，不构成投资建议。\n#建行理财 #银行理财 #理财收益 #稳健理财 #理财日记 #收益矩阵 #理财新品 #低风险理财 #金融理财 #小白理财"
+  }
 }
