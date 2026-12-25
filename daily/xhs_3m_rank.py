@@ -895,16 +895,17 @@ def rank_today():
     return (url, meta.get("note") or {}) if url else None
 
 
-def rank_bundle_today():
+def rank_bundle_today(allow_stale=False):
     """E370：读取当天万收全榜全套（长图 + 3:4 分页 + 顶部封面 + 文案），供独立微信推送。
-    任一图直链缺失时按 meta 相对路径现传本地图兜底；长图缺失/非当天返回 None。"""
+    任一图直链缺失时按 meta 相对路径现传本地图兜底；长图缺失/非当天返回 None。
+    E374：allow_stale=True 仅供人工预览跨午夜复核最新 meta，生产推送仍严格当天。"""
     if not META.exists():
         return None
     try:
         meta = json.loads(META.read_text(encoding="utf-8"))
     except ValueError:
         return None
-    if (meta.get("asOf") or "") != datetime.now(BJ_TZ).strftime("%Y%m%d"):
+    if not allow_stale and (meta.get("asOf") or "") != datetime.now(BJ_TZ).strftime("%Y%m%d"):
         return None
 
     def pick_url(rel, key, tag):

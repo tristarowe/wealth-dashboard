@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-18a127",
+  "version": "2026-12-18a128",
   "protected": {
     "index.html": [
       "E356",
@@ -2021,6 +2021,9 @@
       "def append_3m_rank",
       "E370",
       "def rank_3m_bundle_today",
+      "E374",
+      "def rank_3m_bundle_today(allow_stale=False)",
+      "allow_stale=allow_stale",
       "def compose_3m_rank",
       "def push_rank3m",
       "if \"--rank3m\" in sys.argv:",
@@ -2407,7 +2410,8 @@
     ],
     "tools/push_rank3m_preview.py": [
       "E371",
-      "notify.rank_3m_bundle_today()",
+      "E374",
+      "notify.rank_3m_bundle_today(allow_stale=True)",
       "notify.compose_3m_rank(bundle)",
       "【预览】",
       "def verify_image_url(",
@@ -2889,7 +2893,8 @@
       "E370Tests",
       "E371Tests",
       "E372Tests",
-      "E373Tests"
+      "E373Tests",
+      "E374Tests"
     ],
     "daily/manual_nav_overrides.json": [
       "E210 官方截图人工核实净值覆盖表",
@@ -3211,6 +3216,8 @@
       "def make_web_jpgs",
       "WEB_QUALITY",
       "jpg=use_web",
+      "E374",
+      "def rank_bundle_today(allow_stale=False)",
       "class=\"nmrow\"",
       "class=\"hdiv\"",
       "万收口径：",

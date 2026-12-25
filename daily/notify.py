@@ -253,12 +253,13 @@ def append_3m_rank(desp, url, note=None):
             f"[点此查看原图（可放大）]({u})" + rank_3m_caption(note))
 
 
-def rank_3m_bundle_today():
-    """E370：读取当天万收全榜全套（长图/分页/封面/文案）；异常返回 None，不阻断其它推送。"""
+def rank_3m_bundle_today(allow_stale=False):
+    """E370：读取当天万收全榜全套（长图/分页/封面/文案）；异常返回 None，不阻断其它推送。
+    E374：allow_stale=True 仅供人工预览跨午夜复核，生产 push_rank3m 仍严格当天。"""
     try:
         sys.path.insert(0, str(ROOT / "daily"))
         import xhs_3m_rank as R3
-        return R3.rank_bundle_today()
+        return R3.rank_bundle_today(allow_stale=allow_stale)
     except Exception as exc:  # noqa: BLE001
         print("E370 万收全榜读取异常：%s" % str(exc)[:160], file=sys.stderr)
         return None

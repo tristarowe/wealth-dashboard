@@ -85,9 +85,10 @@ def pick_url(rel, fallback):
 
 
 def main():
-    bundle = notify.rank_3m_bundle_today()
+    # E374：人工预览允许跨午夜复核最新 meta；生产 notify.py --rank3m 仍严格校验当天，防错推旧图
+    bundle = notify.rank_3m_bundle_today(allow_stale=True)
     if not bundle:
-        raise SystemExit("当日万收全榜 meta 缺失或非当天，无法预览推送")
+        raise SystemExit("万收全榜 meta 缺失，无法预览推送")
     meta_path = ROOT / "daily" / "xhs_3m_rank_meta.json"
     meta = json.loads(meta_path.read_text(encoding="utf-8"))
 

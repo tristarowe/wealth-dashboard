@@ -376,3 +376,6 @@
 - 微信里图片空白/变问号、ZIP 下载慢 → 推送与 ZIP 改用轻量 JPG：长图 1242 宽、封面与分页 1242×1656、JPEG q82 4:4:4（页面约 300KB、长图约 1.1MB），ZIP 从 ~9.9MB 降到 ~3MB；3x PNG 仍保留本地高清。
 - 预览/推送候选修正为仓库根 `snapshots/<basename>`：优先 jsDelivr CDN 再回退 Pages（此前误拼源目录 `snapshots/xhs/` 导致 404 后仍落 Pages）；ZIP 主链 CDN、备用 Pages。
 - 预览工具新增 JPG 签名校验（`FF D8 FF`）。回归 590 / 守卫 a127。
+
+### 预览跨午夜可复核（E374，2026-12-25）
+- 预览 workflow 在 00:00 后（北京日期已翻篇）因 meta `asOf` 仍是前一天会报「非当天」失败 → `rank_bundle_today(allow_stale=False)` / `notify.rank_3m_bundle_today(allow_stale=False)` 新增可选参数，预览脚本传 `allow_stale=True` 复核最新 meta；生产 `notify.py --rank3m` 仍严格校验当天（防错推旧图）。回归 593 / 守卫 a128。

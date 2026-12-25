@@ -2365,3 +2365,10 @@
 - **实现**：`xhs_3m_rank.py` 新增 `make_web_jpgs()`：长图缩到 1242 宽、封面与分页 1242×1656（3:4）、JPEG q82 4:4:4；`generate()` 上传并推送轻量 JPG（缺 JPG 时回退 PNG），`make_zip(..., jpg=True)` 打包 `01_长图_1242宽.jpg`、`02_顶部封面_3比4.jpg`、`03_分页1.jpg…`、`小红书文案.txt`，ZIP 从 9.9MB 降到约 3MB；3x PNG 仍保留本地高清；`tools/push_rank3m_preview.py` 候选改用根路径 `snapshots/<basename>`（CDN→Pages），新增 JPEG 签名（`\xff\xd8\xff`）校验，ZIP 主链 CDN、备用 Pages；`notify.compose_3m_rank()` 提示改为「轻量 ZIP，下载更快」。
 - **验证**：轻量 JPG 实测：页面/封面约 300KB、长图约 1.1MB、ZIP 约 3MB（较 9.9MB 降约 70%）；E373Tests 4 条；回归 586→590 / 守卫 a126→a127 / 规则 v2026-12-25.16；dispatch 预览实测见 Actions 日志。
 - **勿回退**：推送与 ZIP 必须走 1242 宽轻量 JPG，不得回退 3x PNG 推送（防微信超时变问号）；预览/推送候选必须用根路径 `snapshots/<basename>` 且 CDN 优先；JPG 签名校验不得删。
+
+## E374 预览跨午夜报「非当天」：allow_stale 仅预览放开（2026-12-25/26 跨日）
+
+- **现象**：E373 预览 workflow 在 00:12（北京 12-26）运行失败：`当日万收全榜 meta 缺失或非当天`——meta `asOf=20261225` 而北京日期已到 20261226。
+- **实现**：`xhs_3m_rank.rank_bundle_today(allow_stale=False)`、`notify.rank_3m_bundle_today(allow_stale=False)` 增可选参数；`tools/push_rank3m_preview.py` 调 `notify.rank_3m_bundle_today(allow_stale=True)` 供人工跨午夜复核最新 meta；生产 `push_rank3m()` 仍调用无参严格当天校验，防错推旧图。
+- **验证**：E374Tests 3 条（旧 asOf 默认 None、allow_stale=True 可读；预览传 allow_stale=True 且生产严格；守卫同步）；回归 590→593 / 守卫 a127→a128 / 规则 v2026-12-25.17；预览 dispatch 通过并送达。
+- **勿回退**：仅预览允许 allow_stale=True；生产 `--rank3m` 必须严格当天；不得把 allow_stale 默认改 True。

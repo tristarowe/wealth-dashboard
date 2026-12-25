@@ -1116,3 +1116,9 @@ ecd_registry.json 唯一源注册表  >  reg_alias.json 别名  >  ccb_map.json 
 - **问题**：3x PNG 推送/打包过大（页面 1.2~1.3MB、长图 2.9MB、ZIP 9.9MB）导致微信内加载超时变问号、ZIP 下载慢；预览候选误拼源目录 `snapshots/xhs/` 导致总落回 Pages。
 - **规则**：`make_web_jpgs()` 生成轻量 JPG（长图 1242 宽、封面/分页 1242×1656、q82 4:4:4）作为上传/推送/`make_zip(jpg=True)` 交付物；PNG 仅本地留存；预览候选根路径 `snapshots/<basename>` 且 CDN 优先，新增 JPEG 签名校验；ZIP 主链 CDN 备用 Pages。
 - **验证**：E373Tests 4 条；守卫 a127；回归 590。
+
+## 122. E374 预览跨午夜复核 allow_stale（2026-12-26）
+
+- **问题**：北京日期翻篇后预览 workflow 因 meta `asOf` 仍是前一天报「非当天」失败。
+- **规则**：`rank_bundle_today(allow_stale=False)` / `rank_3m_bundle_today(allow_stale=False)` 默认严格当天；预览脚本传 `allow_stale=True`；生产 `push_rank3m()` 无参调用严格当天。
+- **验证**：E374Tests 3 条；守卫 a128；回归 593。
