@@ -1,10 +1,42 @@
 {
   "asOf": "20261225",
-  "generatedAt": "2026-12-25 22:36:03",
+  "generatedAt": "2026-12-25 22:59:44",
   "image": "snapshots/xhs/xhs-3m-rank-20261225.png",
   "imageUrl": "https://tristarowe.github.io/wealth-dashboard/snapshots/xhs-3m-rank-20261225.png",
   "cover": "snapshots/xhs/xhs-3m-rank-20261225-cover.png",
   "coverImageUrl": "https://tristarowe.github.io/wealth-dashboard/snapshots/xhs-3m-rank-20261225-cover.png",
+  "pages": [
+    {
+      "page": 1,
+      "count": 23,
+      "image": "snapshots/xhs/xhs-3m-rank-20261225-p1.png",
+      "imageUrl": "https://tristarowe.github.io/wealth-dashboard/snapshots/xhs-3m-rank-20261225-p1.png"
+    },
+    {
+      "page": 2,
+      "count": 22,
+      "image": "snapshots/xhs/xhs-3m-rank-20261225-p2.png",
+      "imageUrl": "https://tristarowe.github.io/wealth-dashboard/snapshots/xhs-3m-rank-20261225-p2.png"
+    },
+    {
+      "page": 3,
+      "count": 21,
+      "image": "snapshots/xhs/xhs-3m-rank-20261225-p3.png",
+      "imageUrl": "https://tristarowe.github.io/wealth-dashboard/snapshots/xhs-3m-rank-20261225-p3.png"
+    },
+    {
+      "page": 4,
+      "count": 21,
+      "image": "snapshots/xhs/xhs-3m-rank-20261225-p4.png",
+      "imageUrl": "https://tristarowe.github.io/wealth-dashboard/snapshots/xhs-3m-rank-20261225-p4.png"
+    },
+    {
+      "page": 5,
+      "count": 15,
+      "image": "snapshots/xhs/xhs-3m-rank-20261225-p5.png",
+      "imageUrl": "https://tristarowe.github.io/wealth-dashboard/snapshots/xhs-3m-rank-20261225-p5.png"
+    }
+  ],
   "sample": 111,
   "ranked": 102,
   "cashExcluded": 5,

@@ -8241,7 +8241,7 @@ class E363Tests(unittest.TestCase):
 
     def test_guard_and_docs_synced_e363(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a122")
+        self.assertEqual(g["version"], "2026-12-18a123")
         self.assertIn("E363", g["protected"]["daily/xhs_3m_rank.py"])
         self.assertIn("E363Tests", g["protected"]["tools/test_nav_hardening.py"])
         self.assertIn("## E363", self._read("tools/BUG_REGRESSION.md"))
@@ -8321,7 +8321,7 @@ class E364Tests(unittest.TestCase):
 
     def test_guard_and_docs_synced_e364(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a122")
+        self.assertEqual(g["version"], "2026-12-18a123")
         self.assertIn("E364", g["protected"]["daily/xhs_3m_rank.py"])
         self.assertIn("E364Tests", g["protected"]["tools/test_nav_hardening.py"])
         self.assertIn("## E364", self._read("tools/BUG_REGRESSION.md"))
@@ -8389,7 +8389,7 @@ class E365Tests(unittest.TestCase):
 
     def test_guard_and_docs_synced_e365(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a122")
+        self.assertEqual(g["version"], "2026-12-18a123")
         self.assertIn("E365", g["protected"]["daily/xhs_3m_rank.py"])
         self.assertIn("E365Tests", g["protected"]["tools/test_nav_hardening.py"])
         self.assertIn("## E365", self._read("tools/BUG_REGRESSION.md"))
@@ -8495,7 +8495,7 @@ class E366Tests(unittest.TestCase):
 
     def test_guard_and_docs_synced_e366(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a122")
+        self.assertEqual(g["version"], "2026-12-18a123")
         for token in ("E366", "def shown", 'class="nmrow"', "万收口径：", "评分规则："):
             self.assertIn(token, g["protected"]["daily/xhs_3m_rank.py"])
         self.assertNotIn('class="t3main"', g["protected"]["daily/xhs_3m_rank.py"])
@@ -8529,7 +8529,7 @@ class E367Tests(unittest.TestCase):
 
     def test_guard_and_docs_synced_e367(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a122")
+        self.assertEqual(g["version"], "2026-12-18a123")
         self.assertIn("E367", g["protected"]["daily/xhs_3m_rank.py"])
         self.assertIn("E367Tests", g["protected"]["tools/test_nav_hardening.py"])
         self.assertIn("## E367", self._read("tools/BUG_REGRESSION.md"))
@@ -8584,7 +8584,7 @@ class E368Tests(unittest.TestCase):
 
     def test_guard_and_docs_synced_e368(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a122")
+        self.assertEqual(g["version"], "2026-12-18a123")
         for token in ("E368", "def make_cover", "#美美fire了", "coverImageUrl"):
             self.assertIn(token, g["protected"]["daily/xhs_3m_rank.py"])
         self.assertIn("E368Tests", g["protected"]["tools/test_nav_hardening.py"])
@@ -8593,6 +8593,67 @@ class E368Tests(unittest.TestCase):
         self.assertIn("**E368**", self._read("历史Bug汇总与分析.md"))
         self.assertIn("E368", self._read("README.md"))
         self.assertIn("## 116. E368", self._read("daily/NAV_RULES.md"))
+
+
+class E369Tests(unittest.TestCase):
+    """E369：小红书画质提升——3:4 高清分页（3x 原生渲染）+ 3x 顶部封面，避免超长图被压缩放大发糊。"""
+
+    def _read(self, rel):
+        return (ROOT / rel).read_text(encoding="utf-8")
+
+    def test_pages_split_all_rows_in_display_order_with_continuation(self):
+        import xhs_3m_rank as R3
+        m = R3.collect(date(2026, 12, 25))
+        pages = R3.render_pages(m)
+        self.assertGreaterEqual(len(pages), 4)
+        self.assertLessEqual(len(pages), 8)
+        nums, counts = [], []
+        for i, p in enumerate(pages, 1):
+            self.assertEqual(p["page"], i)
+            row_nos = [int(x) for x in re.findall(r'<td class="no">(\d+)</td>', p["html"])]
+            self.assertEqual(len(row_nos), p["count"])
+            self.assertEqual(p["html"].count('class="sheet page"'), 1)
+            self.assertIn(f"第 <b>{i}</b>/<b>{len(pages)}</b> 页", p["html"])
+            self.assertIn("不构成投资建议", p["html"])
+            self.assertIn("赚钱能力 50%", p["html"])
+            self.assertIn("<th>排名</th>", p["html"])
+            nums += row_nos
+            counts.append(p["count"])
+        # 与长图全量明细同一分区顺序：机构按数量降序、组内按排名升序，102 行不重不漏
+        groups, order = {}, []
+        for r in m["rows"]:
+            if r["org"] not in groups:
+                groups[r["org"]] = []
+                order.append(r["org"])
+            groups[r["org"]].append(r)
+        order.sort(key=lambda o: -len(groups[o]))
+        expect = [r["no"] for o in order for r in groups[o]]
+        self.assertEqual(nums, expect)
+        self.assertEqual(len(nums), m["ranked"])
+        self.assertGreaterEqual(min(counts), 10)  # 分页不过碎
+        self.assertTrue(any("（续）" in p["html"] for p in pages))
+
+    def test_hd_scale_constants_and_cover_fallback(self):
+        import xhs_3m_rank as R3
+        self.assertEqual(R3.HD_SCALE, 3)
+        self.assertEqual(R3.LONG_SCALE, 2)
+        self.assertEqual(R3.PAGE_H, 1440)
+        src = self._read("daily/xhs_3m_rank.py")
+        self.assertIn("device_scale_factor=scale", src)
+        self.assertIn("scale=HD_SCALE", src)
+        self.assertTrue(callable(R3.make_cover))  # E368 回退仍在
+
+    def test_guard_and_docs_synced_e369(self):
+        g = json.loads(self._read("tools/code_guard_marks.json"))
+        self.assertEqual(g["version"], "2026-12-18a123")
+        for token in ("E369", "def render_pages", "HD_SCALE", "PAGE_BUDGET"):
+            self.assertIn(token, g["protected"]["daily/xhs_3m_rank.py"])
+        self.assertIn("E369Tests", g["protected"]["tools/test_nav_hardening.py"])
+        self.assertIn("## E369", self._read("tools/BUG_REGRESSION.md"))
+        self.assertIn("v2026-12-25.12", self._read("抓取规则.md"))
+        self.assertIn("**E369**", self._read("历史Bug汇总与分析.md"))
+        self.assertIn("E369", self._read("README.md"))
+        self.assertIn("## 117. E369", self._read("daily/NAV_RULES.md"))
 
 
 if __name__ == "__main__":

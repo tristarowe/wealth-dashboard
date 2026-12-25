@@ -37,6 +37,14 @@ OUT_DIR = ROOT / "snapshots" / "xhs"
 BJ_TZ = timezone(timedelta(hours=8))
 TAGS = ("#建行理财 #建行新品 #理财新品 #银行理财 #高净值理财 #存钱理财 "
         "#稳健理财 #理财收益 #我的理财日记 #美美fire了")
+# E369：长图保持 2x（2160 宽，超长截图内存可控）；3:4 封面与分页用 3x 原生渲染（3240×4320），
+# 避免小红书对超长图整体降采样+压缩后放大发糊。
+LONG_SCALE = 2
+HD_SCALE = 3
+PAGE_H = 1440
+PAGE_BUDGET = 1210
+PAGE_ROW_H = 50
+PAGE_GRP_H = 38
 
 
 def parse(d):
@@ -422,6 +430,18 @@ tbody tr.grp:first-child td{border-top:none}
 .rule2 div+div{margin-top:7px}
 """
 
+# E369：3:4 高清分页专用样式（独立追加，不改动长图 CSS，长图渲染保持原样）。
+PAGE_CSS = """
+.sheet.page{width:1080px;height:1440px;margin:0;display:flex;flex-direction:column;overflow:hidden}
+.pg-hd{flex:none;height:112px;padding:22px 36px 0;background:linear-gradient(180deg,#eef6fb 0%,#f6f9fb 100%);position:relative}
+.pg-hd h2{margin:0;font-size:30px;line-height:1.25;color:var(--deep);letter-spacing:-.3px;font-weight:900;white-space:nowrap}
+.pg-hd .pg-sub{margin-top:7px;font-size:15px;line-height:1.4;color:var(--sub);letter-spacing:.2px;white-space:nowrap}
+.pg-hd .pg-sub b{color:var(--deep);font-weight:700}
+.pg-hd .from{right:36px;top:26px;font-size:15px}
+.pg-tb{flex:none}
+.pg-foot{margin-top:auto;flex:none;padding:10px 36px 12px;display:flex;flex-direction:column;gap:3px;font-size:13px;line-height:1.45;color:#8fa0ac;letter-spacing:.2px;white-space:nowrap;border-top:1px solid #e3ecf2}
+"""
+
 
 def render_html(model):
     rows = model["rows"]
@@ -523,16 +543,123 @@ def render_html(model):
     return "\n".join(p)
 
 
-def shoot(doc, out_png):
-    """2x 原生输出（E341），宽度 2160px，避免长图放大发糊。"""
+def _detail_row(r):
+    """E369：分页明细行，与长图全量明细同一套标记/色阶/展示精度。"""
+    bg, fg = heat(r["todayPer"])
+    sbg, sfg = score_style(r["score"])
+    tp_cls = "tp neg" if r["todayPer"] < 0 else "tp"
+    tp_style = f' style="background:{bg};color:{fg}"'
+    cells = ''.join(f'<td class="{"neg" if v is not None and v < 0 else ("dim" if v is None else "")}">{num_html(v)}</td>'
+                    for v in r["w"])
+    since_cls = "neg" if r["sincePer"] is not None and r["sincePer"] < 0 else ("dim" if r["sincePer"] is None else "")
+    badge = '<i class="new">新</i>' if r["days"] <= 7 else ""
+    return (f'<tr><td class="no">{r["no"]}</td>'
+            f'<td class="nm"><span class="pn">{html.escape(r["name"])}{badge}</span>'
+            f'<span class="nmeta"><span class="age">成立{r["days"]}天</span></span></td>'
+            f'<td class="{tp_cls}"{tp_style}>{num_html(r["todayPer"])}</td>'
+            f'{cells}<td class="{since_cls}">{num_html(r["sincePer"])}</td>'
+            f'<td class="sp">{spark(r["spark"], 72, 24, "#f5222d" if r["todayPer"] < 0 else None)}</td>'
+            f'<td><span class="sc" style="background:{sbg};color:{sfg}">{num_html(r["score"], 1, False)}</span></td></tr>')
+
+
+def render_pages(model):
+    """E369：把全量明细拆成 1080×1440（3:4）高清分页，配合 3x 渲染供小红书多图发布。
+
+    小红书对单张超长图会整体降采样再压缩，放大必糊；拆成 3:4 标准比例分页后每页分辨率不被压缩。
+    页内重复表头与口径/免责声明；跨页的机构分区自动带「（续）」。
+    """
+    rows = model["rows"]
+    asof = parse(model["asOf"])
+    mmdd = asof.strftime("%m.%d")
+    start = XH.months_before(asof, 3).strftime("%m-%d")
+    esc = html.escape
+    groups, order = {}, []
+    for r in rows:
+        org = r.get("org") or "其他"
+        if org not in groups:
+            groups[org] = []
+            order.append(org)
+        groups[org].append(r)
+    order.sort(key=lambda o: -len(groups[o]))
+
+    pages_bodies = []
+    body, count, used, cur_org = [], 0, 0, None
+    seen_orgs = set()
+
+    def close_page():
+        nonlocal body, count, used, cur_org
+        if body:
+            pages_bodies.append({"body": body, "count": count})
+        body, count, used, cur_org = [], 0, 0, None
+
+    for org in order:
+        g = groups[org]
+        for r in g:
+            new_grp = cur_org != org
+            need = PAGE_ROW_H + (PAGE_GRP_H if new_grp else 0)
+            if count > 0 and used + need > PAGE_BUDGET:
+                close_page()
+                new_grp = True
+                need = PAGE_ROW_H + PAGE_GRP_H
+            if new_grp:
+                cont = "（续）" if org in seen_orgs else ""
+                body.append(f'<tr class="grp"><td colspan="10"><span class="gname">{esc(org)}{cont}</span>'
+                            f'<span class="gcnt">共 {len(g)} 只</span></td></tr>')
+                seen_orgs.add(org)
+                cur_org = org
+                used += PAGE_GRP_H
+            body.append(_detail_row(r))
+            count += 1
+            used += PAGE_ROW_H
+    close_page()
+
+    n_pages = len(pages_bodies)
+    colgroup = ('<colgroup>'
+                '<col style="width:48px"><col style="width:364px"><col style="width:82px">'
+                '<col style="width:74px"><col style="width:74px"><col style="width:74px">'
+                '<col style="width:74px"><col style="width:82px">'
+                '<col style="width:76px"><col style="width:60px"></colgroup>')
+    thead = ('<thead><tr><th>排名</th><th style="text-align:left;padding-left:10px">产品名称</th><th>今日<br>万收</th>'
+             '<th>7日</th><th>14日</th><th>30日</th><th>60日</th><th>成立<br>至今</th>'
+             '<th>近14日<br>走势</th><th>评分</th></tr></thead>')
+    docs = []
+    for i, pg in enumerate(pages_bodies, 1):
+        sub = (f'全量明细 · 按发行机构数量降序 ｜ 第 <b>{i}</b>/<b>{n_pages}</b> 页 · 本页 <b>{pg["count"]}</b> 只 ｜ '
+               f'成立 <b>{start}～{asof.strftime("%m-%d")}</b> · 有效样本 <b>{model["sample"]}</b> 只 · '
+               f'参与排名 <b>{model["ranked"]}</b> 只')
+        doc = "\n".join([
+            '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">',
+            '<title>建行近3个月新品排行榜·分页</title><style>', CSS, PAGE_CSS, '</style></head><body>',
+            '<div class="sheet page">',
+            '<div class="wm-big" aria-hidden="true">美美FIRE了</div>',
+            f'<div class="pg-hd"><h2>{mmdd}【今日万收】建行近3个月新品排行榜</h2>'
+            f'<div class="pg-sub">{sub}</div>'
+            '<div class="from">From 美美FIRE了</div></div>',
+            f'<table class="pg-tb">{colgroup}{thead}<tbody>',
+            *pg["body"],
+            '</tbody></table>',
+            '<div class="pg-foot">'
+            '<div>今日万收＝当日每万份收益 ÷ 前一日单位净值 ｜ 评分满分 10 分＝赚钱能力 50% ＋ 同类比较 20% ＋ 波动稳健 20% ＋ 万收趋势 10%</div>'
+            f'<div>仅供参考，不构成投资建议 ｜ 理财非存款 · 投资须谨慎 ｜ 第 {i}/{n_pages} 页</div></div>',
+            '</div></body></html>',
+        ])
+        docs.append({"page": i, "count": pg["count"], "html": doc})
+    return docs
+
+
+def shoot(doc, out_png, scale=LONG_SCALE, clip=None):
+    """原生高倍渲染：长图默认 2x（2160 宽，E341）；E369 起 3:4 封面/分页用 3x（3240×4320）。"""
     from playwright.sync_api import sync_playwright
     out_png.parent.mkdir(parents=True, exist_ok=True)
     with sync_playwright() as pw:
         browser = pw.chromium.launch(channel=None)
-        ctx = browser.new_context(viewport={"width": 1080, "height": 1440}, device_scale_factor=2)
+        ctx = browser.new_context(viewport={"width": 1080, "height": 1440}, device_scale_factor=scale)
         pg = ctx.new_page()
         pg.set_content(doc, wait_until="load")
-        pg.locator(".sheet").screenshot(path=str(out_png))
+        if clip:
+            pg.screenshot(path=str(out_png), clip=clip)
+        else:
+            pg.locator(".sheet").screenshot(path=str(out_png))
         ctx.close()
         browser.close()
     return out_png
@@ -572,21 +699,42 @@ def generate(asof=None, upload=True, out_dir=None):
     # 用北京时间当天而非 library.json:asOf：库内个别占位产品可能把 asOf 顶到未来日（如 12-28），
     # 会导致标题日期、成立天数与窗口起点整体偏移；且与 notify.rank_today() 的当天校验一致。
     asof_d = date.fromisoformat(asof) if asof else datetime.now(BJ_TZ).date()
+    tag = asof_d.strftime("%Y%m%d")
     model = collect(asof_d)
     doc = render_html(model)
     out = Path(out_dir) if out_dir else OUT_DIR
     out.mkdir(parents=True, exist_ok=True)
-    png = out / f"xhs-3m-rank-{asof_d.strftime('%Y%m%d')}.png"
-    html_path = out / f"xhs-3m-rank-{asof_d.strftime('%Y%m%d')}.html"
+    png = out / f"xhs-3m-rank-{tag}.png"
+    html_path = out / f"xhs-3m-rank-{tag}.html"
     html_path.write_text(doc, encoding="utf-8")
-    shoot(doc, png)
+    shoot(doc, png, scale=LONG_SCALE)
     # E368：长图信息流会被居中裁切，额外落一张 3:4 顶部封面（发小红书时放首图即显示顶部）
-    cover_png = out / f"xhs-3m-rank-{asof_d.strftime('%Y%m%d')}-cover.png"
+    # E369：封面改用 3x 原生渲染顶部 1080×1440（3240×4320），平台压缩后放大仍清晰
+    cover_png = out / f"xhs-3m-rank-{tag}-cover.png"
+    cover_ok = False
     try:
-        make_cover(png, cover_png)
+        shoot(doc, cover_png, scale=HD_SCALE, clip={"x": 0, "y": 0, "width": 1080, "height": PAGE_H})
+        cover_ok = True
     except Exception as exc:  # noqa: BLE001
-        print("E368 封面裁切异常（长图不受影响）：%s" % str(exc)[:160], file=sys.stderr)
-        cover_png = None
+        print("E369 封面 3x 渲染异常，回退长图顶部裁切：%s" % str(exc)[:160], file=sys.stderr)
+    if not cover_ok:
+        try:
+            make_cover(png, cover_png)
+        except Exception as exc:  # noqa: BLE001
+            print("E368 封面裁切异常（长图不受影响）：%s" % str(exc)[:160], file=sys.stderr)
+            cover_png = None
+    # E369：全量明细再拆成 3:4 高清分页（3x 原生 3240×4320），小红书多图发布避免超长图降采样发糊
+    page_pngs = []
+    try:
+        for old in out.glob(f"xhs-3m-rank-{tag}-p*.png"):
+            old.unlink()
+        for item in render_pages(model):
+            pp = out / f"xhs-3m-rank-{tag}-p{item['page']}.png"
+            shoot(item["html"], pp, scale=HD_SCALE)
+            page_pngs.append((item["page"], item["count"], pp))
+    except Exception as exc:  # noqa: BLE001
+        print("E369 分页渲染异常（长图/封面不受影响）：%s" % str(exc)[:160], file=sys.stderr)
+        page_pngs = []
     note = rank_note(model)
     url = ""
     cover_url = ""
@@ -602,13 +750,29 @@ def generate(asof=None, upload=True, out_dir=None):
                 cover_url = upload_self(cover_png) or ""
             except Exception as exc:  # noqa: BLE001
                 print("E368 封面图上传异常（封面仍落本地）：%s" % str(exc)[:160], file=sys.stderr)
+    page_meta = []
+    for no, cnt, pp in page_pngs:
+        purl = ""
+        if upload:
+            try:
+                from img_host import upload_self
+                purl = upload_self(pp) or ""
+            except Exception as exc:  # noqa: BLE001
+                print("E369 分页 %d 上传异常（图仍落本地）：%s" % (no, str(exc)[:120]), file=sys.stderr)
+        page_meta.append({
+            "page": no,
+            "count": cnt,
+            "image": str(pp.relative_to(ROOT)).replace("\\", "/"),
+            "imageUrl": purl,
+        })
     meta = {
-        "asOf": asof_d.strftime("%Y%m%d"),
+        "asOf": tag,
         "generatedAt": datetime.now(BJ_TZ).strftime("%Y-%m-%d %H:%M:%S"),
         "image": str(png.relative_to(ROOT)).replace("\\", "/"),
         "imageUrl": url,
         "cover": str(cover_png.relative_to(ROOT)).replace("\\", "/") if cover_png else "",
         "coverImageUrl": cover_url,
+        "pages": page_meta,
         "sample": model["sample"],
         "ranked": model["ranked"],
         "cashExcluded": model["cashExcluded"],
