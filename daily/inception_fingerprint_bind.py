@@ -119,7 +119,45 @@ def bind_one(x, pulled, used_ecds):
     # 多候选/多份额一律拒绑，不放宽防串份额门槛。
     if len(libmap) < 1:
         return None, "库内无历史点"
-    lo, hi = dates[0], datetime.now(CN).strftime("%Y-%m-%d") if CN else "2026-12-15"
+    hi = datetime.now(CN).strftime("%Y-%m-%d") if CN else "2026-12-15"
+    lo = dates[0]
+
+    # E359（2026-12-25，用户要求「未绑定ECD的需重新抓取绑定」）：
+    # 成立日 1.0 打底新品（库内仅 1 点）无法走 NLC164 历史重叠，但满足以下全部门禁时
+    # 可预绑定唯一 ECD，避免永远卡在 BIND_MISSING：
+    #   ① 名称/身份核在 NLC165 仅命中 1 个 ECD（多份额 A/B 一律拒绑，防串份额 E199/E348）；
+    #   ② 库内唯一点 = 成立日 1.0 打底；
+    #   ③ NLC164 从募集起始日至今天返回的所有点均落在募集期内且全为 1.0 占位
+    #      （与库内口径一致，证明是同一只产品的募集期占位，不是别的份额净值）；
+    #   ④ ECD 未被占用、非私行份额。
+    cands = candidates(x, pulled)
+    if len(libmap) == 1 and len(cands) == 1:
+        ecd = cands[0]
+        rs, re_, inc = (str(x.get("raiseStart") or ""), str(x.get("raiseEnd") or ""),
+                        str(x.get("inception") or ""))
+        first_d, first_v = next(iter(libmap.items()))
+        try:
+            seed_ok = (first_d == inc and abs(float(first_v) - 1.0) <= TOL)
+        except (TypeError, ValueError):
+            seed_ok = False
+        if (seed_ok and rs and re_ and rs <= re_ < inc
+                and ecd not in used_ecds and not nh.is_private_share_ecd(ecd)):
+            mkt, sale = nh.resolve_mkt_sale(r, x, {}, ecd=ecd)
+            try:
+                rows = ccb.fetch({"ecd": ecd, "mkt": mkt, "sale": sale}, rs, hi)
+            except Exception:
+                rows = []
+            if rows and all(rs <= z["date"] < inc and abs(float(z["nav"]) - 1.0) <= TOL
+                            for z in rows):
+                ev = {
+                    "reg": r, "short": x.get("short"), "ecd": ecd, "mkt": mkt,
+                    "sale": sale, "overlap": 1, "checked": 1, "rate": 1.0,
+                    "second_rate": 0.0, "diff": 0, "second_diff": 99,
+                    "src_last": "%s=%.6f" % (rows[-1]["date"], rows[-1]["nav"]),
+                    "inception": inc, "solo": True, "pre_inception_placeholder": True,
+                }
+                return ev, ""
+
     all_scored = []
     for ecd in candidates(x, pulled):
         mkt, sale = nh.resolve_mkt_sale(r, x, {}, ecd=ecd)
@@ -239,12 +277,17 @@ def main():
         if ev:
             ok.append(ev)
             if a.write:
+                why = (("E359募集期1.0占位唯一ECD预绑定：NLC165名称/身份核唯一命中 %s（无A/B份额分叉），"
+                        "NLC164募集期 %s 全为1.0占位，与成立日1.0打底一致，ECD未占用且非私行"
+                        % (ev["ecd"], ev["src_last"]))
+                       if ev.get("pre_inception_placeholder") else
+                       ("E228成立日+历史指纹：%s 起 %d/%d 点逐位一致(%.0f%%)，"
+                        "成立日锚吻合；次优仅%.0f%%，确定性区分份额"
+                        % (ev["inception"], ev["overlap"], ev["checked"],
+                           ev["rate"] * 100, ev["second_rate"] * 100)))
                 bindings[r] = {
                     "ecd": ev["ecd"], "short": ev["short"],
-                    "why": ("E228成立日+历史指纹：%s 起 %d/%d 点逐位一致(%.0f%%)，"
-                            "成立日锚吻合；次优仅%.0f%%，确定性区分份额"
-                            % (ev["inception"], ev["overlap"], ev["checked"],
-                               ev["rate"] * 100, ev["second_rate"] * 100)),
+                    "why": why,
                     "mkt": ev["mkt"], "sale": ev["sale"],
                     "overlap": ev["overlap"], "checked": ev["checked"],
                     "rate": ev["rate"], "second_rate": ev["second_rate"],

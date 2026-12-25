@@ -253,6 +253,28 @@ def _today_new_products(today=None):
     return [p for p in (data.get("items") or []) if (p.get("raiseStart") or "") == today]
 
 
+def _window_new_products(today=None):
+    """E358：早间无当日新品时，取窗口内全部新品（与 xhs_note 出图同一份），按哨兵格式推送。"""
+    try:
+        sys.path.insert(0, str(ROOT / "daily"))
+        import xhs_note as XN
+        return XN.load_products(today or datetime.now(BJ_TZ).strftime("%Y-%m-%d"))
+    except Exception as exc:  # noqa: BLE001
+        print("E358 窗口新品读取失败：%s" % repr(exc)[:160], file=sys.stderr)
+        return []
+
+
+def _mark_sentinel_seen(items):
+    """E358：早间已按哨兵格式推送全部新品，并入哨兵基线，防当日哨兵轮重复推同批。"""
+    try:
+        sys.path.insert(0, str(ROOT / "daily"))
+        import newprod_watch as NW
+        return NW.mark_pushed(items)
+    except Exception as exc:  # noqa: BLE001
+        print("::warning::E358 哨兵基线并入失败（不阻断推送）：%s" % repr(exc)[:160], file=sys.stderr)
+        return 0
+
+
 def fallback_groups():
     """截图元数据缺失时，用页面底稿拼出新品预告分组（只保留未成立的产品）。"""
     path = ROOT / "assets" / "newproducts.js"
@@ -455,24 +477,26 @@ def main():
         # 2026-11-24：长图缺失时已回退文字推送且 Server酱 返回成功，不应再判整体失败
         return 0
 
-    # E357（2026-12-25，用户规则，取代 E325 的「无新品跳过」）：
-    # 9 点前当日无新品也推送，按新品哨兵格式（标题「建行新品」+ 竖版图 + 点开放大
-    # + 文案 + 本轮新增 0 只 + 收益矩阵图）；有当日新品时下方原微信推送逻辑完全不变。
-    # E325 的根因护栏仍保留：无新品绝不回退未来日期新品（E313/E325）。
+    # E358（2026-12-25，用户定案，取代 E357 空态卡）：
+    # 9 点前当日无新品也推送，但**不画「今日暂无首发新品」空态图**——
+    # 直接把窗口内全部新品（与 xhs_note 出图同一份）按新品哨兵格式推送，
+    # 同时在成功推送后并入哨兵基线防当日重复推；有当日新品时下方原微信推送逻辑完全不变。
     no_today_new_before9 = datetime.now(BJ_TZ).hour < 9 and not _today_new_products()
     if no_today_new_before9:
+        window_items = _window_new_products()
         xhs = xhs_today()
         if xhs:
             image_url, body, hm_url = xhs
             hm_note = heatmap_note_today()
         else:
             image_url, body, hm_url, hm_note = None, "", heatmap_today(), heatmap_note_today()
-        desp = compose_sentinel_format([], body, image_url, hm_url, hm_note)
+        desp = compose_sentinel_format(window_items, body, image_url, hm_url, hm_note)
         if not image_url:
             desp += "\n\n（新品预告图片生成失败，本条仅文字）"
         np_title = "【测试】建行新品" if "--test" in sys.argv else "建行新品"
         if send(np_title, desp):
-            mark_sent("newprod", "无当日新品，按新品哨兵格式已推送")
+            mark_sent("newprod", "无当日新品，按哨兵格式推送窗口内全部 %d 只新品" % len(window_items))
+            _mark_sentinel_seen(window_items)
         else:
             _queue_pending("新品预告", np_title, desp)
             print("Server酱额度用尽：无新品哨兵格式推送已入队待补推", file=sys.stderr)

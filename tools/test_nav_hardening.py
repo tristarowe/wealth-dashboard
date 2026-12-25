@@ -5612,7 +5612,7 @@ class E357Tests(unittest.TestCase):
         self.assertIn("def compose_sentinel_format", src)
         self.assertIn("import newprod_watch as NW", src)
         self.assertIn("NW.build_desp(new_items, note_body, image_url, heatmap_url, heatmap_note)", src)
-        self.assertIn('mark_sent("newprod", "无当日新品，按新品哨兵格式已推送")', src)
+        self.assertIn('mark_sent("newprod", "无当日新品，按哨兵格式推送窗口内全部 %d 只新品"', src)
         self.assertNotIn('mark_skipped("newprod", "9点前无当日新品")', src)
         self.assertNotIn("skip_newprod_before9", src)
         # 有当日新品时原推送逻辑不变
@@ -5622,13 +5622,14 @@ class E357Tests(unittest.TestCase):
         sys.path.insert(0, str(ROOT / "daily"))
         import notify as nt
         import newprod_watch as nw
-        body = "# 12.25【建行新品】今日9点首发｜0只预售\n\n今日暂无建行首发新品（0 只预售）。"
-        a = nt.compose_sentinel_format([], body, "https://e.cn/x.png", "https://e.cn/h.png",
+        body = "# 12.25【建行新品】未来一周最新速览｜3只预售\n\n【12.28 周一】\n· 贝淳29期"
+        items = [{"short": "贝淳29期", "establish": "2026-12-29"}]
+        a = nt.compose_sentinel_format(items, body, "https://e.cn/x.png", "https://e.cn/h.png",
                                        {"title": "T", "body": "B"})
-        b = nw.build_desp([], body, "https://e.cn/x.png", "https://e.cn/h.png",
+        b = nw.build_desp(items, body, "https://e.cn/x.png", "https://e.cn/h.png",
                           {"title": "T", "body": "B"})
         self.assertEqual(a, b)
-        self.assertIn("本轮新增 0 只：", a)
+        self.assertIn("本轮新增 1 只：", a)
 
     def test_e357_gate_precedes_upload_and_fallback(self):
         src = self._read("daily/notify.py")
@@ -5638,13 +5639,11 @@ class E357Tests(unittest.TestCase):
         self.assertLess(i_gate, i_upload)
         self.assertLess(i_gate, i_fb)
 
-    def test_e357_xhs_empty_state_image_and_note(self):
+    def test_e357_xhs_empty_state_removed_by_e358(self):
         xsrc = self._read("daily/xhs_note.py")
-        self.assertIn("E357 无未成立新品，仍生成空态图文", xsrc)
-        self.assertIn("E357 当日无新品，9点前改推空态图文", xsrc)
-        self.assertIn("今日暂无首发新品", xsrc)
-        self.assertIn("今日暂无建行首发新品（0 只预售）", xsrc)
-        # 未来日期新品仍不回退到早间
+        self.assertNotIn("今日暂无首发新品", xsrc)
+        self.assertNotIn("今日暂无建行首发新品（0 只预售）", xsrc)
+        # 有当日新品时 E313 原逻辑仍保留
         self.assertIn("today_items = only_today_products(products, base_date)", xsrc)
 
     def test_fallback_groups_uses_beijing_date(self):
@@ -5668,6 +5667,113 @@ class E357Tests(unittest.TestCase):
         self.assertIn("## E325", self._read("tools/BUG_REGRESSION.md"))
         self.assertIn("## 76. E325 9点前无当日新品跳过新品预告位（2026-12-22）",
                       self._read("daily/NAV_RULES.md"))
+
+
+class E358Tests(unittest.TestCase):
+    """E358（2026-12-25，用户定案）：取消 E357 空态图文，早间无当日新品时把窗口内全部新品
+    按新品哨兵格式推送；成功推送后并入哨兵基线，防哨兵当日重复推同批。"""
+
+    def _read(self, rel):
+        return (ROOT / rel).read_text(encoding="utf-8")
+
+    def test_e358_no_empty_state_and_all_products(self):
+        xsrc = self._read("daily/xhs_note.py")
+        self.assertIn("E358", xsrc)
+        self.assertIn("不出空态卡，改推窗口内全部 %d 只新品", xsrc)
+        self.assertIn("before9 = False", xsrc)
+        self.assertIn("E358 窗口内无新品：跳过小红书图文生成（不画空态卡）", xsrc)
+        self.assertNotIn("今日暂无首发新品", xsrc)
+        self.assertNotIn("今日暂无建行首发新品", xsrc)
+        nsrc = self._read("daily/notify.py")
+        self.assertIn("E358", nsrc)
+        self.assertIn("def _window_new_products", nsrc)
+        self.assertIn("def _mark_sentinel_seen", nsrc)
+        self.assertIn("compose_sentinel_format(window_items, body, image_url, hm_url, hm_note)", nsrc)
+        self.assertIn("_mark_sentinel_seen(window_items)", nsrc)
+        self.assertNotIn("compose_sentinel_format([], body, image_url, hm_url, hm_note)", nsrc)
+
+    def test_e358_sentinel_format_lists_all_window_products(self):
+        sys.path.insert(0, str(ROOT / "daily"))
+        import notify as nt
+        import newprod_watch as nw
+        import xhs_note as xn
+        items = xn.load_products("2026-12-25")
+        self.assertGreater(len(items), 0)
+        self.assertTrue(all(it.get("regCode") for it in items))
+        desp = nt.compose_sentinel_format(items, "# 12.25【建行新品】未来一周最新速览｜%d只预售" % len(items),
+                                          "https://e.cn/x.png", "https://e.cn/h.png",
+                                          {"title": "T", "body": "B"})
+        self.assertEqual(desp, nw.build_desp(items, "# 12.25【建行新品】未来一周最新速览｜%d只预售" % len(items),
+                                             "https://e.cn/x.png", "https://e.cn/h.png",
+                                             {"title": "T", "body": "B"}))
+        self.assertIn("本轮新增 %d 只：" % len(items), desp)
+        for it in items:
+            self.assertIn(it["short"], desp)
+
+    def test_e358_mark_pushed_only_adds_and_keeps_remote(self):
+        import tempfile
+        sys.path.insert(0, str(ROOT / "daily"))
+        import newprod_watch as nw
+        old_seen, old_remote = nw.SEEN_JSON, nw.remote_seen_keys
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                nw.SEEN_JSON = Path(td) / "newprod_seen.json"
+                nw.SEEN_JSON.write_text(json.dumps({"seen": ["R:OLD1", "R:KEEP"]}), encoding="utf-8")
+                nw.remote_seen_keys = lambda: ["R:REMOTE1"]
+                n = nw.mark_pushed([{"regCode": "Z7005126000202", "short": "贝淳金元90天持有期3期"}])
+                self.assertEqual(n, 1)
+                got = set(json.loads(nw.SEEN_JSON.read_text(encoding="utf-8"))["seen"])
+                self.assertTrue({"R:OLD1", "R:KEEP", "R:REMOTE1", "R:Z7005126000202"} <= got)
+        finally:
+            nw.SEEN_JSON, nw.remote_seen_keys = old_seen, old_remote
+
+    def test_e358_guard_and_docs_synced(self):
+        g = json.loads(self._read("tools/code_guard_marks.json"))
+        self.assertIn("E358", g["protected"]["daily/notify.py"])
+        self.assertIn("E358", g["protected"]["daily/xhs_note.py"])
+        self.assertIn("E358", g["protected"]["daily/newprod_watch.py"])
+        self.assertIn("def mark_pushed", g["protected"]["daily/newprod_watch.py"])
+        self.assertIn("E358Tests", g["protected"]["tools/test_nav_hardening.py"])
+        self.assertIn("## E358", self._read("tools/BUG_REGRESSION.md"))
+        self.assertIn("v2026-12-25.2", self._read("抓取规则.md"))
+        self.assertIn("**E358**", self._read("历史Bug汇总与分析.md"))
+
+
+class E359Tests(unittest.TestCase):
+    """E359（2026-12-25，用户要求「未绑定ECD的需重新抓取绑定」）：
+    成立日 1.0 打底 + 募集期 1.0 占位唯一 ECD 预绑定；多份额 A/B 或无唯一 ECD 绝不猜测。"""
+
+    def _read(self, rel):
+        return (ROOT / rel).read_text(encoding="utf-8")
+
+    def test_e359_strict_conditions(self):
+        src = self._read("daily/inception_fingerprint_bind.py")
+        self.assertIn("E359", src)
+        self.assertIn("pre_inception_placeholder", src)
+        self.assertIn("len(libmap) == 1 and len(cands) == 1", src)
+        self.assertIn("not nh.is_private_share_ecd(ecd)", src)
+        self.assertIn("rs <= z[\"date\"] < inc", src)
+
+    def test_e359_bound_three_xinyin_unique_ecds(self):
+        reg = json.loads(self._read("daily/ecd_registry.json"))["bindings"]
+        expected = {
+            "Z7002626002790": "AF266977B00000000",
+            "Z7002626004799": "AF269581B00000000",
+            "Z7002626002737": "AF267042B00000000",
+        }
+        for r, ecd in expected.items():
+            self.assertEqual(reg.get(r, {}).get("ecd"), ecd)
+            self.assertIn("E359", reg[r]["why"])
+        # A/B 分叉或无唯一 ECD 的四只保持未绑，防串份额
+        for r in ("Z7000726003084", "Z7000726003086", "Z7000726003090", "Z7005126000139"):
+            self.assertNotIn(r, reg)
+
+    def test_e359_guard_and_docs_synced(self):
+        g = json.loads(self._read("tools/code_guard_marks.json"))
+        self.assertIn("E359", g["protected"]["daily/inception_fingerprint_bind.py"])
+        self.assertIn("E359Tests", g["protected"]["tools/test_nav_hardening.py"])
+        self.assertIn("## E359", self._read("tools/BUG_REGRESSION.md"))
+        self.assertIn("**E359**", self._read("历史Bug汇总与分析.md"))
 
 
 class E326Tests(unittest.TestCase):

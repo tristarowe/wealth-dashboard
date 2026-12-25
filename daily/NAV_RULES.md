@@ -1009,3 +1009,15 @@ ecd_registry.json 唯一源注册表  >  reg_alias.json 别名  >  ccb_map.json 
 - **规则变更**：9 点前当日无新品时不再 `mark_skipped("newprod","9点前无当日新品")`，改为 `notify.compose_sentinel_format([], body, image_url, heatmap_url, heatmap_note)`（复用 `newprod_watch.build_desp`）推送一条「建行新品」；`xhs_note.py` 同步生成「今日暂无首发新品」空态图文与矩阵图，保证图片/文案与哨兵格式一致。
 - **不变护栏**：E313/E325「早间不回退未来日期新品」仍有效；有当日新品时 `compose_xhs_push`/`compose_new_products` 原分支一字未动，微信推送条数与格式照旧；夜间轮次仍跳过新品推送。
 - **验证**：模拟 12-25 08:05 实跑空态图与文案；`compose_sentinel_format` 与 `build_desp` 逐字相等；回归 528 / 守卫 a112。
+
+## 106. E358 早间无当日新品取消空态图文、改推窗口内全部新品（2026-12-25，用户定案）
+
+- **规则变更**：E357 的「今日暂无首发新品」空态卡与「本轮新增 0 只」状态文案作废。9 点前当日无新品时，`xhs_note.py` 令 `before9=False`、保留 `load_products()` 全部窗口新品（标题自动切「未来一周最新速览｜N只预售」），`notify.py` 用 `_window_new_products()` 把全部新品交给 `compose_sentinel_format()`，正文「本轮新增 N 只：」列出全部新品；推送成功后 `newprod_watch.mark_pushed()` 并入哨兵基线，防当日哨兵轮重复推同批（沿用 E331 远端基线合并、只增不减）。
+- **边界**：有当日新品时原「今日9点首发」分支一字未动（E313 仅适用于有当日新品场景）；窗口内确实 0 只新品时 `xhs_note.py` 直接跳过出图，不画空态卡；夜间轮次仍跳过新品推送。
+- **验证**：实跑 `--asof 2026-12-25` 出图「未来一周最新速览｜3只预售」含 3 只贝淳、文案与 `build_desp` 逐字一致；回归 535 / 守卫 a113。
+
+## 107. E359 成立日 1.0 打底 + 募集期占位唯一 ECD 预绑定（2026-12-25）
+
+- **规则**：`inception_fingerprint_bind.py:bind_one()` 允许库内仅 1 个成立日 1.0 打底点的新品，在同时满足「NLC165 名称/身份核唯一 ECD + NLC164 募集期 `[raiseStart, inception)` 全为 1.0 占位 + ECD 未占用 + 非私行份额」时预绑定，写入 `ecd_registry.json` 并记 E359 证据；新点披露后仍走 E227 ≥2 点严格重叠核。
+- **禁止放宽**：多份额 A/B 分叉（建信 100天第2期、120天第1期）与 NLC165 无同名/同身份核 ECD（嘉鑫180天第6期、贝嘉双债添利）一律拒绑，不默认 A/B、不名称 contains 猜测（E199/E348）。
+- **验证**：重抓 NLC165（6386 ECD）后 3 只信银公开 B 份额绑定成功，`nav_selfheal --repair` BIND_MISSING 7→4、fatal 0；回归 535 / 守卫 a113。

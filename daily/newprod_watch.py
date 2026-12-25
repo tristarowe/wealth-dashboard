@@ -103,6 +103,37 @@ def save_seen(state):
     tmp.replace(SEEN_JSON)
 
 
+def mark_pushed(items):
+    """E358：早间按哨兵格式推送窗口内全部新品后并入基线，防当日哨兵轮重复推同批。
+
+    与 E331 同口径：先并入远端基线，只增不减，绝不把远端已推指纹抹掉。"""
+    if not items:
+        return 0
+    all_items, _ = load_current()
+    by_reg = {str(it.get("regCode") or "").strip(): it for it in all_items if it.get("regCode")}
+    by_short = {str(it.get("short") or it.get("name") or "").strip(): it for it in all_items}
+    add, names = {}, []
+    for it in items:
+        full = (by_reg.get(str(it.get("regCode") or "").strip())
+                or by_short.get(str(it.get("short") or it.get("name") or "").strip()))
+        if full:
+            k = fingerprint(full)
+            add[k] = full
+            names.append(short_of(full))
+    if not add:
+        return 0
+    state = load_seen() or {"seen": [], "history": []}
+    old = set(state.get("seen") or []) | set(remote_seen_keys())
+    state["seen"] = sorted(old | set(add))
+    state["lastCheck"] = state["lastPush"] = now_bj().strftime("%Y-%m-%d %H:%M:%S")
+    hist = state.setdefault("history", [])
+    hist.append({"at": state["lastPush"], "new": len(add),
+                 "names": names[:12], "note": "E358 早间无当日新品，按哨兵格式全量推送窗口新品"})
+    state["history"] = hist[-30:]
+    save_seen(state)
+    return len(add)
+
+
 REMOTE_SEEN_API = ("https://api.github.com/repos/tristarowe/wealth-dashboard/"
                    "contents/daily/newprod_seen.json")
 
