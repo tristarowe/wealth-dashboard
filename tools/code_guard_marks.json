@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-18a132",
+  "version": "2026-12-18a133",
   "protected": {
     "index.html": [
       "E356",
@@ -2919,7 +2919,8 @@
       "E375Tests",
       "E376Tests",
       "E377Tests",
-      "E378Tests"
+      "E378Tests",
+      "E379Tests"
     ],
     "daily/manual_nav_overrides.json": [
       "E210 官方截图人工核实净值覆盖表",
@@ -3256,6 +3257,10 @@
       "E378",
       "class=\"pg-foot\">仅供参考，不构成投资建议。　第 <b>",
       "text-align:center",
+      "E379",
+      ".pg-tb tbody td{height:47px}",
+      "PAGE_BUDGET = 1310",
+      "PAGE_ROW_H = 47",
       "class=\"nmrow\"",
       "class=\"hdiv\"",
       "万收口径：",

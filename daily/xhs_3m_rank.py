@@ -42,9 +42,11 @@ TAGS = ("#建行理财 #建行新品 #理财新品 #银行理财 #高净值理�
 LONG_SCALE = 2
 HD_SCALE = 3
 PAGE_H = 1440
-PAGE_BUDGET = 1295
-PAGE_ROW_H = 50
-PAGE_GRP_H = 38
+# E379：按真实渲染尺寸排页——明细行 47px、机构组头 34px；单页正文可用约 1318px，
+# 预算取 1310px（留 8px 安全余量），单机构容量 = (1310-34)//47 = 27 行，贝莱德建信 27 行可整组同页。
+PAGE_BUDGET = 1310
+PAGE_ROW_H = 47
+PAGE_GRP_H = 34
 # E373：微信推送与快速下载用轻量 JPG（1242 宽；页面/封面 1242×1656；JPEG q82 4:4:4），
 # 体积约为 3x PNG 的 1/4，微信内加载更快、ZIP 从 ~9.9MB 降到 ~3MB。
 WEB_W = 1242
@@ -438,9 +440,11 @@ tbody tr.grp:first-child td{border-top:none}
 # E369：3:4 高清分页专用样式（独立追加，不改动长图 CSS，长图渲染保持原样）。
 # E375：分页去掉顶部标题与标题小字（顶部标题块整块移除），省出的 112px 让给明细行，同机构更易整组同页。
 # E378：分页页脚只保留「仅供参考，不构成投资建议。」+ 页码，单行居中，去掉口径公式与「理财非存款」文案。
+# E379：分页明细行高 48→47px，把单页容量从 25 行提到 27 行，27 行的机构不再被拆成「25+2（续）」。
 PAGE_CSS = """
 .sheet.page{width:1080px;height:1440px;margin:0;display:flex;flex-direction:column;overflow:hidden}
 .pg-tb{flex:none;margin-top:14px}
+.pg-tb tbody td{height:47px}
 .pg-foot{margin-top:auto;flex:none;padding:10px 36px 12px;text-align:center;font-size:13px;line-height:1.45;color:#8fa0ac;letter-spacing:.2px;white-space:nowrap;border-top:1px solid #e3ecf2}
 """
 
