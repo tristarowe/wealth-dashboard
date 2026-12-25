@@ -53,6 +53,11 @@ def fmt(v, d=2):
     return ("+" if v > 0 else "") + f"{v:.{d}f}"
 
 
+def shown(v):
+    """按展示精度（两位小数）取值：显示相等的万收，排名、色阶与分布口径保持一致。"""
+    return None if v is None else float(f"{v:.2f}")
+
+
 # E364：榜图里的专享/代工后缀适当减写（只影响本图展示名，不改全站展示名/权威标签）。
 _TAG_TAIL_RE = re.compile(r"(?:专享|优享|专属|尊享|专项)$")
 _TAG_PAREN_RE = re.compile(r"（([^（）]{1,16}?)）$")
@@ -110,23 +115,24 @@ def num_html(v, d=2, sign=True):
 def heat(v):
     if v is None:
         return ("#f4f7f9", "#b2c0ca")
-    if v < 0:
-        return ("#fdebe1", "#d4673a")
-    if v >= 4:
+    rv = shown(v)
+    if rv < 0:
+        return ("#ffffff", "#f5222d")
+    if rv >= 4:
         return ("#4b9fd4", "#ffffff")
-    if v >= 3:
+    if rv >= 3:
         return ("#74b9e2", "#ffffff")
-    if v >= 2:
+    if rv >= 2:
         return ("#a2d2ee", "#0d4a72")
-    if v >= 1:
+    if rv >= 1:
         return ("#c8e4f5", "#0d4a72")
-    if v >= 0.5:
+    if rv >= 0.5:
         return ("#e2eff8", "#125782")
     return ("#eef5fa", "#3a6d8f")
 
 
 def heat_text(v):
-    return "#d4673a" if v is not None and v < 0 else "#0e5a8a"
+    return "#f5222d" if v is not None and v < 0 else "#0e5a8a"
 
 
 def fmt_score(s):
@@ -163,7 +169,7 @@ def spark(vals, w=72, h=24, color=None):
         y = h - pad - (v - lo) / (hi - lo) * (h - 2 * pad)
         return x, y
 
-    cs = color or ("#d4673a" if pts[-1] < 0 else "#2878af")
+    cs = color or ("#f5222d" if pts[-1] < 0 else "#2878af")
     poly = " ".join(f"{xy(i, v)[0]:.1f},{xy(i, v)[1]:.1f}" for i, v in enumerate(pts))
     area = f"{pad},{h-pad} " + poly + f" {w-pad},{h-pad}"
     zy = h - pad - (0 - lo) / (hi - lo) * (h - 2 * pad)
@@ -200,7 +206,8 @@ def calc(p):
     today_per = (last_per / prev_nav if last_per is not None
                  else (nav[-1] - prev_nav) / prev_nav * 10000) if prev_nav and prev_nav > 0 else None
     windows = []
-    for w in (7, 14, 30, 60, 90):
+    # E366：近3个月新品几乎不可能满 90 天，90日列长期为空（全榜仅 1 只有值）→ 剔除，宽度让给产品名称
+    for w in (7, 14, 30, 60):
         target = latest.toordinal() - w
         idx = -1
         for i, d in enumerate(dates):
@@ -303,12 +310,14 @@ def collect(asof):
             "score": score_for(m, p, peer_avg),
             "spark": [v for v in (p.get("per10k") or [])[-14:] if v is not None],
             "regCode": p.get("regCode") or "",
+            "org": p.get("orgShort") or p.get("org") or "其他",
         })
 
     def sort_key(r):
-        tp = r["todayPer"] if r["todayPer"] is not None else -999
+        # E366：按展示精度（两位小数）的今日万收降序 → 持有期升序 → 期号升序 → 成立天数升序（名称兜底）
+        tp = shown(r["todayPer"]) if r["todayPer"] is not None else -999
         h = r["holdDays"]
-        return (-tp, r["name"], h is None, h if h is not None else 0, r["issueNo"], -r["days"])
+        return (-tp, h is None, h if h is not None else 0, r["issueNo"], r["days"], r["name"])
 
     rows.sort(key=sort_key)
     for i, r in enumerate(rows, 1):
@@ -327,17 +336,14 @@ CSS = """
 *{box-sizing:border-box}
 body{margin:0;background:#e9eff3;color:var(--ink);font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
 .sheet{width:1080px;margin:0 auto 28px;background:var(--bg);position:relative;overflow:hidden}
-.wm-big{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) rotate(-18deg);font-size:200px;font-weight:900;letter-spacing:4px;line-height:1;color:rgba(14,74,114,.065);-webkit-text-stroke:2.5px rgba(14,74,114,.075);paint-order:stroke fill;white-space:nowrap;pointer-events:none;user-select:none;z-index:50}
-.hd{padding:34px 36px 20px;background:linear-gradient(180deg,#eef6fb 0%,#f6f9fb 100%)}
-.from{position:absolute;right:36px;top:32px;font-size:17px;color:#9aa9b4;letter-spacing:.4px}
+.wm-big{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) rotate(-18deg);font-size:200px;font-weight:900;letter-spacing:4px;line-height:1;color:rgba(14,74,114,.045);-webkit-text-stroke:2px rgba(14,74,114,.05);paint-order:stroke fill;white-space:nowrap;pointer-events:none;user-select:none;z-index:50}
+.hd{padding:28px 36px 14px;background:linear-gradient(180deg,#eef6fb 0%,#f6f9fb 100%)}
+.from{position:absolute;right:36px;top:30px;font-size:17px;color:#9aa9b4;letter-spacing:.4px}
 h1{margin:0;font-size:44px;line-height:1.22;color:var(--deep);letter-spacing:-.5px}
 h1 em{font-style:normal;color:var(--blue)}
-.sub{font-size:20px;color:var(--sub);margin-top:10px}
-.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;padding:0 36px 18px}
-.kpi{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px 16px}
-.kpi .k{font-size:16px;color:var(--sub)}
-.kpi .v{font-size:34px;font-weight:800;color:var(--blue);font-variant-numeric:tabular-nums;line-height:1.25}
-.kpi .v small{font-size:16px;font-weight:500;color:var(--sub);margin-left:3px}
+.hdiv{height:3px;border-radius:2px;margin:14px 0 10px;background:linear-gradient(90deg,#2878af 0%,#9ccbe8 58%,rgba(156,203,232,0) 100%)}
+.hsub{font-size:16px;line-height:1.5;color:var(--sub);letter-spacing:.2px}
+.hsub b{color:var(--deep);font-weight:700}
 .sec{margin:6px 36px 18px;font-size:22px;font-weight:800;color:var(--deep);display:flex;align-items:center;gap:10px}
 .sec::before{content:"";width:5px;height:22px;border-radius:3px;background:var(--blue)}
 .sec span{font-size:16px;font-weight:500;color:var(--sub)}
@@ -353,30 +359,27 @@ h1 em{font-style:normal;color:var(--blue)}
 .a-hd{display:flex;align-items:flex-start;justify-content:space-between;gap:20px}
 .a-hd .from{position:static;flex:none;padding-top:6px;white-space:nowrap}
 .a-hd h1{font-size:40px;white-space:nowrap}
-.a-legend{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:0 36px 14px;font-size:15px;color:var(--sub)}
-.a-legend .sw{width:22px;height:13px}
-.sw{display:inline-block;width:26px;height:14px;border-radius:4px;vertical-align:middle;margin-right:4px}
-.negsw{background:#ffe6e3;border:1px solid #f3b7b1}
-.podium{display:flex;flex-direction:column;margin:0 36px 14px;background:#fff;border:1px solid var(--line);border-radius:16px;overflow:hidden}
-.podium .t3{padding:13px 20px 12px;border-top:1px solid #e9f0f4;display:flex;flex-direction:column;gap:9px;min-width:0}
-.podium .t3:first-child{border-top:none}
-.podium .t3.top1{background:linear-gradient(90deg,#eaf5fc,#fff 58%)}
-.podium .t3main{display:flex;align-items:center;gap:14px;min-width:0}
-.podium .rank{flex:none;font-size:15px;font-weight:900;color:#fff;background:#2878af;padding:4px 12px;border-radius:8px;letter-spacing:.6px}
-.podium .t3.top1 .rank{background:#0e5a8a}
-.podium .nm{flex:1;min-width:0;font-size:23px;font-weight:800;line-height:1.28;color:var(--deep);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.podium .big{flex:none;font-size:34px;font-weight:900;line-height:1;font-variant-numeric:tabular-nums;white-space:nowrap;display:flex;align-items:baseline;gap:4px}
+.podium{display:grid;grid-template-columns:repeat(3,1fr);margin:0 36px 14px;background:#fff;border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.podium .col{padding:12px 14px 12px;border-right:1px solid #e5eef3;display:flex;flex-direction:column;min-width:0}
+.podium .col:last-child{border-right:none}
+.podium .col.top1{background:linear-gradient(180deg,#edf7fd,#fff 48%)}
+.podium .r1{display:flex;align-items:center;justify-content:space-between;height:26px}
+.podium .rank{font-size:15px;font-weight:900;color:#fff;background:#2878af;padding:3px 11px;border-radius:8px;letter-spacing:.6px}
+.podium .col.top1 .rank{background:#0e5a8a}
+.podium .nmrow{display:flex;align-items:center;gap:4px;margin-top:8px;height:27px}
+.podium .nm{flex:0 1 auto;min-width:0;font-size:20px;font-weight:800;line-height:1.3;overflow:hidden;color:var(--deep);white-space:nowrap;text-overflow:ellipsis}
+.podium .nmrow i.new{flex:none;font-style:normal;font-size:11px;font-weight:800;line-height:1.1;color:#fff;background:#d9221a;border-radius:3px;padding:1px 4px;white-space:nowrap}
+.podium .valrow{display:flex;align-items:flex-end;justify-content:space-between;gap:6px;margin-top:5px;height:38px}
+.podium .age{font-size:13px;color:var(--sub);white-space:nowrap;padding-bottom:4px}
+.podium .big{flex:none;font-size:32px;font-weight:900;line-height:1;font-variant-numeric:tabular-nums;white-space:nowrap}
 .podium .big .ni{width:2.1em}.podium .big .nd{width:1.35em}
-.podium .big small{font-size:14px;font-weight:500;color:var(--sub)}
-.podium .t3meta{display:flex;align-items:center;gap:15px;font-size:14px;color:var(--sub);white-space:nowrap;min-width:0}
-.podium .t3meta .sc{flex:none}
-.podium .t3meta .age{flex:none;font-size:13px;color:var(--sub)}
-.podium .t3meta .m{display:inline-flex;align-items:baseline;gap:5px;flex:none}
-.podium .t3meta .m b{font-size:16px;font-weight:700;color:#25475c;font-variant-numeric:tabular-nums}
-.podium .t3meta .m b.neg{color:#d9221a;font-weight:400}
-.podium .t3meta .m .num .ni{width:1.5em}.podium .t3meta .m .num .nd{width:1.25em}
-.podium .t3meta .tsp{display:inline-flex;align-items:center;gap:6px;margin-left:auto;line-height:0}
-.podium .t3meta .sp{display:inline-flex;line-height:0}
+.podium .mini{display:grid;grid-template-columns:repeat(3,1fr) 1.15fr;gap:2px;margin-top:9px;padding-top:8px;border-top:1px solid #e8eff3}
+.podium .mini div{text-align:center;font-size:13px;color:var(--sub);white-space:nowrap}
+.podium .mini div b{display:block;font-size:16px;color:#25475c;font-weight:600;margin-top:2px;font-variant-numeric:tabular-nums}
+.podium .mini div b.neg{color:#f5222d;font-weight:400}
+.podium .big.neg{color:#f5222d}
+.podium .mini .num .ni{width:1.5em}.podium .mini .num .nd{width:1.25em}
+.podium .mini .sp{display:block;line-height:0;margin-top:4px}
 .hist{display:flex;align-items:stretch;gap:18px;height:118px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px 22px;margin:0 36px 14px}
 .hcol{flex:1;display:flex;flex-direction:column;align-items:center;height:100%}
 .hbarwrap{flex:1;min-height:0;width:100%;display:flex;align-items:flex-end;justify-content:center;border-bottom:1px solid #dfe8ee}
@@ -385,7 +388,7 @@ h1 em{font-style:normal;color:var(--blue)}
 .hnum{font-size:19px;font-weight:800;color:var(--deep);margin-bottom:4px}
 .hlab{font-size:15px;color:var(--sub);margin-top:6px}
 table{width:calc(100% - 72px);margin:0 36px;border-collapse:collapse;table-layout:fixed;background:#fff;border:1px solid var(--line);border-radius:14px;overflow:hidden}
-thead th{background:#e8f3fa;color:var(--deep);font-size:17px;font-weight:800;padding:10px 4px;text-align:center;white-space:nowrap}
+thead th{background:#c3e0f2;color:var(--deep);font-size:17px;font-weight:800;padding:10px 4px;text-align:center;white-space:nowrap}
 tbody td{padding:0 3px;border-top:1px solid #edf2f5;font-size:18px;height:48px;text-align:center;font-variant-numeric:tabular-nums;white-space:nowrap}
 tbody tr:nth-child(even) td{background:#fbfdfe}
 td.no{color:#9aa9b4;font-size:16px;font-weight:700}
@@ -393,16 +396,18 @@ td.nm{text-align:left;white-space:normal;font-size:16px;font-weight:600;padding-
 td.nm .pn{flex:1;min-width:0;line-height:1.26}
 td.nm .nmeta{flex:none;white-space:nowrap;text-align:right;align-self:center}
 td.nm .age{font-size:13px;font-weight:500;color:#93a3ae}
-td.nm i.new{position:absolute;top:1px;right:2px;font-style:normal;font-size:11px;font-weight:800;line-height:1.1;color:#fff;background:#d9221a;border-radius:3px;padding:1px 4px;white-space:nowrap}
-.podium .t3meta i.new{font-style:normal;font-size:11px;font-weight:800;color:#fff;background:#d9221a;border-radius:3px;padding:1px 4px;margin-left:5px;white-space:nowrap}
+td.nm i.new{display:inline-block;vertical-align:middle;font-style:normal;font-size:11px;font-weight:800;line-height:1.1;color:#fff;background:#d9221a;border-radius:3px;padding:1px 4px;margin-left:4px;white-space:nowrap}
 td.tp{font-weight:800;font-size:19px;border-radius:6px}
 td.tp .num .ni{width:1.45em}td.tp .num .nd{width:1.15em}
 td.dim{color:#9fb0bc}
 td.sp{line-height:0}
-td.tp.neg{background:#ffe6e3 !important;color:#d9221a !important;font-weight:800}
-td.neg{color:#d9221a !important;font-weight:400;background:transparent}
-.pend{margin:12px 36px 12px;padding:9px 16px;background:#fff;border:1px dashed #c8d7e1;border-radius:12px;font-size:15px;color:var(--sub)}
-.rule2{margin:0 36px 14px;background:#e9f4fb;border:1px solid #cbe3f1;border-radius:14px;padding:13px 18px;font-size:14px;line-height:1.62;color:#3f5868}
+td.tp.neg{color:#f5222d !important;font-weight:800}
+td.neg{color:#f5222d !important;font-weight:400;background:transparent}
+tbody tr.grp td{background:#eaf4fb;color:var(--deep);font-size:15px;font-weight:800;text-align:left;height:34px;padding:0 12px;border-top:1px solid #cfe4f2;letter-spacing:.2px}
+tbody tr.grp td .gname{display:inline-block}
+tbody tr.grp td .gcnt{font-size:13px;font-weight:500;color:var(--sub);margin-left:8px}
+tbody tr.grp:first-child td{border-top:none}
+.rule2{margin:12px 36px 14px;background:#e9f4fb;border:1px solid #cbe3f1;border-radius:14px;padding:13px 18px;font-size:14px;line-height:1.62;color:#3f5868}
 .rule2 b{color:var(--deep)}
 .rule2 div+div{margin-top:7px}
 """
@@ -422,22 +427,15 @@ def render_html(model):
          '<title>建行近3个月新品排行榜</title><style>', CSS, '</style></head><body><div class="sheet">',
          '<div class="wm-big" aria-hidden="true">美美FIRE了</div>']
     p.append(f"<div class='hd a-hd'><div><h1>{mmdd}【今日万收】建行近3个月新品排行榜</h1>"
-             f'<div class="sub">按今日万收降序 ｜ 已披露 {n_rank} 只</div></div>'
+             f'<div class="hdiv"></div>'
+             f'<div class="hsub">成立 <b>{start}～{asof.strftime("%m-%d")}</b> 共 <b>{n_all}</b> 只 ｜ '
+             f'剔现金管理类 {n_cash} 只后有效样本 <b>{n_sample}</b> 只 ｜ 待披露 <b>{n_pending}</b> 只 ｜ '
+             f'参与排名 <b>{n_rank}</b> 只</div></div>'
              '<div class="from">From 美美FIRE了</div></div>')
-    p.append('<div class="kpis">'
-             f'<div class="kpi"><div class="k">有效样本</div><div class="v">{n_sample}<small>只</small></div></div>'
-             f'<div class="kpi"><div class="k">参与排名</div><div class="v">{n_rank}<small>只</small></div></div>'
-             f'<div class="kpi"><div class="k">榜首今日万收</div><div class="v">{fmt(rows[0]["todayPer"])}<small>元</small></div></div>'
-             f'<div class="kpi"><div class="k">待披露</div><div class="v">{n_pending}<small>只</small></div></div>'
-             '</div>')
-    p.append('<div class="a-legend"><span>色阶：</span>'
-             + ''.join(f'<span><i class="sw" style="background:{heat(v)[0]}"></i>{lab}</span>' for lab, v in
-                       [("＜0.5", 0.2), ("0.5–1", 0.7), ("1–2", 1.5), ("2–3", 2.5), ("≥3", 3.5)])
-             + '<span><i class="sw negsw"></i>今日负值红底</span><span>窗口负值红字</span><span>折线＝近14日走势</span></div>')
-    bins = [("＜0.5", sum(1 for r in rows if r["todayPer"] < 0.5), "b1"),
-            ("0.5–1", sum(1 for r in rows if 0.5 <= r["todayPer"] < 1), "b2"),
-            ("1–2", sum(1 for r in rows if 1 <= r["todayPer"] < 2), "b3"),
-            ("≥2.0", sum(1 for r in rows if r["todayPer"] >= 2), "b4")]
+    bins = [("＜0", sum(1 for r in rows if shown(r["todayPer"]) < 0), "b1"),
+            ("＝0", sum(1 for r in rows if shown(r["todayPer"]) == 0), "b2"),
+            ("0–1", sum(1 for r in rows if 0 < shown(r["todayPer"]) < 1), "b3"),
+            ("≥1", sum(1 for r in rows if shown(r["todayPer"]) >= 1), "b4")]
     mx = max(b[1] for b in bins) or 1
     p.append('<div class="sec">今日万收分布</div>')
     p.append('<div class="hist">' + ''.join(
@@ -445,63 +443,70 @@ def render_html(model):
         f'<div class="hbar {c}" style="height:{max(6, int(n / mx * 40))}px"></div></div>'
         f'<div class="hlab">{lab}</div></div>'
         for lab, n, c in bins) + '</div>')
-    # E365：TOP3 改三行领奖台——主行（名次+名称+今日万收同行水平对齐）+ 副行（评分/成立天数/窗口/走势）。
+    # E366：恢复三列卡片式 TOP3（协调行高与对齐）；E365 三行领奖台废止。
     p.append('<div class="sec">今日万收 TOP 3</div><div class="podium">')
     for i, r in enumerate(rows[:3], 1):
         sbg, sfg = score_style(r["score"])
-        col = "t3 top1" if i == 1 else "t3"
+        col = "col top1" if i == 1 else "col"
         neg = " neg" if r["todayPer"] < 0 else ""
         big_style = "" if r["todayPer"] < 0 else ' style="color:%s"' % heat_text(r["todayPer"])
         badge = '<i class="new">新</i>' if r["days"] <= 7 else ""
-        nm_fs = 23 if len(r["name"]) <= 12 else (21 if len(r["name"]) <= 15 else 19)
-        metas = ''.join(
-            f'<span class="m">{lab}<b class="{"neg" if v is not None and v < 0 else ""}">{num_html(v)}</b></span>'
+        nm_fs = 20 if len(r["name"]) <= 12 else (18 if len(r["name"]) <= 15 else 16)
+        mini = ''.join(
+            f'<div>{lab}<b class="{"neg" if v is not None and v < 0 else ""}">{num_html(v)}</b></div>'
             for lab, v in [("7日", r["w"][0]), ("30日", r["w"][2]), ("成立至今", r["sincePer"])])
-        sp_html = spark(r["spark"], 66, 20, "#d9221a" if r["todayPer"] < 0 else None)
-        p.append(f'<div class="{col}"><div class="t3main"><span class="rank">TOP {i}</span>'
-                 f'<div class="nm" style="font-size:{nm_fs}px">{esc(r["name"])}</div>'
-                 f'<div class="big{neg}"{big_style}>{num_html(r["todayPer"])}<small>元/万</small></div></div>'
-                 f'<div class="t3meta"><span class="sc" style="background:{sbg};color:{sfg}">评分 {num_html(r["score"], 1, False)}</span>'
-                 f'<span class="age">成立 {r["days"]} 天{badge}</span>{metas}'
-                 f'<span class="tsp">近14日<span class="sp">{sp_html}</span></span></div></div>')
+        mini += '<div>近14日<span class="sp">%s</span></div>' % spark(
+            r["spark"], 64, 20, "#f5222d" if r["todayPer"] < 0 else None)
+        p.append(f'<div class="{col}"><div class="r1"><span class="rank">TOP {i}</span>'
+                 f'<span class="sc" style="background:{sbg};color:{sfg}">评分 {num_html(r["score"], 1, False)}</span></div>'
+                 f'<div class="nmrow"><div class="nm" style="font-size:{nm_fs}px">{esc(r["name"])}</div>{badge}</div>'
+                 f'<div class="valrow"><div class="age">成立 {r["days"]} 天</div>'
+                 f'<div class="big{neg}"{big_style}>{num_html(r["todayPer"])}</div></div>'
+                 f'<div class="mini">{mini}</div></div>')
     p.append('</div>')
-    p.append(f'<div class="sec">全量明细 4–{n_rank} 名</div>')
+    p.append(f'<div class="sec">全量明细 1–{n_rank} 名 <span>按发行机构数量降序</span></div>')
     p.append('<table><colgroup>'
-             '<col style="width:48px"><col style="width:290px"><col style="width:82px">'
+             '<col style="width:48px"><col style="width:364px"><col style="width:82px">'
              '<col style="width:74px"><col style="width:74px"><col style="width:74px">'
-             '<col style="width:74px"><col style="width:74px"><col style="width:82px">'
+             '<col style="width:74px"><col style="width:82px">'
              '<col style="width:76px"><col style="width:60px"></colgroup>'
-             '<thead><tr><th>序号</th><th style="text-align:left;padding-left:10px">产品名称</th><th>今日<br>万收</th>'
-             '<th>7日</th><th>14日</th><th>30日</th><th>60日</th><th>90日</th><th>成立<br>至今</th>'
+             '<thead><tr><th>排名</th><th style="text-align:left;padding-left:10px">产品名称</th><th>今日<br>万收</th>'
+             '<th>7日</th><th>14日</th><th>30日</th><th>60日</th><th>成立<br>至今</th>'
              '<th>近14日<br>走势</th><th>评分</th></tr></thead><tbody>')
-    for r in rows[3:]:
-        bg, fg = heat(r["todayPer"])
-        sbg, sfg = score_style(r["score"])
-        tp_cls = "tp neg" if r["todayPer"] < 0 else "tp"
-        tp_style = ' style="background:#ffe6e3;color:#d9221a"' if r["todayPer"] < 0 else f' style="background:{bg};color:{fg}"'
-        cells = ''.join(f'<td class="{"neg" if v is not None and v < 0 else ("dim" if v is None else "")}">{num_html(v)}</td>'
-                        for v in r["w"])
-        since_cls = "neg" if r["sincePer"] is not None and r["sincePer"] < 0 else ("dim" if r["sincePer"] is None else "")
-        badge = '<i class="new">新</i>' if r["days"] <= 7 else ""
-        p.append(f'<tr><td class="no">{r["no"]}</td>'
-                 f'<td class="nm"><span class="pn">{esc(r["name"])}</span>'
-                 f'<span class="nmeta"><span class="age">成立{r["days"]}天</span>{badge}</span></td>'
-                 f'<td class="{tp_cls}"{tp_style}>{num_html(r["todayPer"])}</td>'
-                 f'{cells}<td class="{since_cls}">{num_html(r["sincePer"])}</td>'
-                 f'<td class="sp">{spark(r["spark"], 72, 24, "#d9221a" if r["todayPer"] < 0 else None)}</td>'
-                 f'<td><span class="sc" style="background:{sbg};color:{sfg}">{num_html(r["score"], 1, False)}</span></td></tr>')
+    groups, order = {}, []
+    for r in rows:
+        org = r.get("org") or "其他"
+        if org not in groups:
+            groups[org] = []
+            order.append(org)
+        groups[org].append(r)
+    order.sort(key=lambda o: -len(groups[o]))
+    for org in order:
+        g = groups[org]
+        p.append(f'<tr class="grp"><td colspan="10"><span class="gname">{esc(org)}</span>'
+                 f'<span class="gcnt">共 {len(g)} 只</span></td></tr>')
+        for r in g:
+            bg, fg = heat(r["todayPer"])
+            sbg, sfg = score_style(r["score"])
+            tp_cls = "tp neg" if r["todayPer"] < 0 else "tp"
+            tp_style = '' if r["todayPer"] < 0 else f' style="background:{bg};color:{fg}"'
+            cells = ''.join(f'<td class="{"neg" if v is not None and v < 0 else ("dim" if v is None else "")}">{num_html(v)}</td>'
+                            for v in r["w"])
+            since_cls = "neg" if r["sincePer"] is not None and r["sincePer"] < 0 else ("dim" if r["sincePer"] is None else "")
+            badge = '<i class="new">新</i>' if r["days"] <= 7 else ""
+            p.append(f'<tr><td class="no">{r["no"]}</td>'
+                     f'<td class="nm"><span class="pn">{esc(r["name"])}{badge}</span>'
+                     f'<span class="nmeta"><span class="age">成立{r["days"]}天</span></span></td>'
+                     f'<td class="{tp_cls}"{tp_style}>{num_html(r["todayPer"])}</td>'
+                     f'{cells}<td class="{since_cls}">{num_html(r["sincePer"])}</td>'
+                     f'<td class="sp">{spark(r["spark"], 72, 24, "#f5222d" if r["todayPer"] < 0 else None)}</td>'
+                     f'<td><span class="sc" style="background:{sbg};color:{sfg}">{num_html(r["score"], 1, False)}</span></td></tr>')
     p.append('</tbody></table>')
-    p.append(f'<div class="pend">另 {n_pending} 只刚成立，仅有成立日 1.0 打底点或已披露数据不足，无当日万收与评分，不参与排名。</div>')
-    excl_txt = (f'剔除 {n_excl} 只已有普通份额替换的专享份额；' if n_excl else '')
     p.append('<div class="rule2">'
-             f'<div><b>口径：</b>成立 {start}～{asof.strftime("%m-%d")} 共 {n_all} 只，剔除 {n_cash} 只现金管理类后 '
-             f'{n_sample} 只（含 {n_incl} 只无普通份额替换的专享/代工样本，名称后缀已简写）；{excl_txt}'
-             f'{n_rank} 只已披露参与排名，{n_pending} 只待披露；7/14/30/60/90日与成立至今均为日均万收（元/万元/日）。'
-             '“—”表示成立或净值记录不足该窗口：新品成立或净值记录不足 7 天时五列窗口均为“—”，但成立至今仍按成立以来净值计算。</div>'
-             '<div><b>评分规则：</b>满分 10 分——赚钱能力占 50%（近 7/14/30 日年化收益近端优先加权），'
-             '再叠加同类比较 20%（对比全部样本平均收益）、波动稳健 20%（近 30 天净值起伏越小分越高，数据不足按中等分）'
-             '与万收趋势 10%（近 30 天万收后半段比前半段），四项加权后限定 1～10 分，单日冲高难把总分拉高。'
-             '<b>仅供参考，不构成投资建议。</b></div></div>')
+             '<div><b>万收口径：</b>今日万收＝当日每万份收益 ÷ 前一日单位净值；'
+             '7/14/30/60 日与成立至今＝区间净值涨幅 × 10000 ÷ 区间天数。</div>'
+             '<div><b>评分规则：</b>满分 10 分＝赚钱能力 50% ＋ 同类比较 20% ＋ 波动稳健 20% ＋ 万收趋势 10%，'
+             '加权后限定 1～10 分。<b>仅供参考，不构成投资建议。</b></div></div>')
     p.append('<div class="wm">' + book_icon(24) + ' meimeifire</div>'
              '<div class="foot">理财非存款 · 投资须谨慎 · 以产品说明书为准</div>'
              '</div></body></html>')
@@ -540,8 +545,8 @@ def rank_note(model):
     neg = sum(1 for r in rows if r["todayPer"] < 0)
     body += [
         "",
-        "💡 看榜重点：今日万收＝当日万份收益÷前一日净值，7/14/30日等列为日均万收，同量纲好比较；",
-        "成立或净值记录不足 7 天的新品五列窗口会显示“—”，但成立至今仍按成立以来净值计算。",
+        "💡 看榜重点：今日万收＝当日万份收益÷前一日净值，7/14/30/60 日列为日均万收，同量纲好比较；",
+        "成立或净值记录不足 7 天的新品四个窗口（7/14/30/60日）会显示“—”，但成立至今仍按成立以来净值计算。",
         "评分按四项加权：赚钱能力占50%、同类比较20%、波动稳健20%、万收趋势10%，赚钱能力最重要，也能压住单日冲高。",
         "样本含 %d 只当日负值、%d 只刚成立待披露；仅作数据记录，理财非存款，仅供参考，不构成投资建议。" % (
             neg, model["pending"]),
