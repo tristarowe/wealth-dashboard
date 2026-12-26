@@ -330,6 +330,7 @@ def collect(asof):
             "holdDays": XN.hold_period_days({"name": disp, "noticeTitle": notice}),
             "issueNo": XN.issue_number({"name": disp}),
             "todayPer": m["todayPer"],
+            "navDate": m.get("latestDate") or "",
             "w": [None if x is None else x["per"] for x in m["windows"]],
             "sincePer": m["sinceAnn"] / 3.65 if m["sinceAnn"] is not None else None,
             "score": score_for(m, p, peer_avg),
@@ -417,6 +418,7 @@ thead th{background:#c3e0f2;color:var(--deep);font-size:17px;font-weight:800;pad
 tbody td{padding:0 3px;border-top:1px solid #edf2f5;font-size:18px;height:48px;text-align:center;font-variant-numeric:tabular-nums;white-space:nowrap}
 tbody tr:nth-child(even) td{background:#fbfdfe}
 td.no{color:#9aa9b4;font-size:16px;font-weight:700}
+td.dt{font-size:13px;font-weight:500;color:#5d6b76}
 td.nm{text-align:left;white-space:normal;font-size:16px;font-weight:600;padding-left:10px;color:#1e3442;display:flex;align-items:center;justify-content:space-between;gap:6px;position:relative}
 td.nm .pn{flex:1;min-width:0;line-height:1.26}
 td.nm .nmeta{flex:none;white-space:nowrap;text-align:right;align-self:center}
@@ -447,6 +449,12 @@ PAGE_CSS = """
 .pg-tb tbody td{height:47px}
 .pg-foot{margin-top:auto;flex:none;padding:10px 36px 12px;text-align:center;font-size:13px;line-height:1.45;color:#8fa0ac;letter-spacing:.2px;white-space:nowrap;border-top:1px solid #e3ecf2}
 """
+
+
+def _nav_mmdd(r):
+    """E380：逐产品最新净值日期（MM-DD），缺失显示 —。"""
+    d = r.get("navDate") or ""
+    return d[5:10] if len(d) >= 10 else "—"
 
 
 def render_html(model):
@@ -502,11 +510,11 @@ def render_html(model):
     p.append('</div>')
     p.append(f'<div class="sec">全量明细 1–{n_rank} 名 <span>按发行机构数量降序</span></div>')
     p.append('<table><colgroup>'
-             '<col style="width:48px"><col style="width:364px"><col style="width:82px">'
-             '<col style="width:74px"><col style="width:74px"><col style="width:74px">'
-             '<col style="width:74px"><col style="width:82px">'
-             '<col style="width:76px"><col style="width:60px"></colgroup>'
-             '<thead><tr><th>排名</th><th style="text-align:left;padding-left:10px">产品名称</th><th>今日<br>万收</th>'
+             '<col style="width:44px"><col style="width:336px"><col style="width:56px"><col style="width:78px">'
+             '<col style="width:72px"><col style="width:72px"><col style="width:72px"><col style="width:72px">'
+             '<col style="width:78px"><col style="width:76px"><col style="width:52px"></colgroup>'
+             '<thead><tr><th>排名</th><th style="text-align:left;padding-left:10px">产品名称</th><th>净值<br>日期</th>'
+             '<th>今日<br>万收</th>'
              '<th>7日</th><th>14日</th><th>30日</th><th>60日</th><th>成立<br>至今</th>'
              '<th>近14日<br>走势</th><th>评分</th></tr></thead><tbody>')
     groups, order = {}, []
@@ -519,7 +527,7 @@ def render_html(model):
     order.sort(key=lambda o: -len(groups[o]))
     for org in order:
         g = groups[org]
-        p.append(f'<tr class="grp"><td colspan="10"><span class="gname">{esc(org)}</span>'
+        p.append(f'<tr class="grp"><td colspan="11"><span class="gname">{esc(org)}</span>'
                  f'<span class="gcnt">共 {len(g)} 只</span></td></tr>')
         for r in g:
             bg, fg = heat(r["todayPer"])
@@ -533,6 +541,7 @@ def render_html(model):
             p.append(f'<tr><td class="no">{r["no"]}</td>'
                      f'<td class="nm"><span class="pn">{esc(r["name"])}{badge}</span>'
                      f'<span class="nmeta"><span class="age">成立{r["days"]}天</span></span></td>'
+                     f'<td class="dt">{_nav_mmdd(r)}</td>'
                      f'<td class="{tp_cls}"{tp_style}>{num_html(r["todayPer"])}</td>'
                      f'{cells}<td class="{since_cls}">{num_html(r["sincePer"])}</td>'
                      f'<td class="sp">{spark(r["spark"], 72, 24, "#f5222d" if r["todayPer"] < 0 else None)}</td>'
@@ -562,6 +571,7 @@ def _detail_row(r):
     return (f'<tr><td class="no">{r["no"]}</td>'
             f'<td class="nm"><span class="pn">{html.escape(r["name"])}{badge}</span>'
             f'<span class="nmeta"><span class="age">成立{r["days"]}天</span></span></td>'
+            f'<td class="dt">{_nav_mmdd(r)}</td>'
             f'<td class="{tp_cls}"{tp_style}>{num_html(r["todayPer"])}</td>'
             f'{cells}<td class="{since_cls}">{num_html(r["sincePer"])}</td>'
             f'<td class="sp">{spark(r["spark"], 72, 24, "#f5222d" if r["todayPer"] < 0 else None)}</td>'
@@ -598,7 +608,7 @@ def render_pages(model):
     def emit_chunk(org, total, chunk, cont):
         nonlocal count, used
         c = "（续）" if cont else ""
-        body.append(f'<tr class="grp"><td colspan="10"><span class="gname">{esc(org)}{c}</span>'
+        body.append(f'<tr class="grp"><td colspan="11"><span class="gname">{esc(org)}{c}</span>'
                     f'<span class="gcnt">共 {total} 只</span></td></tr>')
         seen_orgs.add(org)
         used += PAGE_GRP_H
@@ -642,11 +652,11 @@ def render_pages(model):
 
     n_pages = len(pages_bodies)
     colgroup = ('<colgroup>'
-                '<col style="width:48px"><col style="width:364px"><col style="width:82px">'
-                '<col style="width:74px"><col style="width:74px"><col style="width:74px">'
-                '<col style="width:74px"><col style="width:82px">'
-                '<col style="width:76px"><col style="width:60px"></colgroup>')
-    thead = ('<thead><tr><th>排名</th><th style="text-align:left;padding-left:10px">产品名称</th><th>今日<br>万收</th>'
+                '<col style="width:44px"><col style="width:336px"><col style="width:56px"><col style="width:78px">'
+                '<col style="width:72px"><col style="width:72px"><col style="width:72px"><col style="width:72px">'
+                '<col style="width:78px"><col style="width:76px"><col style="width:52px"></colgroup>')
+    thead = ('<thead><tr><th>排名</th><th style="text-align:left;padding-left:10px">产品名称</th><th>净值<br>日期</th>'
+             '<th>今日<br>万收</th>'
              '<th>7日</th><th>14日</th><th>30日</th><th>60日</th><th>成立<br>至今</th>'
              '<th>近14日<br>走势</th><th>评分</th></tr></thead>')
     docs = []
