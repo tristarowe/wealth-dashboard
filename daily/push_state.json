@@ -1,14 +1,20 @@
 {
   "date": "2026-12-26",
   "sent": [
-    "bugcheck"
+    "bugcheck",
+    "rank3m",
+    "income",
+    "newprod"
   ],
   "skipped": [],
-  "updatedAt": "2026-12-26T06:01:38+08:00",
-  "completed": false,
-  "runId": "51854284307",
+  "updatedAt": "2026-12-26T08:18:16+08:00",
+  "completed": true,
+  "runId": "51864463766",
   "note": "当日推送幂等标记；由 notify.py / cloud_bugcheck.py / notify_report.py 维护。",
   "reasons": {
-    "bugcheck": "云端定时排查已推送"
+    "bugcheck": "云端定时排查已推送",
+    "rank3m": "万收全榜（长图+分页+封面）已单独推送",
+    "income": "收益长图已推送",
+    "newprod": "无当日新品，按哨兵格式推送窗口内全部 7 只新品"
   }
 }
