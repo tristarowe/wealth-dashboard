@@ -1,6 +1,6 @@
 window.REPORT_DATA = {
-  "asOf": "2026-12-25",
-  "fetchedAt": "2026-12-25 21:59",
+  "asOf": "2026-12-26",
+  "fetchedAt": "2026-12-26 08:08",
   "products": [
     {
       "id": "p2150",
@@ -97,7 +97,7 @@ window.REPORT_DATA = {
         1.0043,
         1.0043,
         1.0043,
-        1.0044
+        1.0051
       ],
       "per10k": [
         null,
@@ -140,7 +140,7 @@ window.REPORT_DATA = {
         1.0,
         0.0,
         0.0,
-        1.0
+        8.0
       ],
       "sourceName": "交银理财官网"
     },
@@ -152,7 +152,7 @@ window.REPORT_DATA = {
       "regCode": "Z7000726000157",
       "shareCode": "",
       "inception": "2026-03-03",
-      "latestDate": "2026-12-24",
+      "latestDate": "2026-12-25",
       "officialAnnual": null,
       "officialAsOf": null,
       "dates": [
@@ -452,7 +452,8 @@ window.REPORT_DATA = {
         "2026-12-21",
         "2026-12-22",
         "2026-12-23",
-        "2026-12-24"
+        "2026-12-24",
+        "2026-12-25"
       ],
       "nav": [
         1.0,
@@ -751,7 +752,8 @@ window.REPORT_DATA = {
         1.024231,
         1.024346,
         1.024476,
-        1.024491
+        1.024491,
+        1.024503
       ],
       "per10k": [
         null,
@@ -1050,7 +1052,8 @@ window.REPORT_DATA = {
         -0.52,
         1.15,
         1.3,
-        0.15
+        0.15,
+        0.12
       ],
       "sourceName": "建设银行代销净值",
       "latestNav": 1.024491
@@ -1063,7 +1066,7 @@ window.REPORT_DATA = {
       "regCode": "Z7002626002218",
       "shareCode": "AF266423B",
       "inception": "2026-08-20",
-      "latestDate": "2026-12-24",
+      "latestDate": "2026-12-25",
       "officialAnnual": null,
       "officialAsOf": null,
       "dates": [
@@ -1154,7 +1157,8 @@ window.REPORT_DATA = {
         "2026-12-21",
         "2026-12-22",
         "2026-12-23",
-        "2026-12-24"
+        "2026-12-24",
+        "2026-12-25"
       ],
       "nav": [
         1.0,
@@ -1244,7 +1248,8 @@ window.REPORT_DATA = {
         1.0111,
         1.0112,
         1.0114,
-        1.0114
+        1.0114,
+        1.0115
       ],
       "per10k": [
         null,
@@ -1334,9 +1339,10 @@ window.REPORT_DATA = {
         1.0,
         1.0,
         2.0,
-        0.0
+        0.0,
+        1.0
       ],
-      "sourceName": "建设银行代销净值",
+      "sourceName": "信银理财官网",
       "latestNav": 1.0114
     },
     {

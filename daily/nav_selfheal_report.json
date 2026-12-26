@@ -1,8 +1,8 @@
 {
-  "generatedAt": "2026-12-25 22:07:18",
-  "today": "2026-12-25",
-  "target": "2026-12-24",
-  "lagThreshold": "2026-12-23",
+  "generatedAt": "2026-12-26 08:16:34",
+  "today": "2026-12-26",
+  "target": "2026-12-25",
+  "lagThreshold": "2026-12-24",
   "mode": "repair",
   "verdict": "WARN",
   "problems": [
@@ -25,13 +25,40 @@
         }
       ],
       "count": 2
+    },
+    {
+      "code": "STAMP_STALE",
+      "level": "warn",
+      "detail": "缓存戳 20261225 早于数据 asOf 20261226（CDN 可能仍给旧副本；提交步骤会自动 bump）"
+    },
+    {
+      "code": "TAIL_LAG",
+      "level": "warn",
+      "detail": "目标T-1=2026-12-25，仍有 2 只产品无源端定性且未达 T-1（详见 items）",
+      "items": [
+        {
+          "id": "LZ7000726001720",
+          "regCode": "Z7000726001720",
+          "short": "睿鑫（增利）固收类最低持有30天产品第8期",
+          "latestDate": "2026-12-24"
+        },
+        {
+          "id": "LZ7000726002821",
+          "regCode": "Z7000726002821",
+          "short": "睿鑫（全球配置）180天第3期",
+          "latestDate": "2026-12-24"
+        }
+      ],
+      "count": 2
     }
   ],
-  "repairs": [],
+  "repairs": [
+    "E207 二次查漏在极速推送模式跳过（留待 09:00 加固轮/晚轮执行，避免阻塞推送）"
+  ],
   "summary": {
     "fatal": 0,
-    "warn": 1,
+    "warn": 3,
     "autoBound": 0,
-    "repaired": 0
+    "repaired": 1
   }
 }
