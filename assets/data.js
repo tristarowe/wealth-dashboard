@@ -1,6 +1,6 @@
 window.REPORT_DATA = {
   "asOf": "2026-12-26",
-  "fetchedAt": "2026-12-26 08:29",
+  "fetchedAt": "2026-12-26 22:23",
   "products": [
     {
       "id": "p2150",
@@ -1342,7 +1342,7 @@ window.REPORT_DATA = {
         0.0,
         1.0
       ],
-      "sourceName": "信银理财官网",
+      "sourceName": "库内存量",
       "latestNav": 1.0114
     },
     {
