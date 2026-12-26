@@ -1,44 +1,44 @@
 {
   "asOf": "20261225",
-  "generatedAt": "2026-12-26 11:56:31",
-  "image": "snapshots/xhs/xhs-3m-rank-20261225-v5-web-long.jpg",
-  "imageUrl": "https://cdn.jsdelivr.net/gh/tristarowe/wealth-dashboard@main/snapshots/xhs-3m-rank-20261225-v5-web-long.jpg",
-  "cover": "snapshots/xhs/xhs-3m-rank-20261225-v5-web-cover.jpg",
-  "coverImageUrl": "https://cdn.jsdelivr.net/gh/tristarowe/wealth-dashboard@main/snapshots/xhs-3m-rank-20261225-v5-web-cover.jpg",
-  "allZip": "snapshots/xhs/xhs-3m-rank-20261225-v5-all.zip",
-  "allZipUrl": "https://cdn.jsdelivr.net/gh/tristarowe/wealth-dashboard@main/snapshots/xhs-3m-rank-20261225-v5-all.zip",
-  "hdZip": "snapshots/xhs/xhs-3m-rank-20261225-v5-hd.zip",
-  "hdZipUrl": "https://cdn.jsdelivr.net/gh/tristarowe/wealth-dashboard@main/snapshots/xhs-3m-rank-20261225-v5-hd.zip",
+  "generatedAt": "2026-12-26 12:25:32",
+  "image": "snapshots/xhs/xhs-3m-rank-20261225-v6-web-long.jpg",
+  "imageUrl": "https://cdn.jsdelivr.net/gh/tristarowe/wealth-dashboard@main/snapshots/xhs-3m-rank-20261225-v6-web-long.jpg",
+  "cover": "snapshots/xhs/xhs-3m-rank-20261225-v6-web-cover.jpg",
+  "coverImageUrl": "https://cdn.jsdelivr.net/gh/tristarowe/wealth-dashboard@main/snapshots/xhs-3m-rank-20261225-v6-web-cover.jpg",
+  "allZip": "snapshots/xhs/xhs-3m-rank-20261225-v6-all.zip",
+  "allZipUrl": "https://cdn.jsdelivr.net/gh/tristarowe/wealth-dashboard@main/snapshots/xhs-3m-rank-20261225-v6-all.zip",
+  "hdZip": "snapshots/xhs/xhs-3m-rank-20261225-v6-hd.zip",
+  "hdZipUrl": "https://cdn.jsdelivr.net/gh/tristarowe/wealth-dashboard@main/snapshots/xhs-3m-rank-20261225-v6-hd.zip",
   "pages": [
     {
       "page": 1,
       "count": 27,
-      "image": "snapshots/xhs/xhs-3m-rank-20261225-v5-web-p1.jpg",
-      "imageUrl": "https://cdn.jsdelivr.net/gh/tristarowe/wealth-dashboard@main/snapshots/xhs-3m-rank-20261225-v5-web-p1.jpg"
+      "image": "snapshots/xhs/xhs-3m-rank-20261225-v6-web-p1.jpg",
+      "imageUrl": "https://cdn.jsdelivr.net/gh/tristarowe/wealth-dashboard@main/snapshots/xhs-3m-rank-20261225-v6-web-p1.jpg"
     },
     {
       "page": 2,
       "count": 19,
-      "image": "snapshots/xhs/xhs-3m-rank-20261225-v5-web-p2.jpg",
-      "imageUrl": "https://cdn.jsdelivr.net/gh/tristarowe/wealth-dashboard@main/snapshots/xhs-3m-rank-20261225-v5-web-p2.jpg"
+      "image": "snapshots/xhs/xhs-3m-rank-20261225-v6-web-p2.jpg",
+      "imageUrl": "https://cdn.jsdelivr.net/gh/tristarowe/wealth-dashboard@main/snapshots/xhs-3m-rank-20261225-v6-web-p2.jpg"
     },
     {
       "page": 3,
       "count": 22,
-      "image": "snapshots/xhs/xhs-3m-rank-20261225-v5-web-p3.jpg",
-      "imageUrl": "https://cdn.jsdelivr.net/gh/tristarowe/wealth-dashboard@main/snapshots/xhs-3m-rank-20261225-v5-web-p3.jpg"
+      "image": "snapshots/xhs/xhs-3m-rank-20261225-v6-web-p3.jpg",
+      "imageUrl": "https://cdn.jsdelivr.net/gh/tristarowe/wealth-dashboard@main/snapshots/xhs-3m-rank-20261225-v6-web-p3.jpg"
     },
     {
       "page": 4,
       "count": 22,
-      "image": "snapshots/xhs/xhs-3m-rank-20261225-v5-web-p4.jpg",
-      "imageUrl": "https://cdn.jsdelivr.net/gh/tristarowe/wealth-dashboard@main/snapshots/xhs-3m-rank-20261225-v5-web-p4.jpg"
+      "image": "snapshots/xhs/xhs-3m-rank-20261225-v6-web-p4.jpg",
+      "imageUrl": "https://cdn.jsdelivr.net/gh/tristarowe/wealth-dashboard@main/snapshots/xhs-3m-rank-20261225-v6-web-p4.jpg"
     },
     {
       "page": 5,
       "count": 12,
-      "image": "snapshots/xhs/xhs-3m-rank-20261225-v5-web-p5.jpg",
-      "imageUrl": "https://cdn.jsdelivr.net/gh/tristarowe/wealth-dashboard@main/snapshots/xhs-3m-rank-20261225-v5-web-p5.jpg"
+      "image": "snapshots/xhs/xhs-3m-rank-20261225-v6-web-p5.jpg",
+      "imageUrl": "https://cdn.jsdelivr.net/gh/tristarowe/wealth-dashboard@main/snapshots/xhs-3m-rank-20261225-v6-web-p5.jpg"
     }
   ],
   "sample": 111,
