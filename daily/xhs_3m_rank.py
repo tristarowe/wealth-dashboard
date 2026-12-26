@@ -393,11 +393,11 @@ h1 em{font-style:normal;color:var(--blue)}
 .podium .rank{font-size:15px;font-weight:900;color:#fff;background:#2878af;padding:3px 11px;border-radius:8px;letter-spacing:.6px}
 .podium .col.top1 .rank{background:#0e5a8a}
 .podium .nmrow{display:flex;align-items:center;gap:4px;margin-top:8px;height:27px}
-.podium .ndate{margin-top:2px;height:18px;font-size:13px;line-height:18px;color:var(--sub);white-space:nowrap}
-.podium .ndate b{color:#25475c;font-weight:600;font-variant-numeric:tabular-nums}
+.podium .bigwrap{display:flex;flex-direction:column;align-items:flex-end;flex:none}
+.podium .ndate{height:15px;font-size:12px;line-height:15px;color:#93a3ae;white-space:nowrap;font-variant-numeric:tabular-nums;margin-bottom:1px}
 .podium .nm{flex:0 1 auto;min-width:0;font-size:20px;font-weight:800;line-height:1.3;overflow:hidden;color:var(--deep);white-space:nowrap;text-overflow:ellipsis}
 .podium .nmrow i.new{flex:none;font-style:normal;font-size:11px;font-weight:800;line-height:1.1;color:#fff;background:#d9221a;border-radius:3px;padding:1px 4px;white-space:nowrap}
-.podium .valrow{display:flex;align-items:flex-end;justify-content:space-between;gap:6px;margin-top:3px;height:38px}
+.podium .valrow{display:flex;align-items:flex-end;justify-content:space-between;gap:6px;margin-top:3px;height:48px}
 .podium .age{font-size:13px;color:var(--sub);white-space:nowrap;padding-bottom:4px}
 .podium .big{flex:none;font-size:32px;font-weight:900;line-height:1;font-variant-numeric:tabular-nums;white-space:nowrap}
 .podium .big .ni{width:2.1em}.podium .big .nd{width:1.35em}
@@ -506,10 +506,10 @@ def render_html(model):
         p.append(f'<div class="{col}"><div class="r1"><span class="rank">TOP {i}</span>'
                  f'<span class="sc" style="background:{sbg};color:{sfg}">评分 {num_html(r["score"], 1, False)}</span></div>'
                  f'<div class="nmrow"><div class="nm" style="font-size:{nm_fs}px">{esc(r["name"])}</div>{badge}</div>'
-                 # E381：TOP3 卡片产品名下方显示逐产品净值日期
-                 f'<div class="ndate">净值日期 <b>{_nav_mmdd(r)}</b></div>'
+                 # E381/E382：TOP3 净值日期改放万收数值上方，灰色小字、仅显示 MM-DD
                  f'<div class="valrow"><div class="age">成立 {r["days"]} 天</div>'
-                 f'<div class="big{neg}"{big_style}>{num_html(r["todayPer"])}</div></div>'
+                 f'<div class="bigwrap"><div class="ndate">{_nav_mmdd(r)}</div>'
+                 f'<div class="big{neg}"{big_style}>{num_html(r["todayPer"])}</div></div></div>'
                  f'<div class="mini">{mini}</div></div>')
     p.append('</div>')
     p.append(f'<div class="sec">全量明细 1–{n_rank} 名 <span>按发行机构数量降序</span></div>')

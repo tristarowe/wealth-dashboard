@@ -2425,3 +2425,10 @@
 - **实现**：长图 `render_html` 的 TOP3 卡片在 `.nmrow` 与 `.valrow` 之间插入 `<div class="ndate">净值日期 <b>{_nav_mmdd(r)}</b></div>`；新增 CSS `.podium .ndate`（margin-top:2px、height:18px、13px 灰字、值 `#25475c` 加粗）；`.valrow` margin-top 5→3px 保持卡片平衡。分页无 TOP3，仍保持 27/19/22/22/12 与无（续）。
 - **验证**：E381Tests 2 条；全量回归 611→613；守卫 a134→a135；规则 v2026-12-25.24；重生成 2026-12-25 长图/封面/zip 并推送（不推送微信）。
 - **勿回退**：TOP3 每张卡片都必须有净值日期且在产品名下方；不得删 `.podium .ndate` 或改变分页结构。
+
+## E382 TOP3 净值日期改放万收数值上方（2026-12-26）
+
+- **需求**：用户要求「改放在万收数值上方，灰色小字，不用净值日期四字」。
+- **实现**：`render_html` TOP3 卡片删除 `.nmrow` 与 `.valrow` 间的 `.ndate` 行，改为 `.valrow` 右侧 `.bigwrap` 内先日期后万收数值（`<div class="ndate">{_nav_mmdd(r)}</div>` 在 `<div class="big">` 前）；CSS `.podium .bigwrap` 竖排右对齐，`.podium .ndate` 12px、`#93a3ae`、无加粗标签；`.podium .valrow` 高 38→48px。分页无 TOP3，仍 27/19/22/22/12 与无（续）。
+- **验证**：E382Tests 2 条；全量回归 613→615；守卫 a135→a136；规则 v2026-12-25.25；Playwright 实测三张卡片日期右缘与万收数值右缘对齐、日期间距 1px 无重叠；重生成 2026-12-25 长图/封面/zip 并推送（不推送微信）。
+- **勿回退**：TOP3 净值日期必须在万收数值上方、灰色小字、不带「净值日期」四字；不得移回产品名下方。
