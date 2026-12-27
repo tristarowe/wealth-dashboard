@@ -1,44 +1,44 @@
 {
   "asOf": "20261225",
-  "generatedAt": "2026-12-26 12:25:32",
-  "image": "snapshots/xhs/xhs-3m-rank-20261225-v6-web-long.jpg",
-  "imageUrl": "https://cdn.jsdelivr.net/gh/tristarowe/wealth-dashboard@main/snapshots/xhs-3m-rank-20261225-v6-web-long.jpg",
-  "cover": "snapshots/xhs/xhs-3m-rank-20261225-v6-web-cover.jpg",
-  "coverImageUrl": "https://cdn.jsdelivr.net/gh/tristarowe/wealth-dashboard@main/snapshots/xhs-3m-rank-20261225-v6-web-cover.jpg",
-  "allZip": "snapshots/xhs/xhs-3m-rank-20261225-v6-all.zip",
-  "allZipUrl": "https://cdn.jsdelivr.net/gh/tristarowe/wealth-dashboard@main/snapshots/xhs-3m-rank-20261225-v6-all.zip",
-  "hdZip": "snapshots/xhs/xhs-3m-rank-20261225-v6-hd.zip",
-  "hdZipUrl": "https://cdn.jsdelivr.net/gh/tristarowe/wealth-dashboard@main/snapshots/xhs-3m-rank-20261225-v6-hd.zip",
+  "generatedAt": "2026-12-27 12:28:12",
+  "image": "snapshots/xhs-3m-rank-20261225-v7-web-long.jpg",
+  "imageUrl": "https://cdn.jsdelivr.net/gh/tristarowe/wealth-dashboard@main/snapshots/xhs-3m-rank-20261225-v7-web-long.jpg",
+  "cover": "snapshots/xhs-3m-rank-20261225-v7-web-cover.jpg",
+  "coverImageUrl": "https://cdn.jsdelivr.net/gh/tristarowe/wealth-dashboard@main/snapshots/xhs-3m-rank-20261225-v7-web-cover.jpg",
+  "allZip": "snapshots/xhs-3m-rank-20261225-v7-all.zip",
+  "allZipUrl": "https://cdn.jsdelivr.net/gh/tristarowe/wealth-dashboard@main/snapshots/xhs-3m-rank-20261225-v7-all.zip",
+  "hdZip": "snapshots/xhs-3m-rank-20261225-v7-hd.zip",
+  "hdZipUrl": "https://cdn.jsdelivr.net/gh/tristarowe/wealth-dashboard@main/snapshots/xhs-3m-rank-20261225-v7-hd.zip",
   "pages": [
     {
       "page": 1,
       "count": 27,
-      "image": "snapshots/xhs/xhs-3m-rank-20261225-v6-web-p1.jpg",
-      "imageUrl": "https://cdn.jsdelivr.net/gh/tristarowe/wealth-dashboard@main/snapshots/xhs-3m-rank-20261225-v6-web-p1.jpg"
+      "image": "snapshots/xhs-3m-rank-20261225-v7-web-p1.jpg",
+      "imageUrl": "https://cdn.jsdelivr.net/gh/tristarowe/wealth-dashboard@main/snapshots/xhs-3m-rank-20261225-v7-web-p1.jpg"
     },
     {
       "page": 2,
       "count": 19,
-      "image": "snapshots/xhs/xhs-3m-rank-20261225-v6-web-p2.jpg",
-      "imageUrl": "https://cdn.jsdelivr.net/gh/tristarowe/wealth-dashboard@main/snapshots/xhs-3m-rank-20261225-v6-web-p2.jpg"
+      "image": "snapshots/xhs-3m-rank-20261225-v7-web-p2.jpg",
+      "imageUrl": "https://cdn.jsdelivr.net/gh/tristarowe/wealth-dashboard@main/snapshots/xhs-3m-rank-20261225-v7-web-p2.jpg"
     },
     {
       "page": 3,
       "count": 22,
-      "image": "snapshots/xhs/xhs-3m-rank-20261225-v6-web-p3.jpg",
-      "imageUrl": "https://cdn.jsdelivr.net/gh/tristarowe/wealth-dashboard@main/snapshots/xhs-3m-rank-20261225-v6-web-p3.jpg"
+      "image": "snapshots/xhs-3m-rank-20261225-v7-web-p3.jpg",
+      "imageUrl": "https://cdn.jsdelivr.net/gh/tristarowe/wealth-dashboard@main/snapshots/xhs-3m-rank-20261225-v7-web-p3.jpg"
     },
     {
       "page": 4,
       "count": 22,
-      "image": "snapshots/xhs/xhs-3m-rank-20261225-v6-web-p4.jpg",
-      "imageUrl": "https://cdn.jsdelivr.net/gh/tristarowe/wealth-dashboard@main/snapshots/xhs-3m-rank-20261225-v6-web-p4.jpg"
+      "image": "snapshots/xhs-3m-rank-20261225-v7-web-p4.jpg",
+      "imageUrl": "https://cdn.jsdelivr.net/gh/tristarowe/wealth-dashboard@main/snapshots/xhs-3m-rank-20261225-v7-web-p4.jpg"
     },
     {
       "page": 5,
       "count": 12,
-      "image": "snapshots/xhs/xhs-3m-rank-20261225-v6-web-p5.jpg",
-      "imageUrl": "https://cdn.jsdelivr.net/gh/tristarowe/wealth-dashboard@main/snapshots/xhs-3m-rank-20261225-v6-web-p5.jpg"
+      "image": "snapshots/xhs-3m-rank-20261225-v7-web-p5.jpg",
+      "imageUrl": "https://cdn.jsdelivr.net/gh/tristarowe/wealth-dashboard@main/snapshots/xhs-3m-rank-20261225-v7-web-p5.jpg"
     }
   ],
   "sample": 111,
@@ -49,6 +49,6 @@
   "pending": 9,
   "note": {
     "title": "12.25【今日万收】建行近3个月新品排行榜",
-    "body": "📊 12.25 建行近3个月新品万收榜｜有效样本 111 只，已披露 102 只\n已剔除现金管理类，按今日万收从高到低排；含 12 只无普通份额替换的专享/代工样本，后缀已简写。另有 9 只刚成立待披露。\n\n🔥 今日万收 TOP3\n· 1. 建信睿鑫30天第8期：+6.39 元/万（成立 8 天，评分 —）\n· 2. 建信睿鑫180天第3期：+4.10 元/万（成立 52 天，评分 9.4）\n· 3. 信银安盈象日开300号：+4.00 元/万（成立 14 天，评分 8.5）\n\n💡 看榜重点\n· 今日万收＝当日每万份收益 ÷ 前一日单位净值；7/14/30/60 日为区间日均万收，同量纲好比较。\n· 成立或净值记录不足 7 天的窗口显示“—”，成立至今仍按成立以来净值计算。\n· 评分按四项加权：赚钱能力占50%、同类比较20%、波动稳健20%、万收趋势10%（满分10分），赚钱能力最重要，也能压住单日冲高。\n· 今日 1 只当日负值、9 只刚成立待披露；仅作数据记录，理财非存款，仅供参考，不构成投资建议。\n#建行理财 #建行新品 #理财新品 #银行理财 #高净值理财 #存钱理财 #稳健理财 #理财收益 #我的理财日记 #美美fire了"
+    "body": "📊 12.25 建行近3个月新品万收榜｜成立≤90天（含），有效样本 111 只，已披露 102 只\n已剔除现金管理类，按今日万收从高到低排；含 12 只无普通份额替换的专享/代工样本，后缀已简写。另有 9 只刚成立待披露。\n\n🔥 今日万收 TOP3\n· 1. 建信睿鑫30天第8期：+6.39 元/万（成立 8 天，评分 —）\n· 2. 建信睿鑫180天第3期：+4.10 元/万（成立 52 天，评分 9.4）\n· 3. 信银安盈象日开300号：+4.00 元/万（成立 14 天，评分 8.5）\n\n💡 看榜重点\n· 今日万收＝当日每万份收益 ÷ 前一日单位净值；7/14/30/60 日为区间日均万收，同量纲好比较。\n· 成立或净值记录不足 7 天的窗口显示“—”，成立至今仍按成立以来净值计算。\n· 评分按四项加权：赚钱能力占50%、同类比较20%、波动稳健20%、万收趋势10%（满分10分），赚钱能力最重要，也能压住单日冲高。\n· 今日 1 只当日负值、9 只刚成立待披露；仅作数据记录，理财非存款，仅供参考，不构成投资建议。\n#建行理财 #建行新品 #理财新品 #银行理财 #高净值理财 #存钱理财 #稳健理财 #理财收益 #我的理财日记 #美美fire了"
   }
 }

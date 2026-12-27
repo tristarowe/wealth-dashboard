@@ -1,8 +1,9 @@
 # -*- coding: utf-8 -*-
-"""E362：生成「建行近3个月新品万收全榜」长图 + 小红书标题与文案（随早间收益看板同条推送）。
+"""E362/E384：生成「建行近3个月新品万收全榜」长图 + 小红书标题与文案。
 
 口径与唯一源：
-- 样本 = daily/library.json 成立日 [asof-3个月, asof] 的产品，剔除现金管理类（xhs_heatmap.is_cash，E332 同源）。
+- 样本 = daily/library.json 成立天数 0~90 天（含 90 天，E384 改按天数而非日历三个月区间）的产品，
+  剔除现金管理类（xhs_heatmap.is_cash，E332 同源）。
 - 展示名 = xhs_note.prod_name() = assets/dashboard.js:prodDispName()（E141/E275/E276/E347/E348/E361 同源）。
 - 排序 = 今日万收降序 → 产品名称升序 → 持有期升序 → 期号升序 → 成立天数降序（复用 xhs_note 解析）。
 - 今日万收 = 当日万份收益 ÷ 前一日净值；窗口列为日均万收（元/万元/日）；评分与看板同源。
@@ -26,7 +27,7 @@ DAILY = Path(__file__).resolve().parent
 ROOT = DAILY.parent
 sys.path.insert(0, str(DAILY))
 import xhs_note as XN          # noqa: E402  展示名/持有期/期号唯一源
-import xhs_heatmap as XH       # noqa: E402  现金管理类剔除唯一源 + months_before
+import xhs_heatmap as XH       # noqa: E402  现金管理类剔除唯一源（E332 同源）
 sys.path.insert(0, str(ROOT / "tools"))
 import exclusive_tag as ET     # noqa: E402  专享份额判定唯一源（E347/E360）
 
@@ -52,10 +53,26 @@ PAGE_GRP_H = 34
 WEB_W = 1242
 WEB_PAGE_H = 1656
 WEB_QUALITY = 82
+# E384：样本按「成立天数 ≤90 天（含 90 天）」取，不再按日历三个月起止日期卡窗。
+MAX_AGE_DAYS = 90
 
 
 def parse(d):
     return date.fromisoformat(d)
+
+
+def inception_days(inc, asof):
+    """E384：成立天数 = 基准日 − 成立日；成立日缺失/非法返回 None。"""
+    try:
+        return (asof - parse(str(inc or "")[:10])).days
+    except ValueError:
+        return None
+
+
+def in_age_window(inc, asof):
+    """E384：成立天数在 [0, MAX_AGE_DAYS] 内（含 90 天；未来成立日/无成立日剔除）。"""
+    d = inception_days(inc, asof)
+    return d is not None and 0 <= d <= MAX_AGE_DAYS
 
 
 def clamp(x, a, b):
@@ -279,8 +296,6 @@ def score_for(m, p, peer_avg):
 
 def collect(asof):
     lib = json.loads(LIB.read_text(encoding="utf-8"))
-    lo = XH.months_before(asof, 3).isoformat()
-    hi = asof.isoformat()
     all_blend = []
     for p in lib.get("items") or []:
         m = calc(p)
@@ -293,8 +308,7 @@ def collect(asof):
     # E364：先收集窗口内有普通份额（非专享/代工）的产品主体名，供「是否已有普通份额替换」判断。
     normal_bases = set()
     for p in lib.get("items") or []:
-        inc = p.get("inception") or ""
-        if not (lo <= inc <= hi) or XH.is_cash(p):
+        if not in_age_window(p.get("inception") or "", asof) or XH.is_cash(p):
             continue
         if ET.exclusive_tag_of(p):
             continue
@@ -303,7 +317,8 @@ def collect(asof):
     rows, n_total, n_cash, n_excl, n_incl = [], 0, 0, 0, 0
     for p in lib.get("items") or []:
         inc = p.get("inception") or ""
-        if not (lo <= inc <= hi):
+        days = inception_days(inc, asof)
+        if days is None or not (0 <= days <= MAX_AGE_DAYS):
             continue
         n_total += 1
         if XH.is_cash(p):
@@ -323,7 +338,6 @@ def collect(asof):
         if not m:
             continue
         notice = p.get("noticeTitle") or ""
-        days = (asof - parse(inc)).days
         rows.append({
             "name": disp,
             "days": days,
@@ -349,7 +363,8 @@ def collect(asof):
     for i, r in enumerate(rows, 1):
         r["no"] = i
     return {
-        "asOf": hi, "peerAvg": peer_avg, "totalInWindow": n_total, "cashExcluded": n_cash,
+        "asOf": asof.isoformat(), "maxAgeDays": MAX_AGE_DAYS, "peerAvg": peer_avg,
+        "totalInWindow": n_total, "cashExcluded": n_cash,
         "exclusiveExcluded": n_excl, "exclusiveIncluded": n_incl,
         "sample": n_total - n_cash - n_excl,
         "ranked": len(rows), "pending": n_total - n_cash - n_excl - len(rows),
@@ -464,7 +479,7 @@ def render_html(model):
     rows = model["rows"]
     asof = parse(model["asOf"])
     mmdd = asof.strftime("%m.%d")
-    start = XH.months_before(asof, 3).strftime("%m-%d")
+    max_days = model.get("maxAgeDays", MAX_AGE_DAYS)
     n_all, n_cash, n_excl = model["totalInWindow"], model["cashExcluded"], model["exclusiveExcluded"]
     n_incl = model.get("exclusiveIncluded", 0)
     n_sample, n_rank, n_pending = model["sample"], model["ranked"], model["pending"]
@@ -475,7 +490,7 @@ def render_html(model):
          '<div class="wm-big" aria-hidden="true">美美FIRE了</div>']
     p.append(f"<div class='hd a-hd'><div><h1>{mmdd}【今日万收】建行近3个月新品排行榜</h1>"
              f'<div class="hdiv"></div>'
-             f'<div class="hsub">成立 <b>{start}～{asof.strftime("%m-%d")}</b> 共 <b>{n_all}</b> 只 ｜ '
+             f'<div class="hsub">成立天数 <b>≤{max_days}天（含）</b> 共 <b>{n_all}</b> 只 ｜ '
              f'剔现金管理类 {n_cash} 只后有效样本 <b>{n_sample}</b> 只 ｜ 待披露 <b>{n_pending}</b> 只 ｜ '
              f'参与排名 <b>{n_rank}</b> 只</div></div>'
              '<div class="from">From 美美FIRE了</div></div>')
@@ -707,8 +722,8 @@ def rank_note(model):
     mmdd = parse(model["asOf"]).strftime("%m.%d")
     title = "%s【今日万收】建行近3个月新品排行榜" % mmdd
     body = [
-        "📊 %s 建行近3个月新品万收榜｜有效样本 %d 只，已披露 %d 只" % (
-            mmdd, model["sample"], model["ranked"]),
+        "📊 %s 建行近3个月新品万收榜｜成立≤%d天（含），有效样本 %d 只，已披露 %d 只" % (
+            mmdd, model.get("maxAgeDays", MAX_AGE_DAYS), model["sample"], model["ranked"]),
         "已剔除现金管理类，按今日万收从高到低排；含 %d 只无普通份额替换的专享/代工样本，后缀已简写。另有 %d 只刚成立待披露。" % (
             model.get("exclusiveIncluded", 0), model["pending"]),
         "",
@@ -1014,7 +1029,7 @@ def rank_bundle_today(allow_stale=False):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--asof", default="", help="基准日期 YYYY-MM-DD（默认取 library.json 的 asOf）")
+    ap.add_argument("--asof", default="", help="基准日期 YYYY-MM-DD（默认北京时间当天）")
     ap.add_argument("--no-upload", action="store_true", help="只落本地，不上传图床")
     ap.add_argument("--out-dir", default="", help="输出目录（默认 snapshots/xhs）")
     args = ap.parse_args()
