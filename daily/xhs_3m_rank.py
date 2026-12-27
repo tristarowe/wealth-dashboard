@@ -2,7 +2,7 @@
 """E362/E384：生成「建行近3个月新品万收全榜」长图 + 小红书标题与文案。
 
 口径与唯一源：
-- 样本 = daily/library.json 成立天数 0~90 天（含 90 天，E384 改按天数而非日历三个月区间）的产品，
+- 样本 = daily/library.json 成立天数 1~90 天（含 1 天与 90 天，E385 收紧下界；E384 改按天数而非日历三个月区间）的产品，
   剔除现金管理类（xhs_heatmap.is_cash，E332 同源）。
 - 展示名 = xhs_note.prod_name() = assets/dashboard.js:prodDispName()（E141/E275/E276/E347/E348/E361 同源）。
 - 排序 = 今日万收降序 → 产品名称升序 → 持有期升序 → 期号升序 → 成立天数降序（复用 xhs_note 解析）。
@@ -53,7 +53,9 @@ PAGE_GRP_H = 34
 WEB_W = 1242
 WEB_PAGE_H = 1656
 WEB_QUALITY = 82
-# E384：样本按「成立天数 ≤90 天（含 90 天）」取，不再按日历三个月起止日期卡窗。
+# E384：样本按成立天数窗口取，不再按日历三个月起止日期卡窗。
+# E385：下界收紧为 1 天（成立当天不纳入），上界仍为 90 天，含两端。
+MIN_AGE_DAYS = 1
 MAX_AGE_DAYS = 90
 
 
@@ -70,9 +72,9 @@ def inception_days(inc, asof):
 
 
 def in_age_window(inc, asof):
-    """E384：成立天数在 [0, MAX_AGE_DAYS] 内（含 90 天；未来成立日/无成立日剔除）。"""
+    """E385：成立天数在 [MIN_AGE_DAYS, MAX_AGE_DAYS] = [1, 90] 内；0 天/未来/无成立日剔除。"""
     d = inception_days(inc, asof)
-    return d is not None and 0 <= d <= MAX_AGE_DAYS
+    return d is not None and MIN_AGE_DAYS <= d <= MAX_AGE_DAYS
 
 
 def clamp(x, a, b):
@@ -318,7 +320,7 @@ def collect(asof):
     for p in lib.get("items") or []:
         inc = p.get("inception") or ""
         days = inception_days(inc, asof)
-        if days is None or not (0 <= days <= MAX_AGE_DAYS):
+        if days is None or not (MIN_AGE_DAYS <= days <= MAX_AGE_DAYS):
             continue
         n_total += 1
         if XH.is_cash(p):
@@ -363,7 +365,7 @@ def collect(asof):
     for i, r in enumerate(rows, 1):
         r["no"] = i
     return {
-        "asOf": asof.isoformat(), "maxAgeDays": MAX_AGE_DAYS, "peerAvg": peer_avg,
+        "asOf": asof.isoformat(), "minAgeDays": MIN_AGE_DAYS, "maxAgeDays": MAX_AGE_DAYS, "peerAvg": peer_avg,
         "totalInWindow": n_total, "cashExcluded": n_cash,
         "exclusiveExcluded": n_excl, "exclusiveIncluded": n_incl,
         "sample": n_total - n_cash - n_excl,
@@ -479,6 +481,7 @@ def render_html(model):
     rows = model["rows"]
     asof = parse(model["asOf"])
     mmdd = asof.strftime("%m.%d")
+    min_days = model.get("minAgeDays", MIN_AGE_DAYS)
     max_days = model.get("maxAgeDays", MAX_AGE_DAYS)
     n_all, n_cash, n_excl = model["totalInWindow"], model["cashExcluded"], model["exclusiveExcluded"]
     n_incl = model.get("exclusiveIncluded", 0)
@@ -490,7 +493,7 @@ def render_html(model):
          '<div class="wm-big" aria-hidden="true">美美FIRE了</div>']
     p.append(f"<div class='hd a-hd'><div><h1>{mmdd}【今日万收】建行近3个月新品排行榜</h1>"
              f'<div class="hdiv"></div>'
-             f'<div class="hsub">成立天数 <b>≤{max_days}天（含）</b> 共 <b>{n_all}</b> 只 ｜ '
+             f'<div class="hsub">成立天数 <b>{min_days}~{max_days}天（含）</b> 共 <b>{n_all}</b> 只 ｜ '
              f'剔现金管理类 {n_cash} 只后有效样本 <b>{n_sample}</b> 只 ｜ 待披露 <b>{n_pending}</b> 只 ｜ '
              f'参与排名 <b>{n_rank}</b> 只</div></div>'
              '<div class="from">From 美美FIRE了</div></div>')
@@ -722,8 +725,9 @@ def rank_note(model):
     mmdd = parse(model["asOf"]).strftime("%m.%d")
     title = "%s【今日万收】建行近3个月新品排行榜" % mmdd
     body = [
-        "📊 %s 建行近3个月新品万收榜｜成立≤%d天（含），有效样本 %d 只，已披露 %d 只" % (
-            mmdd, model.get("maxAgeDays", MAX_AGE_DAYS), model["sample"], model["ranked"]),
+        "📊 %s 建行近3个月新品万收榜｜成立%d~%d天（含），有效样本 %d 只，已披露 %d 只" % (
+            mmdd, model.get("minAgeDays", MIN_AGE_DAYS), model.get("maxAgeDays", MAX_AGE_DAYS),
+            model["sample"], model["ranked"]),
         "已剔除现金管理类，按今日万收从高到低排；含 %d 只无普通份额替换的专享/代工样本，后缀已简写。另有 %d 只刚成立待披露。" % (
             model.get("exclusiveIncluded", 0), model["pending"]),
         "",
