@@ -1,6 +1,6 @@
 window.REPORT_DATA = {
-  "asOf": "2026-12-26",
-  "fetchedAt": "2026-12-26 22:23",
+  "asOf": "2026-12-27",
+  "fetchedAt": "2026-12-27 08:06",
   "products": [
     {
       "id": "p2150",
@@ -152,7 +152,7 @@ window.REPORT_DATA = {
       "regCode": "Z7000726000157",
       "shareCode": "",
       "inception": "2026-03-03",
-      "latestDate": "2026-12-25",
+      "latestDate": "2026-12-26",
       "officialAnnual": null,
       "officialAsOf": null,
       "dates": [
@@ -453,7 +453,8 @@ window.REPORT_DATA = {
         "2026-12-22",
         "2026-12-23",
         "2026-12-24",
-        "2026-12-25"
+        "2026-12-25",
+        "2026-12-26"
       ],
       "nav": [
         1.0,
@@ -753,7 +754,8 @@ window.REPORT_DATA = {
         1.024346,
         1.024476,
         1.024491,
-        1.024503
+        1.024503,
+        1.024545
       ],
       "per10k": [
         null,
@@ -1053,10 +1055,11 @@ window.REPORT_DATA = {
         1.15,
         1.3,
         0.15,
-        0.12
+        0.12,
+        0.42
       ],
       "sourceName": "建设银行代销净值",
-      "latestNav": 1.024491
+      "latestNav": 1.024545
     },
     {
       "id": "p2218",
