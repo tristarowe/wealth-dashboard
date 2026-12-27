@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-27 08:46:23",
+  "generatedAt": "2026-12-27 22:20:08",
   "today": "2026-12-27",
   "target": "2026-12-25",
   "lagThreshold": "2026-12-24",
@@ -19,17 +19,12 @@
         }
       ],
       "count": 1
-    },
-    {
-      "code": "STAMP_STALE",
-      "level": "warn",
-      "detail": "缓存戳 20261226 早于数据 asOf 20261227（CDN 可能仍给旧副本；提交步骤会自动 bump）"
     }
   ],
   "repairs": [],
   "summary": {
     "fatal": 0,
-    "warn": 2,
+    "warn": 1,
     "autoBound": 0,
     "repaired": 0
   }
