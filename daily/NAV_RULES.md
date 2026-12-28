@@ -1187,3 +1187,9 @@ ecd_registry.json 唯一源注册表  >  reg_alias.json 别名  >  ccb_map.json 
 - **需求**：成立天数改为大于等于 1、小于等于 90。
 - **规则**：`xhs_3m_rank.py` 新增 `MIN_AGE_DAYS=1`（`MAX_AGE_DAYS=90` 不变）；`in_age_window()` 与 `collect()` 两处筛选统一 `1 <= (asof - inception).days <= 90`，成立当天（0 天）、未来成立日与无成立日剔除；元数据新增 `minAgeDays`；`render_html()` 副标题改「成立天数 1~90天（含）」，`rank_note()` 文案同步「成立1~90天（含）」。现金类/专享/排序/评分/TOP3/分页口径不变。
 - **验证**：E385Tests 3 条；守卫 a138→a139；回归 620→623；当前库 12-25/12-26/12-27 三日样本仍 116→111 有效/102 已披露/9 待披露（库内无 0 天产品，边界由单测注入验证）；重出 v8 长图/封面/分页/zip，不推微信。
+
+## 134. E386 全站专享后缀统一简写（展示层唯一源，权威标签不动）（2026-12-28）
+
+- **需求**：专享类产品后缀简化缩写，如「代工专享」→「代工」、「房贷专享」→「房贷」，去掉「专享/优享/专属/尊享/专项/私享」等字眼，仅保留重点信息。
+- **规则**：`tools/exclusive_tag.py` 新增 `SHORT_TAGS`、`short_tag()`、`shorten_suffix()` 作为展示层后缀简写唯一源；纯套话标签（「专享」「优享」等）返回空串不追加后缀。展示层四处统一接入：`assets/dashboard.js:prodDispName()`（内嵌同表 `_shortExclTag`，逐项与 Python 表一致）、`daily/xhs_note.py:prod_name()`、`daily/newprod_watch.py:short_of()`、`daily/xhs_3m_rank.py:short_name()/short_tag()`。数据层 `exclusiveTag` / `short` 仍保留规范全称（E347/E348/E351 身份与绑定口径不动），万收全榜图稿输出不变。
+- **验证**：E386Tests 4 条；守卫 a139→a140；回归 623→627；缓存戳 20261227b→20261228a；规则 v2026-12-25.29；全库 16 只专享样本在网页/小红书/推送/榜图展示名均无套话字眼，不推微信。

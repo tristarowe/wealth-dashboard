@@ -101,49 +101,18 @@ def shown(v):
     return None if v is None else float(f"{v:.2f}")
 
 
-# E364：榜图里的专享/代工后缀适当减写（只影响本图展示名，不改全站展示名/权威标签）。
-_TAG_TAIL_RE = re.compile(r"(?:专享|优享|专属|尊享|专项)$")
-_TAG_PAREN_RE = re.compile(r"（([^（）]{1,16}?)）$")
-_SHORT_TAGS = {
-    "代工优享": "代工", "代工专享": "代工", "代工专项": "代工",
-    "房贷专享": "房贷", "房贷专项": "房贷",
-    "喜财优享": "喜财", "低波优享": "低波", "打新专享": "打新",
-    "数字人民币专享": "数币", "手机银行专享": "手机银行",
-    "私行专享": "私行", "机构专享": "机构", "医护优享": "医护",
-    "区域优享": "区域", "新春优享": "新春", "银发优享": "银发",
-}
-
-
-def short_tag(tag):
-    """专享/优享/专项后缀减写：代工优享/代工专项→代工，数字人民币专享→数币。"""
-    t = str(tag or "").strip()
-    if not t:
-        return ""
-    if t in _SHORT_TAGS:
-        return _SHORT_TAGS[t]
-    base = _TAG_TAIL_RE.sub("", t).strip()
-    return base or t
+# E364 引入后缀减写；E386 收敛到 exclusive_tag.py 全站唯一源，榜图与看板/小红书新品图同源。
+short_tag = ET.short_tag
 
 
 def short_name(name):
     """把展示名末尾括号里的专享/优享/专项标签减写；非专享括号原样保留。"""
-    s = str(name or "")
-    m = _TAG_PAREN_RE.search(s)
-    if not m:
-        return s
-    tag = m.group(1)
-    if not _TAG_TAIL_RE.search(tag):
-        return s
-    return "%s（%s）" % (s[:m.start()], short_tag(tag))
+    return ET.shorten_suffix(name)
 
 
 def base_name(name):
     """剥离末尾专享/优享/专项括号后缀，用于判断是否有同款普通份额可替换。"""
-    s = str(name or "")
-    m = _TAG_PAREN_RE.search(s)
-    if m and _TAG_TAIL_RE.search(m.group(1)):
-        return s[:m.start()]
-    return s
+    return ET.strip_suffix(name)[0]
 
 
 def num_html(v, d=2, sign=True):

@@ -59,6 +59,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DAILY = Path(__file__).resolve().parent
+if str(ROOT / "tools") not in sys.path:
+    sys.path.insert(0, str(ROOT / "tools"))
+import exclusive_tag as ET     # noqa: E402  E386 展示层专享后缀简写唯一源
+
 NP_JSON = DAILY / "newproducts.json"
 NP_JS = ROOT / "assets" / "newproducts.js"
 OUT_DIR = ROOT / "snapshots" / "xhs"
@@ -245,13 +249,15 @@ def prod_name(p):
     否则同一产品两处显示不同名。规则逐条对齐 assets/dashboard.js，改动需同步两处。
     """
     # E347：专享标签作为简称后缀，先于去括号清洗取出，清洗/持有期回填完成后再追回末尾；
-    # 与 assets/dashboard.js:prodDispName() 逐字一致。
+    # E386：展示层统一用 ET.short_tag() 缩写（代工优享→代工、房贷专享→房贷），
+    # 权威 exclusiveTag/short 不动；与 assets/dashboard.js:prodDispName() 逐字一致。
     _excl = str(p.get("exclusiveTag") or "").strip()
     if not _excl:
-        _em = re.search(r"[（(][^）)]*(?:专享|优享|专属|尊享|私享)[^）)]*[）)]",
+        _em = re.search(r"[（(][^）)]*(?:专享|优享|专属|尊享|专项|私享)[^）)]*[）)]",
                         str(p.get("short") or ""))
         if _em:
             _excl = _em.group(0).strip("（）()")
+    _excl = ET.short_tag(_excl)
     s = str(p.get("short") or p.get("name") or "—")
     s = re.sub(r"[（(][^）)]*[）)]", "", s)
     # E147：网页 prodDispName 的系列前缀正则无 g 标志，只替换首次；这里 count=1 对齐

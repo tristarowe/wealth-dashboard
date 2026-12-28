@@ -46,6 +46,10 @@ import requests
 
 ROOT = Path(__file__).resolve().parent.parent
 DAILY = Path(__file__).resolve().parent
+if str(ROOT / "tools") not in sys.path:
+    sys.path.insert(0, str(ROOT / "tools"))
+import exclusive_tag as ET     # noqa: E402  E386 展示层专享后缀简写唯一源
+
 NP_JSON = DAILY / "newproducts.json"
 SEEN_JSON = DAILY / "newprod_seen.json"
 XHS_META = DAILY / "xhs_note_meta.json"
@@ -164,9 +168,10 @@ def remote_seen_keys():
 
 
 def short_of(it):
-    """微信新增清单里的短名：优先短名，退化到全名去掉机构前缀。"""
+    """微信新增清单里的短名：优先短名，退化到全名去掉机构前缀。
+    E386：末尾括号专享后缀经 ET.shorten_suffix() 缩写（代工专享→代工、房贷专享→房贷）。"""
     s = str(it.get("short") or it.get("name") or "").strip()
-    return s[:40]
+    return ET.shorten_suffix(s)[:40]
 
 
 def build_desp(new_items, note_body, image_url, heatmap_url=None, heatmap_note=None,

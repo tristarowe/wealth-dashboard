@@ -3531,16 +3531,35 @@
   var _dispNameMemo = Object.create(null);
   function prodDispName(p) {
     if (!p) return '—';
+    /* E386：展示层专享后缀简写（函数内自包含，便于单测独立 eval）。
+       须与 tools/exclusive_tag.py:SHORT_TAGS 逐项一致；权威 exclusiveTag 保留全称供身份/绑定使用。 */
+    var _SHORT_EXCL_TAGS = {
+      '代工优享': '代工', '代工专享': '代工', '代工专项': '代工',
+      '房贷专享': '房贷', '房贷客户专享': '房贷', '房贷专项': '房贷',
+      '喜财优享': '喜财', '低波优享': '低波', '打新专享': '打新',
+      '数字人民币专享': '数币', '手机银行专享': '手机银行',
+      '私行专享': '私行', '机构专享': '机构', '医护优享': '医护',
+      '区域优享': '区域', '新春优享': '新春', '银发优享': '银发',
+      '军人专享': '军人', '军人优享': '军人', '银发客群优享': '银发'
+    };
+    function _shortExclTag(tag) {
+      var t = String(tag || '').trim();
+      if (!t) return '';
+      if (_SHORT_EXCL_TAGS[t] !== undefined) return _SHORT_EXCL_TAGS[t];
+      if (/^(?:专享|优享|专属|尊享|专项|私享)$/.test(t)) return '';
+      return t.replace(/(?:客户)?(?:专享|优享|专属|尊享|专项|私享)$/, '').replace(/^[（(]|[）)]$/g, '').trim();
+    }
     var _mk = String(p.short || '') + '\u0001' + String(p.name || '') + '\u0001' +
       String(p.orgShort || '') + '\u0001' + String(p.org || '') + '\u0001' + String(p.issuer || '') +
       '\u0001' + String(p.exclusiveTag || '');
     if (_dispNameMemo[_mk] !== undefined) return _dispNameMemo[_mk];
-    /* E347：先取专享标签，清洗后再追回末尾（与 xhs_note.prod_name 一致） */
+    /* E347：先取专享标签，清洗后再追回末尾；E386：展示层缩写（与 xhs_note.prod_name 一致） */
     var _exclTag = String(p.exclusiveTag || '').trim();
     if (!_exclTag) {
-      var _em = String(p.short || '').match(/[（(][^）)]*(?:专享|优享|专属|尊享|私享)[^）)]*[）)]/);
+      var _em = String(p.short || '').match(/[（(][^）)]*(?:专享|优享|专属|尊享|专项|私享)[^）)]*[）)]/);
       if (_em) _exclTag = _em[0].replace(/^[（(]|[）)]$/g, '');
     }
+    _exclTag = _shortExclTag(_exclTag);
     var base = String(p.short || p.name || '—')
       .replace(/[（(][^）)]*[）)]/g, '')                 // 去所有括号修饰
       .replace(/[\u4e00-\u9fa5]{2,6}[·•\-－—]/, '')     // 去系列子名前缀（优盛·等）

@@ -13,12 +13,18 @@
   - exclusive_tag_of()   按权威来源优先级判定单个产品的专享标签
   - apply_suffix()       把标签规范为简称末尾全角括号后缀
   - strip_suffix()       提取并剥离简称末尾的专享后缀（供展示层对齐）
+  - short_tag()          E386：展示层专享后缀简写（代工专享→代工、房贷专享→房贷）
+  - shorten_suffix()     E386：就地缩写展示名末尾括号里的专享后缀
 
 勿回退：
   - 专享后缀只作为「展示标签」，不参与净值抓取身份核（CHANNEL_SUFFIX 仍须剥离），
     也不改变 E292 私行判定（房贷专享/代工优享等渠道专享不算私行）。
-  - 展示层 assets/dashboard.js:prodDispName() 与 daily/xhs_note.py:prod_name()
-    必须先取 exclusiveTag/末尾括号标签、剥括号清洗后再把后缀追回末尾，两处逐字一致。
+  - 权威 exclusiveTag 与库内 short 保留规范全称（E347/E348 身份源不动）；
+    展示层 assets/dashboard.js:prodDispName()、daily/xhs_note.py:prod_name()、
+    daily/newprod_watch.py:short_of()、daily/xhs_3m_rank.py 统一经 short_tag() 缩写，
+    去掉「专享/优享/专属/尊享/专项/私享」等套话，仅保留代工/房贷等重点信息。
+  - 展示层必须先取 exclusiveTag/末尾括号标签、剥括号清洗后再把缩写后缀追回末尾，
+    assets/dashboard.js 与 daily/xhs_note.py 两处逐字一致。
 """
 from __future__ import annotations
 
@@ -147,6 +153,52 @@ def normalize_short(short, tag=None):
     if not t:
         return str(short or "").strip(), ""
     return apply_suffix(base, t), t
+
+
+# ---------------- E386 展示层后缀简写（唯一源） ----------------
+# 权威 exclusiveTag 保持规范全称供身份/绑定判定，只有展示层缩写。
+# 该表须与 assets/dashboard.js:_SHORT_EXCL_TAGS 逐项一致（E386Tests 校验）。
+SHORT_TAGS = {
+    "代工优享": "代工", "代工专享": "代工", "代工专项": "代工",
+    "房贷专享": "房贷", "房贷客户专享": "房贷", "房贷专项": "房贷",
+    "喜财优享": "喜财", "低波优享": "低波", "打新专享": "打新",
+    "数字人民币专享": "数币", "手机银行专享": "手机银行",
+    "私行专享": "私行", "机构专享": "机构", "医护优享": "医护",
+    "区域优享": "区域", "新春优享": "新春", "银发优享": "银发",
+    "军人专享": "军人", "军人优享": "军人", "银发客群优享": "银发",
+}
+
+_DISPLAY_SUFFIX_WORDS = r"(?:客户)?(?:专享|优享|专属|尊享|专项|私享)"
+_BARE_TAG_RE = re.compile(r"^(?:专享|优享|专属|尊享|专项|私享)$")
+_TAG_TAIL_RE = re.compile(_DISPLAY_SUFFIX_WORDS + r"$")
+_PAREN_TAIL_RE = re.compile(r"[（(]([^（）()]{1,24})[）)]\s*$")
+
+
+def short_tag(tag):
+    """E386：展示层专享标签缩写；仅剩套话（如「专享」「优享」）时返回空串，不加后缀。"""
+    t = str(tag or "").strip()
+    if not t:
+        return ""
+    if t in SHORT_TAGS:
+        return SHORT_TAGS[t]
+    if _BARE_TAG_RE.fullmatch(t):
+        return ""
+    s = _TAG_TAIL_RE.sub("", t).strip("（()） ")
+    return s or ""
+
+
+def shorten_suffix(text):
+    """E386：就地缩写展示名末尾括号专享后缀；非专享括号原样保留。"""
+    s = str(text or "")
+    m = _PAREN_TAIL_RE.search(s)
+    if not m:
+        return s
+    tag = m.group(1).strip()
+    if not _TAG_TAIL_RE.search(tag):
+        return s
+    short = short_tag(tag)
+    head = s[:m.start()].rstrip() if not short else s[:m.start()]
+    return head + ("（%s）" % short if short else "")
 
 
 # ---------------- E360 份额绑定优先级（唯一源） ----------------
