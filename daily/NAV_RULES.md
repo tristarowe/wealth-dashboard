@@ -1205,3 +1205,9 @@ ecd_registry.json 唯一源注册表  >  reg_alias.json 别名  >  ccb_map.json 
 - **现象**：12-28 傍晚 17:42:13 与 17:46:27 连续推送两条完全相同的「12.28【建行新品】未来一周最新速览｜8只预售」（pushid 78742136 / 78742697）。
 - **规则**：`.github/workflows/newprod-watch.yml` 提交步骤改 `git add -A daily assets index.html tools snapshots`（纳入 E377 原图 ZIP 等未跟踪文件，杜绝 `git pull --rebase` 报 `untracked working tree files would be overwritten by checkout`），并加 `actions: read` 与闸门 `GITHUB_TOKEN`；`daily/newprod_watchdog.py` 新增 `api_slot_started()`，`--slot-check` 除本地 `newprod_slot_done.json` 外，用 Actions API 查本时段是否已有更早的已完成 run，作为基线未落盘时的兜底闸门，同窗口第二次触发直接 `skip=true`。
 - **验证**：E388Tests 4 条；守卫 a141→a142；回归 633→637；规则 v2026-12-25.31；12-28 傍晚基线已补推（28862bdc，8 只登记编码 + 傍晚时段标记），不推微信。
+
+## 137. E389 稳通道二进制保真 + 12.28 新品预告图按 E387 重排补发（2026-12-28）
+
+- **根因**：① 18:34 哨兵 run #87 早于 E387 发布，图文仍按 E275「持有期→期号」排序，且该轮文案因 rebase 冲突未落盘 main；② `api_push_urllib.py:workspace_bytes()` 无差别 CRLF→LF 规范化，删掉 PNG 签名中的 `0D0A`，导致远端 PNG 损坏。
+- **规则**：`workspace_bytes()` 新增 `BINARY_EXTS` 与 `b"\0"` 判定，二进制原字节直传，仅文本文件做 CRLF→LF；12.28 新品预告以 18:34 同源 8 只样本重出 `xhs-20261228-01-v2.png`（机构→持有期→期号），`daily/xhs_note.md` 回补并指向 v2 唯一图链防 CDN 缓存。
+- **验证**：E389Tests 3 条；守卫 a142→a143；回归 636→639；规则 v2026-12-25.32；远端 PNG 逐字节一致、PIL 解码正常，不推微信。

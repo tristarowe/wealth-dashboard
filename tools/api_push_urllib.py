@@ -69,9 +69,22 @@ def line_count(text):
     return text.count("\n") + (0 if text.endswith("\n") else 1)
 
 
+# E389：二进制文件禁止 CRLF→LF 规范化（PNG 签名固定含 0D0A，替换即损坏图片）
+BINARY_EXTS = frozenset({
+    ".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".ico",
+    ".zip", ".gz", ".pdf", ".woff", ".woff2", ".ttf", ".otf",
+    ".bin", ".pyc", ".xlsx", ".pptx", ".docx",
+})
+
+
 def workspace_bytes(rel):
     wp = ROOT / rel
-    return wp.read_bytes().replace(b"\r\n", b"\n") if wp.is_file() else None
+    if not wp.is_file():
+        return None
+    d = wp.read_bytes()
+    if wp.suffix.lower() in BINARY_EXTS or b"\0" in d:
+        return d  # E389：二进制原字节直传，保护 PNG/JPG/ZIP 签名与内容
+    return d.replace(b"\r\n", b"\n")
 
 
 def head_blob(path):

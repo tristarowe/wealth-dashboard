@@ -2479,3 +2479,11 @@
 - **修复**：`.github/workflows/newprod-watch.yml` 改 `git add -A daily assets index.html tools snapshots` 整目录暂存，杜绝未跟踪文件阻塞变基；补 `actions: read` 与闸门 `GITHUB_TOKEN`；`daily/newprod_watchdog.py` 新增 `api_slot_started()`，`--slot-check` 用本地基线与 Actions API「本时段是否已有更早的已完成 run」双保险去重，基线未落盘也不重推。另已补推 12-28 傍晚基线（28862bdc）防第三重复。
 - **验证**：E388Tests 4 条；回归 633→637；守卫 a141→a142；规则 v2026-12-25.31；不推微信。
 - **勿回退**：不得把 `git add` 退回只列部分文件而漏掉 `snapshots/*.zip`；不得移除 API 兜底闸门；concurrency `queue: single` 必须保留。
+
+## E389 稳通道推送 PNG 被 CRLF→LF 规范化破坏签名 + 12.28 新品预告图旧排序（2026-12-28）
+
+- **现象**：用户反馈「排序还是不对啊，没有改过来」；核验 18:34 的 `xhs-20261228-01.png` 仍按持有期升序（12.30 列中银→信银→中银→建信），且用稳通道补发的新图远端无法解码。
+- **根因**：① 18:34 哨兵 run #87 在 E387 发布（18:43）前执行，图文排序沿用 E275 旧键，且该轮 `daily/xhs_note.md` 因 rebase 冲突未落盘 main；② `tools/api_push_urllib.py:workspace_bytes()` 对所有文件无差别 `.replace(b"\r\n", b"\n")`，把 PNG 签名 `\x89PNG\r\n\x1a\n` 中的 `0D0A` 删成 `0A`，远端 PNG 签名损坏（`UnidentifiedImageError`）。
+- **修复**：以 18:34 同源 8 只样本走 E387 `sort_key_issuer_hold_issue()` 重出 `snapshots/xhs/xhs-20261228-01-v2.png` 并回补 `daily/xhs_note.md`（配图直链指向 v2 防 CDN 缓存）；`workspace_bytes()` 新增 `BINARY_EXTS` 与 `b"\0"` 判定，二进制原字节直传、仅文本做 CRLF→LF，重新发布完整 PNG。
+- **验证**：E389Tests 3 条（PNG/ZIP 字节保真、文本规范化、守卫文档同步）；回归 636→639；守卫 a142→a143；规则 v2026-12-25.32；远端 PNG 逐字节核验一致且 PIL 解码正常，不推微信。
+- **勿回退**：不得对二进制做 CRLF→LF 替换；发布 PNG/JPG/ZIP 后必须核验远端 blob 与本地逐字节一致。

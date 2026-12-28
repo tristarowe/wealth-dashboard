@@ -429,3 +429,7 @@
 ### 新品哨兵同窗口重复推送根治（E388，2026-12-28）
 - 根因：傍晚双调度串行执行，首轮推送后 `git pull --rebase` 被未跟踪的 E377 原图 ZIP 阻塞导致基线未落盘，次轮读旧基线重发同样 8 只。
 - 修复：`newprod-watch.yml` 改 `git add -A daily assets index.html tools snapshots` + `actions: read`；`newprod_watchdog --slot-check` 增加 API 兜底去重（本时段已有更早的已完成 run 即跳过）。回归 633→637 / 守卫 a142。
+
+### 稳通道二进制保真与 12.28 新品排序补发（E389，2026-12-28）
+- 根因：18:34 预告图早于 E387 发布仍用旧排序且文案未落盘；稳通道 `workspace_bytes()` 无差别 CRLF→LF 规范化破坏 PNG 签名导致远端图片损坏。
+- 修复：`workspace_bytes()` 按 `BINARY_EXTS`/`\0` 判定仅对文本做换行规范化，二进制原字节直传；用 E387 同源 8 只样本重出 `xhs-20261228-01-v2.png` 并回补 `daily/xhs_note.md`。回归 636→639 / 守卫 a143 / 规则 v2026-12-25.32。
