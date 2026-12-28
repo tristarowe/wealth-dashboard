@@ -2495,3 +2495,11 @@
 - **修复**：`req()` 空响应直接返回 `(status, {})`、非 JSON 响应返回原始 `bytes`，不进入重试；`.github/workflows/push-xhs-preview.yml` 增 `concurrency: group=push-xhs-preview / cancel-in-progress: true`；取消多余 run。
 - **验证**：E390Tests 3 条（204 不重试、非 JSON 返回 bytes、守卫文档同步）；回归 639→642；守卫 a143→a144；规则 v2026-12-25.33；本次 Server酱返回 40001「超过当天的发送次数限制[5]」，文案未送达微信，无重复推送骚扰。
 - **勿回退**：不得让 204/非 JSON 响应触发 `req()` 重试；预览推送必须保留单并发。
+
+## E392 CI 早间排队窗口误报 cron 掉档（2026-12-29）
+
+- **现象**：早间 07:2x 排查报告提示「daily-fetch.yml 今天无 run（cron 掉档特征）」「fetch-watchdog.yml 今天无 run（aux 宽松，挂号间隔大/排队延迟）」；实测 07:30 `daily-fetch #211` 已 in_progress、07:33 `#212` pending，各核心/辅助 workflow 均正常。
+- **根因**：`cloud_bugcheck.py:check_ci()` 只看当天有无 completed run，未考虑 GitHub cron best-effort 排队（07:20 挂号后 10~45min 才在 API 出现 run）、早间落点守卫 ≥08:00 与外部 CJC 07:58 主投；`fetch-watchdog.yml` 首个挂号槽为北京 08:40，07:41 前无 run 属设计预期。
+- **修复**：新增 `_bj_now()`、`MORNING_GRACE_MIN=08:30`、`WATCHDOG_FIRST_SLOT_MIN=08:55`；当天有 queued/in_progress 输出「进行中/排队」，08:30 前 `daily-fetch` 无完成轮输出「早间挂号窗口内」，08:55 前 `fetch-watchdog` 无 run 输出「未到首个挂号槽（08:40）」；超窗 0 run 的 WARN 与未恢复失败轮 FAIL 逻辑不变。
+- **验证**：E392Tests 4 条（排队中不误报、07:25 窗口内不误报、09:30 超窗仍 WARN、守卫文档同步）；回归 642→646；守卫 a144→a145；规则 v2026-12-25.34；不推微信。
+- **勿回退**：不得把早间宽限窗口内的无完成轮判为 cron 掉档；不得移除「进行中/排队」识别与超窗 WARN。

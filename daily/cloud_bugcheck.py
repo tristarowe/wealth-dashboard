@@ -108,6 +108,18 @@ def _bj_time(iso, fmt="%H:%M"):
     return iso[:16] if iso else ""
 
 
+def _bj_now():
+    """E392：当前北京时间（可单测注入）。"""
+    return datetime.now(BJ_TZ)
+
+
+# E392：早间主投挂号 07:20（GitHub 原生 cron）/ 07:58（外部 CJC）+ 落点守卫 ≥08:00，
+# 实测 GitHub cron 排队 10~45min 才会出现 run；08:30 前尚无完成轮属正常排队窗口，
+# 不得判「cron 掉档特征」WARN。fetch-watchdog 首个槽 08:40，08:55 前无 run 属设计预期。
+MORNING_GRACE_MIN = 8 * 60 + 30
+WATCHDOG_FIRST_SLOT_MIN = 8 * 60 + 55
+
+
 def _failed_step_names(run_id, token):
     """E329：只读查询失败 run 的失败步骤名（最多 3 个）；任何异常返回 []。"""
     if not run_id:
@@ -213,7 +225,9 @@ def check_ci(token):
     bad = []
     bad_runs = []  # E329：未恢复失败轮的 (tag, run_id)，用于补失败步骤/单测摘要
     warns = []
-    today = datetime.now(BJ_TZ).strftime("%Y-%m-%d")
+    now_bj = _bj_now()
+    now_min = now_bj.hour * 60 + now_bj.minute
+    today = now_bj.strftime("%Y-%m-%d")
     # E254②：扩展覆盖到新品/看门狗 workflow。区分两组，避免误报：
     #  - core（daily-fetch/nav-ccb/nav-rotate）：每天应有多轮，当天无 run = cron 掉档 WARN；
     #  - aux（newprod-watch/fetch-watchdog）：挂号间隔大、GitHub cron best-effort 实测排队
@@ -244,12 +258,19 @@ def check_ci(token):
                 sum(1 for r in runs if _bj_date(r.get("created_at")) == today)))
             day_done = [r for r in done if _bj_date(r.get("created_at")) == today]
             if not day_done:
-                # 当天没有任何已完成 run：可能全是 queued/in_progress，也可能整轮掉档
-                if not any(_bj_date(r.get("created_at")) == today for r in runs):
-                    if is_core:
-                        warns.append("%s 今天无 run（cron 掉档特征）" % wf)
-                    else:
-                        rows.append("%s 今天无 run（aux 宽松，挂号间隔大/排队延迟）" % wf)
+                # E392：当天尚无已完成 run，先区分「排队/未到挂号槽」与「真正掉档」
+                day_runs = [r for r in runs if _bj_date(r.get("created_at")) == today]
+                if day_runs:
+                    active = sum(1 for r in day_runs if r.get("status") in ("queued", "in_progress"))
+                    rows.append("%s 当天%d轮进行中/排队（尚无已完成轮）" % (wf, active))
+                elif wf == "daily-fetch.yml" and now_min < MORNING_GRACE_MIN:
+                    rows.append("%s 早间挂号窗口内（08:30 前尚无完成轮，属正常排队）" % wf)
+                elif wf == "fetch-watchdog.yml" and now_min < WATCHDOG_FIRST_SLOT_MIN:
+                    rows.append("%s 未到首个挂号槽（08:40，aux 宽松）" % wf)
+                elif is_core:
+                    warns.append("%s 今天无 run（cron 掉档特征）" % wf)
+                else:
+                    rows.append("%s 今天无 run（aux 宽松，挂号间隔大/排队延迟）" % wf)
                 continue
             for br in day_done:
                 if br.get("conclusion") == "success":

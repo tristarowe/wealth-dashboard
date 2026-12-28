@@ -1217,3 +1217,9 @@ ecd_registry.json 唯一源注册表  >  reg_alias.json 别名  >  ccb_map.json 
 - **根因**：`api_push_urllib.py:req()` 对 204 空响应执行 `json.loads(b"")` 抛异常并重试 6 次，导致一次 `workflow_dispatch` 触发 6 个并发运行；预览工作流缺 concurrency 组。
 - **规则**：`req()` 空响应直接返回 `(status, {})`、非 JSON 返回 `bytes` 且不重试；`push-xhs-preview.yml` 增 `concurrency: group=push-xhs-preview / cancel-in-progress: true`。
 - **验证**：E390Tests 3 条；守卫 a143→a144；回归 639→642；规则 v2026-12-25.33；Server酱当日 5 条额度已满（40001），本次文案未送达微信。
+
+## 139. E392 CI 早间排队窗口防误报（2026-12-29）
+
+- **根因**：`check_ci()` 仅按「当天有无完成轮」判定，忽略 GitHub cron 07:20 挂号后 10~45min 排队延迟、早间落点守卫 ≥08:00 与外部 CJC 07:58 主投，以及 `fetch-watchdog` 首个挂号槽 08:40 的设计时序。
+- **规则**：`_bj_now()` / `MORNING_GRACE_MIN=08:30` / `WATCHDOG_FIRST_SLOT_MIN=08:55`；当天有 queued/in_progress 标「进行中/排队」，08:30 前 `daily-fetch` 无完成轮标「早间挂号窗口内」，08:55 前 `fetch-watchdog` 无 run 标「未到首个挂号槽（08:40）」；超窗仍 0 run 保持 WARN、未恢复失败轮保持 FAIL。
+- **验证**：E392Tests 4 条；守卫 a144→a145；回归 642→646；规则 v2026-12-25.34；不推微信。

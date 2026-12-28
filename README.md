@@ -437,3 +437,7 @@
 ### 稳通道空响应不重试与预览推送单并发（E390，2026-12-28）
 - 根因：`api_push_urllib.py:req()` 对 204 空响应做 `json.loads` 抛异常重试 6 次，一次 dispatch 触发 6 个并发预览推送。
 - 修复：空响应返回 `(status, {})`、非 JSON 返回 bytes 不重试；`push-xhs-preview.yml` 增加 concurrency 单并发。回归 639→642 / 守卫 a144 / 规则 v2026-12-25.33；Server酱当日额度满（40001），本轮文案未送达。
+
+### CI 早间排队窗口防误报（E392，2026-12-29）
+- 根因：`cloud_bugcheck.py:check_ci()` 只看当天有无完成轮，未考虑 GitHub cron 07:20 挂号后的排队延迟与 ≥08:00 落点守卫，且 `fetch-watchdog` 首槽本就是 08:40。
+- 修复：新增 `_bj_now()` / 08:30 早间宽限 / 08:55 看门狗首槽宽限，识别 queued/in_progress 为「进行中/排队」；超窗 0 run 仍 WARN、未恢复失败轮仍 FAIL。回归 642→646 / 守卫 a145 / 规则 v2026-12-25.34。
