@@ -1,6 +1,6 @@
 window.REPORT_DATA = {
-  "asOf": "2026-12-27",
-  "fetchedAt": "2026-12-27 22:04",
+  "asOf": "2026-12-28",
+  "fetchedAt": "2026-12-28 08:03",
   "products": [
     {
       "id": "p2150",
@@ -10,7 +10,7 @@ window.REPORT_DATA = {
       "regCode": "Z7000926002150",
       "shareCode": "5811226799",
       "inception": "2026-10-29",
-      "latestDate": "2026-12-24",
+      "latestDate": "2026-12-25",
       "officialAnnual": null,
       "officialAsOf": null,
       "dates": [
@@ -54,7 +54,8 @@ window.REPORT_DATA = {
         "2026-12-21",
         "2026-12-22",
         "2026-12-23",
-        "2026-12-24"
+        "2026-12-24",
+        "2026-12-25"
       ],
       "nav": [
         1.0,
@@ -97,6 +98,7 @@ window.REPORT_DATA = {
         1.0043,
         1.0043,
         1.0043,
+        1.0044,
         1.0051
       ],
       "per10k": [
@@ -140,7 +142,8 @@ window.REPORT_DATA = {
         1.0,
         0.0,
         0.0,
-        8.0
+        1.0,
+        7.0
       ],
       "sourceName": "交银理财官网"
     },
@@ -152,7 +155,7 @@ window.REPORT_DATA = {
       "regCode": "Z7000726000157",
       "shareCode": "",
       "inception": "2026-03-03",
-      "latestDate": "2026-12-26",
+      "latestDate": "2026-12-27",
       "officialAnnual": null,
       "officialAsOf": null,
       "dates": [
@@ -454,7 +457,8 @@ window.REPORT_DATA = {
         "2026-12-23",
         "2026-12-24",
         "2026-12-25",
-        "2026-12-26"
+        "2026-12-26",
+        "2026-12-27"
       ],
       "nav": [
         1.0,
@@ -755,7 +759,8 @@ window.REPORT_DATA = {
         1.024476,
         1.024491,
         1.024503,
-        1.024545
+        1.024545,
+        1.024588
       ],
       "per10k": [
         null,
@@ -1056,10 +1061,11 @@ window.REPORT_DATA = {
         1.3,
         0.15,
         0.12,
-        0.42
+        0.42,
+        0.43
       ],
       "sourceName": "建设银行代销净值",
-      "latestNav": 1.024545
+      "latestNav": 1.024588
     },
     {
       "id": "p2218",
@@ -1345,7 +1351,7 @@ window.REPORT_DATA = {
         0.0,
         1.0
       ],
-      "sourceName": "库内存量",
+      "sourceName": "建设银行代销净值",
       "latestNav": 1.0114
     },
     {
@@ -1356,7 +1362,7 @@ window.REPORT_DATA = {
       "regCode": "Z7001926001090",
       "shareCode": "2601NB045A",
       "inception": "2026-08-26",
-      "latestDate": "2026-12-23",
+      "latestDate": "2026-12-24",
       "officialAnnual": null,
       "officialAsOf": null,
       "dates": [
@@ -1441,7 +1447,8 @@ window.REPORT_DATA = {
         "2026-12-18",
         "2026-12-21",
         "2026-12-22",
-        "2026-12-23"
+        "2026-12-23",
+        "2026-12-24"
       ],
       "nav": [
         1.0,
@@ -1524,6 +1531,7 @@ window.REPORT_DATA = {
         1.0021,
         1.0021,
         1.0021,
+        1.0022,
         1.0022,
         1.0022
       ],
@@ -1609,6 +1617,7 @@ window.REPORT_DATA = {
         0.0,
         0.0,
         1.0,
+        0.0,
         0.0
       ],
       "sourceName": "中邮理财官网",
