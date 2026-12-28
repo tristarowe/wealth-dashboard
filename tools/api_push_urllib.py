@@ -45,6 +45,12 @@ def req(method, url, body=None, timeout=60):
         try:
             r = _opener.open(urllib.request.Request(url, data=data, headers=headers, method=method), timeout=timeout)
             raw = r.read()
+            # E390：204/空响应（如 workflow_dispatch）直接返回，不触发 json.loads 异常重试导致重复 dispatch；
+            # 非 JSON 响应（如日志 ZIP）原样返回 bytes。
+            if not raw:
+                return r.status, {}
+            if "json" not in r.headers.get("Content-Type", ""):
+                return r.status, raw
             return r.status, json.loads(raw)
         except urllib.error.HTTPError as e:
             last = e

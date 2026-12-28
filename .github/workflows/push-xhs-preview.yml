@@ -5,6 +5,11 @@ name: push-xhs-preview
 on:
   workflow_dispatch:
 
+# E390：人工预览入口同样需要单并发，防止重复 dispatch 连发多条微信
+concurrency:
+  group: push-xhs-preview
+  cancel-in-progress: true
+
 permissions:
   contents: write  # E377：预览推送需上传原图 ZIP 到 snapshots/
 

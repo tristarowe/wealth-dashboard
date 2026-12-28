@@ -1211,3 +1211,9 @@ ecd_registry.json 唯一源注册表  >  reg_alias.json 别名  >  ccb_map.json 
 - **根因**：① 18:34 哨兵 run #87 早于 E387 发布，图文仍按 E275「持有期→期号」排序，且该轮文案因 rebase 冲突未落盘 main；② `api_push_urllib.py:workspace_bytes()` 无差别 CRLF→LF 规范化，删掉 PNG 签名中的 `0D0A`，导致远端 PNG 损坏。
 - **规则**：`workspace_bytes()` 新增 `BINARY_EXTS` 与 `b"\0"` 判定，二进制原字节直传，仅文本文件做 CRLF→LF；12.28 新品预告以 18:34 同源 8 只样本重出 `xhs-20261228-01-v2.png`（机构→持有期→期号），`daily/xhs_note.md` 回补并指向 v2 唯一图链防 CDN 缓存。
 - **验证**：E389Tests 3 条；守卫 a142→a143；回归 636→639；规则 v2026-12-25.32；远端 PNG 逐字节一致、PIL 解码正常，不推微信。
+
+## 138. E390 稳通道空响应不重试 + 预览推送单并发（2026-12-28）
+
+- **根因**：`api_push_urllib.py:req()` 对 204 空响应执行 `json.loads(b"")` 抛异常并重试 6 次，导致一次 `workflow_dispatch` 触发 6 个并发运行；预览工作流缺 concurrency 组。
+- **规则**：`req()` 空响应直接返回 `(status, {})`、非 JSON 返回 `bytes` 且不重试；`push-xhs-preview.yml` 增 `concurrency: group=push-xhs-preview / cancel-in-progress: true`。
+- **验证**：E390Tests 3 条；守卫 a143→a144；回归 639→642；规则 v2026-12-25.33；Server酱当日 5 条额度已满（40001），本次文案未送达微信。

@@ -2487,3 +2487,11 @@
 - **修复**：以 18:34 同源 8 只样本走 E387 `sort_key_issuer_hold_issue()` 重出 `snapshots/xhs/xhs-20261228-01-v2.png` 并回补 `daily/xhs_note.md`（配图直链指向 v2 防 CDN 缓存）；`workspace_bytes()` 新增 `BINARY_EXTS` 与 `b"\0"` 判定，二进制原字节直传、仅文本做 CRLF→LF，重新发布完整 PNG。
 - **验证**：E389Tests 3 条（PNG/ZIP 字节保真、文本规范化、守卫文档同步）；回归 636→639；守卫 a142→a143；规则 v2026-12-25.32；远端 PNG 逐字节核验一致且 PIL 解码正常，不推微信。
 - **勿回退**：不得对二进制做 CRLF→LF 替换；发布 PNG/JPG/ZIP 后必须核验远端 blob 与本地逐字节一致。
+
+## E390 稳通道 204 空响应异常重试导致重复 dispatch（2026-12-28）
+
+- **现象**：手机端要求推送小红书文案，一次人工触发 `push-xhs-preview.yml` 却出现 6 个 in_progress/success 的 workflow run。
+- **根因**：`api_push_urllib.py:req()` 无条件 `json.loads(raw)`，`workflow_dispatch` 返回 204 空 body 时抛 `JSONDecodeError`，被通用 `except Exception` 捕获后重试 6 次；预览工作流无 concurrency 组无法拦并发。
+- **修复**：`req()` 空响应直接返回 `(status, {})`、非 JSON 响应返回原始 `bytes`，不进入重试；`.github/workflows/push-xhs-preview.yml` 增 `concurrency: group=push-xhs-preview / cancel-in-progress: true`；取消多余 run。
+- **验证**：E390Tests 3 条（204 不重试、非 JSON 返回 bytes、守卫文档同步）；回归 639→642；守卫 a143→a144；规则 v2026-12-25.33；本次 Server酱返回 40001「超过当天的发送次数限制[5]」，文案未送达微信，无重复推送骚扰。
+- **勿回退**：不得让 204/非 JSON 响应触发 `req()` 重试；预览推送必须保留单并发。
