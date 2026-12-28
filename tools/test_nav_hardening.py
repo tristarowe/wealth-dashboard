@@ -2194,7 +2194,8 @@ class E275SortByHoldThenIssueTests(unittest.TestCase):
     def test_load_products_uses_new_sort(self):
         """load_products 必须走新排序键，不再按募集日+名称。"""
         xs = (ROOT / "daily" / "xhs_note.py").read_text(encoding='utf-8')
-        self.assertIn("out.sort(key=lambda x: sort_key_hold_then_issue(x))", xs)
+        # E387：新品图文排序升级为「发行机构 → 持有期 → 期号」；E275 旧键保留供万收全榜用
+        self.assertIn("out.sort(key=lambda x: sort_key_issuer_hold_issue(x))", xs)
         self.assertNotIn('out.sort(key=lambda x: (x["raiseStart"] or "9999", x["name"]))', xs)
 
 
@@ -2229,7 +2230,11 @@ class E276NoticeTitleHoldPeriodTests(unittest.TestCase):
         prods = X.load_products("2026-12-17")
         future = [p for p in prods if (p.get("raiseStart") or "") > "2026-12-17"]
         days = [X.hold_period_days(p) for p in future]
-        self.assertEqual(days, sorted(days))  # 全局持有期升序
+        # E387：全局改「发行机构 → 持有期 → 期号」，只校验同机构内持有期升序
+        by_issuer = {}
+        for p in future:
+            by_issuer.setdefault((X.issuer_rank(p), p.get("issuer") or ""), []).append(X.hold_period_days(p))
+        self.assertTrue(all(v == sorted(v) for v in by_issuer.values()))
         # E322（2026-12-22）：原断言写死「贝淳27期/28期/稳益日开48号」必须存在，
         # 但 load_products 取实时快照（load_freshest_payload），哨兵滚动会移出旧期号
         # ——12-21 19:20 快照里 27/28 期募集窗口已过被移出，致 E207 自检 FAIL。
@@ -8245,7 +8250,7 @@ class E363Tests(unittest.TestCase):
 
     def test_guard_and_docs_synced_e363(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a140")
+        self.assertEqual(g["version"], "2026-12-18a142")
         self.assertIn("E363", g["protected"]["daily/xhs_3m_rank.py"])
         self.assertIn("E363Tests", g["protected"]["tools/test_nav_hardening.py"])
         self.assertIn("## E363", self._read("tools/BUG_REGRESSION.md"))
@@ -8325,7 +8330,7 @@ class E364Tests(unittest.TestCase):
 
     def test_guard_and_docs_synced_e364(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a140")
+        self.assertEqual(g["version"], "2026-12-18a142")
         self.assertIn("E364", g["protected"]["daily/xhs_3m_rank.py"])
         self.assertIn("E364Tests", g["protected"]["tools/test_nav_hardening.py"])
         self.assertIn("## E364", self._read("tools/BUG_REGRESSION.md"))
@@ -8393,7 +8398,7 @@ class E365Tests(unittest.TestCase):
 
     def test_guard_and_docs_synced_e365(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a140")
+        self.assertEqual(g["version"], "2026-12-18a142")
         self.assertIn("E365", g["protected"]["daily/xhs_3m_rank.py"])
         self.assertIn("E365Tests", g["protected"]["tools/test_nav_hardening.py"])
         self.assertIn("## E365", self._read("tools/BUG_REGRESSION.md"))
@@ -8501,7 +8506,7 @@ class E366Tests(unittest.TestCase):
 
     def test_guard_and_docs_synced_e366(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a140")
+        self.assertEqual(g["version"], "2026-12-18a142")
         for token in ("E366", "def shown", 'class="nmrow"', "万收口径：", "评分规则："):
             self.assertIn(token, g["protected"]["daily/xhs_3m_rank.py"])
         self.assertNotIn('class="t3main"', g["protected"]["daily/xhs_3m_rank.py"])
@@ -8535,7 +8540,7 @@ class E367Tests(unittest.TestCase):
 
     def test_guard_and_docs_synced_e367(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a140")
+        self.assertEqual(g["version"], "2026-12-18a142")
         self.assertIn("E367", g["protected"]["daily/xhs_3m_rank.py"])
         self.assertIn("E367Tests", g["protected"]["tools/test_nav_hardening.py"])
         self.assertIn("## E367", self._read("tools/BUG_REGRESSION.md"))
@@ -8590,7 +8595,7 @@ class E368Tests(unittest.TestCase):
 
     def test_guard_and_docs_synced_e368(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a140")
+        self.assertEqual(g["version"], "2026-12-18a142")
         for token in ("E368", "def make_cover", "#美美fire了", "coverImageUrl"):
             self.assertIn(token, g["protected"]["daily/xhs_3m_rank.py"])
         self.assertIn("E368Tests", g["protected"]["tools/test_nav_hardening.py"])
@@ -8653,7 +8658,7 @@ class E369Tests(unittest.TestCase):
 
     def test_guard_and_docs_synced_e369(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a140")
+        self.assertEqual(g["version"], "2026-12-18a142")
         for token in ("E369", "def render_pages", "HD_SCALE", "PAGE_BUDGET"):
             self.assertIn(token, g["protected"]["daily/xhs_3m_rank.py"])
         self.assertIn("E369Tests", g["protected"]["tools/test_nav_hardening.py"])
@@ -8761,7 +8766,7 @@ class E370Tests(unittest.TestCase):
 
     def test_guard_and_docs_synced_e370(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a140")
+        self.assertEqual(g["version"], "2026-12-18a142")
         for token in ("E370", "def rank_3m_bundle_today", "def compose_3m_rank",
                       "def push_rank3m", 'if "--rank3m" in sys.argv:'):
             self.assertIn(token, g["protected"]["daily/notify.py"])
@@ -8803,7 +8808,7 @@ class E371Tests(unittest.TestCase):
 
     def test_guard_and_docs_synced_e371(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a140")
+        self.assertEqual(g["version"], "2026-12-18a142")
         for token in ("E371", "notify.compose_3m_rank(bundle)", "【预览】", "def verify_image_url("):
             self.assertIn(token, g["protected"]["tools/push_rank3m_preview.py"])
         self.assertIn("python tools/push_rank3m_preview.py",
@@ -8874,7 +8879,7 @@ class E372Tests(unittest.TestCase):
 
     def test_guard_and_docs_synced_e372(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a140")
+        self.assertEqual(g["version"], "2026-12-18a142")
         for token in ("E372", "def make_zip", "allZipUrl", "zipMirror"):
             self.assertIn(token, g["protected"]["daily/xhs_3m_rank.py"])
         for token in ("E372", "一键下载全部图片", "zipMirror"):
@@ -8945,7 +8950,7 @@ class E373Tests(unittest.TestCase):
 
     def test_guard_and_docs_synced_e373(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a140")
+        self.assertEqual(g["version"], "2026-12-18a142")
         for token in ("E373", "def make_web_jpgs", "WEB_QUALITY", "jpg=use_web"):
             self.assertIn(token, g["protected"]["daily/xhs_3m_rank.py"])
         for token in ("E373", "轻量 ZIP，下载更快"):
@@ -9005,7 +9010,7 @@ class E374Tests(unittest.TestCase):
 
     def test_guard_and_docs_synced_e374(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a140")
+        self.assertEqual(g["version"], "2026-12-18a142")
         for token in ("E374", "def rank_bundle_today(allow_stale=False)"):
             self.assertIn(token, g["protected"]["daily/xhs_3m_rank.py"])
         for token in ("E374", "def rank_3m_bundle_today(allow_stale=False)",
@@ -9071,7 +9076,7 @@ class E375Tests(unittest.TestCase):
 
     def test_guard_and_docs_synced_e375(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a140")
+        self.assertEqual(g["version"], "2026-12-18a142")
         for token in ("E375", "整组同页"):
             self.assertIn(token, g["protected"]["daily/xhs_3m_rank.py"])
         self.assertIn("E375Tests", g["protected"]["tools/test_nav_hardening.py"])
@@ -9123,7 +9128,7 @@ class E376Tests(unittest.TestCase):
 
     def test_guard_and_docs_synced_e376(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a140")
+        self.assertEqual(g["version"], "2026-12-18a142")
         for token in ("E376", "hd_zip_path", "hdZipUrl", "hdZipMirror"):
             self.assertIn(token, g["protected"]["daily/xhs_3m_rank.py"])
         for token in ("E376", "高清原图包（3x PNG 原始画质，约 9.9MB，下载稍慢）", "hdZipMirror"):
@@ -9223,7 +9228,7 @@ class E377Tests(unittest.TestCase):
 
     def test_guard_and_docs_synced_e377(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a140")
+        self.assertEqual(g["version"], "2026-12-18a142")
         for token in ("E377", "ORIGIN_ZIP_LABEL", "def xhs_origin_zip_today", "upload_origin_zip"):
             self.assertIn(token, g["protected"]["daily/notify.py"])
         for token in ("E377", "def upload_origin_zip", "ZIP_STORED"):
@@ -9264,7 +9269,7 @@ class E378Tests(unittest.TestCase):
 
     def test_guard_and_docs_synced_e378(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a140")
+        self.assertEqual(g["version"], "2026-12-18a142")
         for token in ("E378", 'class="pg-foot">仅供参考，不构成投资建议。　第 <b>', "text-align:center"):
             self.assertIn(token, g["protected"]["daily/xhs_3m_rank.py"])
         self.assertIn("E378Tests", g["protected"]["tools/test_nav_hardening.py"])
@@ -9301,7 +9306,7 @@ class E379Tests(unittest.TestCase):
 
     def test_guard_and_docs_synced_e379(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a140")
+        self.assertEqual(g["version"], "2026-12-18a142")
         for token in ("E379", ".pg-tb tbody td{height:47px}", "PAGE_BUDGET = 1310", "PAGE_ROW_H = 47"):
             self.assertIn(token, g["protected"]["daily/xhs_3m_rank.py"])
         self.assertIn("E379Tests", g["protected"]["tools/test_nav_hardening.py"])
@@ -9346,7 +9351,7 @@ class E380Tests(unittest.TestCase):
 
     def test_guard_and_docs_synced_e380(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a140")
+        self.assertEqual(g["version"], "2026-12-18a142")
         for token in ("E380", "<th>净值<br>日期</th>", "td.dt{font-size:13px", "colspan=\"12\""):
             self.assertIn(token, g["protected"]["daily/xhs_3m_rank.py"])
         self.assertIn("E380Tests", g["protected"]["tools/test_nav_hardening.py"])
@@ -9389,7 +9394,7 @@ class E381Tests(unittest.TestCase):
 
     def test_guard_and_docs_synced_e381(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a140")
+        self.assertEqual(g["version"], "2026-12-18a142")
         for token in ("E381", '<div class="ndate">{_nav_mmdd(r)}</div>', ".podium .ndate{"):
             self.assertIn(token, g["protected"]["daily/xhs_3m_rank.py"])
         self.assertIn("E381Tests", g["protected"]["tools/test_nav_hardening.py"])
@@ -9433,7 +9438,7 @@ class E382Tests(unittest.TestCase):
 
     def test_guard_and_docs_synced_e382(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a140")
+        self.assertEqual(g["version"], "2026-12-18a142")
         for token in ("E382", '<div class="ndate">{_nav_mmdd(r)}</div>', ".podium .bigwrap{"):
             self.assertIn(token, g["protected"]["daily/xhs_3m_rank.py"])
         self.assertNotIn('<div class="ndate">净值日期 <b>', g["protected"]["daily/xhs_3m_rank.py"])
@@ -9480,7 +9485,7 @@ class E383Tests(unittest.TestCase):
 
     def test_guard_and_docs_synced_e383(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a140")
+        self.assertEqual(g["version"], "2026-12-18a142")
         for token in ("E383", "<th>成立<br>天数</th>", 'colspan="12"', "td.dy{font-size:13px"):
             self.assertIn(token, g["protected"]["daily/xhs_3m_rank.py"])
         self.assertNotIn('colspan="11"', g["protected"]["daily/xhs_3m_rank.py"])
@@ -9538,7 +9543,7 @@ class E384Tests(unittest.TestCase):
 
     def test_guard_and_docs_synced_e384(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a140")
+        self.assertEqual(g["version"], "2026-12-18a142")
         for token in ("E384", "MAX_AGE_DAYS = 90", "def in_age_window", "{min_days}~{max_days}天（含）"):
             self.assertIn(token, g["protected"]["daily/xhs_3m_rank.py"])
         self.assertIn("E384Tests", g["protected"]["tools/test_nav_hardening.py"])
@@ -9601,7 +9606,7 @@ class E385Tests(unittest.TestCase):
 
     def test_guard_and_docs_synced_e385(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a140")
+        self.assertEqual(g["version"], "2026-12-18a142")
         for token in ("E385", "MIN_AGE_DAYS = 1", "{min_days}~{max_days}天（含）"):
             self.assertIn(token, g["protected"]["daily/xhs_3m_rank.py"])
         self.assertIn("E385Tests", g["protected"]["tools/test_nav_hardening.py"])
@@ -9664,7 +9669,7 @@ class E386Tests(unittest.TestCase):
 
     def test_guard_and_docs_synced_e386(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a140")
+        self.assertEqual(g["version"], "2026-12-18a142")
         for rel, tok in (("tools/exclusive_tag.py", "E386"),
                          ("tools/exclusive_tag.py", "def short_tag"),
                          ("tools/exclusive_tag.py", "SHORT_TAGS"),
@@ -9679,6 +9684,123 @@ class E386Tests(unittest.TestCase):
         self.assertIn("**E386**", self._read("历史Bug汇总与分析.md"))
         self.assertIn("E386", self._read("README.md"))
         self.assertIn("## 134. E386", self._read("daily/NAV_RULES.md"))
+
+
+class E387Tests(unittest.TestCase):
+    """E387：新品图文/推送/网页统一按「发行机构 → 持有期升序 → 期号升序」，机构序 Python/JS 同源。"""
+
+    def _read(self, rel):
+        return (ROOT / rel).read_text(encoding="utf-8")
+
+    def _x(self):
+        sys.path.insert(0, str(ROOT / "daily"))
+        import importlib
+        import xhs_note as X
+        importlib.reload(X)
+        return X
+
+    def test_issuer_order_parity_py_js(self):
+        X = self._x()
+        js = self._read("assets/dashboard.js")
+        blk = js.split("var NP_ISSUER_ORDER = [", 1)[1].split("];", 1)[0]
+        arr = tuple(re.findall(r"'([^']+)'", blk))
+        self.assertEqual(arr, X.ISSUER_ORDER)
+        self.assertEqual(len(arr), 16)
+
+    def test_sort_issuer_then_hold_then_issue(self):
+        X = self._x()
+        cases = [
+            {"name": "稳富30天持有期11号", "issuer": "中银理财有限责任公司"},
+            {"name": "灵活·鸿运最短持有7天58号", "issuer": "中邮理财有限责任公司"},
+            {"name": "稳富7天持有期11号", "issuer": "中银理财有限责任公司"},
+            {"name": "安盈象固收稳利三个月持有期162号（喜财）", "issuer": "信银理财有限责任公司"},
+            {"name": "嘉鑫固收类最低持有180天产品第19期（喜财）", "issuer": "建信理财有限责任公司"},
+            {"name": "稳富180天持有期1号（喜财）", "issuer": "中银理财有限责任公司"},
+            {"name": "稳富14天持有期9号", "issuer": "中银理财有限责任公司"},
+            {"name": "稳富90天持有期1号（喜财）", "issuer": "中银理财有限责任公司"},
+        ]
+        got = [p["name"] for p in sorted(cases, key=X.sort_key_issuer_hold_issue)]
+        self.assertEqual(got, [
+            "嘉鑫固收类最低持有180天产品第19期（喜财）",
+            "安盈象固收稳利三个月持有期162号（喜财）",
+            "稳富7天持有期11号", "稳富14天持有期9号", "稳富30天持有期11号",
+            "稳富90天持有期1号（喜财）", "稳富180天持有期1号（喜财）",
+            "灵活·鸿运最短持有7天58号",
+        ])
+
+    def test_unknown_issuer_and_web_issue_tiebreak(self):
+        X = self._x()
+        self.assertGreater(X.issuer_rank({"issuer": "待核实"}), len(X.ISSUER_ORDER))
+        js = self._read("assets/dashboard.js")
+        blk = js.split("E309（2026-12-21）", 1)[1].split("if (!items.length)", 1)[0]
+        self.assertIn("npIssuerRank(ia)", blk)
+        self.assertIn("npIssueNumber(String((a.p && (a.p.name || a.p.short)) || ''))", blk)
+        self.assertIn("return na - nb;", blk)
+
+    def test_newprod_watch_desp_list_sorted(self):
+        src = self._read("daily/newprod_watch.py")
+        self.assertIn("new_items = sorted(new_items or [], key=XN.sort_key_issuer_hold_issue)", src)
+
+    def test_guard_and_docs_synced_e387(self):
+        g = json.loads(self._read("tools/code_guard_marks.json"))
+        self.assertEqual(g["version"], "2026-12-18a142")
+        for rel, tok in (("daily/xhs_note.py", "E387"), ("assets/dashboard.js", "E387"),
+                         ("daily/newprod_watch.py", "E387"), ("tools/test_nav_hardening.py", "E387Tests")):
+            self.assertIn(tok, g["protected"][rel])
+        self.assertIn("## E387", self._read("tools/BUG_REGRESSION.md"))
+        self.assertIn("v2026-12-25.30", self._read("抓取规则.md"))
+
+
+class E388Tests(unittest.TestCase):
+    """E388：新品哨兵同窗口双调度重复推送根治（rebase 未跟踪文件冲突 + API 兜底闸门）。"""
+
+    def _read(self, rel):
+        return (ROOT / rel).read_text(encoding="utf-8")
+
+    def test_workflow_commits_all_generated_files(self):
+        wf = self._read(".github/workflows/newprod-watch.yml")
+        self.assertIn("git add -A daily assets index.html tools snapshots", wf)
+        self.assertNotIn("git add daily/newproducts.json assets/newproducts.js", wf)
+        self.assertIn("actions: read", wf)
+        gate = wf.split("- name: 时段幂等闸门", 1)[1].split("- uses: actions/setup-python", 1)[0]
+        self.assertIn("GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}", gate)
+
+    def test_api_slot_started_dedups_earlier_completed_run(self):
+        import importlib
+        import unittest.mock
+        from datetime import datetime
+        sys.path.insert(0, str(ROOT / "daily"))
+        import newprod_watchdog as WD
+        importlib.reload(WD)
+        now = datetime(2026, 12, 28, 18, 0, tzinfo=WD.BJ)
+        key = WD.slot_key(now)
+        self.assertEqual(key, "2026-12-28#傍晚")
+        fake_runs = [{"id": 100, "created_at": "2026-12-28T09:37:35Z", "status": "completed"},
+                     {"id": 200, "created_at": "2026-12-28T09:40:16Z", "status": "completed"}]
+        with unittest.mock.patch.object(WD, "token", lambda: "ghp_fake"), \
+                unittest.mock.patch.object(WD, "api", lambda *a, **k: {"workflow_runs": fake_runs}):
+            with unittest.mock.patch.dict(os.environ, {"GITHUB_RUN_ID": "200"}):
+                self.assertTrue(WD.api_slot_started(key))
+            with unittest.mock.patch.dict(os.environ, {"GITHUB_RUN_ID": "100"}):
+                self.assertFalse(WD.api_slot_started(key))
+            env = dict(os.environ)
+            env.pop("GITHUB_RUN_ID", None)
+            with unittest.mock.patch.dict(os.environ, env, clear=True):
+                self.assertFalse(WD.api_slot_started(key))
+
+    def test_slot_check_uses_api_fallback(self):
+        src = self._read("daily/newprod_watchdog.py")
+        self.assertIn("done = is_slot_done(key) or api_slot_started(key)", src)
+
+    def test_guard_and_docs_synced_e388(self):
+        g = json.loads(self._read("tools/code_guard_marks.json"))
+        self.assertEqual(g["version"], "2026-12-18a142")
+        for rel, tok in (("daily/newprod_watchdog.py", "E388"),
+                         (".github/workflows/newprod-watch.yml", "E388"),
+                         ("tools/test_nav_hardening.py", "E388Tests")):
+            self.assertIn(tok, g["protected"][rel])
+        self.assertIn("## E388", self._read("tools/BUG_REGRESSION.md"))
+        self.assertIn("v2026-12-25.31", self._read("抓取规则.md"))
 
 
 if __name__ == "__main__":

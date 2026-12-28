@@ -421,3 +421,11 @@
 ### 全站专享后缀统一简写（E386，2026-12-28）
 - 根因：E364 仅在万收全榜局部缩写，网页看板、小红书新品图与微信新增清单仍显示「（代工优享）」「（房贷专享）」等全称后缀。
 - 修复：`tools/exclusive_tag.py` 新增 `SHORT_TAGS` / `short_tag()` / `shorten_suffix()` 作唯一源，代工专享→代工、房贷专享→房贷等，去掉「专享/优享/专属/尊享/专项/私享」套话；`prodDispName` / `prod_name` / `short_of` / `xhs_3m_rank` 四处同步；权威 `exclusiveTag` 与库内 `short` 保持不变。回归 623→627 / 守卫 a140 / 缓存戳 20261228a。
+
+### 新品排序统一「发行机构 → 持有期 → 期号」（E387，2026-12-28）
+- 根因：E275 图文按持有期升序、E309 网页按机构→持有期，两处口径分叉且网页缺末级期号；推送文案里机构交错。
+- 修复：`xhs_note.py` 新增 `ISSUER_ORDER` / `sort_key_issuer_hold_issue()`，网页 `NP_ISSUER_ORDER` 同表并补 `npIssueNumber`，`newprod_watch.py` 本轮新增清单同步；E275 旧键保留供万收全榜。回归 627→633 / 守卫 a141 / 缓存戳 20261228d。
+
+### 新品哨兵同窗口重复推送根治（E388，2026-12-28）
+- 根因：傍晚双调度串行执行，首轮推送后 `git pull --rebase` 被未跟踪的 E377 原图 ZIP 阻塞导致基线未落盘，次轮读旧基线重发同样 8 只。
+- 修复：`newprod-watch.yml` 改 `git add -A daily assets index.html tools snapshots` + `actions: read`；`newprod_watchdog --slot-check` 增加 API 兜底去重（本时段已有更早的已完成 run 即跳过）。回归 633→637 / 守卫 a142。

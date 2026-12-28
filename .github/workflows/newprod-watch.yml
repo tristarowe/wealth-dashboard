@@ -41,6 +41,7 @@ on:
 
 permissions:
   contents: write
+  actions: read   # E388：时段闸门 API 兜底查询本时段是否已有更早的已完成 run
 
 concurrency:
   # E255：从 nav-data 拆出独立组——早间 daily-fetch 单次可跑 100+ 分钟且共用组会让
@@ -61,10 +62,11 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - name: 时段幂等闸门（E295：同时间段第二次触发直接退出）
+      - name: 时段幂等闸门（E295/E388：同时间段第二次触发直接退出）
         id: gate
         env:
           PYTHONIOENCODING: utf-8
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           if [ "${{ inputs.init_baseline }}" = "true" ] || [ "${{ inputs.dry_run }}" = "true" ] || [ "${{ inputs.force }}" = "true" ]; then
             echo "E295 手动 init/dry_run/force，绕过时段闸门"
@@ -154,10 +156,10 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add daily/newproducts.json assets/newproducts.js daily/newprod_seen.json \
-                  daily/newprod_slot_done.json daily/np_retry_pending.json \
-                  daily/ecd_registry.json daily/xhs_note_meta.json daily/xhs_note.md \
-                  snapshots/xhs/xhs-*.png 2>/dev/null || true
+          # E388：整目录暂存（含 daily/newprod_seen.json、daily/newprod_slot_done.json、
+          # daily/np_retry_pending.json 与 E377 生成的 snapshots/xhs-*-w*.zip 原图包），
+          # 杜绝 git pull --rebase 报 untracked working tree files would be overwritten
+          git add -A daily assets index.html tools snapshots 2>/dev/null || true
           if git diff --cached --quiet; then
             echo "无数据变化，跳过提交"
           else
@@ -167,7 +169,7 @@ jobs:
               echo "::error::bump_asset_stamp 失败：缓存戳未更新，页面可能仍展示旧新品数据" >&2
               BUMP_FAILED=1
             fi
-            git add index.html assets/dashboard.js tools/code_guard_marks.json 2>/dev/null || true
+            git add -A daily assets index.html tools snapshots 2>/dev/null || true
             git commit -m "data: 新品增量哨兵 $(date -u +'%Y-%m-%d %H:%M')" || true
             # E331：并发改 single 后同组串行，不应再撞；万一仍撞（手动 force 并行），
             # 不再 `|| true` 吞掉 rebase 冲突，按项目惯例 -X theirs 重放并显式报错。

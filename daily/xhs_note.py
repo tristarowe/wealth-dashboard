@@ -43,6 +43,9 @@
   2026-12-22 E332（用户要求）：每次生成新品图文时同步生成「机构×持有期·近一月典型收益矩阵」
   竖版图（daily/xhs_heatmap.py），路径/直链写入 xhs_note_meta.json 的 heatmapImage/heatmapImageUrl；
   notify.py 与 newprod_watch.py 的新品推送都会把它附在同一条推送末尾，不新增推送条数。
+  2026-12-28 E387（用户定案）：新品图文与推送清单排序统一为「发行机构 → 持有期升序 → 期号升序」，
+  与网页新品预告（E309，补齐末级期号）逐项一致；机构拼音序表 ISSUER_ORDER 与 JS 同源。
+  E275 的 sort_key_hold_then_issue() 保留供万收全榜（xhs_3m_rank.py）使用，不回退。
 
 用法：
   python daily/xhs_note.py [--force] [--no-upload]
@@ -193,9 +196,49 @@ def issue_number(p):
 
 
 def sort_key_hold_then_issue(p):
-    """E275：持有期升序（None 排末尾），同持有期按期号升序，末级名称保证稳定。"""
+    """E275：持有期升序（None 排末尾），同持有期按期号升序，末级名称保证稳定。
+    E387：仅保留供万收全榜（xhs_3m_rank.py）使用；新品图文/推送改走下方机构优先键。"""
     d = hold_period_days(p)
     return (d is None, d if d is not None else 0, issue_number(p), p.get("name") or "")
+
+
+# E387：发行机构拼音序唯一源（与 assets/dashboard.js:NP_ISSUER_ORDER 逐项一致，
+# 顺序取 Chromium localeCompare('zh')，覆盖规则引擎白名单全部 16 家理财公司）。
+ISSUER_ORDER = (
+    "贝莱德建信理财有限责任公司",
+    "工银理财有限责任公司",
+    "光大理财有限责任公司",
+    "广银理财有限责任公司",
+    "华夏理财有限责任公司",
+    "建信理财有限责任公司",
+    "交银理财有限责任公司",
+    "民生理财有限责任公司",
+    "农银理财有限责任公司",
+    "平安理财有限责任公司",
+    "浦银理财有限责任公司",
+    "信银理财有限责任公司",
+    "兴银理财有限责任公司",
+    "招银理财有限责任公司",
+    "中银理财有限责任公司",
+    "中邮理财有限责任公司",
+)
+_ISSUER_RANK = {s: i for i, s in enumerate(ISSUER_ORDER)}
+
+
+def issuer_rank(p):
+    """E387：机构拼音序排名；空/'待核实' 与白名单外机构排末尾。"""
+    s = str((p or {}).get("issuer") or "").strip()
+    if not s or s == "待核实":
+        return len(ISSUER_ORDER) + 1
+    return _ISSUER_RANK.get(s, len(ISSUER_ORDER))
+
+
+def sort_key_issuer_hold_issue(p):
+    """E387：发行机构升序 → 持有期升序（None 排末尾）→ 期号升序 → 名称保证稳定。"""
+    d = hold_period_days(p)
+    return (issuer_rank(p), str((p or {}).get("issuer") or "").strip(),
+            d is None, d if d is not None else 0,
+            issue_number(p), p.get("name") or "")
 
 
 def load_products(today):
@@ -230,8 +273,9 @@ def load_products(today):
             "mode": p.get("mode") or "",
             "quotaWan": p.get("quotaWan"),
         })
-    # E275（2026-12-17，用户规则）：按持有期升序、同持有期按期号升序（募集日为末级稳定项）
-    out.sort(key=lambda x: sort_key_hold_then_issue(x))
+    # E275（2026-12-17）：持有期升序、同持有期按期号升序；
+    # E387（2026-12-28，用户定案）：新品图文/推送升级为「发行机构 → 持有期 → 期号」，与网页 E309 一致。
+    out.sort(key=lambda x: sort_key_issuer_hold_issue(x))
     return out
 
 

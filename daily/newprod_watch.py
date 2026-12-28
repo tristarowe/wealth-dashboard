@@ -49,6 +49,7 @@ DAILY = Path(__file__).resolve().parent
 if str(ROOT / "tools") not in sys.path:
     sys.path.insert(0, str(ROOT / "tools"))
 import exclusive_tag as ET     # noqa: E402  E386 展示层专享后缀简写唯一源
+import xhs_note as XN          # noqa: E402  E387 机构→持有期→期号排序唯一源
 
 NP_JSON = DAILY / "newproducts.json"
 SEEN_JSON = DAILY / "newprod_seen.json"
@@ -181,7 +182,9 @@ def build_desp(new_items, note_body, image_url, heatmap_url=None, heatmap_note=N
     本轮新增产品在文案末尾补一段「本轮新增」清单，其余逐字同早间推送。
     E332：heatmap_url 非空时在末尾再附「机构×持有期·近一月典型收益矩阵」竖版图。
     E338：收益矩阵图下再附该图的小红书标题 + 文案（与早间主轮同源）。
-    E377：原图下载改走 ZIP 直下（无损原图，避免微信网页保存压缩/加背景）。"""
+    E377：原图下载改走 ZIP 直下（无损原图，避免微信网页保存压缩/加背景）。
+    E387：「本轮新增」清单与图文正文统一按「发行机构 → 持有期 → 期号」排序。"""
+    new_items = sorted(new_items or [], key=XN.sort_key_issuer_hold_issue)
     lines = []
     if image_url:
         lines += [f"![建行新品]({image_url})", ""]

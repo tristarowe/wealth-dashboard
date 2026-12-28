@@ -2463,3 +2463,19 @@
 - **修复**：`tools/exclusive_tag.py` 收敛出展示层简写唯一源 `SHORT_TAGS` / `short_tag()` / `shorten_suffix()`，去「专享/优享/专属/尊享/专项/私享」套话并保留重点信息；四处展示入口全部接入（JS 内嵌同表，E386Tests 校验 Python/JS 逐项一致）；权威 `exclusiveTag` 与库内 `short` 不动，保证 E347/E348 净值抓取身份与份额绑定不受影响。缓存戳 20261227b→20261228a。
 - **验证**：E386Tests 4 条（映射与数据层不变、Python/JS 同源、全库 16 只专享样本四路展示无套话、守卫文档同步）；回归 623→627；守卫 a139→a140；规则 v2026-12-25.29；万收全榜图稿与文案逐字未变。
 - **勿回退**：不得让展示层直接追回全称 `exclusiveTag`；不得改动数据层 `exclusiveTag` / `short` 规范全称；JS `_SHORT_EXCL_TAGS` 与 Python `SHORT_TAGS` 必须逐项一致。
+
+## E387 新品图文/推送按持有期升序，与网页「先机构再持有期」口径不一致（2026-12-28）
+
+- **现象**：用户指出 12-28 傍晚推送的新品排序有问题，要求「按发行机构排序，再按持有期啊，再按期号」。
+- **根因**：E275 定新品图文排序为「持有期升序→期号升序」，E309 则把网页新品预告改为「发行机构→持有期升序」，两处口径分叉；推送文案里中银/中邮/信银/建信交错，与网页看到的分组不一致，且 E309 网页也缺末级期号升序。
+- **修复**：`daily/xhs_note.py` 新增机构拼音序唯一源 `ISSUER_ORDER` / `issuer_rank()` / `sort_key_issuer_hold_issue()`，`load_products()` 改按「机构→持有期→期号」；`assets/dashboard.js` 内嵌同表 `NP_ISSUER_ORDER` 并补 `npIssueNumber` 末级期号；`daily/newprod_watch.py:build_desp()` 的本轮新增清单同步排序。E275 旧键保留供万收全榜使用。缓存戳 20261228c→20261228d。
+- **验证**：E387Tests 5 条（Python/JS 16 家机构表逐项一致、8 只样本排序、网页末级期号、新增清单排序、守卫文档同步）；回归 627→633；守卫 a140→a141；规则 v2026-12-25.30；12-28 傍晚 8 只样本 Python/JS 排序逐项一致，不推微信。
+- **勿回退**：新品图文/推送/网页三处必须统一「发行机构→持有期升序→期号升序」；`ISSUER_ORDER` 与 JS `NP_ISSUER_ORDER` 逐项一致；不得把万收全榜的 `sort_key_hold_then_issue()` 一并改成机构优先。
+
+## E388 新品哨兵傍晚双调度同窗口推送两条相同新品（2026-12-28）
+
+- **现象**：12-28 17:42:13 与 17:46:27，Server酱先后推送两条完全相同的「12.28【建行新品】未来一周最新速览｜8只预售」（pushid 78742136 / 78742697）。
+- **根因**：① 傍晚窗口有小时看门狗 17:37 与外部 CJC 17:40 两次 `workflow_dispatch`，E331 concurrency single 虽让两轮串行，但 E295 时段幂等闸门依赖 `newprod_slot_done.json` 落盘 main，第一轮在 `git pull --rebase -X theirs` 时因工作区存在未跟踪文件 `snapshots/xhs-20261228-hd-w174206.zip`（E377 原图 ZIP 未纳入 `git add`，远端已有同名文件）报 `The following untracked working tree files would be overwritten by checkout` → `could not detach HEAD`，提交失败，`newprod_seen.json` 与 `newprod_slot_done.json` 均未前移；② 第二轮读到旧 main（`done=False`、旧指纹基线），对同样 8 只新品再推一条。
+- **修复**：`.github/workflows/newprod-watch.yml` 改 `git add -A daily assets index.html tools snapshots` 整目录暂存，杜绝未跟踪文件阻塞变基；补 `actions: read` 与闸门 `GITHUB_TOKEN`；`daily/newprod_watchdog.py` 新增 `api_slot_started()`，`--slot-check` 用本地基线与 Actions API「本时段是否已有更早的已完成 run」双保险去重，基线未落盘也不重推。另已补推 12-28 傍晚基线（28862bdc）防第三重复。
+- **验证**：E388Tests 4 条；回归 633→637；守卫 a141→a142；规则 v2026-12-25.31；不推微信。
+- **勿回退**：不得把 `git add` 退回只列部分文件而漏掉 `snapshots/*.zip`；不得移除 API 兜底闸门；concurrency `queue: single` 必须保留。

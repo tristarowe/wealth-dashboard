@@ -139,6 +139,45 @@ def is_slot_done(key):
     return name in (load_slot_done().get("done") or {}).get(date, [])
 
 
+def api_slot_started(key):
+    """E388：API 兜底时段闸门。
+
+    同窗口双调度（小时看门狗 + 外部 CJC）虽由 concurrency single 串行，但若前一轮
+    推送后 git rebase 失败、newprod_slot_done.json 未落盘 main，后一轮仍读到旧基线
+    而重复推送。故在推送前用 Actions API 检查：本时段是否已有更早的已完成 run；
+    有则一律视为已执行，直接跳过（与 check_slot 的「已有 run 不补发」口径一致）。
+    """
+    tok = token()
+    run_id = os.environ.get("GITHUB_RUN_ID") or ""
+    if not tok or not key or "#" not in key or not run_id.isdigit():
+        return False
+    date_s, name = key.split("#", 1)
+    idx = next((i for i, s in enumerate(SLOTS) if s[0] == name), None)
+    if idx is None:
+        return False
+    _n, sh, sm, eh, _desc = SLOTS[idx]
+    try:
+        start_bj = datetime.strptime(date_s, "%Y-%m-%d").replace(hour=sh, minute=sm, tzinfo=BJ)
+    except ValueError:
+        return False
+    start = start_bj.astimezone(timezone.utc)
+    end = start_bj.replace(hour=eh).astimezone(timezone.utc)
+    try:
+        runs = api("GET", API_BASE + "/" + WF + "/runs?per_page=30").get("workflow_runs", [])
+    except Exception as exc:  # noqa: BLE001  网络/权限失败回退本地基线
+        print("E388 API 兜底闸门查询失败（回退本地基线）：%s" % str(exc)[:120], file=sys.stderr)
+        return False
+    for r in runs:
+        rid = str(r.get("id") or "")
+        c = parse_created(r.get("created_at"))
+        if (rid.isdigit() and int(rid) < int(run_id) and c and start <= c < end
+                and r.get("status") == "completed"):
+            print("E388 API 兜底闸门：本时段已有更早的已完成 run %s（%s），跳过防重推" %
+                  (rid, r.get("created_at")))
+            return True
+    return False
+
+
 def mark_slot_done(key):
     """E295：标记某时段已完成（只保留最近 7 天），同时间段第二次触发直接退出。"""
     if not key or "#" not in key:
@@ -186,7 +225,7 @@ def check_slot(idx, now, dry, force):
 def main():
     if "--slot-check" in sys.argv:
         key = slot_key()
-        done = is_slot_done(key)
+        done = is_slot_done(key) or api_slot_started(key)
         skip = "true" if done else "false"
         print("E295 时段闸门：slot_key=%s done=%s skip=%s" % (key or "(不在时段)", done, skip))
         out = os.environ.get("GITHUB_OUTPUT")

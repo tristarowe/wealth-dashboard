@@ -1,7 +1,7 @@
 (function () {
   /* 版本标记：index.html 的 boot() 据此识别旧缓存脚本并强制以时间戳重载
      E138：产品数三处口径统一（顶部/持仓汇总/交易流水），缓存戳 20261216g */
-  window.__NP_LAYOUT_VERSION = '20261228c';
+  window.__NP_LAYOUT_VERSION = '20261228d';
   var DATA = window.REPORT_DATA;
   if (!DATA || !Array.isArray(DATA.products)) return;
 
@@ -7118,6 +7118,27 @@
     if (npEmpty) npEmpty.hidden = total > 0;
   }
 
+  /* E387：发行机构拼音序唯一源（与 daily/xhs_note.py:ISSUER_ORDER 逐项一致，
+     顺序取 Chromium localeCompare('zh')，覆盖规则引擎白名单全部 16 家理财公司） */
+  var NP_ISSUER_ORDER = [
+    '贝莱德建信理财有限责任公司', '工银理财有限责任公司', '光大理财有限责任公司',
+    '广银理财有限责任公司', '华夏理财有限责任公司', '建信理财有限责任公司',
+    '交银理财有限责任公司', '民生理财有限责任公司', '农银理财有限责任公司',
+    '平安理财有限责任公司', '浦银理财有限责任公司', '信银理财有限责任公司',
+    '兴银理财有限责任公司', '招银理财有限责任公司', '中银理财有限责任公司',
+    '中邮理财有限责任公司'
+  ];
+  var _npIssuerRankMap = {};
+  NP_ISSUER_ORDER.forEach(function (s, i) { _npIssuerRankMap[s] = i; });
+  function npIssuerRank(s) {
+    if (!s || s === '待核实') return NP_ISSUER_ORDER.length + 1;
+    return _npIssuerRankMap[s] !== undefined ? _npIssuerRankMap[s] : NP_ISSUER_ORDER.length;
+  }
+  function npIssueNumber(s) {
+    var hits = String(s || '').match(/(\d+)\s*[号期]/g);
+    return hits && hits.length ? parseInt(hits[hits.length - 1].replace(/\D/g, ''), 10) : 1e9;
+  }
+
   function renderNewProds() {
     var head = document.getElementById('np-head');
     var box = document.getElementById('np-lanes');
@@ -7238,19 +7259,25 @@
         (di === 0 && ds === winStart ? ' <em>今天</em>' : '');
       var body = '<div class="lane-day">' + dayLab + '</div>';
       var items = buckets[di];
-      /* E309（2026-12-21）：每列内先按发行机构（中文名，待核实最后），再按持有期升序（日开最前，—最后） */
+      /* E309（2026-12-21）：每列内先按发行机构（中文名，待核实最后），再按持有期升序（日开最前，—最后）
+         E387（2026-12-28）：机构序走与 Python 同表 NP_ISSUER_ORDER，末级补期号升序 */
       items.sort(function (a, b) {
         var ia = String(a.issuer || ''), ib = String(b.issuer || '');
         if (ia !== ib) {
           if (ia === '待核实') return 1;
           if (ib === '待核实') return -1;
+          var ra = npIssuerRank(ia), rb = npIssuerRank(ib);
+          if (ra !== rb) return ra - rb;
           return ia.localeCompare(ib, 'zh');
         }
         var ta = termRank(termOf(a.p)), tb = termRank(termOf(b.p));
         if (ta === null && tb === null) return 0;
         if (ta === null) return 1;
         if (tb === null) return -1;
-        return ta - tb;
+        if (ta !== tb) return ta - tb;
+        var na = npIssueNumber(String((a.p && (a.p.name || a.p.short)) || '')),
+            nb = npIssueNumber(String((b.p && (b.p.name || b.p.short)) || ''));
+        return na - nb;
       });
       if (!items.length) {
         body += '<div class="gapfill"><em>无新品</em></div>';

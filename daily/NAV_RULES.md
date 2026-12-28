@@ -1193,3 +1193,15 @@ ecd_registry.json 唯一源注册表  >  reg_alias.json 别名  >  ccb_map.json 
 - **需求**：专享类产品后缀简化缩写，如「代工专享」→「代工」、「房贷专享」→「房贷」，去掉「专享/优享/专属/尊享/专项/私享」等字眼，仅保留重点信息。
 - **规则**：`tools/exclusive_tag.py` 新增 `SHORT_TAGS`、`short_tag()`、`shorten_suffix()` 作为展示层后缀简写唯一源；纯套话标签（「专享」「优享」等）返回空串不追加后缀。展示层四处统一接入：`assets/dashboard.js:prodDispName()`（内嵌同表 `_shortExclTag`，逐项与 Python 表一致）、`daily/xhs_note.py:prod_name()`、`daily/newprod_watch.py:short_of()`、`daily/xhs_3m_rank.py:short_name()/short_tag()`。数据层 `exclusiveTag` / `short` 仍保留规范全称（E347/E348/E351 身份与绑定口径不动），万收全榜图稿输出不变。
 - **验证**：E386Tests 4 条；守卫 a139→a140；回归 623→627；缓存戳 20261227b→20261228a；规则 v2026-12-25.29；全库 16 只专享样本在网页/小红书/推送/榜图展示名均无套话字眼，不推微信。
+
+## 135. E387 新品排序统一为「发行机构 → 持有期 → 期号」（2026-12-28）
+
+- **需求**：用户定案「按发行机构排序，再按持有期啊，再按期号」。
+- **规则**：`daily/xhs_note.py` 新增 `ISSUER_ORDER`（16 家理财公司拼音序，与 `assets/dashboard.js:NP_ISSUER_ORDER` 逐项一致）、`issuer_rank()`、`sort_key_issuer_hold_issue()`，`load_products()` 改走该键；`assets/dashboard.js` E309 排序补末级期号升序（`npIssueNumber`），官网/图文/微信推送三处逐项一致；`daily/newprod_watch.py:build_desp()` 的「本轮新增」清单同步排序。E275 的 `sort_key_hold_then_issue()` 保留供万收全榜（`xhs_3m_rank.py`）使用，不回退。
+- **验证**：E387Tests 5 条；守卫 a140→a141；回归 627→633；缓存戳 20261228c→20261228d；规则 v2026-12-25.30；12-28 傍晚 8 只样本 Python/JS 排序逐项一致（建信→信银→中银 7/14/30/90/180 天→中邮），不推微信。
+
+## 136. E388 新品哨兵同窗口双调度重复推送根治（2026-12-28）
+
+- **现象**：12-28 傍晚 17:42:13 与 17:46:27 连续推送两条完全相同的「12.28【建行新品】未来一周最新速览｜8只预售」（pushid 78742136 / 78742697）。
+- **规则**：`.github/workflows/newprod-watch.yml` 提交步骤改 `git add -A daily assets index.html tools snapshots`（纳入 E377 原图 ZIP 等未跟踪文件，杜绝 `git pull --rebase` 报 `untracked working tree files would be overwritten by checkout`），并加 `actions: read` 与闸门 `GITHUB_TOKEN`；`daily/newprod_watchdog.py` 新增 `api_slot_started()`，`--slot-check` 除本地 `newprod_slot_done.json` 外，用 Actions API 查本时段是否已有更早的已完成 run，作为基线未落盘时的兜底闸门，同窗口第二次触发直接 `skip=true`。
+- **验证**：E388Tests 4 条；守卫 a141→a142；回归 633→637；规则 v2026-12-25.31；12-28 傍晚基线已补推（28862bdc，8 只登记编码 + 傍晚时段标记），不推微信。
