@@ -99,4 +99,20 @@ jobs:
             echo "::error::E393 rebase 三次失败，产品库未提交" >&2
             exit 1
           fi
-          echo "E393 快源预抓产品库已提交；不 bump 缓存戳、不推送微信（由 08:00 主轮统一处理）"
+          # E396：E393 初版只做本地 commit 漏了 push，runner 销毁后预抓结果全部丢失，
+          # workflow 却报 success（静默失效）。补 push origin HEAD:main + 竞争重试。
+          pushed=0
+          for i in 1 2 3; do
+            if git push origin HEAD:main; then
+              pushed=1
+              break
+            fi
+            echo "::warning::E396 预抓 push 第 $i/3 次失败，fetch+rebase 后重试" >&2
+            git fetch origin main
+            git -c core.editor=true rebase -X theirs origin/main || true
+          done
+          if [ "$pushed" != "1" ]; then
+            echo "::error::E396 快源预抓产品库 push 三次失败，预抓结果未落远端" >&2
+            exit 1
+          fi
+          echo "E393/E396 快源预抓产品库已提交并推送远端；不 bump 缓存戳、不推送微信（由 08:00 主轮统一处理）"

@@ -1241,3 +1241,9 @@ ecd_registry.json 唯一源注册表  >  reg_alias.json 别名  >  ccb_map.json 
 - **根因**：07:15–07:59 窗口守卫让白天手动 dispatch 直接跳过，无法提前验证真实抓取与提交/rebase 链路；07:45 外部闹钟首次执行为次日。
 - **规则**：`daily/prefetch_fast_sites.py` 增 `--force-window`（仅显式传入才绕过窗口守卫，state 记 `forceWindow`）；`.github/workflows/nav-prefetch.yml` 的 `workflow_dispatch` 增 `inputs.force_window`（boolean 默认 false，`PREFETCH_FORCE` 透传）。定时 cron 与 `CJC-NAV-PREFETCH` payload 仍为 `{"ref":"main"}` 不带 inputs，窗口守卫、当日幂等、`nav-data` 串行组、只写产品库/不 bump 缓存戳/不推微信口径全部不变。
 - **验证**：E395Tests 4 条；守卫 a147→a148；回归 658→662；规则 v2026-12-25.37；本地模拟 07:45 dry-run 与线上 force_window 演练均无报错。
+
+## 143. E396 快源预抓补 git push 防静默失效（2026-12-29）
+
+- **根因**：E393 `nav-prefetch.yml` 提交步骤只有本地 `git commit` 与 `rebase -X theirs origin/main`，漏 `git push origin HEAD:main`。E395 手动演练 run `52435335759` 抓取成功 exit=0、workflow success，但远端 HEAD 未变、`daily/prefetch_fast_state.json` 404——预抓产品库提交只存在 runner 本地，销毁即丢失。
+- **规则**：rebase 成功后必须 `git push origin HEAD:main`，带三次竞争重试（失败则 fetch+rebase 再试），三次仍失败 `::error::` + `exit 1` 让 CI 告警；不得把 push 吞成 warning/success。`permissions: contents: write` 已具备；仍不 bump 缓存戳、不写 `data.js`、不推微信。
+- **验证**：E396Tests 3 条；守卫 a148→a149；回归 662→665；规则 v2026-12-25.38；再次 `force_window=true` 演练远端出现 `data(E393)` 提交与 state 文件。

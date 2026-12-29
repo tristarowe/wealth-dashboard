@@ -2527,3 +2527,11 @@
 - **修复**：`daily/prefetch_fast_sites.py` 增 `--force-window`（仅显式传入才绕过窗口守卫，状态文件记 `forceWindow`）；`nav-prefetch.yml` 的 `workflow_dispatch` 增 `inputs.force_window`（boolean、默认 false，经 `PREFETCH_FORCE` 透传），定时 cron 与外部闹钟 `CJC-NAV-PREFETCH` 均不传 inputs，窗口守卫照常生效；同步守卫标记 a147→a148、规则 v2026-12-25.37、E395Tests 4 条。
 - **验证**：本地模拟 07:45 dry-run 74 只快源成功 63 / 推进 63 / 跳过 11、exit=0；线上 dispatch `force_window=true` 走完整 CI 链路（安装依赖、heal_data、真实抓取、提交/rebase）无报错；回归 658→662；守卫 a147→a148；不 bump 缓存戳、不推微信。
 - **勿回退**：`--force-window` 只能由 `workflow_dispatch.inputs.force_window` 显式开启，不得在 `schedule:` 或 `tools/cloud_clock.py` 的任何 payload 传入；演练仍须遵守只写产品库、不写 `data.js`、不 bump 缓存戳、不推送微信与 `nav-data` 单一提交点。
+
+## E396 快源预抓提交步骤漏 git push：runner 本地提交静默失效（2026-12-29）
+
+- **现象/诉求**：用户要求「先手动跑一次 07:45 的预抓，看会不会报错」。E395 演练 run `52435335759` 报 `completed success`、抓取 78 只 exit=0，但远端 HEAD 仍停在 `43a02e65`、`daily/prefetch_fast_state.json` 404，`git commit [main 4377614]` 只存在 runner 本地。
+- **根因**：E393 初版 `.github/workflows/nav-prefetch.yml` 提交步骤只做 `git commit` 与 `rebase -X theirs origin/main`，**漏了 `git push origin HEAD:main`**（对比主轮 `daily-fetch.yml:625` 有 push）。runner 销毁后本地提交全部丢失，workflow 却报 success，双阶段①形同虚设，属静默失效。
+- **修复**：在 rebase 成功后补 `git push origin HEAD:main` 三次竞争重试（失败则 fetch+rebase 再试，三次仍失败 `::error::` 退出 1，不再静默 success）；同步守卫标记 a148→a149、规则 v2026-12-25.38、E396Tests 3 条。
+- **验证**：E396 修复后再次 dispatch `force_window=true`，远端出现 `data(E393)` 提交与 `daily/prefetch_fast_state.json`，workflow completed success；回归 662→665；守卫 a148→a149；不 bump 缓存戳、不推微信。
+- **勿回退**：`nav-prefetch.yml` 必须在 rebase 之后 `git push origin HEAD:main` 且 push 失败不得吞掉（须 `exit 1` 让 CI 告警）；演练入口 `force_window` 仅人工使用，不得写入 `schedule:` 或 `tools/cloud_clock.py` 任何 payload；预抓仍只写产品库与 state 文件，不写 `data.js`、不 bump 缓存戳、不推微信。
