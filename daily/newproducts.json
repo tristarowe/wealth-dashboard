@@ -1,6 +1,6 @@
 {
   "asOf": "2026-12-29",
-  "fetchedAt": "2026-12-29 08:24",
+  "fetchedAt": "2026-12-29 08:46",
   "source": "六大行及股份制银行新品公告 · 销售文件要素表",
   "window": {
     "start": "2026-12-29",
@@ -511,14 +511,27 @@
     }
   ],
   "stats": {
-    "notices": 126,
-    "candidates": 29,
+    "notices": 129,
+    "candidates": 32,
     "kept": 14,
     "dropped": 2,
-    "failed": 0,
+    "failed": 2,
     "quotaRejected": 0
   },
-  "failed": [],
+  "failed": [
+    {
+      "title": "建信理财睿鑫固收类6个月定开式产品第2期风险揭示书和说明书-2026年第4版",
+      "url": "https://wealth.ccb.com/chn/finance/productnews/newsdetail/20261229_1798504701.html",
+      "reason": "GET 失败 https://wealth.ccb.com/chn/finance/productnews/newsdetail/20261229_1798504701.html : HTTP Error 404: Not Found",
+      "retry": 1
+    },
+    {
+      "title": "建信理财嘉鑫固收类9个月定开式产品第1期风险揭示书和说明书-2026年第4版",
+      "url": "https://wealth.ccb.com/chn/finance/productnews/newsdetail/20261229_1798504559.html",
+      "reason": "GET 失败 https://wealth.ccb.com/chn/finance/productnews/newsdetail/20261229_1798504559.html : HTTP Error 404: Not Found",
+      "retry": 1
+    }
+  ],
   "established": [
     {
       "name": "阳光金增利稳健乐享天天购110号",
