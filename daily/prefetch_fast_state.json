@@ -1,0 +1,17 @@
+{
+  "startedDate": "2026-12-29",
+  "startedAt": "2026-12-29 10:50:39",
+  "finishedDate": "2026-12-29",
+  "finishedAt": "2026-12-29 10:51:40",
+  "orgs": [
+    "农银理财",
+    "信银理财",
+    "兴银理财",
+    "民生理财",
+    "浦银理财",
+    "交银理财"
+  ],
+  "exitCode": 0,
+  "dryRun": false,
+  "forceWindow": true
+}
