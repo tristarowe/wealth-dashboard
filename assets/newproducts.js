@@ -1,6 +1,6 @@
 window.NEW_PRODUCTS = {
   "asOf": "2026-12-29",
-  "fetchedAt": "2026-12-29 09:09",
+  "fetchedAt": "2026-12-29 11:40",
   "source": "六大行及股份制银行新品公告 · 销售文件要素表",
   "window": {
     "start": "2026-12-29",
@@ -133,7 +133,7 @@ window.NEW_PRODUCTS = {
     {
       "name": "中银理财-稳富7天持有期11号",
       "issuer": "中银理财有限责任公司",
-      "short": "稳富7天持有期11号（专属）（专属）",
+      "short": "稳富7天持有期11号（专属）（专属）（专属）",
       "regCode": "Z7001026002172",
       "noticeCode": "CYQWFQQPZ7D11A",
       "noticeTitle": "（南极星）稳富7天持有期11号-CYQWFQQPZ7D11A-风险揭示书及产品说明书",
@@ -151,7 +151,7 @@ window.NEW_PRODUCTS = {
     {
       "name": "中银理财-稳富30天持有期11号",
       "issuer": "中银理财有限责任公司",
-      "short": "稳富30天持有期11号（专属）（专属）",
+      "short": "稳富30天持有期11号（专属）（专属）（专属）",
       "regCode": "Z7001026002178",
       "noticeCode": "CYQWFQQPZ30D11A",
       "noticeTitle": "（南极星）稳富30天持有期11号-CYQWFQQPZ30D11A-风险揭示书及产品说明书",
@@ -169,7 +169,7 @@ window.NEW_PRODUCTS = {
     {
       "name": "中银理财-稳富14天持有期9号",
       "issuer": "中银理财有限责任公司",
-      "short": "稳富14天持有期9号（专属）（专属）",
+      "short": "稳富14天持有期9号（专属）（专属）（专属）",
       "regCode": "Z7001026002201",
       "noticeCode": "CYQWFQQPZ14D09A",
       "noticeTitle": "（南极星）稳富14天持有期9号-CYQWFQQPZ14D09A-风险揭示书及产品说明书",
@@ -384,7 +384,7 @@ window.NEW_PRODUCTS = {
         {
           "name": "中银理财-稳富7天持有期11号",
           "issuer": "中银理财有限责任公司",
-          "short": "稳富7天持有期11号（专属）（专属）",
+          "short": "稳富7天持有期11号（专属）（专属）（专属）",
           "regCode": "Z7001026002172",
           "noticeCode": "CYQWFQQPZ7D11A",
           "noticeTitle": "（南极星）稳富7天持有期11号-CYQWFQQPZ7D11A-风险揭示书及产品说明书",
@@ -402,7 +402,7 @@ window.NEW_PRODUCTS = {
         {
           "name": "中银理财-稳富30天持有期11号",
           "issuer": "中银理财有限责任公司",
-          "short": "稳富30天持有期11号（专属）（专属）",
+          "short": "稳富30天持有期11号（专属）（专属）（专属）",
           "regCode": "Z7001026002178",
           "noticeCode": "CYQWFQQPZ30D11A",
           "noticeTitle": "（南极星）稳富30天持有期11号-CYQWFQQPZ30D11A-风险揭示书及产品说明书",
@@ -420,7 +420,7 @@ window.NEW_PRODUCTS = {
         {
           "name": "中银理财-稳富14天持有期9号",
           "issuer": "中银理财有限责任公司",
-          "short": "稳富14天持有期9号（专属）（专属）",
+          "short": "稳富14天持有期9号（专属）（专属）（专属）",
           "regCode": "Z7001026002201",
           "noticeCode": "CYQWFQQPZ14D09A",
           "noticeTitle": "（南极星）稳富14天持有期9号-CYQWFQQPZ14D09A-风险揭示书及产品说明书",
@@ -511,8 +511,8 @@ window.NEW_PRODUCTS = {
     }
   ],
   "stats": {
-    "notices": 129,
-    "candidates": 32,
+    "notices": 126,
+    "candidates": 29,
     "kept": 14,
     "dropped": 4,
     "failed": 0,
