@@ -1235,3 +1235,9 @@ ecd_registry.json 唯一源注册表  >  reg_alias.json 别名  >  ccb_map.json 
 - **根因**：`nav-prefetch.yml` 仅靠 GitHub 原生 07:30 挂号，早间槽 0 准时、排队 10~45min；预抓窗口仅 07:15–07:59，落地 ≥08:00 即跳过，>29min 排队即空转。现有 8 个外部 job 未覆盖预抓。
 - **规则**：`tools/cloud_clock.py` JOBS 8→9，新增 `CJC-NAV-PREFETCH`（每日 07:45 Asia/Shanghai，POST `nav-prefetch.yml/dispatches`，payload 仅 `{"ref":"main"}` 无 inputs 防 422）与 `--test-prefetch` / `--check-prefetch`。07:45 恰在快源披露 07:44–07:49 后、08:00 主轮前，外部 dispatch 延迟 3–8 秒；重复触发由窗口守卫 + `finishedDate` 当日幂等 + `nav-data` 串行组去重。SOP 图增 `data-bjt="07:45"` 节点；`CJC-MORNING-1` 07:58 / `wait_for_nav=true` 与 ≥08:00 主轮守卫不动。
 - **验证**：E394Tests 5 条；守卫 a146→a147；回归 653→658；规则 v2026-12-25.36；cron-job.org 网页刷新复核 + TEST RUN 见 204 + 失败通知开启；不推微信。
+
+## 142. E395 快源预抓人工演练入口 force_window（2026-12-29）
+
+- **根因**：07:15–07:59 窗口守卫让白天手动 dispatch 直接跳过，无法提前验证真实抓取与提交/rebase 链路；07:45 外部闹钟首次执行为次日。
+- **规则**：`daily/prefetch_fast_sites.py` 增 `--force-window`（仅显式传入才绕过窗口守卫，state 记 `forceWindow`）；`.github/workflows/nav-prefetch.yml` 的 `workflow_dispatch` 增 `inputs.force_window`（boolean 默认 false，`PREFETCH_FORCE` 透传）。定时 cron 与 `CJC-NAV-PREFETCH` payload 仍为 `{"ref":"main"}` 不带 inputs，窗口守卫、当日幂等、`nav-data` 串行组、只写产品库/不 bump 缓存戳/不推微信口径全部不变。
+- **验证**：E395Tests 4 条；守卫 a147→a148；回归 658→662；规则 v2026-12-25.37；本地模拟 07:45 dry-run 与线上 force_window 演练均无报错。

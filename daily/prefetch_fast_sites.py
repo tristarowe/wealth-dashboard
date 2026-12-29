@@ -73,13 +73,17 @@ def write_state(state):
 def main(argv=None):
     ap = argparse.ArgumentParser(description="E393 07:30 快源预抓（只写产品库，不推送）")
     ap.add_argument("--dry-run", action="store_true", help="透传 nav_sites --dry-run")
+    # E395：仅人工演练手动触发时由 workflow_dispatch.force_window 传入，
+    # 定时与外部闹钟（无 inputs）绝不传，窗口守卫照常生效。
+    ap.add_argument("--force-window", action="store_true",
+                    help="仅人工演练：忽略 07:15–07:59 窗口守卫立即真跑（不改不推送/不 bump 缓存戳口径）")
     a = ap.parse_args(argv)
 
     now = datetime.now(nlc.CN)
     today = now.strftime("%Y-%m-%d")
     stamp = now.strftime("%Y-%m-%d %H:%M:%S")
 
-    if not in_window(now):
+    if not in_window(now) and not a.force_window:
         print("E393 预抓窗口 07:15–07:59 之外（当前北京 %s），跳过预抓，"
               "避免与 08:00 主轮重叠" % stamp, flush=True)
         return 0
@@ -90,11 +94,12 @@ def main(argv=None):
         return 0
 
     orgs = fast_orgs()
-    print("E393 快源预抓启动 %s：%s（只写产品库，不推送）" %
-          (stamp, "/".join(orgs)), flush=True)
+    print("E393 快源预抓启动 %s：%s（只写产品库，不推送）%s" %
+          (stamp, "/".join(orgs), " [E395 人工演练 force-window]" if a.force_window else ""),
+          flush=True)
     write_state({"startedDate": today, "startedAt": stamp,
                  "finishedDate": "", "finishedAt": "", "orgs": orgs,
-                 "exitCode": None})
+                 "exitCode": None, "forceWindow": bool(a.force_window)})
 
     args = ["--org", ",".join(orgs), "--no-self-commit"]
     if a.dry_run:
@@ -104,7 +109,8 @@ def main(argv=None):
     done = datetime.now(nlc.CN)
     write_state({"startedDate": today, "startedAt": stamp,
                  "finishedDate": today, "finishedAt": done.strftime("%Y-%m-%d %H:%M:%S"),
-                 "orgs": orgs, "exitCode": rc, "dryRun": bool(a.dry_run)})
+                 "orgs": orgs, "exitCode": rc, "dryRun": bool(a.dry_run),
+                 "forceWindow": bool(a.force_window)})
     print("E393 快源预抓结束 %s（exit=%d），仅产品库已更新" %
           (done.strftime("%H:%M:%S"), rc), flush=True)
     return 0

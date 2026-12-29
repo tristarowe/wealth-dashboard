@@ -2519,3 +2519,11 @@
 - **修复**：`tools/cloud_clock.py` JOBS 8→9，新增 `CJC-NAV-PREFETCH`（每日 07:45 Asia/Shanghai，`POST .../nav-prefetch.yml/dispatches`，payload 仅 `{"ref":"main"}`，无 inputs 防 422），新增 `--test-prefetch` / `--check-prefetch` 验收入口；SOP 图增 `data-bjt="07:45"` 节点；修复 `.github/workflows/nav-prefetch.yml` 的 `on:` 补 `schedule:` 键、state 文件 `git add` 改判存在后添加；`tools/check_workflow_config.py` 新增 `check_on_triggers()` 静态防复发；同步守卫标记 a146→a147、规则 v2026-12-25.36；cron-job.org 网页实建 job `9180934`、逐字符重填 4 个 header 并复用现有 fine-grained PAT、刷新复核持久化、TEST RUN 见 204、开启失败通知。
 - **验证**：E394Tests 5 条（第 9 job 配置、验收入口、主投与守卫不扰动、on 触发器结构、守卫与文档同步）；回归 653→658；守卫 a146→a147；规则 v2026-12-25.36；预抓窗口/幂等/串行组三道去重，不 bump 缓存戳、不推微信。
 - **勿回退**：payload 只能传 `{"ref":"main"}` 不得加 inputs；07:45 不得提前到 07:40 前（快源未披露）或推迟到 07:50 后（08:00 主轮提交余量不足）；不得改 `CJC-MORNING-1` 07:58 / `wait_for_nav=true` 与 ≥08:00 主轮守卫；workflow 的 cron 必须在 `schedule:` 下，不得把 `- cron:` 直接挂 `on:`；`git add daily/prefetch_fast_state.json` 必须先 `[ -f ... ]` 判存在（窗口外该文件不存在；`git add` 无 `--ignore-unmatch` 选项）；网页保存后必须刷新复核持久化 + TEST RUN 见 204 + 开启失败通知（E263 护栏）。
+
+## E395 快源预抓人工演练入口：force_window（2026-12-29）
+
+- **现象/诉求**：用户要求「先手动跑一次 07:45 的预抓，看会不会报错」。E393 的窗口守卫固定 07:15–07:59（北京），白天手动 dispatch 只会直接跳过，无法验证真实抓取与提交链路；E394 的 TEST RUN 只覆盖了窗口外退出路径。
+- **根因**：07:45 外部闹钟首次执行为次日，窗口外 dispatch 无法触发 `prefetch_fast_sites.py` 的 `NS.main()` 与 workflow 的提交/rebase 分支，缺少人工演练入口会让「明早才会暴露的报错」延后发现。
+- **修复**：`daily/prefetch_fast_sites.py` 增 `--force-window`（仅显式传入才绕过窗口守卫，状态文件记 `forceWindow`）；`nav-prefetch.yml` 的 `workflow_dispatch` 增 `inputs.force_window`（boolean、默认 false，经 `PREFETCH_FORCE` 透传），定时 cron 与外部闹钟 `CJC-NAV-PREFETCH` 均不传 inputs，窗口守卫照常生效；同步守卫标记 a147→a148、规则 v2026-12-25.37、E395Tests 4 条。
+- **验证**：本地模拟 07:45 dry-run 74 只快源成功 63 / 推进 63 / 跳过 11、exit=0；线上 dispatch `force_window=true` 走完整 CI 链路（安装依赖、heal_data、真实抓取、提交/rebase）无报错；回归 658→662；守卫 a147→a148；不 bump 缓存戳、不推微信。
+- **勿回退**：`--force-window` 只能由 `workflow_dispatch.inputs.force_window` 显式开启，不得在 `schedule:` 或 `tools/cloud_clock.py` 的任何 payload 传入；演练仍须遵守只写产品库、不写 `data.js`、不 bump 缓存戳、不推送微信与 `nav-data` 单一提交点。

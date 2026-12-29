@@ -12,6 +12,13 @@ on:
     # 只在预抓阶段拿快源，收益长图与微信推送仍由 daily-fetch 统一负责。
     - cron: "30 23 * * *"
   workflow_dispatch:
+    # E395：仅人工演练用；定时与外部闹钟 CJC-NAV-PREFETCH 均不传 inputs，窗口守卫照常生效。
+    inputs:
+      force_window:
+        description: "仅人工演练：忽略 07:15–07:59 窗口守卫立即真跑（不推送、不 bump 缓存戳）"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: write
@@ -43,8 +50,9 @@ jobs:
       - name: 07:30 快源预抓（只写产品库，不推送）
         env:
           PYTHONIOENCODING: utf-8
+          PREFETCH_FORCE: ${{ inputs.force_window == true && '--force-window' || '' }}
         run: |
-          timeout 600 python daily/prefetch_fast_sites.py || {
+          timeout 600 python daily/prefetch_fast_sites.py $PREFETCH_FORCE || {
             echo "::warning::E393 快源预抓失败，不影响 08:00 主轮完整抓取" >&2
           }
 
