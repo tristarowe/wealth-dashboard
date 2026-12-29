@@ -666,13 +666,17 @@ def last_workday(now):
     return d.strftime("%Y-%m-%d")
 
 
-def main():
+def main(argv=None):
     ap = argparse.ArgumentParser(description="农银/信银/兴银/民生 官网净值刷新产品库")
     ap.add_argument("--org", default="", help="只跑这些机构，逗号分隔，如 农银,兴银")
     ap.add_argument("--only-reg", default="", help="只跑指定登记编码，逗号分隔")
     ap.add_argument("--limit", type=int, default=0, help="最多处理多少只")
     ap.add_argument("--dry-run", action="store_true", help="只打印不写文件")
-    a = ap.parse_args()
+    # E393：07:30 快源预抓由独立工作流统一提交（E136 单一提交点），
+    # 避免在脚本内自行 commit 形成第二个提交点导致 rebase 冲突。
+    ap.add_argument("--no-self-commit", action="store_true",
+                    help="只写产品库文件，不自行 git commit（交给调用方工作流统一提交）")
+    a = ap.parse_args(argv)
 
     want = [s.strip() for s in a.org.split(",") if s.strip()]
     regs = {s.strip() for s in a.only_reg.split(",") if s.strip()}
@@ -768,8 +772,9 @@ def main():
         return 0
     promo.save(items)
     print("完成：产品库最新净值日 %s" % asof, flush=True)
-    off.commit([promo.LIB_JS, promo.LIB_JSON],
-               "data: 农银/信银/兴银/民生/中邮官网刷新产品库净值 %s" % asof)
+    if not a.no_self_commit:
+        off.commit([promo.LIB_JS, promo.LIB_JSON],
+                   "data: 农银/信银/兴银/民生/中邮官网刷新产品库净值 %s" % asof)
     return 0
 
 

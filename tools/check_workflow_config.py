@@ -48,6 +48,7 @@ LEGAL_QUEUE = {"single", "max"}
 # newprod-watch 用独立组 newprod-watch（E255），单独校验其 queue 仍须合法。
 CORE_WORKFLOWS = {
     "daily-fetch.yml": "nav-data",
+    "nav-prefetch.yml": "nav-data",   # E393：07:30 快源预抓，共用 nav-data 串行组
     "nav-ccb.yml": "nav-data",
     "nav-rotate.yml": "nav-data",
     "newprod-watch.yml": "newprod-watch",
@@ -148,8 +149,8 @@ def main():
             print("  - " + p)
         print("根因参考：E269（E266 把 queue 改成非法数字 3 + 清单同恶，致 12-17 早间全停）")
         return 1
-    print("[workflow-config] OK: 四条 workflow 的 concurrency 配置合法"
-          "（三条核心 queue=max，新品独立组 queue=single/E331）")
+    print("[workflow-config] OK: 五条 workflow 的 concurrency 配置合法"
+          "（四条 nav-data 核心 queue=max 含 E393 nav-prefetch，新品独立组 queue=single/E331）")
     return 0
 
 

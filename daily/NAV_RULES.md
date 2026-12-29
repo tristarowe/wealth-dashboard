@@ -1223,3 +1223,9 @@ ecd_registry.json 唯一源注册表  >  reg_alias.json 别名  >  ccb_map.json 
 - **根因**：`check_ci()` 仅按「当天有无完成轮」判定，忽略 GitHub cron 07:20 挂号后 10~45min 排队延迟、早间落点守卫 ≥08:00 与外部 CJC 07:58 主投，以及 `fetch-watchdog` 首个挂号槽 08:40 的设计时序。
 - **规则**：`_bj_now()` / `MORNING_GRACE_MIN=08:30` / `WATCHDOG_FIRST_SLOT_MIN=08:55`；当天有 queued/in_progress 标「进行中/排队」，08:30 前 `daily-fetch` 无完成轮标「早间挂号窗口内」，08:55 前 `fetch-watchdog` 无 run 标「未到首个挂号槽（08:40）」；超窗仍 0 run 保持 WARN、未恢复失败轮保持 FAIL。
 - **验证**：E392Tests 4 条；守卫 a144→a145；回归 642→646；规则 v2026-12-25.34；不推微信。
+
+## 140. E393 双阶段抓取：07:30 快源预抓写产品库（2026-12-29）
+
+- **根因**：快源（农银/信银/兴银/民生/浦银/交银理财子官网）实测 07:44–07:49 已披露 T-1，而主源建行代销 NLC165 / 建信官网 chart 08:00 前未挂出（E82：07:42 落点 T-1 达标 0/104），整轮挂号不能提前。
+- **规则**：新增 `daily/prefetch_fast_sites.py` + `.github/workflows/nav-prefetch.yml`——北京 07:30 挂号（UTC 昨 23:30），脚本仅 07:15–07:59 窗口内执行、当日幂等、快源清单唯一取自 `nav_sites.SITES`；只写 `assets/library.js` / `daily/library.json` / `daily/prefetch_fast_state.json`，单一提交点；不写 `data.js`、不 bump 缓存戳、不推送微信，不与 08:00 主轮守卫冲突。`nav_sites.py` 增 `--no-self-commit` 与 `argv` 参数；SOP 图、工作流校验、SOP 校验、CI 排查（`PREFETCH_GRACE_MIN=08:10`）同步。
+- **验证**：E393Tests 7 条；守卫 a145→a146；回归 646→653；规则 v2026-12-25.35；不推微信。

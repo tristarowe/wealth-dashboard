@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-18a145",
+  "version": "2026-12-18a146",
   "protected": {
     "index.html": [
       "E356",
@@ -1156,7 +1156,19 @@
       "queryJylcProductInfo.do",
       "E250",
       "E360",
-      "lock_fc"
+      "lock_fc",
+      "--no-self-commit",
+      "E393"
+    ],
+    "daily/prefetch_fast_sites.py": [
+      "E393",
+      "WINDOW_START_MIN",
+      "WINDOW_END_MIN",
+      "def fast_orgs",
+      "def in_window",
+      "def already_done",
+      "--no-self-commit",
+      "prefetch_fast_state.json"
     ],
     "daily/nav_holdings_t1.py": [
       "def pull_nlc165(",
@@ -1442,7 +1454,9 @@
       "max",
       "def check",
       "def _queue_value",
-      "E331"
+      "E331",
+      "nav-prefetch.yml",
+      "E393"
     ],
     "tools/check_sop_sync.py": [
       "E270",
@@ -1451,7 +1465,9 @@
       "def extract_cloud_clock_times",
       "def extract_watchdog_windows",
       "def utc_cron_to_bjt",
-      "data-bjt"
+      "data-bjt",
+      "nav-prefetch.yml",
+      "E393"
     ],
     "每日任务SOP时间轴.html": [
       "每日任务 SOP 时间轴",
@@ -1465,7 +1481,19 @@
       "data-bjt=\"08:10-11:59\"",
       "E284（2026-12-18）",
       "E327",
-      "失败/取消才补，最多 3 轮"
+      "失败/取消才补，最多 3 轮",
+      "data-bjt=\"07:30\"",
+      "E393"
+    ],
+    ".github/workflows/nav-prefetch.yml": [
+      "E393",
+      "nav-prefetch",
+      "group: nav-data",
+      "queue: max",
+      "cancel-in-progress: false",
+      "30 23 * * *",
+      "daily/prefetch_fast_sites.py",
+      "不推送"
     ],
     ".githooks/pre-push": [
       "core.hooksPath"
@@ -2203,7 +2231,10 @@
       "WATCHDOG_FIRST_SLOT_MIN",
       "早间挂号窗口内",
       "未到首个挂号槽",
-      "进行中/排队"
+      "进行中/排队",
+      "PREFETCH_GRACE_MIN",
+      "nav-prefetch.yml",
+      "E393"
     ],
     "daily/bugcheck_watchdog.py": [
       "2026-11-25 06:00",
@@ -2949,7 +2980,8 @@
       "E388Tests",
       "E389Tests",
       "E390Tests",
-      "E392Tests"
+      "E392Tests",
+      "E393Tests"
     ],
     "tools/api_push_urllib.py": [
       "BINARY_EXTS",

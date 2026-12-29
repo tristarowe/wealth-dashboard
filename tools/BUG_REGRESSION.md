@@ -2503,3 +2503,11 @@
 - **修复**：新增 `_bj_now()`、`MORNING_GRACE_MIN=08:30`、`WATCHDOG_FIRST_SLOT_MIN=08:55`；当天有 queued/in_progress 输出「进行中/排队」，08:30 前 `daily-fetch` 无完成轮输出「早间挂号窗口内」，08:55 前 `fetch-watchdog` 无 run 输出「未到首个挂号槽（08:40）」；超窗 0 run 的 WARN 与未恢复失败轮 FAIL 逻辑不变。
 - **验证**：E392Tests 4 条（排队中不误报、07:25 窗口内不误报、09:30 超窗仍 WARN、守卫文档同步）；回归 642→646；守卫 a144→a145；规则 v2026-12-25.34；不推微信。
 - **勿回退**：不得把早间宽限窗口内的无完成轮判为 cron 掉档；不得移除「进行中/排队」识别与超窗 WARN。
+
+## E393 双阶段抓取：07:30 快源预抓写产品库（2026-12-29）
+
+- **现象/诉求**：实测理财子官网快源 07:44–07:49 已出 T-1，但全库统一等 08:00 主轮才抓；用户要求按双阶段方案把快源 T-1 提前 15–30 分钟落库。
+- **根因**：主源建行代销 NLC165 / 建信官网 chart 在 08:00 前尚未披露（11-27 E82 事故 07:42 落点持仓 0/16、建信系 0/104），不能把整轮挂号提前到 07:30；必须按源分层，仅快源预抓。
+- **修复**：新增 `daily/prefetch_fast_sites.py`（窗口 07:15–07:59、当日幂等、快源唯一取自 `nav_sites.SITES`、复用 `nav_sites` 合并与防串份额规则）与 `.github/workflows/nav-prefetch.yml`（07:30 挂号、`nav-data` 串行组、单一提交点只提交 `assets/library.js` / `daily/library.json` / 状态文件）；`nav_sites.py` 增 `--no-self-commit` / `argv` 参数；SOP 图增 07:30 节点；`check_workflow_config.py` / `check_sop_sync.py` / `cloud_bugcheck.py` 同步登记。
+- **验证**：E393Tests 7 条（窗口边界、幂等、快源唯一源、禁止触碰 data.js/推送/缓存戳、主轮守卫不变、工作流与 SOP 同步、CI 窗口不误报）；回归 646→653；守卫 a145→a146；规则 v2026-12-25.35；不推微信。
+- **勿回退**：预抓只写产品库，绝不写 `data.js`、不 bump 缓存戳、不推送微信；不得把主轮 ≥08:00 落点守卫提前或把主源并入预抓；`nav-prefetch.yml` 必须留在 `nav-data` 串行组。

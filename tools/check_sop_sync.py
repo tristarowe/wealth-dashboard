@@ -32,7 +32,8 @@ WF_DIR = ROOT / ".github" / "workflows"
 
 # 需要校验的 workflow（有 schedule 定时触发的）
 SCHEDULED_WF = [
-    "daily-fetch.yml", "nav-ccb.yml", "nav-rotate.yml", "newprod-watch.yml",
+    # E393：新增 07:30 快源预抓 nav-prefetch.yml，SOP 图须同步 07:30 节点
+    "daily-fetch.yml", "nav-prefetch.yml", "nav-ccb.yml", "nav-rotate.yml", "newprod-watch.yml",
     "bugcheck-cloud.yml", "bugcheck-retry.yml", "fetch-watchdog.yml", "weekly-expand.yml",
 ]
 

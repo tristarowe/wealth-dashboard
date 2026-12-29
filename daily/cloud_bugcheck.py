@@ -118,6 +118,7 @@ def _bj_now():
 # 不得判「cron 掉档特征」WARN。fetch-watchdog 首个槽 08:40，08:55 前无 run 属设计预期。
 MORNING_GRACE_MIN = 8 * 60 + 30
 WATCHDOG_FIRST_SLOT_MIN = 8 * 60 + 55
+PREFETCH_GRACE_MIN = 8 * 60 + 10  # E393：07:30 预抓排队窗口，08:10 前尚无完成轮属正常
 
 
 def _failed_step_names(run_id, token):
@@ -234,7 +235,7 @@ def check_ci(token):
     #    35–45min、且 E237 首次运行只建基线不推送，故「当天无 run」宽松为仅提示，不 WARN 不 FAIL；
     #    但只要当天存在**未恢复的非 success 轮**，两组一视同仁判 FAIL。
     core_wfs = ["daily-fetch.yml", "nav-ccb.yml", "nav-rotate.yml"]
-    aux_wfs = ["newprod-watch.yml", "fetch-watchdog.yml"]
+    aux_wfs = ["newprod-watch.yml", "fetch-watchdog.yml", "nav-prefetch.yml"]
     for wf, is_core in [(w, True) for w in core_wfs] + [(w, False) for w in aux_wfs]:
         try:
             d = api_get(
@@ -267,6 +268,8 @@ def check_ci(token):
                     rows.append("%s 早间挂号窗口内（08:30 前尚无完成轮，属正常排队）" % wf)
                 elif wf == "fetch-watchdog.yml" and now_min < WATCHDOG_FIRST_SLOT_MIN:
                     rows.append("%s 未到首个挂号槽（08:40，aux 宽松）" % wf)
+                elif wf == "nav-prefetch.yml" and now_min < PREFETCH_GRACE_MIN:
+                    rows.append("%s 早间预抓排队窗口内（08:10 前尚无完成轮，aux 宽松）" % wf)
                 elif is_core:
                     warns.append("%s 今天无 run（cron 掉档特征）" % wf)
                 else:

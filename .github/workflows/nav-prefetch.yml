@@ -1,0 +1,86 @@
+name: nav-prefetch
+
+on:
+  # E393 双阶段抓取·第一阶段：北京 07:30 挂号（UTC 昨 23:30），
+  # 预抓理财子官网快源（农银/信银/兴银/民生/浦银/交银）T-1 净值，只写产品库。
+  # GitHub 原生 cron best-effort 排队 10–45min；脚本自带 07:15–07:59 窗口守卫，
+  # 晚于 08:00 落地直接跳过，不与 08:00 后的 daily-fetch 主轮重叠。
+  # 主轮 ≥08:00 守卫（E82/E327）完全不动：主源建行代销/建信官网 8 点前未披露，
+  # 只在预抓阶段拿快源，收益长图与微信推送仍由 daily-fetch 统一负责。
+  - cron: "30 23 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  # 与 daily-fetch / nav-ccb / nav-rotate 共用 nav-data 串行组（E269/E392）：
+  # queue: max 防止被整点任务顶掉 pending，cancel-in-progress: false 保证不中途取消。
+  group: nav-data
+  queue: max
+  cancel-in-progress: false
+
+jobs:
+  prefetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: 安装依赖
+        run: pip install -r daily/requirements.txt
+
+      - name: 数据自愈（防冲突标记污染产品库）
+        run: python daily/heal_data.py
+
+      - name: 07:30 快源预抓（只写产品库，不推送）
+        env:
+          PYTHONIOENCODING: utf-8
+        run: |
+          timeout 600 python daily/prefetch_fast_sites.py || {
+            echo "::warning::E393 快源预抓失败，不影响 08:00 主轮完整抓取" >&2
+          }
+
+      - name: 提交快源预抓产品库（单一提交点）
+        env:
+          PYTHONIOENCODING: utf-8
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if ! python daily/heal_data.py; then
+            echo "::error::E393 提交前自愈失败，终止提交避免冲突标记落库" >&2
+            exit 1
+          fi
+          git add assets/library.js daily/library.json daily/prefetch_fast_state.json
+          if git diff --cached --quiet; then
+            echo "无数据变化（预抓窗口外 / 快源未推进 / 幂等跳过）"
+            exit 0
+          fi
+          git commit -m "data(E393): 07:30 快源预抓产品库 $(date -u +'%Y-%m-%d %H:%M')"
+          git add -u
+          ok=0
+          for i in 1 2 3; do
+            git fetch origin main
+            # E304：rebase 前按 regCode 语义合并远端产品库，防覆盖并发轮次新增产品
+            python daily/merge_remote_library.py --ref origin/main || true
+            git add assets/library.js daily/library.json
+            if ! git diff --cached --quiet; then
+              git commit -m "chore(E393): 合并远端产品库 $(date -u +'%Y-%m-%d %H:%M')" || true
+            fi
+            if git -c core.editor=true rebase -X theirs origin/main; then
+              ok=1
+              break
+            fi
+            echo "::warning::E393 rebase 第 $i/3 次失败，abort 后重试" >&2
+            git rebase --abort 2>/dev/null || true
+            sleep 3
+          done
+          if [ "$ok" != "1" ]; then
+            echo "::error::E393 rebase 三次失败，产品库未提交" >&2
+            exit 1
+          fi
+          echo "E393 快源预抓产品库已提交；不 bump 缓存戳、不推送微信（由 08:00 主轮统一处理）"
