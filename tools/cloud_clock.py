@@ -1,4 +1,4 @@
-"""云端定时器（cron-job.org）配置助手 —— E134 / E262。
+"""云端定时器（cron-job.org）配置助手 —— E134 / E262 / E394。
 
 背景（2026-12-08 事故）：早间 daily-fetch 07:30 未触发。根因是两层同时失效——
   ① 本机 07:30 没开机（事件日志 6005 显示 08:44 才开机），Windows 任务 / WorkBuddy
@@ -35,6 +35,15 @@ API，完全绕开本机与 GitHub cron。重复触发是安全的（详见下�
     传多余 inputs 会 422（E263 教训）。重复 dispatch 安全：concurrency group
     bugcheck-cloud 串行 + cloud_bugcheck 的 push_once bugcheck 当日闸门，一天只发一封。
 
+2026-12-29 E394 扩展：扩到 9 个 job——
+  · CJC-NAV-PREFETCH（E394 新增）：每日 07:45 dispatch nav-prefetch.yml，
+    给 E393 双阶段①「07:30 快源预抓」加独立外部时钟。GitHub 原生早间槽实测
+    0 准时、排队 10~45min，而预抓窗口仅 07:15–07:59，排队 >29min 落地即跳过；
+    外部时钟 dispatch 延迟 3–8 秒，07:45 触发恰在快源披露 07:44–07:49 之后、
+    08:00 主轮之前，且留 10–15min 完成与提交。payload 仅 {"ref":"main"}
+    （nav-prefetch.yml 的 workflow_dispatch 无 inputs，多传会 422）。
+    重复触发由 07:15–07:59 窗口守卫 + finishedDate 当日幂等 + nav-data 串行组去重。
+
 去重（重复 dispatch 安全）：
   - 净值：concurrency group=nav-data + queue:max 串行化；「无数据变化」快速结束；
     E128 推送标记保证一天只推一次三连推。
@@ -44,7 +53,7 @@ API，完全绕开本机与 GitHub cron。重复触发是安全的（详见下�
     之后，使 watchdog 能识别到已有 run 而不再 dispatch，避免无谓重复抓取。
 
 用法：
-  python tools/cloud_clock.py              # 打印全部 6 个 job 的完整配置（token 占位，可安全分享）
+  python tools/cloud_clock.py              # 打印全部 9 个 job 的完整配置（token 占位，可安全分享）
   python tools/cloud_clock.py --header     # 打印真实 Authorization header（仅本机运行，勿外泄）
   python tools/cloud_clock.py --check      # 查询今天 07:00 后 daily-fetch 的 run 情况
   python tools/cloud_clock.py --check-newprod   # 查询今天新品三时段的 newprod-watch run
@@ -54,6 +63,8 @@ API，完全绕开本机与 GitHub cron。重复触发是安全的（详见下�
   python tools/cloud_clock.py --test-evening   # 真实 dispatch 一次晚轮兜底（验证配置，skip_push 静默）
   python tools/cloud_clock.py --test-bugcheck  # 真实 dispatch 一次排查邮件闹钟（验证配置）
   python tools/cloud_clock.py --check-bugcheck # 查询今天 06:00 后 bugcheck-cloud 的 run
+  python tools/cloud_clock.py --test-prefetch  # 真实 dispatch 一次 07:45 快源预抓（验证配置）
+  python tools/cloud_clock.py --check-prefetch # 查询今天 07:00 后 nav-prefetch 的 run
 """
 import json
 import os
@@ -87,6 +98,9 @@ PAYLOAD_EVENING = {"ref": "main", "inputs": {"skip_push": "true", "wait_for_nav"
 # 排查邮件闹钟载荷（E271）：bugcheck-cloud.yml 的 workflow_dispatch 无 inputs，
 # 只能传 ref，传多余 inputs 会 422（E263 教训）。重复触发由 push_once 当日闸门去重。
 PAYLOAD_BUGCHECK = {"ref": "main"}
+# 快源预抓闹钟载荷（E394）：nav-prefetch.yml 的 workflow_dispatch 无 inputs，
+# 只能传 ref，传多余 inputs 会 422（E263 教训）。窗口守卫 + 当日幂等保证重复安全。
+PAYLOAD_PREFETCH = {"ref": "main"}
 
 # 每个 job: name / cron(北京时间) / bjt / role / wf / payload
 # 时间按 E134 实测设计：云端 dispatch 排队仅 3–8 秒，抓取整轮 ~4 分钟；
@@ -117,6 +131,9 @@ JOBS = [
     dict(name="CJC-BUGCHECK-DAILY", cron="0 6 * * *", bjt="06:00",
          role="排查报告邮件闹钟（每日 06:00 dispatch bugcheck-cloud.yml，全站排查+邮件，E271）",
          wf="bugcheck-cloud.yml", payload=PAYLOAD_BUGCHECK),
+    dict(name="CJC-NAV-PREFETCH", cron="45 7 * * *", bjt="07:45",
+         role="快源预抓外部时钟（每日 07:45 dispatch nav-prefetch.yml，E393 双阶段① 独立兜底，E394）",
+         wf="nav-prefetch.yml", payload=PAYLOAD_PREFETCH),
 ]
 
 
@@ -168,7 +185,8 @@ def show_config():
     print("cron-job.org 云端定时器配置（时区统一选 Asia/Shanghai，共 %d 个 job）" % len(JOBS))
     print("=" * 72)
     print("前 2 个为早间净值（E134/E135 原有，勿改）；中间 4 个为 E262 新增；"
-          "倒数第 2 个为 E265 晚轮兜底；末 1 个为 E271 排查邮件闹钟。\n")
+          "第 7 个为 E265 晚轮兜底；第 8 个为 E271 排查邮件闹钟；"
+          "末 1 个为 E394 快源预抓外部时钟。\n")
     for j in JOBS:
         print("-" * 72)
         print("Title      :", j["name"])
@@ -188,8 +206,10 @@ def show_config():
     print("   Permissions 只开 Actions: read and write，有效期设最长，随时可撤销。")
     print("2. 同一 workflow 的多个 job 错峰互为冗余；重复 dispatch 由各自基线去重，安全。")
     print("3. 用 --header 打印本机现有令牌的完整 header（勿贴到公开场合）。")
-    print("4. --check 查早间净值 run；--check-newprod 查新品三时段；--check-bugcheck 查排查闹钟 run。")
-    print("5. --test / --test-newprod / --test-watchdog / --test-evening / --test-bugcheck 立即验证（204 成功）。")
+    print("4. --check 查早间净值 run；--check-newprod 查新品三时段；--check-bugcheck 查排查闹钟 run；"
+          "--check-prefetch 查快源预抓 run。")
+    print("5. --test / --test-newprod / --test-watchdog / --test-evening / --test-bugcheck /"
+          " --test-prefetch 立即验证（204 成功）。")
     print("6. 务必给每个 job 开启失败通知（邮件/Webhook），否则 cron-job.org 自身静默")
     print("   宕机时你只能等次日才发现又晚了。")
 
@@ -246,6 +266,10 @@ def check_bugcheck():
     return _check_workflow("bugcheck-cloud.yml", 6, "bugcheck-cloud（排查邮件闹钟）")
 
 
+def check_prefetch():
+    return _check_workflow("nav-prefetch.yml", 7, "nav-prefetch（07:45 快源预抓）")
+
+
 def _test_job(name):
     job = next((j for j in JOBS if j["name"] == name), None)
     if job is None:
@@ -272,6 +296,10 @@ def main():
         return check_newprod()
     if "--check-bugcheck" in sys.argv:
         return check_bugcheck()
+    if "--check-prefetch" in sys.argv:
+        return check_prefetch()
+    if "--test-prefetch" in sys.argv:
+        return _test_job("CJC-NAV-PREFETCH")
     if "--test-bugcheck" in sys.argv:
         return _test_job("CJC-BUGCHECK-DAILY")
     if "--test-newprod" in sys.argv:

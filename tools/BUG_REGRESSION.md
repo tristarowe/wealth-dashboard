@@ -2511,3 +2511,11 @@
 - **修复**：新增 `daily/prefetch_fast_sites.py`（窗口 07:15–07:59、当日幂等、快源唯一取自 `nav_sites.SITES`、复用 `nav_sites` 合并与防串份额规则）与 `.github/workflows/nav-prefetch.yml`（07:30 挂号、`nav-data` 串行组、单一提交点只提交 `assets/library.js` / `daily/library.json` / 状态文件）；`nav_sites.py` 增 `--no-self-commit` / `argv` 参数；SOP 图增 07:30 节点；`check_workflow_config.py` / `check_sop_sync.py` / `cloud_bugcheck.py` 同步登记。
 - **验证**：E393Tests 7 条（窗口边界、幂等、快源唯一源、禁止触碰 data.js/推送/缓存戳、主轮守卫不变、工作流与 SOP 同步、CI 窗口不误报）；回归 646→653；守卫 a145→a146；规则 v2026-12-25.35；不推微信。
 - **勿回退**：预抓只写产品库，绝不写 `data.js`、不 bump 缓存戳、不推送微信；不得把主轮 ≥08:00 落点守卫提前或把主源并入预抓；`nav-prefetch.yml` 必须留在 `nav-data` 串行组。
+
+## E394 快源预抓外部时钟：cron-job.org 第 9 个 job（2026-12-29）
+
+- **现象/诉求**：E393 上线后用户问「需要额外设置外部闹钟吗」，并要求补齐第 9 个 job 且在 cron-job.org 网页实建、刷新复核。
+- **根因**：① `nav-prefetch.yml` 只有 GitHub 原生 cron（北京 07:30 挂号），而早间原生槽实测 0 准时、排队 10~45min（严重时 4–13h 或整轮丢事件）；预抓窗口仅 07:15–07:59，落地 ≥08:00 即跳过，排队 >29min 就会让双阶段①空转。现有 8 个外部 job 中 07:58 的 `CJC-MORNING-1` 触发 `daily-fetch.yml`，不覆盖预抓。② 新建 job TEST RUN 401/本地 dispatch 422 暴露 **E393 遗留真 bug**：`nav-prefetch.yml` 的 `on:` 下直接挂 `- cron:`（与 `workflow_dispatch:` 同级），YAML 混用 sequence 与 mapping，GitHub 丢弃了 `workflow_dispatch`，外部 dispatch 无法进入该 workflow。③ cron-job.org 动态 header 行用普通坐标 type 输入时显示值有但受控 state 未同步，保存后 headers 全丢（E263 护栏复现），须 `dom_cua_type` 逐字符输入并刷新复核。
+- **修复**：`tools/cloud_clock.py` JOBS 8→9，新增 `CJC-NAV-PREFETCH`（每日 07:45 Asia/Shanghai，`POST .../nav-prefetch.yml/dispatches`，payload 仅 `{"ref":"main"}`，无 inputs 防 422），新增 `--test-prefetch` / `--check-prefetch` 验收入口；SOP 图增 `data-bjt="07:45"` 节点；修复 `.github/workflows/nav-prefetch.yml` 的 `on:` 结构补 `schedule:` 键；`tools/check_workflow_config.py` 新增 `check_on_triggers()` 静态防复发；同步守卫标记 a146→a147、规则 v2026-12-25.36；cron-job.org 网页实建 job `9180934`、逐字符重填 4 个 header、刷新复核持久化、TEST RUN 见 204、开启失败通知。
+- **验证**：E394Tests 5 条（第 9 job 配置、验收入口、主投与守卫不扰动、on 触发器结构、守卫与文档同步）；回归 653→658；守卫 a146→a147；规则 v2026-12-25.36；预抓窗口/幂等/串行组三道去重，不 bump 缓存戳、不推微信。
+- **勿回退**：payload 只能传 `{"ref":"main"}` 不得加 inputs；07:45 不得提前到 07:40 前（快源未披露）或推迟到 07:50 后（08:00 主轮提交余量不足）；不得改 `CJC-MORNING-1` 07:58 / `wait_for_nav=true` 与 ≥08:00 主轮守卫；workflow 的 cron 必须在 `schedule:` 下，不得把 `- cron:` 直接挂 `on:`；网页保存后必须刷新复核持久化 + TEST RUN 见 204 + 开启失败通知（E263 护栏）。

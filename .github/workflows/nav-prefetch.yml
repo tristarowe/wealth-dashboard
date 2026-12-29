@@ -1,13 +1,16 @@
 name: nav-prefetch
 
 on:
-  # E393 双阶段抓取·第一阶段：北京 07:30 挂号（UTC 昨 23:30），
-  # 预抓理财子官网快源（农银/信银/兴银/民生/浦银/交银）T-1 净值，只写产品库。
-  # GitHub 原生 cron best-effort 排队 10–45min；脚本自带 07:15–07:59 窗口守卫，
-  # 晚于 08:00 落地直接跳过，不与 08:00 后的 daily-fetch 主轮重叠。
-  # 主轮 ≥08:00 守卫（E82/E327）完全不动：主源建行代销/建信官网 8 点前未披露，
-  # 只在预抓阶段拿快源，收益长图与微信推送仍由 daily-fetch 统一负责。
-  - cron: "30 23 * * *"
+  # E393/E394：必须显式写 schedule: 键——E393 初版把 `- cron:` 直接挂在 on: 下，
+  # YAML 混用 sequence 与 mapping 导致 GitHub 丢弃 workflow_dispatch（外部 dispatch 422）。
+  schedule:
+    # E393 双阶段抓取·第一阶段：北京 07:30 挂号（UTC 昨 23:30），
+    # 预抓理财子官网快源（农银/信银/兴银/民生/浦银/交银）T-1 净值，只写产品库。
+    # GitHub 原生 cron best-effort 排队 10–45min；脚本自带 07:15–07:59 窗口守卫，
+    # 晚于 08:00 落地直接跳过，不与 08:00 后的 daily-fetch 主轮重叠。
+    # 主轮 ≥08:00 守卫（E82/E327）完全不动：主源建行代销/建信官网 8 点前未披露，
+    # 只在预抓阶段拿快源，收益长图与微信推送仍由 daily-fetch 统一负责。
+    - cron: "30 23 * * *"
   workflow_dispatch:
 
 permissions:

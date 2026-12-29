@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-18a146",
+  "version": "2026-12-18a147",
   "protected": {
     "index.html": [
       "E356",
@@ -1456,7 +1456,9 @@
       "def _queue_value",
       "E331",
       "nav-prefetch.yml",
-      "E393"
+      "E393",
+      "check_on_triggers",
+      "E394"
     ],
     "tools/check_sop_sync.py": [
       "E270",
@@ -1493,7 +1495,10 @@
       "cancel-in-progress: false",
       "30 23 * * *",
       "daily/prefetch_fast_sites.py",
-      "不推送"
+      "不推送",
+      "schedule:",
+      "workflow_dispatch:",
+      "E394"
     ],
     ".githooks/pre-push": [
       "core.hooksPath"
@@ -1537,7 +1542,15 @@
       "\"--check-bugcheck\"",
       "\"58 7 * * *\"",
       "PAYLOAD_MORNING1",
-      "07:58"
+      "07:58",
+      "E394",
+      "CJC-NAV-PREFETCH",
+      "PAYLOAD_PREFETCH",
+      "\"45 7 * * *\"",
+      "\"--test-prefetch\"",
+      "\"--check-prefetch\"",
+      "def check_prefetch",
+      "nav-prefetch.yml"
     ],
     "tools/commit_push_state.py": [
       "REL = \"daily/push_state.json\"",
@@ -2981,7 +2994,8 @@
       "E389Tests",
       "E390Tests",
       "E392Tests",
-      "E393Tests"
+      "E393Tests",
+      "E394Tests"
     ],
     "tools/api_push_urllib.py": [
       "BINARY_EXTS",

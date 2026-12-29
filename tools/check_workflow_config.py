@@ -94,6 +94,46 @@ def _has_max_with_cancel_true(text):
     return False
 
 
+def check_on_triggers():
+    """E394：检查全部 workflow 的 on: 结构（防 E393 复发）。
+
+    E393 初版 nav-prefetch.yml 把 `- cron:` 直接挂在 `on:` 下（与
+    `workflow_dispatch:` 同级），YAML 混用 sequence 与 mapping，GitHub 只识别了
+    cron 而丢弃 workflow_dispatch，导致外部 dispatch 返回 422。cron 必须放在
+    `schedule:` 子键下；所有 workflow 均须显式保留 workflow_dispatch。
+    """
+    problems = []
+    for path in sorted((ROOT / ".github" / "workflows").glob("*.yml")):
+        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+        i = next((k for k, l in enumerate(lines) if l.strip() == "on:"), None)
+        if i is None:
+            problems.append("%s 缺少 on: 触发器块" % path.name)
+            continue
+        top_keys, stray_crons, has_cron, in_schedule = set(), [], False, False
+        for line in lines[i + 1:]:
+            if line and not line.startswith((" ", "#")):
+                break
+            s = line.strip()
+            if not s or s.startswith("#"):
+                continue
+            indent = len(line) - len(line.lstrip(" "))
+            if indent == 2:
+                in_schedule = (s == "schedule:")
+                top_keys.add(s.split(":", 1)[0])
+            else:
+                if "- cron:" in s:
+                    has_cron = True
+                    if not in_schedule:
+                        stray_crons.append(s)
+        if stray_crons:
+            problems.append("%s 的 - cron: 未置于 schedule: 下（GitHub 会丢弃 workflow_dispatch）" % path.name)
+        if has_cron and "schedule" not in top_keys:
+            problems.append("%s 有 cron 但缺少 schedule: 键" % path.name)
+        if "workflow_dispatch" not in top_keys:
+            problems.append("%s 缺少 workflow_dispatch: 触发器（外部时钟无法 dispatch）" % path.name)
+    return problems
+
+
 def check(verbose=True):
     """返回 problems 列表；空列表表示全部合法。"""
     problems = []
@@ -138,6 +178,7 @@ def check(verbose=True):
         if '"queue: max"' not in marks:
             problems.append("守卫清单缺少合法标记 queue: max（三条核心 workflow 应为 max）")
 
+    problems.extend(check_on_triggers())
     return problems
 
 
@@ -149,8 +190,8 @@ def main():
             print("  - " + p)
         print("根因参考：E269（E266 把 queue 改成非法数字 3 + 清单同恶，致 12-17 早间全停）")
         return 1
-    print("[workflow-config] OK: 五条 workflow 的 concurrency 配置合法"
-          "（四条 nav-data 核心 queue=max 含 E393 nav-prefetch，新品独立组 queue=single/E331）")
+    print("[workflow-config] OK: concurrency 配置合法（四条 nav-data 核心 queue=max 含 E393 nav-prefetch，"
+          "新品独立组 queue=single/E331），且全部 workflow 的 on: 触发器结构合法（E394）")
     return 0
 
 

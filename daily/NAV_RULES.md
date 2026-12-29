@@ -1229,3 +1229,9 @@ ecd_registry.json 唯一源注册表  >  reg_alias.json 别名  >  ccb_map.json 
 - **根因**：快源（农银/信银/兴银/民生/浦银/交银理财子官网）实测 07:44–07:49 已披露 T-1，而主源建行代销 NLC165 / 建信官网 chart 08:00 前未挂出（E82：07:42 落点 T-1 达标 0/104），整轮挂号不能提前。
 - **规则**：新增 `daily/prefetch_fast_sites.py` + `.github/workflows/nav-prefetch.yml`——北京 07:30 挂号（UTC 昨 23:30），脚本仅 07:15–07:59 窗口内执行、当日幂等、快源清单唯一取自 `nav_sites.SITES`；只写 `assets/library.js` / `daily/library.json` / `daily/prefetch_fast_state.json`，单一提交点；不写 `data.js`、不 bump 缓存戳、不推送微信，不与 08:00 主轮守卫冲突。`nav_sites.py` 增 `--no-self-commit` 与 `argv` 参数；SOP 图、工作流校验、SOP 校验、CI 排查（`PREFETCH_GRACE_MIN=08:10`）同步。
 - **验证**：E393Tests 7 条；守卫 a145→a146；回归 646→653；规则 v2026-12-25.35；不推微信。
+
+## 141. E394 快源预抓外部时钟：第 9 个 cron-job.org job（2026-12-29）
+
+- **根因**：`nav-prefetch.yml` 仅靠 GitHub 原生 07:30 挂号，早间槽 0 准时、排队 10~45min；预抓窗口仅 07:15–07:59，落地 ≥08:00 即跳过，>29min 排队即空转。现有 8 个外部 job 未覆盖预抓。
+- **规则**：`tools/cloud_clock.py` JOBS 8→9，新增 `CJC-NAV-PREFETCH`（每日 07:45 Asia/Shanghai，POST `nav-prefetch.yml/dispatches`，payload 仅 `{"ref":"main"}` 无 inputs 防 422）与 `--test-prefetch` / `--check-prefetch`。07:45 恰在快源披露 07:44–07:49 后、08:00 主轮前，外部 dispatch 延迟 3–8 秒；重复触发由窗口守卫 + `finishedDate` 当日幂等 + `nav-data` 串行组去重。SOP 图增 `data-bjt="07:45"` 节点；`CJC-MORNING-1` 07:58 / `wait_for_nav=true` 与 ≥08:00 主轮守卫不动。
+- **验证**：E394Tests 5 条；守卫 a146→a147；回归 653→658；规则 v2026-12-25.36；cron-job.org 网页刷新复核 + TEST RUN 见 204 + 失败通知开启；不推微信。

@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>快源预抓外部闹钟配置说明 · E394 · cron-job.org</title>
+<style>
+  :root{--bg:#f5f7fa;--card:#fff;--ink:#1f2937;--sub:#6b7280;--line:#e5e7eb;--new:#059669;--warn:#b45309;--accent:#2563eb}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,"PingFang SC","Microsoft YaHei",Segoe UI,sans-serif;line-height:1.7}
+  .wrap{max-width:960px;margin:0 auto;padding:28px 20px 60px}
+  header{background:linear-gradient(135deg,#1e3a8a,#2563eb);color:#fff;border-radius:14px;padding:26px 28px;box-shadow:0 6px 20px rgba(37,99,235,.18)}
+  header h1{margin:0 0 6px;font-size:24px}
+  header .meta{opacity:.9;font-size:13px}
+  .badge{display:inline-block;background:rgba(255,255,255,.18);border-radius:20px;padding:2px 12px;margin-right:8px;font-size:12px}
+  section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px 22px;margin-top:18px;box-shadow:0 1px 3px rgba(0,0,0,.04)}
+  h2{font-size:18px;margin:0 0 12px;padding-left:10px;border-left:4px solid var(--accent)}
+  p{margin:8px 0}
+  .lead{background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;padding:14px 16px;color:#1e40af}
+  .warn{background:#fffbeb;border:1px solid #fde68a;border-radius:10px;padding:14px 16px;color:var(--warn)}
+  .ok{background:#ecfdf5;border:1px solid #a7f3d0;border-radius:10px;padding:14px 16px;color:#065f46}
+  table{width:100%;border-collapse:collapse;margin:10px 0;font-size:13px}
+  th,td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+  th{background:#f3f4f6;font-weight:600}
+  pre{background:#0f172a;color:#e2e8f0;border-radius:8px;padding:12px 14px;overflow-x:auto;font-size:12px;margin:8px 0 0;white-space:pre-wrap;word-break:break-all}
+  code{background:#f1f5f9;border-radius:4px;padding:1px 6px;font-size:12px;color:#0f172a}
+  .foot{color:var(--sub);font-size:12px;text-align:center;margin-top:24px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>快源预抓「外部闹钟」配置说明</h1>
+    <div class="meta"><span class="badge">E394</span><span class="badge">2026-12-29</span>cron-job.org · 每日 07:45 唤起床底理财子官网快源预抓</div>
+  </header>
+
+  <section>
+    <h2>✅ 已在 cron-job.org 实建并验收</h2>
+    <p class="ok">第 9 个 job <strong>CJC-NAV-PREFETCH</strong>（job id <code>9180934</code>）已由 WorkBuddy 内置浏览器实建、<strong>刷新复核持久化</strong>、<strong>TEST RUN 返回 HTTP 204</strong>，失败通知已开启。代码侧同步于 <code>tools/cloud_clock.py</code>（JOBS 8→9）、SOP 时间轴 <code>data-bjt="07:45"</code>、守卫 a146→a147、E394Tests 5 条。</p>
+  </section>
+
+  <section>
+    <h2>一、为什么是 07:45</h2>
+    <div class="lead">
+      E393 的 <code>nav-prefetch.yml</code> 仅靠 GitHub 原生 07:30 挂号；早间原生槽实测 0 准时、排队 10–45min（严重 4–13h 或丢事件），而预抓窗口只有 <strong>07:15–07:59</strong>，落地 ≥08:00 即跳过。外部时钟 dispatch 实测延迟仅 3–8 秒，<strong>07:45</strong> 触发恰在快源官网披露 07:44–07:49 之后、08:00 主轮之前，留 10–15min 完成与提交。
+    </div>
+    <p>重复触发安全：07:15–07:59 窗口守卫 + <code>finishedDate</code> 当日幂等 + <code>nav-data</code> 串行组三道去重；只写产品库，不 bump 缓存戳、不推送微信。</p>
+  </section>
+
+  <section>
+    <h2>二、实际 job 参数（Asia/Shanghai）</h2>
+    <table>
+      <tr><th>字段</th><th>值</th></tr>
+      <tr><td>Title</td><td>CJC-NAV-PREFETCH</td></tr>
+      <tr><td>Schedule</td><td>Every day at 07:45（crontab <code>45 7 * * *</code>，时区 Asia/Shanghai）</td></tr>
+      <tr><td>Enable job</td><td>开启；Save responses in job history 关闭</td></tr>
+      <tr><td>URL</td><td><code>https://api.github.com/repos/tristarowe/wealth-dashboard/actions/workflows/nav-prefetch.yml/dispatches</code></td></tr>
+      <tr><td>Method</td><td>POST</td></tr>
+      <tr><td>Headers</td><td><code>Authorization: Bearer &lt;GITHUB_TOKEN&gt;</code><br><code>Accept: application/vnd.github+json</code><br><code>Content-Type: application/json</code><br><code>X-GitHub-Api-Version: 2022-11-28</code></td></tr>
+      <tr><td>Request body</td><td><code>{"ref":"main"}</code>（无 inputs，多传会 422）</td></tr>
+      <tr><td>Notifications</td><td>「execution of the cronjob fails」开启（Notify after 1 failure）；「too many failures」开启；通道 all notification channels</td></tr>
+    </table>
+    <p>终端可打印完整配置：<code>python tools/cloud_clock.py</code>；验收入口：<code>--test-prefetch</code> / <code>--check-prefetch</code>。</p>
+  </section>
+
+  <section>
+    <h2>三、本次排障发现与护栏（勿回退）</h2>
+    <div class="warn">
+      <strong>① E393 遗留 workflow 结构 bug：</strong><code>nav-prefetch.yml</code> 初版把 <code>- cron:</code> 直接挂在 <code>on:</code> 下（与 <code>workflow_dispatch:</code> 同级），YAML 混用 sequence 与 mapping，GitHub 丢弃了 <code>workflow_dispatch</code>，外部 dispatch 返回 422。已补 <code>schedule:</code> 键，并在 <code>tools/check_workflow_config.py</code> 新增 <code>check_on_triggers()</code> 静态防复发。
+    </div>
+    <p class="warn">
+      <strong>② cron-job.org 受控表单：</strong>动态 header 行须逐字符键盘输入（<code>dom_cua_type</code>），普通坐标 type 会出现「显示值有、state 未同步」导致保存后 headers 全丢（E263 护栏复现）。保存后必须刷新复核持久化 + TEST RUN 见 204 + 确认失败通知开启，Export/绿色提示不可当终检。
+    </p>
+  </section>
+
+  <div class="foot">E394 · 2026-12-29 · 快源预抓外部时钟配置与验收记录</div>
+</div>
+</body>
+</html>

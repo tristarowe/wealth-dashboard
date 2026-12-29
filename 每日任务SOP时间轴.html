@@ -169,7 +169,8 @@
       <div class="lane trigger"><span class="lic">⏰</span><b>触发层</b><small>GitHub 定时<br>外部时钟</small></div>
       <div class="cell">
         <div class="node trigger" data-bjt="07:20"><span class="n">GitHub 兜底挂号</span><span class="t">07:20</span>daily-fetch（UTC 昨 23:20，E323 错峰弱冗余；E327 所有早间 schedule 轮落点 &lt;08:00 均等到 08:00）</div>
-        <div class="node trigger" data-bjt="07:30"><span class="n">快源预抓挂号</span><span class="t">07:30</span>nav-prefetch（E393 双阶段①，UTC 昨 23:30）<br>只抓理财子官网快源写产品库，不推送、不 bump 缓存戳</div>
+        <div class="node trigger" data-bjt="07:30"><span class="n">快源预抓挂号</span><span class="t">07:30</span>nav-prefetch（E393 双阶段①，UTC 昨 23:30，GitHub 弱冗余）<br>只抓理财子官网快源写产品库，不推送、不 bump 缓存戳</div>
+        <div class="node trigger star" data-bjt="07:45"><span class="n">预抓外部时钟 ★</span><span class="t">07:45</span>CJC-NAV-PREFETCH（E394，dispatch nav-prefetch.yml）<br>绕开 GitHub 早间排队，恰在快源披露 07:44–07:49 之后落地</div>
         <div class="node trigger star" data-bjt="07:58"><span class="n">外部主投 ★</span><span class="t">07:58</span>CJC-MORNING-1 · wait_for_nav=true<br>挂号占位，守卫等到 ≥08:00 再抓（E284）</div>
         <div class="node trigger" data-bjt="09:00"><span class="n">外部兜底</span><span class="t">09:00</span>CJC-MORNING-2（已推送则闸门秒退）</div>
       </div>
@@ -201,7 +202,7 @@
       <!-- 净值主链 -->
       <div class="lane net"><span class="lic">🔵</span><b>净值主链</b><small>daily-fetch</small></div>
       <div class="cell" data-bjt="07:20-land">
-        <div class="node net" data-bjt="07:30-pre"><span class="n">双阶段① 快源预抓</span>07:15–07:59 窗口内预抓农银/信银/兴银/民生/浦银/交银官网 T-1，只写产品库；&gt;08:00 落地即跳过</div>
+        <div class="node net" data-bjt="07:30-pre"><span class="n">双阶段① 快源预抓</span>07:15–07:59 窗口内预抓农银/信银/兴银/民生/浦银/交银官网 T-1，只写产品库；&gt;08:00 落地即跳过；外部时钟 CJC-NAV-PREFETCH 07:45 准点兜底（E394）</div>
         <div class="node wait"><span class="n">等待落地（双阶段②）</span>07:58 挂号后守卫循环到 ≥08:00:00 才抓主源（建行代销/建信官网 T-1 已披露）；E327 所有早间 schedule 轮同守卫</div>
         <div class="node net" data-bjt="08:05-main"><span class="n">全天加固（E284 撤自动极速）</span>基准轮已瘦身至约 30–40 分钟<br>停用中国理财网兜底 · 无全天加固缺口</div>
         <div class="node confirm"><span class="n">白天幂等闸门</span>06:00–17:59 当日已推送 → 整轮跳过；晚轮始终执行</div>
