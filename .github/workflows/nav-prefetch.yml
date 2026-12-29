@@ -58,10 +58,12 @@ jobs:
             echo "::error::E393 提交前自愈失败，终止提交避免冲突标记落库" >&2
             exit 1
           fi
-          # E394：窗口外 dispatch 时预抓脚本不写 state 文件，git add 必须 --ignore-unmatch，
+          # E394：窗口外 dispatch 时预抓脚本不写 state 文件，须判存在再 add，
           # 否则 bash -e 下 pathspec 不存在直接 exit 128 让 workflow 误报 failure。
           git add assets/library.js daily/library.json
-          git add --ignore-unmatch daily/prefetch_fast_state.json
+          if [ -f daily/prefetch_fast_state.json ]; then
+            git add daily/prefetch_fast_state.json
+          fi
           if git diff --cached --quiet; then
             echo "无数据变化（预抓窗口外 / 快源未推进 / 幂等跳过）"
             exit 0

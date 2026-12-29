@@ -72,7 +72,7 @@
       <strong>② cron-job.org 受控表单：</strong>动态 header 行须逐字符键盘输入（<code>dom_cua_type</code>），普通坐标 type 会出现「显示值有、state 未同步」导致保存后 headers 全丢（E263 护栏复现）；Authorization 须复用现有 8 个 job 的 fine-grained PAT，不可用本机 <code>.git/git-credentials</code> 里的 OAuth token（TEST RUN 401）。保存后必须刷新复核持久化 + TEST RUN 见 204 + 确认失败通知开启，Export/绿色提示不可当终检。
     </p>
     <p class="warn">
-      <strong>③ 窗口外 dispatch 误报 failure：</strong><code>nav-prefetch.yml</code> 初版提交步骤对尚不存在的 <code>daily/prefetch_fast_state.json</code> 直接 <code>git add</code>，窗口外 dispatch（脚本不写 state）报 pathspec 错误 exit 128。已改 <code>git add --ignore-unmatch</code>，窗口外 dispatch 无数据变化即正常 exit 0。
+      <strong>③ 窗口外 dispatch 误报 failure：</strong><code>nav-prefetch.yml</code> 初版提交步骤对尚不存在的 <code>daily/prefetch_fast_state.json</code> 直接 <code>git add</code>，窗口外 dispatch（脚本不写 state）报 pathspec 错误 exit 128。已改 <code>[ -f ... ] &amp;&amp; git add</code> 判存在，窗口外 dispatch 无数据变化即正常 exit 0。
     </p>
   </section>
 

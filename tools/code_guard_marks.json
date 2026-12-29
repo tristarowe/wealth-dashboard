@@ -1498,7 +1498,7 @@
       "不推送",
       "schedule:",
       "workflow_dispatch:",
-      "--ignore-unmatch",
+      "[ -f daily/prefetch_fast_state.json ]",
       "E394"
     ],
     ".githooks/pre-push": [
