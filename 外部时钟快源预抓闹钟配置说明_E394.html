@@ -69,7 +69,10 @@
       <strong>① E393 遗留 workflow 结构 bug：</strong><code>nav-prefetch.yml</code> 初版把 <code>- cron:</code> 直接挂在 <code>on:</code> 下（与 <code>workflow_dispatch:</code> 同级），YAML 混用 sequence 与 mapping，GitHub 丢弃了 <code>workflow_dispatch</code>，外部 dispatch 返回 422。已补 <code>schedule:</code> 键，并在 <code>tools/check_workflow_config.py</code> 新增 <code>check_on_triggers()</code> 静态防复发。
     </div>
     <p class="warn">
-      <strong>② cron-job.org 受控表单：</strong>动态 header 行须逐字符键盘输入（<code>dom_cua_type</code>），普通坐标 type 会出现「显示值有、state 未同步」导致保存后 headers 全丢（E263 护栏复现）。保存后必须刷新复核持久化 + TEST RUN 见 204 + 确认失败通知开启，Export/绿色提示不可当终检。
+      <strong>② cron-job.org 受控表单：</strong>动态 header 行须逐字符键盘输入（<code>dom_cua_type</code>），普通坐标 type 会出现「显示值有、state 未同步」导致保存后 headers 全丢（E263 护栏复现）；Authorization 须复用现有 8 个 job 的 fine-grained PAT，不可用本机 <code>.git/git-credentials</code> 里的 OAuth token（TEST RUN 401）。保存后必须刷新复核持久化 + TEST RUN 见 204 + 确认失败通知开启，Export/绿色提示不可当终检。
+    </p>
+    <p class="warn">
+      <strong>③ 窗口外 dispatch 误报 failure：</strong><code>nav-prefetch.yml</code> 初版提交步骤对尚不存在的 <code>daily/prefetch_fast_state.json</code> 直接 <code>git add</code>，窗口外 dispatch（脚本不写 state）报 pathspec 错误 exit 128。已改 <code>git add --ignore-unmatch</code>，窗口外 dispatch 无数据变化即正常 exit 0。
     </p>
   </section>
 

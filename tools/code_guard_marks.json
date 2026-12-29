@@ -1498,6 +1498,7 @@
       "不推送",
       "schedule:",
       "workflow_dispatch:",
+      "--ignore-unmatch",
       "E394"
     ],
     ".githooks/pre-push": [

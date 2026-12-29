@@ -10170,6 +10170,8 @@ class E394Tests(unittest.TestCase):
         self.assertIn("  schedule:\n", wf)
         self.assertIn("  workflow_dispatch:", wf)
         self.assertIn("    - cron: \"30 23 * * *\"", wf)
+        # 窗口外 dispatch 不写 state 文件，git add 必须容忍缺失（否则 exit 128 误报 failure）
+        self.assertIn("git add --ignore-unmatch daily/prefetch_fast_state.json", wf)
 
     def test_guard_and_docs_synced_e394(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
@@ -10178,6 +10180,7 @@ class E394Tests(unittest.TestCase):
                     "\"45 7 * * *\"", "def check_prefetch"):
             self.assertIn(tok, g["protected"]["tools/cloud_clock.py"])
         self.assertIn("schedule:", g["protected"][".github/workflows/nav-prefetch.yml"])
+        self.assertIn("--ignore-unmatch", g["protected"][".github/workflows/nav-prefetch.yml"])
         self.assertIn("check_on_triggers", g["protected"]["tools/check_workflow_config.py"])
         self.assertIn("E394Tests", g["protected"]["tools/test_nav_hardening.py"])
         self.assertIn("## E394", self._read("tools/BUG_REGRESSION.md"))
