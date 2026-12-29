@@ -1,1 +1,16 @@
-{}
+{
+  "https://wealth.ccb.com/chn/finance/productnews/newsdetail/20261229_1798504701.html": {
+    "title": "建信理财睿鑫固收类6个月定开式产品第2期风险揭示书和说明书-2026年第4版",
+    "firstSeen": "2026-12-29 08:46",
+    "times": 1,
+    "lastSeen": "2026-12-29 08:46",
+    "reason": "GET 失败 https://wealth.ccb.com/chn/finance/productnews/newsdetail/20261229_1798504701.html : HTTP Error 404: Not Found"
+  },
+  "https://wealth.ccb.com/chn/finance/productnews/newsdetail/20261229_1798504559.html": {
+    "title": "建信理财嘉鑫固收类9个月定开式产品第1期风险揭示书和说明书-2026年第4版",
+    "firstSeen": "2026-12-29 08:46",
+    "times": 1,
+    "lastSeen": "2026-12-29 08:46",
+    "reason": "GET 失败 https://wealth.ccb.com/chn/finance/productnews/newsdetail/20261229_1798504559.html : HTTP Error 404: Not Found"
+  }
+}
