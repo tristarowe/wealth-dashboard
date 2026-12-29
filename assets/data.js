@@ -1360,8 +1360,8 @@ window.REPORT_DATA = {
         1.0,
         1.0
       ],
-      "sourceName": "建设银行代销净值",
-      "latestNav": 1.0116
+      "sourceName": "信银理财官网",
+      "latestNav": 1.0114
     },
     {
       "id": "p1090",
