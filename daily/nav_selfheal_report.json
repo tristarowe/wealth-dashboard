@@ -1,16 +1,22 @@
 {
-  "generatedAt": "2026-12-29 22:16:45",
-  "today": "2026-12-29",
-  "target": "2026-12-28",
-  "lagThreshold": "2026-12-25",
+  "generatedAt": "2026-12-30 08:18:18",
+  "today": "2026-12-30",
+  "target": "2026-12-29",
+  "lagThreshold": "2026-12-28",
   "mode": "repair",
   "verdict": "WARN",
   "problems": [
     {
       "code": "BIND_MISSING",
       "level": "warn",
-      "detail": "E227 全库ECD审计：2只已成立产品仍无有效ECD（详见items；不可用名称猜测补绑）",
+      "detail": "E227 全库ECD审计：3只已成立产品仍无有效ECD（详见items；不可用名称猜测补绑）",
       "items": [
+        {
+          "id": "LZ7001426003226",
+          "regCode": "Z7001426003226",
+          "short": "阳光金增利稳健乐享天天购62号",
+          "reason": "NLC165名称/身份核无唯一ECD"
+        },
         {
           "id": "LZ7001626001377",
           "regCode": "Z7001626001377",
@@ -24,13 +30,18 @@
           "reason": "NLC165名称/身份核无唯一ECD"
         }
       ],
-      "count": 2
+      "count": 3
+    },
+    {
+      "code": "STAMP_STALE",
+      "level": "warn",
+      "detail": "缓存戳 20261229 早于数据 asOf 20261230（CDN 可能仍给旧副本；提交步骤会自动 bump）"
     }
   ],
   "repairs": [],
   "summary": {
     "fatal": 0,
-    "warn": 1,
+    "warn": 2,
     "autoBound": 0,
     "repaired": 0
   }
