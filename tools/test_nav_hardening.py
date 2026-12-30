@@ -7878,7 +7878,7 @@ class E353Tests(unittest.TestCase):
         self.assertEqual(reg["Z7001926001090"]["ecd"], "2601NB045A0000000")
         lib = json.loads(self._read("daily/library.json"))
         psbc = [x for x in lib["items"] if "中邮" in (x.get("orgShort") or "")]
-        self.assertEqual(len(psbc), 17)  # E398 补录中邮邮鸿宝58号 + 12-30 早间鸿运7天58号
+        self.assertEqual(len(psbc), 18)  # E398 邮鸿宝58号 + E399 邮鸿宝55号 + 12-30 早间鸿运7天58号
         missing = [x["regCode"] for x in psbc if not reg.get(x["regCode"], {}).get("ecd")]
         self.assertEqual(missing, [], "中邮产品必须 100% 有建行 ECD")
 
@@ -8159,9 +8159,9 @@ class E362Tests(unittest.TestCase):
         m = R3.collect(date(2026, 12, 25))
         self.assertEqual(m["cashExcluded"], 7)
         self.assertEqual(m["exclusiveExcluded"], 0)   # E364：无普通份额替换时不剔除
-        self.assertEqual(m["exclusiveIncluded"], 13)
-        self.assertEqual(m["sample"], 116)
-        self.assertEqual(m["ranked"], 115)
+        self.assertEqual(m["exclusiveIncluded"], 14)
+        self.assertEqual(m["sample"], 118)
+        self.assertEqual(m["ranked"], 117)
         self.assertEqual(m["pending"], 1)
         names = [r["name"] for r in m["rows"]]
         self.assertFalse(any("乐享天天5" in n for n in names))  # 中银现金管理类 50~54 号
@@ -8176,8 +8176,8 @@ class E362Tests(unittest.TestCase):
         m = R3.collect(date(2026, 12, 25))
         doc = R3.render_html(m)
         self.assertIn("建行近3个月新品", doc)
-        self.assertIn("剔现金管理类 7 只后有效样本 <b>116</b> 只", doc)
-        self.assertIn("待披露 <b>1</b> 只 ｜ 参与排名 <b>115</b> 只", doc)
+        self.assertIn("剔现金管理类 7 只后有效样本 <b>118</b> 只", doc)
+        self.assertIn("待披露 <b>1</b> 只 ｜ 参与排名 <b>117</b> 只", doc)
         self.assertIn("仅供参考，不构成投资建议", doc)
         self.assertIn("min-height:0", doc)           # 直方图四柱同基线
         self.assertIn("align-items:center", doc)     # 产品名称与序号垂直居中
@@ -8233,7 +8233,7 @@ class E363Tests(unittest.TestCase):
         import xhs_3m_rank as R3
         m = R3.collect(date(2026, 12, 25))
         self.assertEqual(m["exclusiveExcluded"], 0)
-        self.assertEqual(m["exclusiveIncluded"], 13)
+        self.assertEqual(m["exclusiveIncluded"], 14)
         names = [r["name"] for r in m["rows"]]
         self.assertIn("招银招睿丰和日开41号（代工）", names)
         self.assertIn("中银稳富90天05（打新）", names)
@@ -8272,9 +8272,9 @@ class E364Tests(unittest.TestCase):
         import xhs_3m_rank as R3
         m = R3.collect(date(2026, 12, 25))
         self.assertEqual(m["exclusiveExcluded"], 0)
-        self.assertEqual(m["exclusiveIncluded"], 13)
-        self.assertEqual(m["sample"], 116)
-        self.assertEqual(m["ranked"], 115)
+        self.assertEqual(m["exclusiveIncluded"], 14)
+        self.assertEqual(m["sample"], 118)
+        self.assertEqual(m["ranked"], 117)
         self.assertEqual(m["pending"], 1)
         names = [r["name"] for r in m["rows"]]
         self.assertIn("招银招睿丰和日开41号（代工）", names)
@@ -8396,9 +8396,9 @@ class E365Tests(unittest.TestCase):
         self.assertNotIn('<div class="sub">', doc)
         self.assertNotIn('class="kpis"', doc)
         self.assertNotIn("含专享/代工份额（后缀简写）", doc)
-        self.assertIn("成立天数 <b>1~90天（含）</b> 共 <b>123</b> 只", doc)  # E385：成立天数 1~90 天（含）
-        self.assertIn("剔现金管理类 7 只后有效样本 <b>116</b> 只", doc)
-        self.assertLess(doc.index("待披露 <b>1</b> 只"), doc.index("参与排名 <b>115</b> 只"))
+        self.assertIn("成立天数 <b>1~90天（含）</b> 共 <b>125</b> 只", doc)  # E385：成立天数 1~90 天（含）
+        self.assertIn("剔现金管理类 7 只后有效样本 <b>118</b> 只", doc)
+        self.assertLess(doc.index("待披露 <b>1</b> 只"), doc.index("参与排名 <b>117</b> 只"))
 
     def test_guard_and_docs_synced_e365(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
@@ -8423,11 +8423,11 @@ class E366Tests(unittest.TestCase):
         doc = R3.render_html(R3.collect(date(2026, 12, 25)))
         for token in ("＜0", "＝0", "0–1", "≥1"):
             self.assertIn(token, doc)
-        for cnt in ("41 只", "24 只", "47 只", "3 只"):
+        for cnt in ("41 只", "25 只", "48 只", "3 只"):
             self.assertIn(cnt, doc)
         self.assertNotIn(".hbar.neg", doc)
         self.assertIn(".hbar.b1{background:#d8ebf7}", doc)
-        self.assertLess(doc.index("待披露 <b>1</b> 只"), doc.index("参与排名 <b>115</b> 只"))
+        self.assertLess(doc.index("待披露 <b>1</b> 只"), doc.index("参与排名 <b>117</b> 只"))
 
     def test_negative_red_text_without_fill(self):
         import xhs_3m_rank as R3
@@ -8468,7 +8468,7 @@ class E366Tests(unittest.TestCase):
     def test_top3_in_full_table_grouped_by_org_count_and_sorting(self):
         import xhs_3m_rank as R3
         doc = R3.render_html(R3.collect(date(2026, 12, 25)))
-        self.assertIn("全量明细 1–115 名", doc)
+        self.assertIn("全量明细 1–117 名", doc)
         self.assertIn("<th>排名</th>", doc)
         self.assertNotIn("<th>序号</th>", doc)
         self.assertNotIn("90日", doc)
@@ -8482,10 +8482,10 @@ class E366Tests(unittest.TestCase):
         self.assertIn('<span class="gname">贝莱德建信理财</span><span class="gcnt">共 27 只</span>', doc)
         self.assertIn('<span class="gname">建信理财</span><span class="gcnt">共 5 只</span>', doc)
         # TOP3 也进入全量明细（排名 1/2 在最后建信组）
-        seg = doc[doc.index('全量明细 1–115 名'):]
+        seg = doc[doc.index('全量明细 1–117 名'):]
         self.assertIn('<td class="no">1</td>', seg)
         self.assertIn('<td class="no">2</td>', seg)
-        self.assertIn('<td class="no">115</td>', seg)
+        self.assertIn('<td class="no">117</td>', seg)
         self.assertIn("thead th{background:#c3e0f2;color:var(--deep)", doc)
         self.assertIn("td.nm i.new{display:inline-block", doc)
         self.assertNotIn("td.nm i.new{position:absolute", doc)
@@ -8564,7 +8564,7 @@ class E368Tests(unittest.TestCase):
         m = R3.collect(date(2026, 12, 25))
         note = R3.rank_note(m)
         self.assertIn("【今日万收】", note["title"])
-        self.assertIn("有效样本 116 只，已披露 115 只", note["body"])
+        self.assertIn("有效样本 118 只，已披露 117 只", note["body"])
         self.assertIn("🔥 今日万收 TOP3", note["body"])
         self.assertIn("赚钱能力占50%", note["body"])
         self.assertIn("后缀已简写", note["body"])
@@ -9329,7 +9329,7 @@ class E380Tests(unittest.TestCase):
     def test_nav_date_column_in_long_and_pages(self):
         import xhs_3m_rank as R3
         m = R3.collect(date(2026, 12, 25))
-        self.assertEqual(len(m["rows"]), 115)
+        self.assertEqual(len(m["rows"]), 117)
         self.assertTrue(all(re.match(r"^\d{4}-\d{2}-\d{2}$", r["navDate"]) for r in m["rows"]))
         self.assertEqual(sorted({r["navDate"][5:] for r in m["rows"]}), ["12-28", "12-29"])
         long_doc = R3.render_html(m)
@@ -9340,7 +9340,7 @@ class E380Tests(unittest.TestCase):
         self.assertEqual(cols, [44, 290, 46, 56, 78, 72, 72, 72, 72, 78, 76, 52])
         self.assertEqual(sum(cols), 1008)
         pages = R3.render_pages(m)
-        self.assertEqual([p["count"] for p in pages], [27, 19, 26, 18, 23, 2])
+        self.assertEqual([p["count"] for p in pages], [27, 19, 26, 18, 22, 5])
         self.assertFalse(any("（续）" in p["html"] for p in pages))
         for p in pages:
             h = p["html"]
@@ -9392,7 +9392,7 @@ class E381Tests(unittest.TestCase):
         self.assertIn('<div class="bigwrap"><div class="ndate">{_nav_mmdd(r)}</div>', src)
         # 分页不受影响：仍 5 页 27/19/22/22/12、无（续）
         pages = R3.render_pages(m)
-        self.assertEqual([p["count"] for p in pages], [27, 19, 26, 18, 23, 2])
+        self.assertEqual([p["count"] for p in pages], [27, 19, 26, 18, 22, 5])
         self.assertFalse(any("（续）" in p["html"] for p in pages))
 
     def test_guard_and_docs_synced_e381(self):
@@ -9437,7 +9437,7 @@ class E382Tests(unittest.TestCase):
         self.assertIn("color:#93a3ae", src)
         self.assertIn("font-size:12px", src)
         pages = R3.render_pages(m)
-        self.assertEqual([p["count"] for p in pages], [27, 19, 26, 18, 23, 2])
+        self.assertEqual([p["count"] for p in pages], [27, 19, 26, 18, 22, 5])
 
     def test_guard_and_docs_synced_e382(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
@@ -9474,7 +9474,7 @@ class E383Tests(unittest.TestCase):
         self.assertEqual(sum(cols), 1008)
         self.assertEqual(long_doc.count('colspan="12"'), 11)
         pages = R3.render_pages(m)
-        self.assertEqual([p["count"] for p in pages], [27, 19, 26, 18, 23, 2])
+        self.assertEqual([p["count"] for p in pages], [27, 19, 26, 18, 22, 5])
         self.assertFalse(any("（续）" in p["html"] for p in pages))
         for p in pages:
             h = p["html"]
@@ -9539,7 +9539,7 @@ class E384Tests(unittest.TestCase):
         self.assertNotIn("09-25～12-25", doc)
         note = R3.rank_note(m)
         self.assertIn("成立1~90天（含）", note["body"])
-        self.assertIn("有效样本 116 只，已披露 115 只", note["body"])
+        self.assertIn("有效样本 118 只，已披露 117 只", note["body"])
         src = self._read("daily/xhs_3m_rank.py")
         self.assertIn("MAX_AGE_DAYS = 90", src)
         self.assertIn("def in_age_window", src)
@@ -10405,6 +10405,88 @@ class E398Tests(unittest.TestCase):
         self.assertIn("E398Tests", g["protected"]["tools/test_nav_hardening.py"])
         self.assertIn("## E398", self._read("tools/BUG_REGRESSION.md"))
         self.assertIn("v2026-12-25.40", self._read("抓取规则.md"))
+
+
+class E399Tests(unittest.TestCase):
+    """E399：8~9 月开放式新品遗漏全量核查与登记编码/成立日解析根治（15 只补录）。"""
+
+    REGS = {
+        "Z7001626001019": "ZY8290D0000000000",
+        "Z7001626001021": "ZY8291D0000000000",
+        "Z7001626001026": "ZY8292D0000000000",
+        "Z7001626001023": "ZY8429D0000000000",
+        "Z7001626001027": "ZY8430D0000000000",
+        "Z7002625001326": "AF250317B00000000",
+        "Z7002626002191": "AF266340B00000000",
+        "Z7002626002782": "AF267039B00000000",
+        "Z7001926000860": "2601XO055B0000000",
+        "Z7001026001501": "ZYYXTT22A00000000",
+        "Z7001026001502": "ZYYXTT23A00000000",
+        "Z7001626001129": "ZY109471A00000000",
+        "Z7001426002268": "GDEW9118D00000000",
+        "Z7001626000753": "ZY667479A00000000",
+        "Z7001626001124": "ZY113369A00000000",
+    }
+
+    def _read(self, rel):
+        return (ROOT / rel).read_text(encoding="utf-8")
+
+    def test_reg_code_standard_14_digits_and_vertical_layout(self):
+        sys.path.insert(0, str(ROOT / "daily"))
+        import fetch_newproducts as NP
+        # 中邮竖排「登 Z7001926000860 记系统登记编码」
+        self.assertEqual(NP.flat_reg_code("登 Z7001926000860 记系统登记编码 投资者可查询"),
+                         "Z7001926000860")
+        # E398 版 Z7\d{13} 误写 15 位，须能截回标准 14 位
+        self.assertEqual(NP.flat_reg_code("登记编码为 Z70051260000136"),
+                         "Z7005126000013")
+        self.assertEqual(NP.flat_reg_code("登记编码为 Z7001426003026，投资者可查询"),
+                         "Z7001426003026")
+
+    def test_xinyin_prospectus_without_est_falls_back_to_raise_end(self):
+        sys.path.insert(0, str(ROOT / "daily"))
+        import fetch_newproducts as NP
+        self.assertEqual(
+            NP.extract_dates("【2026】年【8】月【17】日至【2026】年【8】月【18】日，"
+                             "信银理财有权提前结束募集期并提前成立产品"),
+            ("2026-08-17", "2026-08-18", "2026-08-18"))
+
+    def test_fifteen_missed_products_in_library_with_nlc164_series(self):
+        lib = json.loads(self._read("daily/library.json"))
+        idx = {x.get("regCode"): x for x in lib["items"]}
+        for reg in self.REGS:
+            self.assertIn(reg, idx, reg)
+            x = idx[reg]
+            self.assertGreaterEqual(len(x.get("dates") or []), 60, reg)
+            self.assertIn("NLC164", x.get("source") or "", reg)
+            self.assertIn(reg, self._read("assets/library.js"))
+        months = [(x.get("inception") or "")[:7] for x in lib["items"]]
+        self.assertEqual(months.count("2026-08"), 143)
+        self.assertEqual(months.count("2026-09"), 46)
+
+    def test_ecd_bindings_and_house_loan_exclusive_tag(self):
+        ecd = json.loads(self._read("daily/ecd_registry.json"))["bindings"]
+        for reg, code in self.REGS.items():
+            self.assertEqual(ecd[reg]["ecd"], code, reg)
+            self.assertIn("e399_audit", ecd[reg].get("via") or "", reg)
+        self.assertEqual(json.loads(self._read("tools/exclusive_tags_override.json"))["Z7001626001124"],
+                         "房贷专享")
+        lib = json.loads(self._read("daily/library.json"))
+        x = next(i for i in lib["items"] if i["regCode"] == "Z7001626001124")
+        self.assertEqual(x["exclusiveTag"], "房贷专享")
+        self.assertTrue(x["short"].endswith("（房贷专享）"))
+        np = json.loads(self._read("daily/newproducts.json"))
+        est = {i.get("regCode") for i in np["established"]}
+        self.assertTrue(set(self.REGS) <= est)
+
+    def test_guard_and_docs_synced_e399(self):
+        g = json.loads(self._read("tools/code_guard_marks.json"))
+        self.assertRegex(g["version"], r"^2026-12-18a1[5-9][0-9]$")
+        self.assertIn("Z7\\d{12}", g["protected"]["daily/fetch_newproducts.py"])
+        self.assertIn("ZY8430D0000000000", g["protected"]["daily/ecd_registry.json"])
+        self.assertIn("E399Tests", g["protected"]["tools/test_nav_hardening.py"])
+        self.assertIn("## E399", self._read("tools/BUG_REGRESSION.md"))
+        self.assertIn("v2026-12-25.41", self._read("抓取规则.md"))
 
 
 if __name__ == "__main__":

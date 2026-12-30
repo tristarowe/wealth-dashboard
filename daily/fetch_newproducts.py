@@ -373,6 +373,13 @@ def extract_dates(flat):
         seg, dd = label_dates(r"(?:认购登记日|产品登记日|认申购登记日)", span=60)
         if dd:
             est = dd[0][1]
+    # ③c E399：信银等版式说明书要素表不写「成立日」，仅给募集起止
+    # （如「【2026】年【8】月【17】日至【2026】年【8】月【18】日，…募集期」）。
+    # 旧逻辑 est 为空 → build() 的 `est < today` 静默丢弃，8~9 月 3 只信银
+    # 开放式新品长期漏入。兜底取募集结束日作成立日估计值，只影响 est>=today
+    # 的当期公告；精确成立日入库时以 NLC164 净值首日/ECD 实盘核验为准。
+    if not est and start and end:
+        est = end
     return start, end, est
 
 
@@ -693,12 +700,14 @@ def product_mode_of(flat, parsed=""):
 def flat_reg_code(flat):
     # E398：光大说明书「登记编码为 Z7001426003026，投资者可…」在原文中编码周围带空格，
     # 旧正则要求「登记编码」后直接跟空白+编码，遇「为」或编码内空格即漏提。
-    # 先去全部空白，再优先匹配「登记编码(为)?[:：]?[【[]?<编码>」，最后以标准 Z7+13 位兜底。
+    # E399：中国理财网登记编码标准是 Z7 + 12 位数字（共 14 位），E398 兜底误写
+    # Z7\d{13}（15 位），致中邮竖排「登 Z7001926000860 记系统登记编码」等版式漏提；
+    # 改为 Z7\d{12}，同时把 PDF 误多一位的 15 位串（如 Z70051260000136）截回标准 14 位。
     c = re.sub(r"\s+", "", flat or "")
     m = re.search(r"登记编码(?:为)?[:：]?[\[【]?([A-Za-z0-9]{6,})", c)
-    if m and re.match(r"^Z7\d{13}$", m.group(1).upper()):
+    if m and re.match(r"^Z7\d{12}$", m.group(1).upper()):
         return m.group(1).upper()
-    m2 = re.search(r"(Z7\d{13})", c)
+    m2 = re.search(r"(Z7\d{12})", c)
     if m2:
         return m2.group(1)
     return m.group(1).upper() if m else ""
