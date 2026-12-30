@@ -585,6 +585,23 @@
       "mode": "",
       "saleChannel": "建设银行",
       "source": "建行官网新品公告·销售文件要素表"
+    },
+    {
+      "name": "浦银理财天添鑫中短债237号理财产品",
+      "issuer": "浦银理财有限责任公司",
+      "short": "天添鑫中短债237号",
+      "regCode": "Z7006926002465",
+      "noticeCode": "",
+      "noticeTitle": "浦银理财天添鑫中短债237号理财产品说明书及风险揭示书",
+      "raiseStart": "2026-12-10",
+      "raiseEnd": "2026-12-16",
+      "establish": "2026-12-17",
+      "quotaWan": null,
+      "risk": "R2",
+      "riskRaw": "R2 中低风险",
+      "mode": "开放式",
+      "saleChannel": "建设银行",
+      "source": "建行官网新品公告·销售文件要素表（E397 标题预筛补漏）"
     }
   ]
 }

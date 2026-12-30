@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-18a149",
+  "version": "2026-12-18a150",
   "protected": {
     "index.html": [
       "E356",
@@ -1722,7 +1722,9 @@
       "RETRY_MAX_AGE_DAYS",
       "E312",
       "PDF 下载为空",
-      "ET.exclusive_tag_of"
+      "ET.exclusive_tag_of",
+      "E397",
+      "天添鑫|中短债|现金宝|天添利"
     ],
     "assets/auth.js": [
       "wealth3.auth.session",
@@ -2675,7 +2677,9 @@
       "BKBC00GS261112034",
       "BKBC00GS261112035",
       "BKBC00GS261112015",
-      "E360 非持仓专享份额换绑普通份额"
+      "E360 非持仓专享份额换绑普通份额",
+      "PY250126165100000",
+      "E397"
     ],
     "daily/nav_gap_autofix.py": [
       "E203 全库 T-2 滞后自动查漏补缺",
@@ -3005,7 +3009,8 @@
       "E393Tests",
       "E394Tests",
       "E395Tests",
-      "E396Tests"
+      "E396Tests",
+      "E397Tests"
     ],
     "tools/api_push_urllib.py": [
       "BINARY_EXTS",

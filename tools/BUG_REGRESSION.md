@@ -2535,3 +2535,11 @@
 - **修复**：在 rebase 成功后补 `git push origin HEAD:main` 三次竞争重试（失败则 fetch+rebase 再试，三次仍失败 `::error::` 退出 1，不再静默 success）；同步守卫标记 a148→a149、规则 v2026-12-25.38、E396Tests 3 条。
 - **验证**：E396 修复后再次 dispatch `force_window=true`，远端出现 `data(E393)` 提交与 `daily/prefetch_fast_state.json`，workflow completed success；回归 662→665；守卫 a148→a149；不 bump 缓存戳、不推微信。
 - **勿回退**：`nav-prefetch.yml` 必须在 rebase 之后 `git push origin HEAD:main` 且 push 失败不得吞掉（须 `exit 1` 让 CI 告警）；演练入口 `force_window` 仅人工使用，不得写入 `schedule:` 或 `tools/cloud_clock.py` 任何 payload；预抓仍只写产品库与 state 文件，不写 `data.js`、不 bump 缓存戳、不推微信。
+
+## E397 浦银开放式系列公告标题缺开放关键词被预筛漏抓（2026-12-30）
+
+- **现象/诉求**：用户给出建行 App 截图「浦银理财天添鑫中短债237号A」（PY250126165100000，成立 2026-12-17，按日申赎），问为何未入库。
+- **根因**：建行 12-07 新品公告标题为「浦银理财天添鑫中短债237号理财产品说明书及风险揭示书」，不含 `OPEN_KW` 任何开放词（开放/持有期/日开/天天…），`is_candidate()` 判 False 直接丢弃，未进 PDF 解析、`daily/newproducts.json` 与产品库；12-17 成立又早于当前默认 10 天公告窗口，E284 增量复用只保留已解析记录，后续轮次也不会补回。同系列 187/196/197/198/199/200 号是 E212/E227「NLC164 编码段反查」+ E297 补抓才进的库，237 号成立晚于那轮反查，成为漏网之鱼。说明书要素表实为「运作方式 开放式 / 每日开放申购和赎回」（原始字段曾被释义句误抓为「封闭式」，E108 的 `product_mode_of` 已修正）。
+- **修复**：`daily/fetch_newproducts.py` 的 `OPEN_KW` 补开放式系列词 `天添鑫|中短债|现金宝|天添利`，`CLOSED` 从「封闭式」扩为「封闭」挡住「富竹固收封闭xxx号」；`daily/ecd_registry.json` 增 `Z7006926002465 → PY250126165100000`（mkt 066 / sale 005，官网与 NLC164 12-22~12-28 重叠 8 点逐点一致）；`daily/newproducts.json` established 补录该公告；走 `promote_newproducts.py` 正式入库并用 NLC164 补齐 12-17~12-29 共 9 点（latest 12-29=1.0003），`pmo.save()` 同源写 `daily/library.json` + `assets/library.js`。同步守卫 a149→a150、规则 v2026-12-25.38→.39、E397Tests 4 条。
+- **验证**：237 号入库 307 只（原 306），`is_candidate` 对 237 号/现金宝 220 号 True、富竹固收封闭 550 号 False；官网与 NLC164 重叠 8 点零差异；回归 665→669；守卫 a149→a150；不推微信。
+- **勿回退**：标题预筛放宽后仍须由 `product_mode_of` + `Rules.is_open` 做最终运作模式判定；`CLOSED` 不得缩回「封闭式」；新增 ECD 绑定必须保留 NLC164 与官网严格重叠核，防串份额。

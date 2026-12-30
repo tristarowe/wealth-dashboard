@@ -1247,3 +1247,9 @@ ecd_registry.json 唯一源注册表  >  reg_alias.json 别名  >  ccb_map.json 
 - **根因**：E393 `nav-prefetch.yml` 提交步骤只有本地 `git commit` 与 `rebase -X theirs origin/main`，漏 `git push origin HEAD:main`。E395 手动演练 run `52435335759` 抓取成功 exit=0、workflow success，但远端 HEAD 未变、`daily/prefetch_fast_state.json` 404——预抓产品库提交只存在 runner 本地，销毁即丢失。
 - **规则**：rebase 成功后必须 `git push origin HEAD:main`，带三次竞争重试（失败则 fetch+rebase 再试），三次仍失败 `::error::` + `exit 1` 让 CI 告警；不得把 push 吞成 warning/success。`permissions: contents: write` 已具备；仍不 bump 缓存戳、不写 `data.js`、不推微信。
 - **验证**：E396Tests 3 条；守卫 a148→a149；回归 662→665；规则 v2026-12-25.38；再次 `force_window=true` 演练远端出现 `data(E393)` 提交与 state 文件。
+
+## 144. E397 浦银开放式系列公告标题预筛补漏与 237 号入库（2026-12-30）
+
+- **根因**：建行公告标题「浦银理财天添鑫中短债237号理财产品说明书及风险揭示书」不含 `OPEN_KW` 通用开放词，12-07 发布即被标题预筛丢弃；12-17 成立又早于 10 天窗口且晚于 E212/E227 的 NLC164 编码段反查，两个入口均未覆盖。
+- **规则**：`daily/fetch_newproducts.py` 的 `OPEN_KW` 补 `天添鑫|中短债|现金宝|天添利`，`CLOSED` 扩为「封闭」；放宽后仍由 `product_mode_of` + `Rules.is_open` 终判运作模式（E108 修正释义句误抓）。ECD 绑定 `Z7006926002465 → PY250126165100000`（mkt 066 / sale 005），须经官网与 NLC164 严格重叠核（8 点一致）方可入库。
+- **验证**：E397Tests 4 条；守卫 a149→a150；回归 665→669；规则 v2026-12-25.39；产品库 306→307，237 号 12-17~12-29 共 9 点、latest 1.0003；不推微信。
