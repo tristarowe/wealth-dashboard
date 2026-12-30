@@ -111,7 +111,14 @@ FOREIGN = re.compile(r"美元|欧元|港币|英镑|日元|澳元|外币|QDII", r
 # 标题不含「式」的封闭产品（最终运作模式仍由 product_mode_of + Rules.is_open 判定）。
 CLOSED = re.compile(r"封闭")
 OPEN_KW = re.compile(r"开放|持有期|现金管理|日开|月开|季开|定开|定期开放|最短持有|天天|日日|滚续|"
-                     r"\d+\s*天|周周|月月|半年|一年|天添鑫|中短债|现金宝|天添利")
+                     r"\d+\s*天|周周|月月|半年|一年|天添鑫|中短债|现金宝|天添利|"
+                     r"邮鸿宝|碧乐活|26G\d{6}")
+# E398（2026-12-30）：系列词穷举永远追不上新系列（E397 补天添鑫/中短债/现金宝后，
+# 仍有邮鸿宝58号、碧乐活274/275号、工银「26G0763H说明书」等公告不含 OPEN_KW）。
+# 建行公告标题只要有「说明书/风险揭示书」即为销售文件，非封闭、非外币者一律进 PDF 解析，
+# 最终运作模式由 product_mode_of + Rules.is_open 判定；这样新增系列零漏筛，
+# 且封闭/外币在标题层已被挡掉，解析量增量有限。
+_DOC_KW = re.compile(r"说明书|风险揭示书")
 
 # E307（2026-12-21，用户要求）：详情页 404 延迟重试，根治「公告列表先挂标题、PDF 后上传」的
 # 发布时序差导致漏抓。12-21 建信嘉鑫三只（100/180/120 天）14:42 抓取时详情页 HTTP 404，
@@ -216,7 +223,7 @@ def crawl_notices(days, max_pages=40):
 def is_candidate(title):
     if FOREIGN.search(title) or CLOSED.search(title):
         return False
-    return bool(OPEN_KW.search(title))
+    return bool(OPEN_KW.search(title) or _DOC_KW.search(title))
 
 
 def norm_date(s):
@@ -639,6 +646,19 @@ def tidy_name(s):
     return re.sub(r"\s{2,}", " ", s).strip()
 
 
+_DOC_SUFFIX = re.compile(
+    r"(?:[\s、，,·\-—及和]*(?:风险揭示书|(?<!理财)产品说明书|说明书))+\s*$")
+
+
+def strip_doc_suffix(s):
+    """E398：去掉公告标题兜底时混入的「风险揭示书-产品说明书」等文档后缀。
+
+    招银「招睿鑫鼎日开14号…风险揭示书-产品说明书」无要素表名称时直接退回公告标题，
+    旧链路把文档名写进产品全称/简称；清洗只作用于末尾文档词，不碰产品名本身。
+    """
+    return _DOC_SUFFIX.sub("", str(s or "")).strip(" 　-—、，,·")
+
+
 def flat_field(flat, label, maxlen=90):
     """「标签 + 取值」切片：允许取值在标签下一行（建行代销说明书版式），遇下一字段名截断。"""
     for m in re.finditer(label + r"\s*[:：]?\s*", flat):
@@ -671,7 +691,16 @@ def product_mode_of(flat, parsed=""):
 
 
 def flat_reg_code(flat):
-    m = re.search(r"登记编码\s*[:：]?\s*[\[【]?\s*([A-Za-z0-9]{6,})", flat)
+    # E398：光大说明书「登记编码为 Z7001426003026，投资者可…」在原文中编码周围带空格，
+    # 旧正则要求「登记编码」后直接跟空白+编码，遇「为」或编码内空格即漏提。
+    # 先去全部空白，再优先匹配「登记编码(为)?[:：]?[【[]?<编码>」，最后以标准 Z7+13 位兜底。
+    c = re.sub(r"\s+", "", flat or "")
+    m = re.search(r"登记编码(?:为)?[:：]?[\[【]?([A-Za-z0-9]{6,})", c)
+    if m and re.match(r"^Z7\d{13}$", m.group(1).upper()):
+        return m.group(1).upper()
+    m2 = re.search(r"(Z7\d{13})", c)
+    if m2:
+        return m2.group(1)
     return m.group(1).upper() if m else ""
 
 
@@ -789,7 +818,7 @@ def add_workdays(day_str, n):
 def build():
     ap = argparse.ArgumentParser(description="新品预告抓取")
     ap.add_argument("--days", type=int, default=10)
-    ap.add_argument("--limit", type=int, default=120)
+    ap.add_argument("--limit", type=int, default=200)  # E398：说明书兜底纳入后提高上限防截断
     ap.add_argument("--gap", type=float, default=1.0)
     a = ap.parse_args()
 
@@ -961,7 +990,7 @@ def build():
         name = sanitize_product_name(name)
         if not name:
             name = re.sub(r"-\s*[A-Z0-9]{6,}.*$", "", re.sub(r"^[（(][^）)]{2,12}[）)]", "", n["title"]))
-        name = tidy_name(name)
+        name = strip_doc_suffix(tidy_name(name))
         reg = (r.get("登记编码") or "").strip() or flat_reg_code(flat)
         if not issuer or not name:
             dropped += 1
