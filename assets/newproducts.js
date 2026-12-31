@@ -1,6 +1,6 @@
 window.NEW_PRODUCTS = {
   "asOf": "2026-12-31",
-  "fetchedAt": "2026-12-31 14:42",
+  "fetchedAt": "2026-12-31 17:41",
   "source": "六大行及股份制银行新品公告 · 销售文件要素表",
   "window": {
     "start": "2026-12-31",
@@ -509,10 +509,10 @@ window.NEW_PRODUCTS = {
     }
   ],
   "stats": {
-    "notices": 159,
+    "notices": 164,
     "candidates": 55,
     "kept": 14,
-    "dropped": 22,
+    "dropped": 20,
     "failed": 0,
     "quotaRejected": 0
   }
