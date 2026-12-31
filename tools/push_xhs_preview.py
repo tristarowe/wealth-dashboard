@@ -7,6 +7,8 @@
 
 E164：人工验证入口；E165：正文分段改由 notify.compose_xhs_push 统一拼装（含硬换行）。
 E332：与早间真实推送一致，同步附带「机构×持有期·近一月典型收益矩阵」竖版图（校验失败则不附）。
+E401：无今日/未来新品时 meta 的 images/imageUrls 为空且 noNewProducts=True——此时不生成/不推送
+新品预告图属正常，但仍须按早间同一套哨兵格式把收益矩阵图 + 文案 + 原图 ZIP 一起推送。
 """
 import json
 import os
@@ -22,7 +24,7 @@ DIVIDER = "─" * 22
 
 # 复用 notify 的拼装/硬换行逻辑，保证验证入口与早间真实推送逐字一致
 sys.path.insert(0, str(ROOT / "daily"))
-from notify import compose_xhs_push  # noqa: E402
+from notify import compose_sentinel_format, compose_xhs_push  # noqa: E402
 
 meta = json.loads((ROOT / "daily" / "xhs_note_meta.json").read_text(encoding="utf-8"))
 note = (ROOT / "daily" / "xhs_note.md").read_text(encoding="utf-8").strip()
@@ -32,6 +34,7 @@ local_rel = None
 for rel in (meta.get("images") or []):
     local_rel = ROOT / str(rel).replace("\\", "/")
     break
+heatmap_only = bool(meta.get("noNewProducts")) or local_rel is None
 
 # E218（2026-12-15）：微信服务号模板消息的图片由「微信服务端」抓取 desp 里的 URL，
 # 用的是服务端 UA。实测决定性事实：
@@ -70,23 +73,32 @@ local_bytes = len(local_rel.read_bytes()) if (local_rel and local_rel.exists()) 
 # 把 PNG 签名 89 50 4E 47 0D 0A 1A 0A 中的 0D 0A 转成 0A，文件头损坏，
 # 微信必然打不开，但字节数只差 0、Content-Type 仍是 image/png，旧校验放行了坏图。
 # 推送前必须用 PIL verify() 验证本地图是真的可解码图片 + PNG 签名正确。
-def assert_local_image_valid():
+def assert_local_image_valid(path=None):
+    """E401：path 缺省校验主图；仅收益矩阵图模式校验矩阵图，避免无主图时误拒推送。"""
     from PIL import Image as _Image
-    if not local_rel or not local_rel.exists():
+    p = path if path is not None else local_rel
+    if not p or not p.exists():
         raise SystemExit("本地图不存在，拒绝推送")
-    raw = local_rel.read_bytes()
+    raw = p.read_bytes()
     if not raw.startswith(b"\x89PNG\r\n\x1a\n"):
         raise SystemExit(
             "E221 本地图 PNG 签名损坏（%s）：疑似被 git 换行转换破坏，拒绝推送" %
             raw[:8].hex())
     try:
-        im = _Image.open(local_rel)
+        im = _Image.open(p)
         im.verify()
     except Exception as exc:
         raise SystemExit("E221 本地图无法解码（%s），拒绝推送" % str(exc)[:80])
     print("local image verified: PNG %s %dB" % (raw[:8].hex(), len(raw)))
 
-assert_local_image_valid()
+hm_rel = str(meta.get("heatmapImage") or "").replace("\\", "/")
+hm_local = (ROOT / hm_rel) if hm_rel else None
+if heatmap_only:
+    if not (hm_local and hm_local.exists()):
+        raise SystemExit("E401 仅收益矩阵图模式但矩阵图不存在，拒绝推送")
+    assert_local_image_valid(hm_local)
+else:
+    assert_local_image_valid()
 
 def verify_image_url(u, expect_bytes=None):
     """服务端 UA 实测：200 + image/* + 字节数与本地图一致（防 CDN 返回旧图）。
@@ -123,23 +135,22 @@ def verify_image_url(u, expect_bytes=None):
         return False, repr(exc)[:120]
 
 image_url = ""
-for u in candidates:
-    ok, detail = verify_image_url(u)
-    print("image check:", u[:70], "->", detail, "OK" if ok else "SKIP")
-    if ok:
-        image_url = u
-        break
-if not image_url:
-    raise SystemExit("所有候选图链经服务端UA校验均未返回最新图，拒绝推送")
+if not heatmap_only:
+    for u in candidates:
+        ok, detail = verify_image_url(u)
+        print("image check:", u[:70], "->", detail, "OK" if ok else "SKIP")
+        if ok:
+            image_url = u
+            break
+    if not image_url:
+        raise SystemExit("所有候选图链经服务端UA校验均未返回最新图，拒绝推送")
+    # 加时间戳强制微信服务端重新抓取（避免命中上次裂图的缓存）
+    sep = "&" if "?" in image_url else "?"
+    image_url = image_url + sep + "t=" + str(int(time.time()))
 
-# 加时间戳强制微信服务端重新抓取（避免命中上次裂图的缓存）
-sep = "&" if "?" in image_url else "?"
-image_url = image_url + sep + "t=" + str(int(time.time()))
-
-# E332：收益矩阵竖版图（随新品推送一起推）；同样用服务端 UA 校验字节一致，校验失败则不附
+# E332/E401：收益矩阵竖版图（随新品推送一起推）；同样用服务端 UA 校验字节一致，
+# 校验失败则不附；仅收益矩阵图模式下校验失败直接拒推（否则会发空推送）。
 hm_url = ""
-hm_rel = str(meta.get("heatmapImage") or "").replace("\\", "/")
-hm_local = (ROOT / hm_rel) if hm_rel else None
 hm_bytes = len(hm_local.read_bytes()) if (hm_local and hm_local.exists()) else 0
 hm_candidates = []
 if hm_rel:
@@ -154,6 +165,8 @@ for u in hm_candidates:
         break
 if hm_url:
     hm_url = hm_url + ("&" if "?" in hm_url else "?") + "t=" + str(int(time.time()))
+elif heatmap_only:
+    raise SystemExit("E401 仅收益矩阵图模式但矩阵图链校验失败，拒绝空推送")
 else:
     print("::warning::收益矩阵图链校验失败，本次不附收益矩阵图")
 
@@ -171,10 +184,18 @@ if origin_items:
     zip_url, zip_mirror = upload_origin_zip(f"xhs-{meta.get('asOf') or 'today'}-hd.zip", origin_items)
 print("origin zip:", zip_url or "(none)")
 
-print("wechat image:", image_url)
+print("wechat image:", image_url or "(none, heatmap-only)")
 print("heatmap image:", hm_url or "(none)")
-title, desp = compose_xhs_push(image_url, note, hm_url or None,
-                               origin_zip=zip_url or None, origin_zip_mirror=zip_mirror or None)
+if heatmap_only:
+    # E401：与 notify.py 早间无新品分支逐字同源（哨兵格式 + 矩阵图 + 文案 + ZIP）
+    desp = compose_sentinel_format([], "", None, hm_url, meta.get("heatmapNote") or {},
+                                   origin_zip=zip_url or None,
+                                   origin_zip_mirror=zip_mirror or None)
+    desp += "\n\n（今日无新品，本条附收益矩阵图）"
+    title = "建行新品"
+else:
+    title, desp = compose_xhs_push(image_url, note, hm_url or None,
+                                   origin_zip=zip_url or None, origin_zip_mirror=zip_mirror or None)
 
 print("title:", title)
 print("image:", image_url)

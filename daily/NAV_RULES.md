@@ -1271,3 +1271,9 @@ ecd_registry.json 唯一源注册表  >  reg_alias.json 别名  >  ccb_map.json 
 - **根因**：E358 要「当日无新品时改推窗口内全部新品」，但 `load_products()` 仍执行 E149 的 `raiseStart >= today`，12-31 的 5 只未成立窗口新品（12-29/12-30 募集、01-05/01-07 成立）全部被滤成 0 只 → `xhs_note.py` 跳过出图 → `notify.py` 误报「新品预告图片生成失败」。
 - **规则**：`load_products(today, include_started=False)` 增参数；True 仅用于 E358 兜底与 `notify._window_new_products()`，按「成立日 > 今日且 <= window.end」筛未成立窗口新品，已成立与窗口外成立一律排除。默认 False 保持 E149 口径，E313 当日有新品逻辑不变。meta 路径统一 POSIX 斜杠。
 - **验证**：E400Tests 4 条；回归 680→684 全过；守卫 a152→a153；规则 v2026-12-25.42；实出 `snapshots/xhs/xhs-20261231-01.png`（5 只）与 `snapshots/xhs/xhs-heatmap-20261231-01.png`；不推微信。
+
+## 148. E401 无新品日不出新品图属正常、收益矩阵图仍须一起推送（2026-12-31，取代 E400）
+
+- **根因**：E400 误将 12-29/12-30 已募集中但未成立的 5 只旧窗口新品纳入预告；且 `xhs_note.py` 的 `if not products: return 0` 提前返回把 E332 收益矩阵图生成挡在后面，无新品日既不生成矩阵图也不写当日 meta，`notify.heatmap_today()` 返回空串导致早间推送漏掉矩阵图与文案。
+- **规则**：`load_products(today)` 恢复 E149 严格口径 `raiseStart >= today`（E358 分支、`notify._window_new_products()`、`fallback_groups()` 三处同源）；无新品日不出 `xhs-YYYYMMDD-01.png`、不画空态图、不误报「图片生成失败」，但必须生成 E332 收益矩阵图与 `heatmapNote` 并写当日 meta（`noNewProducts: true`、`images: []`、`imageUrls: []`）；早间「建行新品」推送把矩阵图、文案与原图 ZIP 附在同一条，仅「有新品但没出图」才报生成失败。
+- **验证**：E401Tests 5 条；回归 684→684 全过；守卫 a153→a154；规则 v2026-12-25.43；缓存戳 20261231c；清理 E400 误出的 12.31 5 只预告图；12.31 收益矩阵图按用户当轮明确授权补推微信一次。

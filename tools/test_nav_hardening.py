@@ -10512,13 +10512,13 @@ class E399Tests(unittest.TestCase):
         self.assertIn("v2026-12-25.41", self._read("抓取规则.md"))
 
 
-class E400Tests(unittest.TestCase):
-    """E400：修复 12-31 新品预告图片生成失败——E358「窗口内全部新品」被 E149 滤成 0 只。"""
+class E401Tests(unittest.TestCase):
+    """E401（用户定案，取代 E400）：无今日/未来新品时不出新品图属正常，收益矩阵图仍须一起推送。"""
 
     def _read(self, rel):
         return (ROOT / rel).read_text(encoding="utf-8")
 
-    def test_include_started_keeps_unestablished_window_products(self):
+    def test_e149_strict_raised_start_only(self):
         sys.path.insert(0, str(ROOT / "daily"))
         import xhs_note as XN
         payload = {
@@ -10531,52 +10531,62 @@ class E400Tests(unittest.TestCase):
                  "establish": "2026-12-30", "issuer": "建信理财有限责任公司"},
                 {"regCode": "C", "short": "未来募集", "raiseStart": "2027-01-02",
                  "establish": "2027-01-08", "issuer": "中银理财有限责任公司"},
-                {"regCode": "D", "short": "窗口外成立", "raiseStart": "2026-12-29",
-                 "establish": "2027-01-15", "issuer": "信银理财有限责任公司"},
             ],
         }
         old = XN.load_freshest_payload
         try:
             XN.load_freshest_payload = lambda: payload
-            strict = {p["regCode"] for p in XN.load_products("2026-12-31")}
-            window = {p["regCode"] for p in XN.load_products("2026-12-31", include_started=True)}
-            self.assertEqual(strict, {"C"})          # E149 口径不回退
-            self.assertEqual(window, {"A", "C"})     # E358 兜底纳入未成立窗口新品
+            self.assertEqual({p["regCode"] for p in XN.load_products("2026-12-31")}, {"C"})
         finally:
             XN.load_freshest_payload = old
 
-    def test_e358_and_notify_window_sources_aligned(self):
+    def test_no_newprod_day_still_generates_heatmap_only(self):
         xsrc = self._read("daily/xhs_note.py")
-        nsrc = self._read("daily/notify.py")
-        self.assertIn("products = load_products(base_date, include_started=True)", xsrc)
-        self.assertIn("XN.load_products(today or datetime.now(BJ_TZ).strftime(\"%Y-%m-%d\"), include_started=True)",
-                      nsrc)
-        self.assertIn("窗口内无待预告新品，本条仅文字", nsrc)
+        self.assertNotIn("include_started=True", xsrc)
+        self.assertIn("def generate_heatmap(", xsrc)
+        self.assertIn("def heatmap_only_done(", xsrc)
+        self.assertIn("heatmap_only_done(date_compact, hm_name)", xsrc)
+        self.assertIn('"noNewProducts": True', xsrc)
+        self.assertIn("E358 窗口内无新品：跳过小红书图文生成（不画空态卡）", xsrc)
 
-    def test_today_preview_image_and_meta_valid(self):
+    def test_notify_pushes_heatmap_when_no_newprod(self):
+        nsrc = self._read("daily/notify.py")
+        self.assertIn("return XN.load_products(today or datetime.now(BJ_TZ).strftime(\"%Y-%m-%d\"))", nsrc)
+        self.assertIn('desp += "\\n\\n（今日无新品，本条附收益矩阵图）"', nsrc)
+        self.assertIn('desp += "\\n\\n（新品预告图片生成失败，本条仅文字）"', nsrc)
+        sys.path.insert(0, str(ROOT / "daily"))
+        import notify as nt
+        desp = nt.compose_sentinel_format([], "", None,
+                                          "https://cdn.example/xhs-heatmap-20261231-01.png",
+                                          {"title": "收益对比", "body": "领先组合"})
+        self.assertIn("![机构×持有期·近一月典型收益矩阵](https://cdn.example/xhs-heatmap-20261231-01.png)", desp)
+        self.assertIn("标题：收益对比", desp)
+        self.assertNotIn("新品预告图片生成失败", desp)
+
+    def test_today_heatmap_only_meta_and_files(self):
         meta = json.loads(self._read("daily/xhs_note_meta.json"))
         self.assertEqual(meta["asOf"], "20261231")
-        self.assertEqual(meta["count"], 5)
-        self.assertIn("未来一周最新速览", meta["title"])
-        for rel in meta["images"] + ([meta["heatmapImage"]] if meta.get("heatmapImage") else []):
-            self.assertNotIn("\\", rel)
-            p = ROOT / rel
-            self.assertTrue(p.is_file(), rel)
-            self.assertEqual(p.read_bytes()[:8], b"\x89PNG\r\n\x1a\n", rel)
-        self.assertTrue(all(u.startswith("https://") for u in meta["imageUrls"]))
-        note = self._read("daily/xhs_note.md")
-        self.assertIn("12.31【建行新品】未来一周最新速览｜5只预售", note)
-        self.assertIn("中邮鸿运7天58号", note)
+        self.assertEqual(meta["count"], 0)
+        self.assertEqual(meta["images"], [])
+        self.assertEqual(meta["imageUrls"], [])
+        self.assertTrue(meta.get("noNewProducts"))
+        hrel = meta["heatmapImage"]
+        self.assertNotIn("\\", hrel)
+        p = ROOT / hrel
+        self.assertTrue(p.is_file(), hrel)
+        self.assertEqual(p.read_bytes()[:8], b"\x89PNG\r\n\x1a\n")
+        self.assertTrue(meta["heatmapImageUrl"].startswith("https://"))
+        self.assertTrue((meta.get("heatmapNote") or {}).get("body"))
 
-    def test_guard_and_docs_synced_e400(self):
+    def test_guard_and_docs_synced_e401(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a153")
-        self.assertIn("E400", g["protected"]["daily/xhs_note.py"])
-        self.assertIn("E400", g["protected"]["daily/notify.py"])
-        self.assertIn("E400Tests", g["protected"]["tools/test_nav_hardening.py"])
-        self.assertIn("## E400", self._read("tools/BUG_REGRESSION.md"))
-        self.assertIn("v2026-12-25.42", self._read("抓取规则.md"))
-        self.assertIn("**E400**", self._read("历史Bug汇总与分析.md"))
+        self.assertEqual(g["version"], "2026-12-18a154")
+        self.assertIn("E401", g["protected"]["daily/xhs_note.py"])
+        self.assertIn("E401", g["protected"]["daily/notify.py"])
+        self.assertIn("E401Tests", g["protected"]["tools/test_nav_hardening.py"])
+        self.assertIn("## E401", self._read("tools/BUG_REGRESSION.md"))
+        self.assertIn("v2026-12-25.43", self._read("抓取规则.md"))
+        self.assertIn("**E401**", self._read("历史Bug汇总与分析.md"))
 
 
 if __name__ == "__main__":

@@ -46,6 +46,9 @@
   2026-12-28 E387（用户定案）：新品图文与推送清单排序统一为「发行机构 → 持有期升序 → 期号升序」，
   与网页新品预告（E309，补齐末级期号）逐项一致；机构拼音序表 ISSUER_ORDER 与 JS 同源。
   E275 的 sort_key_hold_then_issue() 保留供万收全榜（xhs_3m_rank.py）使用，不回退。
+  2026-12-31 E401（用户定案，取代 E400）：「今天 9 点前无首发新品、未来也无新品」时不生成
+  新品预告图属正常（E149 口径不变，绝不纳入募集已开始但未成立的旧窗口新品）；但 E332 收益矩阵图
+  仍须照常生成并写进当日 meta，供 notify.py 随早间「建行新品」推送一起发出（图 + 文案 + 原图 ZIP）。
 
 用法：
   python daily/xhs_note.py [--force] [--no-upload]
@@ -241,13 +244,11 @@ def sort_key_issuer_hold_issue(p):
             issue_number(p), p.get("name") or "")
 
 
-def load_products(today, include_started=False):
+def load_products(today):
     """返回 [{name, issuer, short, raiseStart, establish, risk, quotaWan, riskRaw, mode}]，只保留未成立新品。
     today 为基准日（YYYY-MM-DD）：正常取当天；--asof 供本地验证/补跑用指定日期。
-    E400：include_started=True 仅用于 E358「早间无当日新品改推窗口内全部新品」兜底——
-    此时纳入募集起始日早于今日但**尚未成立**且成立日落在窗口内的新品，否则 12-31 这种
-    「前两日募集、1月5/7日成立」的 5 只新品会被 E149 全部滤掉，导致出图 0 只、
-    微信文案误报「新品预告图片生成失败」。默认 False 保持 E149 当日/未来募集口径不变。"""
+    E149：只保留募集起始日 >= T 日的产品；E401 重申——「募集已开始但未成立」的旧窗口新品
+    不是今日 9 点前首发/未来新品，不得纳入预告（E400 的 include_started 口径作废）。"""
     payload = load_freshest_payload()  # E273：本地/HEAD 取 fetchedAt 新者，防旧快照出旧图
     items = (payload or {}).get("items") or []
     # E151：与网页新品预告窗口同源，窗口外产品（如 12-09 混入的 12-21 募集三只）不进图文。
@@ -255,17 +256,10 @@ def load_products(today, include_started=False):
     window_end = ((payload or {}).get("window") or {}).get("end") or ""
     out = []
     for p in items:
-        est = p.get("establish") or ""
-        if include_started:
-            # E400：已成立产品绝不进预告；窗口内未成立新品按成立日判定
-            if est and est <= today:
-                continue
-            anchor = est or p.get("raiseStart") or ""
-        else:
-            # E149：只保留募集起始日 >= T 日的产品，剔除 T-1 及更早
-            if (p.get("raiseStart") or "") < today:
-                continue
-            anchor = p.get("raiseStart") or est or ""
+        # E149：只保留募集起始日 >= T 日的产品，剔除 T-1 及更早
+        if (p.get("raiseStart") or "") < today:
+            continue
+        anchor = p.get("raiseStart") or (p.get("establish") or "")
         if window_end and anchor > window_end:
             continue
         out.append({
@@ -961,6 +955,31 @@ def already_done(date_compact, expected):
     return all((OUT_DIR / n).exists() for n in expected)
 
 
+def generate_heatmap(base_date, upload=True, out_dir=OUT_DIR):
+    """E332/E401：生成当日「机构×持有期·近一月典型收益矩阵」竖版图与配套小红书文案。
+    返回 (相对路径, 直链, note)；无论有无新品都调用——E401 无新品日也必须随早间推送一起发出。"""
+    sys.path.insert(0, str(DAILY))
+    import xhs_heatmap
+    hm = xhs_heatmap.generate(asof=base_date, upload=upload, out_dir=out_dir)
+    heatmap_image = (str(Path(hm["portrait"]).relative_to(ROOT)).replace("\\", "/")
+                     if hm.get("portrait") else "")
+    heatmap_url = hm.get("portraitUrl") or ""
+    heatmap_note = hm.get("note") or {}
+    print("E332 收益矩阵图：", heatmap_image, heatmap_url, flush=True)
+    return heatmap_image, heatmap_url, heatmap_note
+
+
+def heatmap_only_done(date_compact, heatmap_name):
+    """E401：无新品日幂等——当日 meta 已标记 noNewProducts 且收益矩阵图文件齐全。"""
+    if not already_done(date_compact, [heatmap_name]):
+        return False
+    try:
+        meta = json.loads(META.read_text(encoding="utf-8"))
+    except ValueError:
+        return False
+    return bool(meta.get("noNewProducts") and meta.get("heatmapImage"))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--force", action="store_true", help="忽略当日幂等，强制重新生成")
@@ -1003,12 +1022,12 @@ def main():
             products = today_items
         else:
             # E358（2026-12-25，用户定案取代 E357 空态卡）：
-            # 当日无新品时不再画空态状态卡，而是把窗口内全部新品按哨兵格式出图推送；
+            # 当日无新品时不再画空态状态卡，而是把窗口内新品按哨兵格式出图推送；
             # 标题切「未来一周最新速览」，与哨兵图文逐项一致。
-            # E400：兜底改走 include_started=True，纳入「募集已开始但未成立」的窗口新品，
-            # 与 notify._window_new_products() 同源，避免 E149 把窗口新品滤成 0 只导致无图。
+            # E401（用户定案取代 E400）：严格走 E149 口径，不纳入募集已开始但未成立的旧窗口新品；
+            # 窗口内 0 只即不出新品图（正常），但仍须生成收益矩阵图供推送。
             before9 = False
-            products = load_products(base_date, include_started=True)
+            products = load_products(base_date)
             print("E358 当日无新品：不出空态卡，改推窗口内全部 %d 只新品（同新品哨兵格式）"
                   % len(products), file=sys.stderr)
     elif keep_today:
@@ -1019,12 +1038,41 @@ def main():
         products = future
     else:
         print("剔除今日后无未来新品，保留全量出图", file=sys.stderr)
+    date_compact = base_date.replace("-", "")
     if not products:
-        # E358：窗口内确实一只新品都没有时不画空态图，notify 仍按哨兵格式推文字+收益矩阵
-        print("E358 窗口内无新品：跳过小红书图文生成（不画空态卡）", file=sys.stderr)
+        # E358：窗口内确实一只新品都没有时不画空态图（E401：新品预告图不生成属正常）；
+        # E401：但收益矩阵图与当日 meta 必须照常落盘，否则 notify.py 读不到矩阵图导致漏推。
+        hm_name = f"xhs-heatmap-{date_compact}-01.png"
+        if not args.force and heatmap_only_done(date_compact, hm_name):
+            print("E401 无新品：仅收益矩阵图已生成，跳过（--force 强制）", file=sys.stderr)
+            return 0
+        heatmap_image, heatmap_url, heatmap_note = "", "", {}
+        try:
+            heatmap_image, heatmap_url, heatmap_note = generate_heatmap(
+                base_date, upload=not args.no_upload, out_dir=OUT_DIR)
+        except Exception as exc:  # noqa: BLE001
+            print("E332 收益矩阵图生成失败（不阻断无新品推送）：%s" % str(exc)[:160], file=sys.stderr)
+        try:
+            META.write_text(json.dumps({
+                "asOf": date_compact,
+                "generatedAt": datetime.now(BJ_TZ).strftime("%Y-%m-%d %H:%M:%S"),
+                "title": "",
+                "count": 0,
+                "orgCount": 0,
+                "pages": 0,
+                "images": [],
+                "imageUrls": [],
+                "heatmapImage": heatmap_image,
+                "heatmapImageUrl": heatmap_url,
+                "heatmapNote": heatmap_note,
+                "noNewProducts": True,
+            }, ensure_ascii=False, indent=2), encoding="utf-8")
+        except OSError as exc:  # noqa: BLE001
+            print("E401 无新品 meta 写入失败：%s" % str(exc)[:160], file=sys.stderr)
+        print("E358 窗口内无新品：跳过小红书图文生成（不画空态卡）；E401 仅生成收益矩阵图供推送",
+              file=sys.stderr)
         return 0
 
-    date_compact = base_date.replace("-", "")
     # E154：图片泳道逐列对齐线上新品预告模块（含空日期列）；文案仍只分段非空的募集日
     lane_rows = group_lanes(products)  # E155：删除无新品泳道，只画有产品的日期列
     lane_rows = split_wide_lanes(lane_rows)  # E274：单泳道>5只按机构拆2组，表头/日期不变
@@ -1104,21 +1152,12 @@ def main():
         except Exception as exc:  # noqa: BLE001
             print("图床上传异常（图仍落本地）：", exc, file=sys.stderr)
 
-    # E332（2026-12-22，用户要求）：生成「机构×持有期·近一月典型收益矩阵」竖版图，
-    # 随每次新品推送一起推（notify.py / newprod_watch.py 从 meta 读取并附在同一条推送末尾）。
+    # E332/E401：生成「机构×持有期·近一月典型收益矩阵」竖版图，随每次推送一起推。
     # 生成失败不阻断新品图文，仅记录日志。
-    heatmap_image, heatmap_url = "", ""
-    heatmap_note = {}
+    heatmap_image, heatmap_url, heatmap_note = "", "", {}
     try:
-        sys.path.insert(0, str(DAILY))
-        import xhs_heatmap
-        hm = xhs_heatmap.generate(asof=base_date, upload=not args.no_upload, out_dir=OUT_DIR)
-        if hm.get("portrait"):
-            heatmap_image = str(Path(hm["portrait"]).relative_to(ROOT))
-        heatmap_url = hm.get("portraitUrl") or ""
-        # E338：收益矩阵图的小红书标题 + 文案（随新品推送附带，可整段复制发布）
-        heatmap_note = hm.get("note") or {}
-        print("E332 收益矩阵图：", heatmap_image, heatmap_url, flush=True)
+        heatmap_image, heatmap_url, heatmap_note = generate_heatmap(
+            base_date, upload=not args.no_upload, out_dir=OUT_DIR)
     except Exception as exc:  # noqa: BLE001
         print("E332 收益矩阵图生成失败（不阻断新品图文）：%s" % str(exc)[:160], file=sys.stderr)
 

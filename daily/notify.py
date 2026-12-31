@@ -427,12 +427,13 @@ def _today_new_products(today=None):
 
 
 def _window_new_products(today=None):
-    """E358：早间无当日新品时，取窗口内全部新品（与 xhs_note 出图同一份），按哨兵格式推送。
-    E400：include_started=True，与 xhs_note.py E358 兜底严格同源，纳入募集已开始但未成立的窗口新品。"""
+    """E358：早间无当日新品时，取窗口内新品（与 xhs_note 出图同一份），按哨兵格式推送。
+    E401：恢复 E149 严格口径，不纳入募集已开始但未成立的旧窗口新品；窗口内 0 只即不出
+    新品图（正常），收益矩阵图照常随本条推送一起发出。"""
     try:
         sys.path.insert(0, str(ROOT / "daily"))
         import xhs_note as XN
-        return XN.load_products(today or datetime.now(BJ_TZ).strftime("%Y-%m-%d"), include_started=True)
+        return XN.load_products(today or datetime.now(BJ_TZ).strftime("%Y-%m-%d"))
     except Exception as exc:  # noqa: BLE001
         print("E358 窗口新品读取失败：%s" % repr(exc)[:160], file=sys.stderr)
         return []
@@ -464,7 +465,8 @@ def fallback_groups():
     for lane in data.get("lanes") or []:
         items = []
         for p in lane.get("products") or []:
-            if (p.get("establish") or "") < today:
+            # E401：与 _window_new_products / xhs_note.load_products 同口径（E149 募集起始日 >= 今日）
+            if (p.get("raiseStart") or "") < today:
                 continue
             start = p.get("raiseStart") or ""
             items.append({
@@ -684,12 +686,18 @@ def main():
                                        origin_zip=xhs_zip or None,
                                        origin_zip_mirror=xhs_zip_mirror or None)
         if not image_url:
-            # E400：区分「窗口内真无新品」与「有新品但出图失败」，避免误报生成失败
-            desp += ("\n\n（窗口内无待预告新品，本条仅文字）" if not window_items
-                     else "\n\n（新品预告图片生成失败，本条仅文字）")
+            # E401：无新品不出图属正常，此时若收益矩阵图已就绪则一起推送（图+文案+原图ZIP）；
+            # 仅「有新品但没出图」才判为生成失败，杜绝误报。
+            if window_items:
+                desp += "\n\n（新品预告图片生成失败，本条仅文字）"
+            elif hm_url:
+                desp += "\n\n（今日无新品，本条附收益矩阵图）"
+            else:
+                desp += "\n\n（窗口内无待预告新品，本条仅文字）"
         np_title = "【测试】建行新品" if "--test" in sys.argv else "建行新品"
         if send(np_title, desp):
-            mark_sent("newprod", "无当日新品，按哨兵格式推送窗口内全部 %d 只新品" % len(window_items))
+            mark_sent("newprod", "无当日新品，按哨兵格式推送窗口内全部 %d 只新品" % len(window_items)
+                      + ("（附收益矩阵图）" if hm_url else ""))
             _mark_sentinel_seen(window_items)
         else:
             _queue_pending("新品预告", np_title, desp)
