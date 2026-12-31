@@ -10667,5 +10667,63 @@ class E402Tests(unittest.TestCase):
         self.assertIn("## 149. E402", self._read("daily/NAV_RULES.md"))
 
 
+class E403Tests(unittest.TestCase):
+    """E403：风格词表补「稳健」——信银安盈象固收稳健 225/188 号简称去稳健，系列名保留。"""
+
+    def _read(self, rel):
+        return (ROOT / rel).read_text(encoding="utf-8")
+
+    def test_anxiang_steady_style_word_stripped(self):
+        import xhs_note as X
+        p225 = {"short": "安盈象固收稳健六个月持有期225号（喜财优享）", "orgShort": "信银理财"}
+        p188 = {"short": "安盈象固收稳健六个月持有期188号", "orgShort": "信银理财"}
+        self.assertEqual(X.prod_name(p225), "信银安盈象六个月225号（喜财）")
+        self.assertEqual(X.prod_name(p188), "信银安盈象六个月188号")
+        self.assertNotIn("稳健", X.prod_name(p225))
+        self.assertNotIn("稳健", X.prod_name(p188))
+        # 系列名与其它展示不受影响
+        self.assertEqual(X.short_label({"short": "稳富90天持有期1号（喜财优享）", "orgShort": "中银理财"}),
+                         "中银稳富90天1号（喜财）")
+        self.assertEqual(X.short_label({"short": "稳享慧选日开51号", "orgShort": "交银理财"}),
+                         "交银稳享慧选日开51号")
+        self.assertEqual(X.short_label({"short": "阳光金增利稳健乐享天天购62号", "orgShort": "光大理财"}),
+                         "光大阳光金乐享天天购62号")
+
+    def test_no_steady_residual_in_library_and_newproducts(self):
+        import xhs_note as X
+        lib = json.loads(self._read("daily/library.json")).get("items") or []
+        raw_hits = [p for p in lib if "稳健" in ((p.get("short") or "") + (p.get("name") or ""))]
+        self.assertGreaterEqual(len(raw_hits), 1)
+        for p in lib:
+            self.assertNotIn("稳健", X.prod_name(p), p.get("short") or p.get("name"))
+        np = json.loads(self._read("daily/newproducts.json"))
+        for it in np.get("items") or []:
+            self.assertNotIn("稳健", X.prod_name(it), it.get("short") or it.get("name"))
+        # 系列名 稳富/稳享 仍保留
+        names = [X.prod_name(p) for p in lib]
+        self.assertTrue(any(n.startswith("中银稳富") for n in names))
+        self.assertTrue(any(n.startswith("交银稳享") for n in names))
+
+    def test_two_places_in_sync_and_guard_docs_e403(self):
+        import re as _re
+        xs = self._read("assets/dashboard.js")
+        ps = self._read("daily/xhs_note.py")
+        js_words = _re.search(r'\.replace\(/(固收稳利[^/]*)/g', xs).group(1)
+        py_words = _re.search(r's = re\.sub\(r"(固收稳利[^"]*)"', ps).group(1)
+        self.assertEqual(js_words, py_words)
+        self.assertIn("|稳健", js_words)
+        g = json.loads(self._read("tools/code_guard_marks.json"))
+        self.assertGreaterEqual(int(g["version"].split("a")[-1]), 156)
+        for rel in ("assets/dashboard.js", "daily/xhs_note.py"):
+            self.assertIn("E403", g["protected"][rel])
+            self.assertIn("固收|稳健", g["protected"][rel])
+        self.assertIn("E403Tests", g["protected"]["tools/test_nav_hardening.py"])
+        self.assertIn("## E403", self._read("tools/BUG_REGRESSION.md"))
+        self.assertIn("v2026-12-25.45", self._read("抓取规则.md"))
+        self.assertIn("**E403**", self._read("历史Bug汇总与分析.md"))
+        self.assertIn("E403", self._read("README.md"))
+        self.assertIn("## 150. E403", self._read("daily/NAV_RULES.md"))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
