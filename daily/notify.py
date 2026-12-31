@@ -427,11 +427,12 @@ def _today_new_products(today=None):
 
 
 def _window_new_products(today=None):
-    """E358：早间无当日新品时，取窗口内全部新品（与 xhs_note 出图同一份），按哨兵格式推送。"""
+    """E358：早间无当日新品时，取窗口内全部新品（与 xhs_note 出图同一份），按哨兵格式推送。
+    E400：include_started=True，与 xhs_note.py E358 兜底严格同源，纳入募集已开始但未成立的窗口新品。"""
     try:
         sys.path.insert(0, str(ROOT / "daily"))
         import xhs_note as XN
-        return XN.load_products(today or datetime.now(BJ_TZ).strftime("%Y-%m-%d"))
+        return XN.load_products(today or datetime.now(BJ_TZ).strftime("%Y-%m-%d"), include_started=True)
     except Exception as exc:  # noqa: BLE001
         print("E358 窗口新品读取失败：%s" % repr(exc)[:160], file=sys.stderr)
         return []
@@ -683,7 +684,9 @@ def main():
                                        origin_zip=xhs_zip or None,
                                        origin_zip_mirror=xhs_zip_mirror or None)
         if not image_url:
-            desp += "\n\n（新品预告图片生成失败，本条仅文字）"
+            # E400：区分「窗口内真无新品」与「有新品但出图失败」，避免误报生成失败
+            desp += ("\n\n（窗口内无待预告新品，本条仅文字）" if not window_items
+                     else "\n\n（新品预告图片生成失败，本条仅文字）")
         np_title = "【测试】建行新品" if "--test" in sys.argv else "建行新品"
         if send(np_title, desp):
             mark_sent("newprod", "无当日新品，按哨兵格式推送窗口内全部 %d 只新品" % len(window_items))

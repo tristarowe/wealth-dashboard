@@ -241,9 +241,13 @@ def sort_key_issuer_hold_issue(p):
             issue_number(p), p.get("name") or "")
 
 
-def load_products(today):
+def load_products(today, include_started=False):
     """返回 [{name, issuer, short, raiseStart, establish, risk, quotaWan, riskRaw, mode}]，只保留未成立新品。
-    today 为基准日（YYYY-MM-DD）：正常取当天；--asof 供本地验证/补跑用指定日期。"""
+    today 为基准日（YYYY-MM-DD）：正常取当天；--asof 供本地验证/补跑用指定日期。
+    E400：include_started=True 仅用于 E358「早间无当日新品改推窗口内全部新品」兜底——
+    此时纳入募集起始日早于今日但**尚未成立**且成立日落在窗口内的新品，否则 12-31 这种
+    「前两日募集、1月5/7日成立」的 5 只新品会被 E149 全部滤掉，导致出图 0 只、
+    微信文案误报「新品预告图片生成失败」。默认 False 保持 E149 当日/未来募集口径不变。"""
     payload = load_freshest_payload()  # E273：本地/HEAD 取 fetchedAt 新者，防旧快照出旧图
     items = (payload or {}).get("items") or []
     # E151：与网页新品预告窗口同源，窗口外产品（如 12-09 混入的 12-21 募集三只）不进图文。
@@ -251,10 +255,17 @@ def load_products(today):
     window_end = ((payload or {}).get("window") or {}).get("end") or ""
     out = []
     for p in items:
-        # E149：只保留募集起始日 >= T 日的产品，剔除 T-1 及更早
-        if (p.get("raiseStart") or "") < today:
-            continue
-        anchor = p.get("raiseStart") or p.get("establish") or ""
+        est = p.get("establish") or ""
+        if include_started:
+            # E400：已成立产品绝不进预告；窗口内未成立新品按成立日判定
+            if est and est <= today:
+                continue
+            anchor = est or p.get("raiseStart") or ""
+        else:
+            # E149：只保留募集起始日 >= T 日的产品，剔除 T-1 及更早
+            if (p.get("raiseStart") or "") < today:
+                continue
+            anchor = p.get("raiseStart") or est or ""
         if window_end and anchor > window_end:
             continue
         out.append({
@@ -994,7 +1005,10 @@ def main():
             # E358（2026-12-25，用户定案取代 E357 空态卡）：
             # 当日无新品时不再画空态状态卡，而是把窗口内全部新品按哨兵格式出图推送；
             # 标题切「未来一周最新速览」，与哨兵图文逐项一致。
+            # E400：兜底改走 include_started=True，纳入「募集已开始但未成立」的窗口新品，
+            # 与 notify._window_new_products() 同源，避免 E149 把窗口新品滤成 0 只导致无图。
             before9 = False
+            products = load_products(base_date, include_started=True)
             print("E358 当日无新品：不出空态卡，改推窗口内全部 %d 只新品（同新品哨兵格式）"
                   % len(products), file=sys.stderr)
     elif keep_today:
@@ -1120,10 +1134,10 @@ def main():
         "count": len(products),
         "orgCount": len({p["issuer"] for p in products if p["issuer"]}),
         "pages": total_pages,
-        "images": [str(p.relative_to(ROOT)) for p in made],
+        "images": [str(p.relative_to(ROOT)).replace("\\", "/") for p in made],
         "imageUrls": urls,
         # E332：收益矩阵竖版图（随新品推送一起推）
-        "heatmapImage": heatmap_image,
+        "heatmapImage": heatmap_image.replace("\\", "/"),
         "heatmapImageUrl": heatmap_url,
         # E338：收益矩阵图的小红书标题 + 文案（随新品推送附在图下方）
         "heatmapNote": heatmap_note,
