@@ -1,6 +1,6 @@
 {
   "asOf": "2026-12-31",
-  "fetchedAt": "2026-12-31 08:45",
+  "fetchedAt": "2026-12-31 11:49",
   "source": "六大行及股份制银行新品公告 · 销售文件要素表",
   "window": {
     "start": "2026-12-31",
@@ -98,6 +98,42 @@
       "saleChannel": "建设银行",
       "source": "建行官网新品公告·销售文件要素表",
       "exclusiveTag": "喜财优享"
+    },
+    {
+      "name": "信银理财安盈象固收稳健六个月持有期225号理财产品",
+      "issuer": "信银理财有限责任公司",
+      "short": "安盈象固收稳健六个月持有期225号（喜财优享）",
+      "regCode": "Z7002626004300",
+      "noticeCode": "",
+      "noticeTitle": "信银理财安盈象固收稳健六个月持有期225号理财产品说明书和风险揭示书",
+      "raiseStart": "2027-01-06",
+      "raiseEnd": "2027-01-12",
+      "establish": "2027-01-13",
+      "quotaWan": null,
+      "risk": "R2",
+      "riskRaw": "PR2",
+      "mode": "开放式",
+      "saleChannel": "建设银行",
+      "source": "建行官网新品公告·销售文件要素表",
+      "exclusiveTag": "喜财优享"
+    },
+    {
+      "name": "阳光金增利稳健乐享天天购60号",
+      "issuer": "光大理财有限责任公司",
+      "short": "阳光金增利稳健乐享天天购60号（喜财优享）",
+      "regCode": "Z7001426003248",
+      "noticeCode": "",
+      "noticeTitle": "光大理财阳光金增利稳健乐享天天购60号（90天最低持有）理财产品风险揭示书、产品说明书",
+      "raiseStart": "2027-01-06",
+      "raiseEnd": "2027-01-12",
+      "establish": "2027-01-13",
+      "quotaWan": null,
+      "risk": "R2",
+      "riskRaw": "",
+      "mode": "开放式",
+      "saleChannel": "建设银行",
+      "source": "建行官网新品公告·销售文件要素表",
+      "exclusiveTag": "喜财优享"
     }
   ],
   "lanes": [
@@ -192,24 +228,115 @@
           "saleChannel": "建设银行",
           "source": "建行官网新品公告·销售文件要素表",
           "exclusiveTag": "喜财优享"
+        },
+        {
+          "name": "信银理财安盈象固收稳健六个月持有期225号理财产品",
+          "issuer": "信银理财有限责任公司",
+          "short": "安盈象固收稳健六个月持有期225号（喜财优享）",
+          "regCode": "Z7002626004300",
+          "noticeCode": "",
+          "noticeTitle": "信银理财安盈象固收稳健六个月持有期225号理财产品说明书和风险揭示书",
+          "raiseStart": "2027-01-06",
+          "raiseEnd": "2027-01-12",
+          "establish": "2027-01-13",
+          "quotaWan": null,
+          "risk": "R2",
+          "riskRaw": "PR2",
+          "mode": "开放式",
+          "saleChannel": "建设银行",
+          "source": "建行官网新品公告·销售文件要素表",
+          "exclusiveTag": "喜财优享"
+        },
+        {
+          "name": "阳光金增利稳健乐享天天购60号",
+          "issuer": "光大理财有限责任公司",
+          "short": "阳光金增利稳健乐享天天购60号（喜财优享）",
+          "regCode": "Z7001426003248",
+          "noticeCode": "",
+          "noticeTitle": "光大理财阳光金增利稳健乐享天天购60号（90天最低持有）理财产品风险揭示书、产品说明书",
+          "raiseStart": "2027-01-06",
+          "raiseEnd": "2027-01-12",
+          "establish": "2027-01-13",
+          "quotaWan": null,
+          "risk": "R2",
+          "riskRaw": "",
+          "mode": "开放式",
+          "saleChannel": "建设银行",
+          "source": "建行官网新品公告·销售文件要素表",
+          "exclusiveTag": "喜财优享"
         }
       ]
     }
   ],
   "stats": {
-    "notices": 121,
-    "candidates": 45,
-    "kept": 5,
-    "dropped": 19,
-    "failed": 0,
+    "notices": 151,
+    "candidates": 57,
+    "kept": 7,
+    "dropped": 20,
+    "failed": 9,
     "quotaRejected": 0
   },
-  "failed": [],
+  "failed": [
+    {
+      "title": "建信理财“睿智”定期开放式（6个月）第1期理财产品风险揭示书和说明书（2027年第1版）",
+      "url": "https://wealth.ccb.com/chn/finance/productnews/newsdetail/20261231_1798688502.html",
+      "reason": "GET 失败 https://wealth.ccb.com/chn/finance/productnews/newsdetail/20261231_1798688502.html : HTTP Error 404: Not Found",
+      "retry": 1
+    },
+    {
+      "title": "建信理财“星座系列-摩羯座”(按年)开放式净值型人民币理财产品风险揭示书及产品说明书（2027年第1版）",
+      "url": "https://wealth.ccb.com/chn/finance/productnews/newsdetail/20261231_1798688430.html",
+      "reason": "GET 失败 https://wealth.ccb.com/chn/finance/productnews/newsdetail/20261231_1798688430.html : HTTP Error 404: Not Found",
+      "retry": 1
+    },
+    {
+      "title": "建信理财龙鑫（全球配置）固收类最低持有90天产品第1期风险揭示书和说明书-2027年第1版",
+      "url": "https://wealth.ccb.com/chn/finance/productnews/newsdetail/20261231_1798688272.html",
+      "reason": "GET 失败 https://wealth.ccb.com/chn/finance/productnews/newsdetail/20261231_1798688272.html : HTTP Error 404: Not Found",
+      "retry": 1
+    },
+    {
+      "title": "建信理财睿鑫（全球配置）固收类最低持有60天产品第1期风险揭示书和说明书",
+      "url": "https://wealth.ccb.com/chn/finance/productnews/newsdetail/20261231_1798688199.html",
+      "reason": "GET 失败 https://wealth.ccb.com/chn/finance/productnews/newsdetail/20261231_1798688199.html : HTTP Error 404: Not Found",
+      "retry": 1
+    },
+    {
+      "title": "建信理财嘉鑫（稳利）固收类最低持有7天产品第26期风险揭示书和说明书-2027年第1版",
+      "url": "https://wealth.ccb.com/chn/finance/productnews/newsdetail/20261231_1798688127.html",
+      "reason": "GET 失败 https://wealth.ccb.com/chn/finance/productnews/newsdetail/20261231_1798688127.html : HTTP Error 404: Not Found",
+      "retry": 1
+    },
+    {
+      "title": "建信理财嘉鑫（稳利）固收类最低持有14天产品第33期风险揭示书和说明书-2027年第1版",
+      "url": "https://wealth.ccb.com/chn/finance/productnews/newsdetail/20261231_1798688055.html",
+      "reason": "GET 失败 https://wealth.ccb.com/chn/finance/productnews/newsdetail/20261231_1798688055.html : HTTP Error 404: Not Found",
+      "retry": 1
+    },
+    {
+      "title": "建信理财嘉鑫（稳利）固收类最低持有14天产品第32期风险揭示书和说明书-2027年第1版",
+      "url": "https://wealth.ccb.com/chn/finance/productnews/newsdetail/20261231_1798687982.html",
+      "reason": "GET 失败 https://wealth.ccb.com/chn/finance/productnews/newsdetail/20261231_1798687982.html : HTTP Error 404: Not Found",
+      "retry": 1
+    },
+    {
+      "title": "建信理财嘉鑫（增利）固收类最低持有180天产品第20期风险揭示书和说明书",
+      "url": "https://wealth.ccb.com/chn/finance/productnews/newsdetail/20261231_1798687910.html",
+      "reason": "GET 失败 https://wealth.ccb.com/chn/finance/productnews/newsdetail/20261231_1798687910.html : HTTP Error 404: Not Found",
+      "retry": 1
+    },
+    {
+      "title": "民生理财富竹固收7天持有期24号理财产品风险揭示书及产品说明书",
+      "url": "https://wealth.ccb.com/chn/finance/productnews/newsdetail/20261231_1798686873.html",
+      "reason": "GET 失败 https://wealth.ccb.com/chn/finance/productnews/newsdetail/20261231_1798686873.html : HTTP Error 404: Not Found",
+      "retry": 1
+    }
+  ],
   "established": [
     {
       "name": "中银理财-稳富7天持有期11号",
       "issuer": "中银理财有限责任公司",
-      "short": "稳富7天持有期11号（专属）（专属）（专属）（专属）（专属）（专属）（专属）（专属）（专属）（专属）（专属）（专属）（专属）（专属）",
+      "short": "稳富7天持有期11号（专属）（专属）（专属）（专属）（专属）（专属）（专属）（专属）（专属）（专属）（专属）（专属）（专属）（专属）（专属）",
       "regCode": "Z7001026002172",
       "noticeCode": "CYQWFQQPZ7D11A",
       "noticeTitle": "（南极星）稳富7天持有期11号-CYQWFQQPZ7D11A-风险揭示书及产品说明书",
@@ -227,7 +354,7 @@
     {
       "name": "中银理财-稳富30天持有期11号",
       "issuer": "中银理财有限责任公司",
-      "short": "稳富30天持有期11号（专属）（专属）（专属）（专属）（专属）（专属）（专属）（专属）（专属）（专属）（专属）（专属）（专属）（专属）",
+      "short": "稳富30天持有期11号（专属）（专属）（专属）（专属）（专属）（专属）（专属）（专属）（专属）（专属）（专属）（专属）（专属）（专属）（专属）",
       "regCode": "Z7001026002178",
       "noticeCode": "CYQWFQQPZ30D11A",
       "noticeTitle": "（南极星）稳富30天持有期11号-CYQWFQQPZ30D11A-风险揭示书及产品说明书",
@@ -245,7 +372,7 @@
     {
       "name": "中银理财-稳富14天持有期9号",
       "issuer": "中银理财有限责任公司",
-      "short": "稳富14天持有期9号（专属）（专属）（专属）（专属）（专属）（专属）（专属）（专属）（专属）（专属）（专属）（专属）（专属）（专属）",
+      "short": "稳富14天持有期9号（专属）（专属）（专属）（专属）（专属）（专属）（专属）（专属）（专属）（专属）（专属）（专属）（专属）（专属）（专属）",
       "regCode": "Z7001026002201",
       "noticeCode": "CYQWFQQPZ14D09A",
       "noticeTitle": "（南极星）稳富14天持有期9号-CYQWFQQPZ14D09A-风险揭示书及产品说明书",

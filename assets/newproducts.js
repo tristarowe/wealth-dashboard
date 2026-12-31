@@ -1,6 +1,6 @@
 window.NEW_PRODUCTS = {
   "asOf": "2026-12-31",
-  "fetchedAt": "2026-12-31 08:45",
+  "fetchedAt": "2026-12-31 11:49",
   "source": "六大行及股份制银行新品公告 · 销售文件要素表",
   "window": {
     "start": "2026-12-31",
@@ -98,6 +98,42 @@ window.NEW_PRODUCTS = {
       "saleChannel": "建设银行",
       "source": "建行官网新品公告·销售文件要素表",
       "exclusiveTag": "喜财优享"
+    },
+    {
+      "name": "信银理财安盈象固收稳健六个月持有期225号理财产品",
+      "issuer": "信银理财有限责任公司",
+      "short": "安盈象固收稳健六个月持有期225号（喜财优享）",
+      "regCode": "Z7002626004300",
+      "noticeCode": "",
+      "noticeTitle": "信银理财安盈象固收稳健六个月持有期225号理财产品说明书和风险揭示书",
+      "raiseStart": "2027-01-06",
+      "raiseEnd": "2027-01-12",
+      "establish": "2027-01-13",
+      "quotaWan": null,
+      "risk": "R2",
+      "riskRaw": "PR2",
+      "mode": "开放式",
+      "saleChannel": "建设银行",
+      "source": "建行官网新品公告·销售文件要素表",
+      "exclusiveTag": "喜财优享"
+    },
+    {
+      "name": "阳光金增利稳健乐享天天购60号",
+      "issuer": "光大理财有限责任公司",
+      "short": "阳光金增利稳健乐享天天购60号（喜财优享）",
+      "regCode": "Z7001426003248",
+      "noticeCode": "",
+      "noticeTitle": "光大理财阳光金增利稳健乐享天天购60号（90天最低持有）理财产品风险揭示书、产品说明书",
+      "raiseStart": "2027-01-06",
+      "raiseEnd": "2027-01-12",
+      "establish": "2027-01-13",
+      "quotaWan": null,
+      "risk": "R2",
+      "riskRaw": "",
+      "mode": "开放式",
+      "saleChannel": "建设银行",
+      "source": "建行官网新品公告·销售文件要素表",
+      "exclusiveTag": "喜财优享"
     }
   ],
   "lanes": [
@@ -192,16 +228,52 @@ window.NEW_PRODUCTS = {
           "saleChannel": "建设银行",
           "source": "建行官网新品公告·销售文件要素表",
           "exclusiveTag": "喜财优享"
+        },
+        {
+          "name": "信银理财安盈象固收稳健六个月持有期225号理财产品",
+          "issuer": "信银理财有限责任公司",
+          "short": "安盈象固收稳健六个月持有期225号（喜财优享）",
+          "regCode": "Z7002626004300",
+          "noticeCode": "",
+          "noticeTitle": "信银理财安盈象固收稳健六个月持有期225号理财产品说明书和风险揭示书",
+          "raiseStart": "2027-01-06",
+          "raiseEnd": "2027-01-12",
+          "establish": "2027-01-13",
+          "quotaWan": null,
+          "risk": "R2",
+          "riskRaw": "PR2",
+          "mode": "开放式",
+          "saleChannel": "建设银行",
+          "source": "建行官网新品公告·销售文件要素表",
+          "exclusiveTag": "喜财优享"
+        },
+        {
+          "name": "阳光金增利稳健乐享天天购60号",
+          "issuer": "光大理财有限责任公司",
+          "short": "阳光金增利稳健乐享天天购60号（喜财优享）",
+          "regCode": "Z7001426003248",
+          "noticeCode": "",
+          "noticeTitle": "光大理财阳光金增利稳健乐享天天购60号（90天最低持有）理财产品风险揭示书、产品说明书",
+          "raiseStart": "2027-01-06",
+          "raiseEnd": "2027-01-12",
+          "establish": "2027-01-13",
+          "quotaWan": null,
+          "risk": "R2",
+          "riskRaw": "",
+          "mode": "开放式",
+          "saleChannel": "建设银行",
+          "source": "建行官网新品公告·销售文件要素表",
+          "exclusiveTag": "喜财优享"
         }
       ]
     }
   ],
   "stats": {
-    "notices": 121,
-    "candidates": 45,
-    "kept": 5,
-    "dropped": 19,
-    "failed": 0,
+    "notices": 151,
+    "candidates": 57,
+    "kept": 7,
+    "dropped": 20,
+    "failed": 9,
     "quotaRejected": 0
   }
 };
