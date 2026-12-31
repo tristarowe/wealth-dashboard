@@ -10563,30 +10563,108 @@ class E401Tests(unittest.TestCase):
         self.assertIn("标题：收益对比", desp)
         self.assertNotIn("新品预告图片生成失败", desp)
 
-    def test_today_heatmap_only_meta_and_files(self):
-        meta = json.loads(self._read("daily/xhs_note_meta.json"))
-        self.assertEqual(meta["asOf"], "20261231")
-        self.assertEqual(meta["count"], 0)
-        self.assertEqual(meta["images"], [])
-        self.assertEqual(meta["imageUrls"], [])
-        self.assertTrue(meta.get("noNewProducts"))
-        hrel = meta["heatmapImage"]
-        self.assertNotIn("\\", hrel)
-        p = ROOT / hrel
-        self.assertTrue(p.is_file(), hrel)
-        self.assertEqual(p.read_bytes()[:8], b"\x89PNG\r\n\x1a\n")
-        self.assertTrue(meta["heatmapImageUrl"].startswith("https://"))
-        self.assertTrue((meta.get("heatmapNote") or {}).get("body"))
+    def test_heatmap_only_done_branch(self):
+        """E401 幂等分支不依赖当天 meta（哨兵后续轮次会覆盖为新品预告 meta）。"""
+        import tempfile
+        sys.path.insert(0, str(ROOT / "daily"))
+        import xhs_note as XN
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            (d / "hm.png").write_bytes(b"\x89PNG\r\n\x1a\n" + b"0" * 32)
+            meta = {"asOf": "20261231", "noNewProducts": True,
+                    "heatmapImage": "hm.png", "images": [], "imageUrls": []}
+            old_meta, old_out = XN.META, XN.OUT_DIR
+            try:
+                XN.META, XN.OUT_DIR = d / "meta.json", d
+                XN.META.write_text(json.dumps(meta), encoding="utf-8")
+                self.assertTrue(XN.heatmap_only_done("20261231", "hm.png"))
+                self.assertFalse(XN.heatmap_only_done("20261231", "missing.png"))
+                meta["noNewProducts"] = False
+                XN.META.write_text(json.dumps(meta), encoding="utf-8")
+                self.assertFalse(XN.heatmap_only_done("20261231", "hm.png"))
+            finally:
+                XN.META, XN.OUT_DIR = old_meta, old_out
 
     def test_guard_and_docs_synced_e401(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
-        self.assertEqual(g["version"], "2026-12-18a154")
+        self.assertGreaterEqual(int(g["version"].split("a")[-1]), 154)
         self.assertIn("E401", g["protected"]["daily/xhs_note.py"])
         self.assertIn("E401", g["protected"]["daily/notify.py"])
         self.assertIn("E401Tests", g["protected"]["tools/test_nav_hardening.py"])
         self.assertIn("## E401", self._read("tools/BUG_REGRESSION.md"))
         self.assertIn("v2026-12-25.43", self._read("抓取规则.md"))
         self.assertIn("**E401**", self._read("历史Bug汇总与分析.md"))
+
+
+class E402Tests(unittest.TestCase):
+    """E402：民生说明书双栏排版把「全国银行业理财信息登记系统」拼进产品名，
+    统一在 extract_product_name() 与 clean_name() 同源截断登记系统残词。"""
+
+    def _read(self, rel):
+        return (ROOT / rel).read_text(encoding="utf-8")
+
+    def test_extract_and_clean_strip_registry_tail(self):
+        sys.path.insert(0, str(ROOT / "daily"))
+        import fetch_newproducts as F
+        cases = [
+            "产品名称民生理财富竹固收7天持有期24号理财产品全国银行业理财信息登记系统产品登记编码Z7007926001084",
+            "产品名称民生理财富竹固收7天持有期24号理财产品Z7007926001084全国银行业理财信息登记"
+            "（投资者可依据该编码在中国理财网www.chinawealth.com.cn查询产品信系统产品登记编码息）"
+            "FBAE32124产品代码",
+        ]
+        for flat in cases:
+            full = F.extract_product_name(flat)
+            self.assertEqual(full, "民生理财富竹固收7天持有期24号理财产品", flat[:60])
+            self.assertEqual(F.clean_name(full), "富竹固收7天持有期24号")
+        # 正常产品名不受影响
+        ok = "民生理财富竹固收28天持有期15号理财产品"
+        self.assertEqual(F.clean_name(ok), "富竹固收28天持有期15号")
+        self.assertIn("_REGISTRY_TAIL", self._read("daily/fetch_newproducts.py"))
+
+    def test_dual_copies_no_registry_residue(self):
+        for rel in ("daily/newproducts.json", "assets/newproducts.js"):
+            txt = self._read(rel)
+            self.assertNotIn("全国银行业", txt, rel)
+            self.assertIn("富竹固收7天持有期24号", txt, rel)
+        d = json.loads(self._read("daily/newproducts.json"))
+        for it in d.get("items") or []:
+            if it.get("regCode") == "Z7007926001084":
+                self.assertEqual(it["short"], "富竹固收7天持有期24号")
+                self.assertEqual(it["name"], "民生理财富竹固收7天持有期24号理财产品")
+                break
+        else:
+            self.fail("Z7007926001084 缺失")
+
+    def test_today_preview_clean_and_own_watermark(self):
+        meta = json.loads(self._read("daily/xhs_note_meta.json"))
+        self.assertEqual(meta["asOf"], "20261231")
+        self.assertEqual(meta["count"], 9)
+        self.assertEqual(len(meta["images"]), 1)
+        rel = meta["images"][0]
+        self.assertNotIn("\\", rel)
+        self.assertIn("-w20261231-", rel)
+        p = ROOT / rel
+        self.assertTrue(p.is_file(), rel)
+        self.assertEqual(p.read_bytes()[:8], b"\x89PNG\r\n\x1a\n")
+        self.assertTrue(meta["imageUrls"][0].endswith(rel))
+        hrel = meta["heatmapImage"]
+        self.assertEqual((ROOT / hrel).read_bytes()[:8], b"\x89PNG\r\n\x1a\n")
+        note = self._read("daily/xhs_note.md")
+        self.assertIn("民生富竹7天24号", note)
+        self.assertNotIn("全国银行业", note)
+        xs = self._read("daily/xhs_note.py")
+        self.assertIn("meimeifire", xs)
+        self.assertIn("From 美美FIRE了", xs)
+
+    def test_guard_and_docs_synced_e402(self):
+        g = json.loads(self._read("tools/code_guard_marks.json"))
+        self.assertGreaterEqual(int(g["version"].split("a")[-1]), 155)
+        self.assertIn("E402", g["protected"]["daily/fetch_newproducts.py"])
+        self.assertIn("E402Tests", g["protected"]["tools/test_nav_hardening.py"])
+        self.assertIn("## E402", self._read("tools/BUG_REGRESSION.md"))
+        self.assertIn("v2026-12-25.44", self._read("抓取规则.md"))
+        self.assertIn("**E402**", self._read("历史Bug汇总与分析.md"))
+        self.assertIn("## 149. E402", self._read("daily/NAV_RULES.md"))
 
 
 if __name__ == "__main__":

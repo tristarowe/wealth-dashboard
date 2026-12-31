@@ -439,10 +439,19 @@ def extract_risk(flat):
 
 ANNOT = re.compile(r"[（(][^）)]*(?:最低持有|持有期|轮动|定开)[^）)]*[）)]")
 
+# E402：民生等说明书「产品要素」为双栏表，左栏「产品名称：XX理财产品」与右栏
+# 「全国银行业理财信息登记系统产品登记编码」被 PDF 抽取器横向拼成一行；当停止词
+# 「理财信息登记系统」被括号注释打断时，_NAME_STOP 截不到，「全国银行业」会残留
+# 成产品名尾巴（实证：Z7007926001084 富竹固收7天持有期24号）。此处统一截断
+# 登记系统残词，extract_product_name() 与 clean_name() 共用同一规则，防双副本漏网。
+_REGISTRY_TAIL = re.compile(
+    r"(?:全国银行业(?:理财信息登记(?:系统)?)?|理财信息登记系统).*$")
+
 
 def clean_name(name):
     """时间轴内的产品简称：去掉机构前缀/修饰词，机构已由左侧泳道展示。"""
     n = re.sub(r"^[（(][^）)]{2,12}[）)]", "", (name or "")).strip()
+    n = _REGISTRY_TAIL.sub("", n).strip(" 　-—、，,·")
     n = re.sub(r"^[\u4e00-\u9fa5]{2,8}理财[·\-－—]?", "", n)
     n = ANNOT.sub("", n).strip()
     n = re.sub(r"^[\-－—·\s]+", "", n)
@@ -775,13 +784,18 @@ def extract_product_name(flat, fallback=""):
             if 0 < i < cut:
                 cut = i
         val = sanitize_product_name(seg[:cut])
+        # E402：先截登记系统残词再做形态/长度校验，避免双栏拼接的长注释把合法名称顶超 46 字
+        val = _REGISTRY_TAIL.sub("", val).strip(" 　-—、，,·")
+        # 去尾部括号内容（产品代码等），如 158号（26GS0764）→ 158号；残留的孤立「（」也去掉
+        val = re.sub(r"[（(][^）)]*[）)]?\s*$", "", val).strip()
+        val = _REGISTRY_TAIL.sub("", val).strip(" 　-—、，,·")
+        # E402：双栏错位还可能把右栏登记编码 Z7… 直接贴在产品名后，一并截去
+        val = re.sub(r"Z7\d{12,14}.*$", "", val).strip(" 　-—、，,·")
         if not val or len(val) < 6 or len(val) > 46 or _NAME_BAD.search(val):
             continue
         if not re.search(r"理财|号|日开|天天|持有期|现金管理|鸿运|安盈象|添利宝|悦享|稳富|稳享|"
                          r"阳光金|固收|增鑫|招睿", val):
             continue
-        # 去尾部括号内容（产品代码等），如 158号（26GS0764）→ 158号；残留的孤立「（」也去掉
-        val = re.sub(r"[（(][^）)]*[）)]?\s*$", "", val).strip()
         return val
     return fallback
 
