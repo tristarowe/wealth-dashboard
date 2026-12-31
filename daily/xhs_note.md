@@ -12,7 +12,7 @@
 建信嘉鑫14天第32期 · R2
 建信嘉鑫14天第33期 · R2
 建信嘉鑫180天第20期（喜财） · R2
-信银安盈象稳健六个月225号（喜财） · R2
+信银安盈象六个月225号（喜财） · R2
 光大阳光金乐享天天购60号90天（喜财） · R2
 
 【抢购攻略】
@@ -33,4 +33,4 @@
 #建行理财 #建行新品 #理财新品 #银行理财 #新品预告 #稳健理财 #低风险理财 #存钱打卡 #理财日记
 
 竖版配图（保存后随笔记发布）：
-1. https://cdn.jsdelivr.net/gh/tristarowe/wealth-dashboard@main/snapshots/xhs/xhs-20261231-01-w20261231-191436443570.png
+1. https://cdn.jsdelivr.net/gh/tristarowe/wealth-dashboard@main/snapshots/xhs/xhs-20261231-01-w20261231-204823126112.png
