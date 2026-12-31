@@ -1,10 +1,10 @@
 window.NEW_PRODUCTS = {
-  "asOf": "2026-12-30",
-  "fetchedAt": "2026-12-30 22:39",
+  "asOf": "2026-12-31",
+  "fetchedAt": "2026-12-31 08:18",
   "source": "六大行及股份制银行新品公告 · 销售文件要素表",
   "window": {
-    "start": "2026-12-30",
-    "end": "2027-01-07"
+    "start": "2026-12-31",
+    "end": "2027-01-08"
   },
   "institutions": [
     "建设银行"
@@ -197,8 +197,8 @@ window.NEW_PRODUCTS = {
     }
   ],
   "stats": {
-    "notices": 127,
-    "candidates": 46,
+    "notices": 121,
+    "candidates": 45,
     "kept": 5,
     "dropped": 19,
     "failed": 0,
