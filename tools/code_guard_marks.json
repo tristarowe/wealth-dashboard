@@ -2519,7 +2519,9 @@
     ],
     ".github/workflows/push-xhs-preview.yml": [
       "E390",
-      "cancel-in-progress: true"
+      "cancel-in-progress: true",
+      "E401",
+      "GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}"
     ],
     "tools/push_rank3m_preview.py": [
       "E371",

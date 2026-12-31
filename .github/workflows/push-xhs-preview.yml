@@ -27,4 +27,6 @@ jobs:
         env:
           PYTHONIOENCODING: utf-8
           SERVERCHAN_SENDKEY: ${{ secrets.SERVERCHAN_SENDKEY }}
+          # E401：预览推送同样生成原图 ZIP 直下（img_host.upload_origin_zip 需令牌）
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python tools/push_xhs_preview.py
