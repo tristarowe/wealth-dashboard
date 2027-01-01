@@ -6583,9 +6583,10 @@ class E333Tests(unittest.TestCase):
         src = self._read("daily/xhs_heatmap.py")
         self.assertIn("E333", src)
         self.assertIn("E335", src)
-        # E404：口径/图例/水印全部在表格之后（底部），不在表格上方
+        # E404：口径/水印全部在表格之后（底部），不在表格上方；E405 起整行图例已取消
         self.assertGreater(src.index('cfg["note1"]'), src.index("# 全市场中位行"))
-        self.assertGreater(src.index('cfg["note1"]'), src.index("# 图例"))
+        self.assertNotIn("# 图例", src)
+        self.assertGreater(src.index("# 📕meimeifire"), src.index('cfg["note2"]'))
         self.assertNotIn("# 收益计算公式", src)
         self.assertIn(H.FORMULA_MAIN, src)
         self.assertIn("median", src)
@@ -6743,10 +6744,11 @@ class E336Tests(unittest.TestCase):
     def test_module_is_aligned_definition_list_without_separators(self):
         H = self._hm()
         src = self._read("daily/xhs_heatmap.py")
-        # E404：图例/口径为底部三行自由排版（无旧定义列表模块），口径文案无圆点分隔符
+        # E404/E405：底部只留两行口径（无旧定义列表模块、无图例），灰框说明并入 note2
         for cfg_k in ('"note1": "口径：样本成立满30天~4个月，取近一个月收益率"',
-                      '"note2": "格子=同机构×持有期中位收益率（中位数不易被极端值拉偏）；★=胜率≥75%且n≥3；历史业绩不代表未来"',
-                      '"note1": "口径：成立以来日均万收 = 成立以来每日万份收益的算术平均（元/万元/日）"'):
+                      '"note2": "格子=同机构×持有期中位收益率（中位数不易被极端值拉偏）；★=胜率≥75%且n≥3；灰框 n≤2 仅供参考；历史业绩不代表未来"',
+                      '"note1": "口径：成立以来日均万收 = 成立以来每日万份收益的算术平均（元/万元/日）"',
+                      '"note2": "格子=同机构×持有期中位日均万收（中位数不易被极端值拉偏）；★=胜率≥75%且n≥3；灰框 n≤2 仅供参考；历史业绩不代表未来"'):
             self.assertIn(cfg_k, src)
         self.assertNotIn("rows_info = [", src)
 
@@ -10901,13 +10903,17 @@ class E404Tests(unittest.TestCase):
     def test_legend_plain_words_and_star_visible(self):
         H = self._hm()
         src = self._read("daily/xhs_heatmap.py")
-        # E405 用户定案：图例不再用文字解释色阶（只留 颜色条 + 灰框说明）；旧文案不得复活
+        # E405 用户定案：整行图例取消（含颜色渐变条）；灰框说明并入口径下方 note2 句子
         self.assertNotIn("全市场中位=横向色阶", src)
         self.assertNotIn("同列+同行相对位置各占一半", src)
         self.assertNotIn("越深＝相对表现越好", src)
         self.assertNotIn("同持有期横向比", src)
-        self.assertIn('"颜色"', src)
+        self.assertNotIn('"颜色"', src)
+        self.assertNotIn("lg2", src)
+        self.assertNotIn("steps = 36", src)
+        self.assertNotIn("# 图例", src)
         self.assertIn("灰框 n≤2 仅供参考", src)
+        self.assertEqual(src.count("；灰框 n≤2 仅供参考；历史业绩不代表未来"), 2)  # 满月 + 未满月 note2 各一次
         # 口径用短语解释取中位数的原因
         self.assertIn("中位数不易被极端值拉偏", src)
         self.assertEqual(src.count("（中位数不易被极端值拉偏）"), 2)  # 满月 + 未满月 note2

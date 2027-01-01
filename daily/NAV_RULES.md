@@ -1295,3 +1295,4 @@ ecd_registry.json 唯一源注册表  >  reg_alias.json 别名  >  ccb_map.json 
 - **口径**：满月产品近一个月收益矩阵 = 成立日 ∈ [T-1 往前 4 个月, T-1] 且成立天数（最新净值日−成立日）≥30，指标=近一个月收益率（最新净值日 vs 30 天前）；未满月新品日均万收矩阵 = 成立天数 1~29，指标=成立以来每日万份收益 per10k 的算术平均（元/万元/日）；均剔除现金管理/活期类（is_cash + 阳光碧乐活/邮鸿宝）。
 - **规则**：`daily/xhs_heatmap.py` 产出 `xhs-heatmap-YYYYMMDD-01.png`（满月）与 `xhs-heatmap-short-YYYYMMDD-01.png`（未满月）；`heat_note(model, kind)` 各出一份精简文案（满月标题含「建行理财近1个月谁更强」，未满月含「未满月新品日均万收谁更强」）；meta 用 `heatmapImage/heatmapNote`（满月）+ `heatmapShortImage/heatmapShortNote`（未满月）；推送同条附两图与各自文案，ZIP 含两张原图。
 - **验证**：E404Tests；全量回归全绿；守卫 a157；规则 v2026-12-25.46；不推微信、不改写已发布图片。
+- **E405 迭代（2026-12-31）**：移除整行图例（含颜色渐变条与灰框色块）；「灰框 n≤2 仅供参考」并入口径第二行；手机端查看旧图缓存时须用新唯一文件名重传再推预览。
