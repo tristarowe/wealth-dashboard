@@ -28,6 +28,7 @@ ROOT = DAILY.parent
 sys.path.insert(0, str(DAILY))
 import xhs_note as XN          # noqa: E402  展示名/持有期/期号唯一源
 import xhs_heatmap as XH       # noqa: E402  现金管理类剔除唯一源（E332 同源）
+import xhs_blank_wm as BWM     # noqa: E402  E411 空白区域水印
 sys.path.insert(0, str(ROOT / "tools"))
 import exclusive_tag as ET     # noqa: E402  专享份额判定唯一源（E347/E360）
 
@@ -595,7 +596,7 @@ def render_pages(model):
     def close_page():
         nonlocal body, count, used
         if body:
-            pages_bodies.append({"body": body, "count": count})
+            pages_bodies.append({"body": body, "count": count, "used": used})
         body, count, used = [], 0, 0
 
     def emit_chunk(org, total, chunk, cont):
@@ -652,16 +653,24 @@ def render_pages(model):
              '<th>今日<br>万收</th>'
              '<th>7日</th><th>14日</th><th>30日</th><th>60日</th><th>成立<br>至今</th>'
              '<th>近14日<br>走势</th><th>评分</th></tr></thead>')
+    # E411（用户定案）：分页底部剩余空白区加淡淡水印「@美美FIRE了」，字号随空白高度自适应；
+    # 排满的页剩余空间很小（< 110px）时保留原整页淡淡 wm-big，不放底部水印避免视觉杂乱。
+    pg_css = (BWM.BLANK_WM_CSS
+              + ".bwm-pg{flex:1 1 auto;min-height:0;margin:0 36px}\n")
     docs = []
     for i, pg in enumerate(pages_bodies, 1):
+        leftover = PAGE_BUDGET - pg.get("used", 0)
+        blank_big = leftover >= 110
+        wm_html = (BWM.html_div("", "bwm-pg") if blank_big
+                   else '<div class="wm-big" aria-hidden="true">美美FIRE了</div>')
         doc = "\n".join([
             '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">',
-            '<title>建行近3个月新品排行榜·分页</title><style>', CSS, PAGE_CSS, '</style></head><body>',
+            '<title>建行近3个月新品排行榜·分页</title><style>', CSS, PAGE_CSS, pg_css, '</style></head><body>',
             '<div class="sheet page">',
-            '<div class="wm-big" aria-hidden="true">美美FIRE了</div>',
             f'<table class="pg-tb">{colgroup}{thead}<tbody>',
             *pg["body"],
             '</tbody></table>',
+            wm_html,
             # E378：页脚只保留免责声明 + 页码，整行居中
             f'<div class="pg-foot">仅供参考，不构成投资建议。　第 <b>{i}</b>/<b>{n_pages}</b> 页</div>',
             '</div></body></html>',
