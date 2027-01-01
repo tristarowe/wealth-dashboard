@@ -1,6 +1,6 @@
 window.REPORT_DATA = {
   "asOf": "2027-01-01",
-  "fetchedAt": "2027-01-01 08:41",
+  "fetchedAt": "2027-01-01 22:04",
   "products": [
     {
       "id": "p2150",
@@ -164,7 +164,7 @@ window.REPORT_DATA = {
       "regCode": "Z7000726000157",
       "shareCode": "",
       "inception": "2026-03-03",
-      "latestDate": "2026-12-30",
+      "latestDate": "2026-12-31",
       "officialAnnual": null,
       "officialAsOf": null,
       "dates": [
@@ -470,7 +470,8 @@ window.REPORT_DATA = {
         "2026-12-27",
         "2026-12-28",
         "2026-12-29",
-        "2026-12-30"
+        "2026-12-30",
+        "2026-12-31"
       ],
       "nav": [
         1.0,
@@ -775,7 +776,8 @@ window.REPORT_DATA = {
         1.024588,
         1.02459,
         1.024659,
-        1.024661
+        1.024661,
+        1.024642
       ],
       "per10k": [
         null,
@@ -1080,10 +1082,11 @@ window.REPORT_DATA = {
         0.43,
         0.02,
         0.69,
-        0.02
+        0.02,
+        -0.19
       ],
       "sourceName": "建设银行代销净值",
-      "latestNav": 1.024661
+      "latestNav": 1.024642
     },
     {
       "id": "p2218",
@@ -1381,7 +1384,7 @@ window.REPORT_DATA = {
         1.0,
         0.0
       ],
-      "sourceName": "信银理财官网",
+      "sourceName": "库内存量",
       "latestNav": 1.0117
     },
     {
