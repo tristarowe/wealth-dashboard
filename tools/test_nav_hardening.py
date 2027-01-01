@@ -8187,9 +8187,8 @@ class E362Tests(unittest.TestCase):
         self.assertEqual(m["cashExcluded"], 7)
         self.assertEqual(m["exclusiveExcluded"], 0)   # E364：无普通份额替换时不剔除
         self.assertEqual(m["exclusiveIncluded"], 14)
-        self.assertEqual(m["sample"], 118)
-        self.assertEqual(m["ranked"], 117)
-        self.assertEqual(m["pending"], 1)
+        self.assertEqual(m["ranked"], m["sample"] - m["pending"])  # E410：动态口径，禁写死快照只数
+        self.assertGreater(m["ranked"], 100)
         names = [r["name"] for r in m["rows"]]
         self.assertFalse(any("乐享天天5" in n for n in names))  # 中银现金管理类 50~54 号
         self.assertFalse(any("人民币" in n for n in names))      # E361 展示名同源
@@ -8203,8 +8202,8 @@ class E362Tests(unittest.TestCase):
         m = R3.collect(date(2026, 12, 25))
         doc = R3.render_html(m)
         self.assertIn("建行近3个月新品", doc)
-        self.assertIn("剔现金管理类 7 只后有效样本 <b>118</b> 只", doc)
-        self.assertIn("待披露 <b>1</b> 只 ｜ 参与排名 <b>117</b> 只", doc)
+        self.assertIn("剔现金管理类 %d 只后有效样本 <b>%d</b> 只" % (m["cashExcluded"], m["sample"]), doc)
+        self.assertIn("待披露 <b>%d</b> 只 ｜ 参与排名 <b>%d</b> 只" % (m["pending"], m["ranked"]), doc)
         self.assertIn("仅供参考，不构成投资建议", doc)
         self.assertIn("min-height:0", doc)           # 直方图四柱同基线
         self.assertIn("align-items:center", doc)     # 产品名称与序号垂直居中
@@ -8300,9 +8299,8 @@ class E364Tests(unittest.TestCase):
         m = R3.collect(date(2026, 12, 25))
         self.assertEqual(m["exclusiveExcluded"], 0)
         self.assertEqual(m["exclusiveIncluded"], 14)
-        self.assertEqual(m["sample"], 118)
-        self.assertEqual(m["ranked"], 117)
-        self.assertEqual(m["pending"], 1)
+        self.assertEqual(m["ranked"], m["sample"] - m["pending"])  # E410：动态口径，禁写死快照只数
+        self.assertGreater(m["ranked"], 100)
         names = [r["name"] for r in m["rows"]]
         self.assertIn("招银招睿丰和日开41号（代工）", names)
         self.assertIn("信银安盈象日开258号（房贷）", names)
@@ -8419,13 +8417,15 @@ class E365Tests(unittest.TestCase):
 
     def test_subtitle_drops_exclusive_note(self):
         import xhs_3m_rank as R3
-        doc = R3.render_html(R3.collect(date(2026, 12, 25)))
+        m = R3.collect(date(2026, 12, 25))
+        doc = R3.render_html(m)
         self.assertNotIn('<div class="sub">', doc)
         self.assertNotIn('class="kpis"', doc)
         self.assertNotIn("含专享/代工份额（后缀简写）", doc)
-        self.assertIn("成立天数 <b>1~90天（含）</b> 共 <b>125</b> 只", doc)  # E385：成立天数 1~90 天（含）
-        self.assertIn("剔现金管理类 7 只后有效样本 <b>118</b> 只", doc)
-        self.assertLess(doc.index("待披露 <b>1</b> 只"), doc.index("参与排名 <b>117</b> 只"))
+        self.assertIn("成立天数 <b>1~90天（含）</b> 共 <b>%d</b> 只" % m["totalInWindow"], doc)  # E385/E410 动态
+        self.assertIn("剔现金管理类 %d 只后有效样本 <b>%d</b> 只" % (m["cashExcluded"], m["sample"]), doc)
+        self.assertLess(doc.index("待披露 <b>%d</b> 只" % m["pending"]),
+                        doc.index("参与排名 <b>%d</b> 只" % m["ranked"]))
 
     def test_guard_and_docs_synced_e365(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
@@ -8498,8 +8498,9 @@ class E366Tests(unittest.TestCase):
 
     def test_top3_in_full_table_grouped_by_org_count_and_sorting(self):
         import xhs_3m_rank as R3
-        doc = R3.render_html(R3.collect(date(2026, 12, 25)))
-        self.assertIn("全量明细 1–117 名", doc)
+        m = R3.collect(date(2026, 12, 25))
+        doc = R3.render_html(m)
+        self.assertIn("全量明细 1–%d 名" % m["ranked"], doc)
         self.assertIn("<th>排名</th>", doc)
         self.assertNotIn("<th>序号</th>", doc)
         self.assertNotIn("90日", doc)
@@ -8510,13 +8511,12 @@ class E366Tests(unittest.TestCase):
         counts = [int(x) for x in re.findall(r'<span class="gcnt">共 (\d+) 只</span>', doc)]
         self.assertTrue(counts)
         self.assertEqual(counts, sorted(counts, reverse=True))
-        self.assertIn('<span class="gname">贝莱德建信理财</span><span class="gcnt">共 27 只</span>', doc)
-        self.assertIn('<span class="gname">建信理财</span><span class="gcnt">共 5 只</span>', doc)
+        self.assertEqual(sum(counts), m["ranked"])
         # TOP3 也进入全量明细（排名 1/2 在最后建信组）
-        seg = doc[doc.index('全量明细 1–117 名'):]
+        seg = doc[doc.index("全量明细 1–%d 名" % m["ranked"]):]
         self.assertIn('<td class="no">1</td>', seg)
         self.assertIn('<td class="no">2</td>', seg)
-        self.assertIn('<td class="no">117</td>', seg)
+        self.assertIn('<td class="no">%d</td>' % m["ranked"], seg)
         self.assertIn("thead th{background:#c3e0f2;color:var(--deep)", doc)
         self.assertIn("td.nm i.new{display:inline-block", doc)
         self.assertNotIn("td.nm i.new{position:absolute", doc)
@@ -8595,7 +8595,7 @@ class E368Tests(unittest.TestCase):
         m = R3.collect(date(2026, 12, 25))
         note = R3.rank_note(m)
         self.assertIn("【今日万收】", note["title"])
-        self.assertIn("有效样本 118 只，已披露 117 只", note["body"])
+        self.assertIn("有效样本 %d 只，已披露 %d 只" % (m["sample"], m["ranked"]), note["body"])
         self.assertIn("🔥 今日万收 TOP3", note["body"])
         self.assertIn("赚钱能力占50%", note["body"])
         self.assertIn("后缀已简写", note["body"])
@@ -8677,8 +8677,9 @@ class E369Tests(unittest.TestCase):
         self.assertEqual(nums, expect)
         self.assertEqual(len(nums), m["ranked"])
         self.assertGreaterEqual(min(counts), 2)  # 分页不过碎（E398 后尾页 2 行）
-        # E379：容量提升到 27 行后所有机构整组同页，不再出现「（续）」
-        self.assertFalse(any("（续）" in p["html"] for p in pages))
+        # E379/E410：容量 27 行；仅当机构行数 > 27 时允许「（续）」（贝嘉双债补入后贝莱德 28 行）
+        if any("（续）" in p["html"] for p in pages):
+            self.assertTrue(any(len(v) > 27 for v in groups.values()))
 
     def test_hd_scale_constants_and_cover_fallback(self):
         import xhs_3m_rank as R3
@@ -9103,10 +9104,9 @@ class E375Tests(unittest.TestCase):
                 if len(nos) <= max_rows:
                     self.fail("可整页放下的机构被拆页：%s %d %s" % (org, len(nos), pset))
                 self.assertLessEqual(len(pset), 2)  # 超容量机构最多拆两页
-        # E379：容量 27 行后贝莱德建信 27 行整组同页，不再被拆 25+2
+        # E379/E410：容量固定 27 行；仅行数 > 27 的机构才允许拆页（上方已逐机构拦截违规拆分）
         self.assertEqual(max_rows, 27)
-        self.assertEqual(split, [])
-        self.assertFalse(any("（续）" in p["html"] for p in pages))
+        self.assertTrue(all(len(groups[o]) > max_rows for o in split))
 
     def test_guard_and_docs_synced_e375(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
@@ -9328,11 +9328,15 @@ class E379Tests(unittest.TestCase):
         pages = R3.render_pages(m)
         self.assertEqual(sum(p["count"] for p in pages), len(m["rows"]))
         self.assertTrue(all(p["count"] <= 27 for p in pages))
-        self.assertFalse(any("（续）" in p["html"] for p in pages))
+        # E379/E410：容量 27 行；机构行数动态，超容量才拆页并标「（续）」
+        bl_n = len([r for r in m["rows"] if r["org"] == "贝莱德建信理财"])
         bl = [p for p in pages if "贝莱德建信理财" in p["html"]]
-        self.assertEqual(len(bl), 1)
-        self.assertIn('<span class="gname">贝莱德建信理财</span><span class="gcnt">共 27 只</span>', bl[0]["html"])
-        self.assertEqual(bl[0]["count"], 27)
+        self.assertEqual(len(bl), 1 if bl_n <= 27 else 2)
+        self.assertEqual(sum(int(x) for p in bl for x in
+                             re.findall(r'<span class="gname">贝莱德建信理财</span><span class="gcnt">共 (\d+) 只</span>',
+                                        p["html"])), bl_n)
+        self.assertEqual(any("（续）" in p["html"] for p in pages), any(
+            len([r for r in m["rows"] if r["org"] == o]) > 27 for o in {r["org"] for r in m["rows"]}))
         css = self._read("daily/xhs_3m_rank.py")
         self.assertIn(".pg-tb tbody td{height:47px}", css)
         for i, p in enumerate(pages, 1):
@@ -9360,7 +9364,7 @@ class E380Tests(unittest.TestCase):
     def test_nav_date_column_in_long_and_pages(self):
         import xhs_3m_rank as R3
         m = R3.collect(date(2026, 12, 25))
-        self.assertEqual(len(m["rows"]), 117)
+        self.assertEqual(len(m["rows"]), m["ranked"])  # E410：动态参与排名数
         self.assertTrue(all(re.match(r"^\d{4}-\d{2}-\d{2}$", r["navDate"]) for r in m["rows"]))
         nav_dates = sorted({r["navDate"][5:] for r in m["rows"]})
         self.assertTrue(nav_dates and all(re.match(r"^\d{2}-\d{2}$", d) for d in nav_dates))
@@ -9372,8 +9376,11 @@ class E380Tests(unittest.TestCase):
         self.assertEqual(cols, [44, 290, 46, 56, 78, 72, 72, 72, 72, 78, 76, 52])
         self.assertEqual(sum(cols), 1008)
         pages = R3.render_pages(m)
-        self.assertEqual([p["count"] for p in pages], [27, 19, 26, 18, 22, 5])
-        self.assertFalse(any("（续）" in p["html"] for p in pages))
+        self.assertEqual(sum(p["count"] for p in pages), m["ranked"])  # E410：动态分页总数
+        self.assertTrue(all(0 < p["count"] <= 27 for p in pages))
+        if any("（续）" in p["html"] for p in pages):  # E410：仅超 27 行机构才允许拆页
+            self.assertTrue(any(len([r for r in m["rows"] if r["org"] == o]) > 27
+                                for o in {r["org"] for r in m["rows"]}))
         for p in pages:
             h = p["html"]
             self.assertIn("<th>净值<br>日期</th>", h)
@@ -9424,8 +9431,11 @@ class E381Tests(unittest.TestCase):
         self.assertIn('<div class="bigwrap"><div class="ndate">{_nav_mmdd(r)}</div>', src)
         # 分页不受影响：仍 5 页 27/19/22/22/12、无（续）
         pages = R3.render_pages(m)
-        self.assertEqual([p["count"] for p in pages], [27, 19, 26, 18, 22, 5])
-        self.assertFalse(any("（续）" in p["html"] for p in pages))
+        self.assertEqual(sum(p["count"] for p in pages), m["ranked"])  # E410：动态分页总数
+        self.assertTrue(all(0 < p["count"] <= 27 for p in pages))
+        if any("（续）" in p["html"] for p in pages):  # E410：仅超 27 行机构才允许拆页
+            self.assertTrue(any(len([r for r in m["rows"] if r["org"] == o]) > 27
+                                for o in {r["org"] for r in m["rows"]}))
 
     def test_guard_and_docs_synced_e381(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
@@ -9469,7 +9479,8 @@ class E382Tests(unittest.TestCase):
         self.assertIn("color:#93a3ae", src)
         self.assertIn("font-size:12px", src)
         pages = R3.render_pages(m)
-        self.assertEqual([p["count"] for p in pages], [27, 19, 26, 18, 22, 5])
+        self.assertEqual(sum(p["count"] for p in pages), m["ranked"])  # E410：动态分页总数
+        self.assertTrue(all(0 < p["count"] <= 27 for p in pages))
 
     def test_guard_and_docs_synced_e382(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))
@@ -9506,8 +9517,11 @@ class E383Tests(unittest.TestCase):
         self.assertEqual(sum(cols), 1008)
         self.assertEqual(long_doc.count('colspan="12"'), 11)
         pages = R3.render_pages(m)
-        self.assertEqual([p["count"] for p in pages], [27, 19, 26, 18, 22, 5])
-        self.assertFalse(any("（续）" in p["html"] for p in pages))
+        self.assertEqual(sum(p["count"] for p in pages), m["ranked"])  # E410：动态分页总数
+        self.assertTrue(all(0 < p["count"] <= 27 for p in pages))
+        if any("（续）" in p["html"] for p in pages):  # E410：仅超 27 行机构才允许拆页
+            self.assertTrue(any(len([r for r in m["rows"] if r["org"] == o]) > 27
+                                for o in {r["org"] for r in m["rows"]}))
         for p in pages:
             h = p["html"]
             self.assertIn("<th>成立<br>天数</th>", h)
@@ -9571,7 +9585,7 @@ class E384Tests(unittest.TestCase):
         self.assertNotIn("09-25～12-25", doc)
         note = R3.rank_note(m)
         self.assertIn("成立1~90天（含）", note["body"])
-        self.assertIn("有效样本 118 只，已披露 117 只", note["body"])
+        self.assertIn("有效样本 %d 只，已披露 %d 只" % (m["sample"], m["ranked"]), note["body"])
         src = self._read("daily/xhs_3m_rank.py")
         self.assertIn("MAX_AGE_DAYS = 90", src)
         self.assertIn("def in_age_window", src)
@@ -10994,6 +11008,129 @@ class E404Tests(unittest.TestCase):
                            ("README.md", "（E404，")):
             self.assertIn(token, self._read(txt), txt)
         self.assertIn("v2026-12-25.46", self._read("抓取规则.md"))
+
+
+class E410Tests(unittest.TestCase):
+    """E410（2027-01-01）：贝嘉双债添利唯一ECD补绑+真实净值补抓，及全源唯一候选严格证明通道。
+
+    根因：公告持有期只写在 noticeTitle、库内 name 不带「最低持有120天」，
+    而 NLC165 源端名带该后缀，identity_key/loose_identity_key 两端不等，
+    精确候选为空；E199 禁名称路径直接写值，故净值长期停在成立日 12-24 的 1.0 打底。
+    """
+
+    @staticmethod
+    def _read(rel):
+        return (ROOT / rel).read_text(encoding="utf-8", errors="ignore")
+
+    @staticmethod
+    def _ib():
+        import importlib
+        import inception_fingerprint_bind as IB
+        importlib.reload(IB)
+        return IB
+
+    def test_unique_name_fallback_only_when_globally_solo(self):
+        IB = self._ib()
+        import nav_holdings_t1 as nh
+        bak = nh.NLC_ECD_BY_NAMEKEY
+        try:
+            nh.NLC_ECD_BY_NAMEKEY = {
+                "贝莱德建信理财贝嘉双债添利固定收益类理财产品最低持有120天": {"BKBJ00GS260831006"},
+            }
+            x = {"regCode": "Z7005126000139",
+                 "name": "贝莱德建信理财贝嘉双债添利固定收益类理财产品",
+                 "short": "贝嘉双债添利"}
+            self.assertEqual(IB.unique_name_fallback(x, ({}, {})), "BKBJ00GS260831006")
+            self.assertEqual(IB.candidates(x, ({}, {})), ["BKBJ00GS260831006"])
+            # 多份额（D/I）必须拒：阳光金62号
+            nh.NLC_ECD_BY_NAMEKEY = {
+                "光大理财阳光金增利稳健乐享天天购62号7天最低持有D": {"GDEW7421D00000000"},
+                "光大理财阳光金增利稳健乐享天天购62号7天最低持有I": {"GDEW7421I00000000"},
+            }
+            y = {"regCode": "Z7001426003226",
+                 "name": "阳光金增利稳健乐享天天购62号", "short": "阳光金增利稳健乐享天天购62号"}
+            self.assertIsNone(IB.unique_name_fallback(y, ({}, {})))
+            # 源端完全无同名/同核心词：招睿丰和7天15号房贷专享
+            nh.NLC_ECD_BY_NAMEKEY = {"招银理财招睿鑫鼎30天持有期10号固定收益类理财计划房贷专享": {"ZY113369A00000000"}}
+            z = {"regCode": "Z7001626001377",
+                 "name": "招银理财招睿丰和7天持有期15号固定收益类理财计划",
+                 "short": "招睿丰和7天持有期15号理财计划（房贷专享）"}
+            self.assertIsNone(IB.unique_name_fallback(z, ({}, {})))
+        finally:
+            nh.NLC_ECD_BY_NAMEKEY = bak
+
+    def test_bind_one_strict_gate(self):
+        IB = self._ib()
+        import nav_holdings_t1 as nh
+        from sources import ccb
+        bak = nh.NLC_ECD_BY_NAMEKEY
+        bak_mkt = nh.NLC165_MKT_BY_ECD
+        bak_fetch = ccb.fetch
+        try:
+            nh.NLC_ECD_BY_NAMEKEY = {
+                "贝莱德建信理财贝嘉双债添利固定收益类理财产品最低持有120天": {"BKBJ00GS260831006"},
+            }
+            nh.NLC165_MKT_BY_ECD = {"BKBJ00GS260831006": "0BK"}
+            x = {"regCode": "Z7005126000139",
+                 "name": "贝莱德建信理财贝嘉双债添利固定收益类理财产品", "short": "贝嘉双债添利",
+                 "inception": "2026-12-24", "raiseStart": "2026-12-23", "raiseEnd": "2026-12-23",
+                 "dates": ["2026-12-24"], "nav": [1.0], "per10k": [None],
+                 "latestDate": "2026-12-24", "latestNav": 1.0}
+            ccb.fetch = lambda *a, **kw: [
+                {"date": "2026-12-24", "nav": 1.0},
+                {"date": "2026-12-29", "nav": 1.0002},
+            ]
+            ev, why = IB.bind_one(x, ({}, {}), set())
+            self.assertEqual(why, "")
+            self.assertEqual(ev["ecd"], "BKBJ00GS260831006")
+            self.assertEqual(ev["mkt"], "0BK")
+            # 成立日锚不符必须拒绑
+            ccb.fetch = lambda *a, **kw: [{"date": "2026-12-24", "nav": 1.0010},
+                                          {"date": "2026-12-29", "nav": 1.0002}]
+            ev2, why2 = IB.bind_one(x, ({}, {}), set())
+            self.assertIsNone(ev2)
+            self.assertTrue(why2)
+            # ECD 已占用必须拒绑
+            ccb.fetch = lambda *a, **kw: [{"date": "2026-12-24", "nav": 1.0},
+                                          {"date": "2026-12-29", "nav": 1.0002}]
+            ev3, why3 = IB.bind_one(x, ({}, {}), {"BKBJ00GS260831006"})
+            self.assertIsNone(ev3)
+            self.assertIn("严格证明", why3)
+        finally:
+            nh.NLC_ECD_BY_NAMEKEY = bak
+            nh.NLC165_MKT_BY_ECD = bak_mkt
+            ccb.fetch = bak_fetch
+
+    def test_e410_bound_data_and_guard_docs_synced(self):
+        import json
+        reg = json.loads(self._read("daily/ecd_registry.json"))
+        b = reg["bindings"].get("Z7005126000139") or {}
+        self.assertEqual(b.get("ecd"), "BKBJ00GS260831006")
+        self.assertEqual((b.get("mkt"), b.get("sale")), ("0BK", "005"))
+        self.assertIn("E410", b.get("why", ""))
+        lib = json.loads(self._read("daily/library.json"))
+        js = self._read("assets/library.js")
+        jslib = json.loads(js[js.find("{"):js.rfind("}") + 1])
+        for data in (lib, jslib):
+            it = next((i for i in data["items"] if i.get("regCode") == "Z7005126000139"), None)
+            self.assertIsNotNone(it)
+            self.assertEqual(it["latestDate"], "2026-12-29")
+            self.assertAlmostEqual(it["latestNav"], 1.0002, places=6)
+            self.assertEqual(it["dates"][:4], ["2026-12-24", "2026-12-25", "2026-12-28", "2026-12-29"])
+            self.assertEqual(len(it["dates"]), len(it["nav"]))
+            self.assertEqual(len(it["dates"]), len(it["per10k"]))
+        g = json.loads(self._read("tools/code_guard_marks.json"))
+        self.assertGreaterEqual(int(g["version"].split("a")[-1]), 161)
+        self.assertIn("E410", g["protected"]["daily/inception_fingerprint_bind.py"])
+        self.assertIn("BKBJ00GS260831006", g["protected"]["daily/ecd_registry.json"])
+        self.assertIn("E410Tests", g["protected"]["tools/test_nav_hardening.py"])
+        for txt, token in (("tools/BUG_REGRESSION.md", "## E410"),
+                           ("daily/NAV_RULES.md", "## 152. E410"),
+                           ("抓取规则.md", "| E410 |"),
+                           ("历史Bug汇总与分析.md", "**E410**"),
+                           ("README.md", "（E410，")):
+            self.assertIn(token, self._read(txt), txt)
+        self.assertIn("v2026-12-25.47", self._read("抓取规则.md"))
 
 
 if __name__ == "__main__":

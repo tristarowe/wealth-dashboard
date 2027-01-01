@@ -29,6 +29,7 @@
 """
 import argparse
 import json
+import re
 import sys
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -67,14 +68,54 @@ def load_json(p, default):
         return default
 
 
+# E410：公告持有期常只写在 noticeTitle（如贝嘉双债添利「最低持有120天」），
+# 库内 name 不带持有期而 NLC165 源端名末尾带，导致 identity_key / loose_identity_key
+# 两端不等、精确候选为空。仅在【全源唯一候选】时才作为兜底发现，绝不放宽名称归一。
+_E410_ORG_RE = re.compile(
+    r"^(?:贝莱德建信理财|建信理财|招银理财|中银理财|农银理财|信银理财|交银理财|"
+    r"兴银理财|光大理财|浦银理财|民生理财|中邮理财|平安理财|工银理财|建行理财)")
+_E410_FORM_RE = re.compile(r"固定收益类理财产品.*$|人民币理财产品.*$|理财产品.*$")
+
+
+def unique_name_fallback(x, pulled=None):
+    """E410：精确候选为空时的全源唯一候选发现（只读，多候选一律拒）。
+
+    返回唯一 ECD 或 None。仅用于「名称口径不对称」的严格证明通道：
+      - 核心词 = 剥机构前缀 + 剥形态尾，长度 >= 6；
+      - 全源 NLC165 名称中含该核心词的 ECD 必须恰好 1 个；
+      - 该 ECD 非私行/名称尾 B 份额。
+    发现后仍须在 bind_one() 过成立日锚 + 重叠逐点一致 + 日期推进 + ECD 未占用门禁。
+    """
+    nm = x.get("name") or x.get("short") or ""
+    core = _E410_FORM_RE.sub("", _E410_ORG_RE.sub("", nm)).strip()
+    if len(core) < 6:
+        return None
+    ecd_names = {}
+    for src_nm, es in (nh.NLC_ECD_BY_NAMEKEY or {}).items():
+        for e in es:
+            ecd_names.setdefault(str(e), set()).add(str(src_nm))
+    hits = [e for e, names in ecd_names.items() if any(core in n for n in names)]
+    if len(hits) != 1:
+        return None
+    ecd = hits[0]
+    priv = nh._load_private_ecd_set()
+    pr = ET.share_priority(ecd, nm, x.get("short") or "", *ecd_names[ecd], private_ecds=priv)
+    return ecd if pr < ET.SHARE_PRIORITY["PRIVATE"] else None
+
+
 def candidates(x, pulled):
-    """收集候选 ECD：名称/身份核命中 + D/I/A/C 份额变体。"""
+    """收集候选 ECD：名称/身份核命中 + D/I/A/C 份额变体 + E410 全源唯一候选兜底。"""
     nm = x.get("name") or x.get("short") or ""
     sh = x.get("short") or ""
     out = set()
     for k in (nh.name_key(nm), nh.identity_key(nm), nh.name_key(sh), nh.identity_key(sh)):
         out |= set(nh.NLC_ECD_BY_NAMEKEY.get(k) or [])
         out |= set(nh.NLC_ECD_BY_IDENTITY.get(k) or [])
+    # E410：精确通道为空才启用全源唯一候选发现；多份额/多候选仍一律拒绑。
+    if not out:
+        fb = unique_name_fallback(x, pulled)
+        if fb:
+            out.add(fb)
     # 份额变体：只替换「命中 ECD 中真实出现的那个字母位」为 D/I/A/C，
     # 且只针对光大 GDEW 这种「同数字根 + 单字母份额位」的模式。
     # 严禁在 ECD 所有字母位上做笛卡尔积——那会生成一堆虚假高分变体导致拒绑。
@@ -135,6 +176,8 @@ def bind_one(x, pulled, used_ecds):
     # 多候选/多份额一律拒绑，不放宽防串份额门槛。
     if len(libmap) < 1:
         return None, "库内无历史点"
+    # E410：精确候选为空时的全源唯一候选（名称口径不对称）；使用该通道时须过严格证明门禁。
+    fb_ecd = unique_name_fallback(x, pulled)
     hi = datetime.now(CN).strftime("%Y-%m-%d") if CN else "2026-12-15"
     lo = dates[0]
 
@@ -192,6 +235,9 @@ def bind_one(x, pulled, used_ecds):
         # 防串份额条件已充分。成立日锚在新品上源端常未披露，故此处不强制。
         if (len(uniq_ecd) == 1 and diff == 0
                 and snav and ov >= 1):
+            # E410 严格证明：名称口径不对称的全源唯一候选，必须成立日锚吻合且日期推进。
+            if solo[1] == fb_ecd and not (anchor and sdate > dates[-1] and solo[1] not in used_ecds):
+                return None, "E410全源唯一候选严格证明未通过"
             cur = x.get("latestNav")
             # 单点新品额外要求源端日期推进（或成立日锚吻合），避免用 1 个打底点
             # 绑到长期未更新的旧 ECD。
@@ -243,6 +289,9 @@ def bind_one(x, pulled, used_ecds):
     # 错误份额差多个点。允许最优比次优少差异点即判胜出（不必卡死 0.15 一致率差）。
     if second and diff >= second_diff:
         return None, "最优差异%d点未少于次优%d点，拒绑防串份额" % (diff, second_diff)
+    # E410：全源唯一候选兜底通道同样要求成立日锚、零差异与日期推进，防误绑。
+    if best[1] == fb_ecd and not (anchor and diff == 0 and sdate > dates[-1]):
+        return None, "E410全源唯一候选严格证明未通过"
     if not anchor:
         return None, "成立日锚不符"
     if best[1] in used_ecds:
