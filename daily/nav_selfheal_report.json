@@ -1,8 +1,8 @@
 {
-  "generatedAt": "2026-12-31 22:38:22",
-  "today": "2026-12-31",
-  "target": "2026-12-30",
-  "lagThreshold": "2026-12-29",
+  "generatedAt": "2027-01-01 08:28:26",
+  "today": "2027-01-01",
+  "target": "2026-12-31",
+  "lagThreshold": "2026-12-30",
   "mode": "repair",
   "verdict": "WARN",
   "problems": [
@@ -31,12 +31,17 @@
         }
       ],
       "count": 3
+    },
+    {
+      "code": "STAMP_STALE",
+      "level": "warn",
+      "detail": "缓存戳 20261231 早于数据 asOf 20270101（CDN 可能仍给旧副本；提交步骤会自动 bump）"
     }
   ],
   "repairs": [],
   "summary": {
     "fatal": 0,
-    "warn": 1,
+    "warn": 2,
     "autoBound": 0,
     "repaired": 0
   }
