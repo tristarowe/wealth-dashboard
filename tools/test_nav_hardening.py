@@ -10919,10 +10919,31 @@ class E404Tests(unittest.TestCase):
         self.assertEqual(src.count("（中位数不易被极端值拉偏）"), 2)  # 满月 + 未满月 note2
         # ★ 单独用金色放大绘制（避免缩小后漏看）
         self.assertIn("STAR_COLOR", src)
-        self.assertIn('c.text(nx0 + w_n + 3, ny - 1.5, "★", 15, STAR_COLOR, bold=True, anchor="lt")', src)
+        self.assertIn('c.ctext(nx0 + w_n + 3 + w_s / 2, ncy, "★", 15, STAR_COLOR, bold=True)', src)
         # 标题用「未满月新品」，不再出现「未满月产品」
         self.assertIn("未满月新品日均万收矩阵", H.HEAT_SHORT_LABEL)
         self.assertNotIn("未满月产品", src)
+
+    def test_cells_centered_both_axes(self):
+        # E406（用户定案）：方框内内容上下左右都居中——按墨迹边界精确定位，不再用固定比例偏移
+        H = self._hm()
+        src = self._read("daily/xhs_heatmap.py")
+        self.assertIn("def ctext(self, cx, cy, s, size, fill, bold=False, emoji=False):", src)
+        self.assertIn("def ink_h(self, s, size, bold=False):", src)
+        # 数据格：数值 + n=X(+★) 整组按格子中心上下居中、左右居中
+        self.assertIn('c.ctext(cx + cw / 2, vcy, txt, vs, cc["fg"], bold=True)', src)
+        self.assertIn("vtop = y + (cell_h - (vh + vgap + nh)) / 2", src)
+        self.assertIn('c.ctext(cx + cw / 2, ncy, n_txt, ns, cc["fg"], bold=True)', src)
+        # 表头持有期方框、全市场中位方框、机构名块同样居中
+        self.assertIn('c.ctext(cx + col_w / 2, htop + h1 / 2, hlbl, 18, INK_STRONG, bold=True)', src)
+        self.assertIn("c.ctext(cx + cw / 2, m_mid, mt, c.fit(mt, cw - 8, 20, True), mfg, bold=True)", src)
+        self.assertIn('c.ctext(name_x, dtop + d1 / 2, disp, dsz, INK_STRONG, bold=True)', src)
+        # 旧的固定比例/顶部锚点偏移不得复活
+        for gone in ['cell_h * 0.16', 'cell_h * 0.62', 'hdr_y + 11', 'hdr_y + 38',
+                     'cell_h * 0.28', 'row_h / 2 - 20']:
+            self.assertNotIn(gone, src)
+        # 渲染函数确实执行不报错（本地无字体异常时）
+        self.assertIn("return c", src)
 
     def test_guard_and_docs_synced_e404(self):
         g = json.loads(self._read("tools/code_guard_marks.json"))

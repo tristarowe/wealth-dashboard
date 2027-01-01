@@ -457,3 +457,4 @@
 - 链路：`daily/xhs_note.py` meta 新增 `heatmapShortImage/heatmapShortImageUrl/heatmapShortNote`（原 `heatmapImage*` 为满月矩阵）；`daily/notify.py` / `daily/newprod_watch.py` / `tools/push_xhs_preview.py` 同条推送两张图、各附图下专属文案，原图 ZIP 含两张矩阵 PNG；`tools/export_xhs_caption_md.py` 一份 md 导出两套文案。
 - 验证：E404Tests；全量回归全绿；守卫 a157；规则 v2026-12-25.46；不推微信、不改写已发布图片。
 - E405（2026-12-31 迭代）：按用户定案取消整行图例（含「颜色」渐变条与灰框色块），「灰框 n≤2 仅供参考」并入口径第二行句子；口径保留「中位数不易被极端值拉偏」短语；守卫 a160；新图以唯一文件名推送避免手机缓存旧图。
+- E406（2026-12-31 迭代）：方框内内容上下左右都居中——Canvas 新增 ink_h/ctext 按墨迹边界精确定位；数据格「数值+n=X(+★)」整组、表头持有期+n 方框、全市场中位方框/两行标签、机构名+n 全部双向居中；未另行要求不得触发微信推送。

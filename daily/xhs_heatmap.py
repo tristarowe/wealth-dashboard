@@ -483,6 +483,19 @@ class Canvas:
         b = self.d.textbbox((0, 0), s, font=f)
         return (b[2] - b[0]) / self.S
 
+    def ink_h(self, s, size, bold=False):
+        f = get_font(size, bold)
+        b = self.d.textbbox((0, 0), s, font=f, anchor="mm")
+        return (b[3] - b[1]) / self.S
+
+    def ctext(self, cx, cy, s, size, fill, bold=False, emoji=False):
+        """E406（用户定案）：按墨迹边界把文字精确居中到 (cx, cy)，方框内上下左右都居中。"""
+        f = get_font(size, bold, emoji)
+        kw = {"embedded_color": True} if emoji else {}
+        b = self.d.textbbox((0, 0), s, font=f, anchor="mm", **kw)
+        ox, oy = (b[0] + b[2]) / 2 / self.S, (b[1] + b[3]) / 2 / self.S
+        self.text(cx - ox, cy - oy, s, size, fill, bold=bold, anchor="mm", emoji=emoji)
+
     def fit(self, s, max_w, size, bold=False, emoji=False, min_size=8):
         while size > min_size and self.tw(s, size, bold, emoji) > max_w:
             size -= 0.5
@@ -571,12 +584,16 @@ def render(model, kind, out_path):
     row_h = min(base_row_h, int(avail_h / max(len(orgs) + 1, 1)))
     cell_h = row_h - 4
 
-    c.text(gx0 + label_w / 2, hdr_y + 22, "机构 \\ 持有期", 13.5, INK_SOFT, bold=True, anchor="mt")
+    c.ctext(gx0 + label_w / 2, hdr_y + hdr_h / 2, "机构 \\ 持有期", 13.5, INK_SOFT, bold=True)
     for j, h in enumerate(holds):
         cx = gx0 + label_w + j * col_w
         c.rr([cx + 2, hdr_y, cx + col_w - 2, hdr_y + hdr_h], 10, fill=HEAD_BG, outline=HEAD_BD, width=1.2)
-        c.text(cx + col_w / 2, hdr_y + 11, hold_label(h), 18, INK_STRONG, bold=True, anchor="mt")
-        c.text(cx + col_w / 2, hdr_y + 38, "n=%d" % by_group[h]["n"], 12, INK_SOFT, bold=True, anchor="mt")
+        # E406：表头方框内「持有期 + n=X」整组上下左右居中
+        hlbl, hntxt = hold_label(h), "n=%d" % by_group[h]["n"]
+        h1, h2, hgap = c.ink_h(hlbl, 18, True), c.ink_h(hntxt, 12, True), 7
+        htop = hdr_y + (hdr_h - (h1 + hgap + h2)) / 2
+        c.ctext(cx + col_w / 2, htop + h1 / 2, hlbl, 18, INK_STRONG, bold=True)
+        c.ctext(cx + col_w / 2, htop + h1 + hgap + h2 / 2, hntxt, 12, INK_SOFT, bold=True)
 
     y = hdr_y + hdr_h + 6
     for o in orgs:
@@ -584,10 +601,13 @@ def render(model, kind, out_path):
         dot_x, dot_y = gx0 + 13, y + row_h / 2
         c.ellipse([dot_x - 5, dot_y - 5, dot_x + 5, dot_y + 5], fill=hex2rgb(ORG_COLOR.get(o, "#7A93A5")))
         name_x = gx0 + 22 + (label_w - 22) / 2
-        c.text(name_x, y + row_h / 2 - 20, disp, c.fit(disp, label_w - 28, 18, True),
-               INK_STRONG, bold=True, anchor="mt")
-        c.text(name_x, y + row_h / 2 + 6, "n=%d" % model["org_totals"].get(o, 0), 11, MUTED,
-               bold=True, anchor="mt")
+        # E406：机构名 + n=X 整组在行内上下居中
+        dsz = c.fit(disp, label_w - 28, 18, True)
+        d_ntxt = "n=%d" % model["org_totals"].get(o, 0)
+        d1, d2, dgap = c.ink_h(disp, dsz, True), c.ink_h(d_ntxt, 11, True), 7
+        dtop = y + (row_h - (d1 + dgap + d2)) / 2
+        c.ctext(name_x, dtop + d1 / 2, disp, dsz, INK_STRONG, bold=True)
+        c.ctext(name_x, dtop + d1 + dgap + d2 / 2, d_ntxt, 11, MUTED, bold=True)
         for j, h in enumerate(holds):
             cx = gx0 + label_w + j * col_w + 2
             cw = col_w - 4
@@ -604,25 +624,35 @@ def render(model, kind, out_path):
                 txt = ("-" if cc["v"] < 0 else "") + "%.2f" % abs(cc["v"])
                 vs = 26
             vs = c.fit(txt, cw - 8, vs, True)
-            c.text(cx + cw / 2, y + cell_h * 0.16, txt, vs, cc["fg"], bold=True, anchor="mt")
+            # E406（用户定案）：数值 + n=X(+★) 整组在方框内上下左右都居中
             n_txt = "n=%d" % cc["n"]
             ns = 12.5 if unit == "num" else 12
-            ny = y + cell_h * 0.62
-            if cc["reliable"] and cc["win"] >= 0.75:
+            star_on = cc["reliable"] and cc["win"] >= 0.75
+            vh = c.ink_h(txt, vs, True)
+            nh = max(c.ink_h(n_txt, ns, True), c.ink_h("★", 15, True) if star_on else 0)
+            vgap = 7
+            vtop = y + (cell_h - (vh + vgap + nh)) / 2
+            vcy, ncy = vtop + vh / 2, vtop + vh + vgap + nh / 2
+            c.ctext(cx + cw / 2, vcy, txt, vs, cc["fg"], bold=True)
+            if star_on:
                 # ★ 单独用金色放大绘制：用户反馈缩小后容易漏看（万收矩阵只有 1 格达标）
                 w_n, w_s = c.tw(n_txt, ns, True), c.tw("★", 15, True)
                 nx0 = cx + cw / 2 - (w_n + 3 + w_s) / 2
-                c.text(nx0, ny, n_txt, ns, cc["fg"], bold=True, anchor="lt")
-                c.text(nx0 + w_n + 3, ny - 1.5, "★", 15, STAR_COLOR, bold=True, anchor="lt")
+                c.ctext(nx0 + w_n / 2, ncy, n_txt, ns, cc["fg"], bold=True)
+                c.ctext(nx0 + w_n + 3 + w_s / 2, ncy, "★", 15, STAR_COLOR, bold=True)
             else:
-                c.text(cx + cw / 2, ny, n_txt, ns, cc["fg"], bold=True, anchor="mt")
+                c.ctext(cx + cw / 2, ncy, n_txt, ns, cc["fg"], bold=True)
         y += row_h
 
     # 全市场中位行（横向色阶，不带 n）
     y += 2
     c.rect([gx0, y - 1, W - 20, y + 1], fill=blend(WHITE, INK_SOFT, 0.25))
-    c.text(gx0 + label_w / 2, y + 24, "全市场中位", 15, ACCENT_DEEP, bold=True, anchor="mt")
-    c.text(gx0 + label_w / 2, y + 50, "各持有期基准", 10.8, MUTED, bold=True, anchor="mt")
+    # E406：全市场中位两行与右侧方框整组上下左右居中
+    m_mid = y + 6 + cell_h / 2
+    ml1, ml2, mlgap = c.ink_h("全市场中位", 15, True), c.ink_h("各持有期基准", 10.8, True), 7
+    mtop = m_mid - (ml1 + mlgap + ml2) / 2
+    c.ctext(gx0 + label_w / 2, mtop + ml1 / 2, "全市场中位", 15, ACCENT_DEEP, bold=True)
+    c.ctext(gx0 + label_w / 2, mtop + ml1 + mlgap + ml2 / 2, "各持有期基准", 10.8, MUTED, bold=True)
     mvals = [by_group[h]["median"] for h in holds if by_group[h]["median"] is not None]
     mmin, mmax = (min(mvals), max(mvals)) if mvals else (0, 0)
     for j, h in enumerate(holds):
@@ -648,8 +678,7 @@ def render(model, kind, out_path):
             mt = ("+" if mv > 0 else "") + "%.2f%%" % mv
         else:
             mt = ("-" if mv < 0 else "") + "%.2f" % abs(mv)
-        c.text(cx + cw / 2, y + 6 + cell_h * 0.28, mt, c.fit(mt, cw - 8, 20, True), mfg,
-               bold=True, anchor="mt")
+        c.ctext(cx + cw / 2, m_mid, mt, c.fit(mt, cw - 8, 20, True), mfg, bold=True)
 
     # E405（用户定案）：整行图例取消（含颜色渐变条与灰框图例）；口径说明直接承接表格底部，
     # 「灰框 n≤2 仅供参考」并入 note2 句子中；下方仅保留 meimeifire 水印胶囊
