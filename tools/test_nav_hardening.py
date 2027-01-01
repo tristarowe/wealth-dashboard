@@ -10919,7 +10919,7 @@ class E404Tests(unittest.TestCase):
         self.assertEqual(src.count("（中位数不易被极端值拉偏）"), 2)  # 满月 + 未满月 note2
         # ★ 单独用金色放大绘制（避免缩小后漏看）
         self.assertIn("STAR_COLOR", src)
-        self.assertIn('c.ctext(nx0 + w_n + 3 + w_s / 2, ncy, "★", 15, STAR_COLOR, bold=True)', src)
+        self.assertIn('c.ctext(nx0 + w_n + 3 + w_s / 2, ncy, "★", 19, STAR_COLOR, bold=True)', src)
         # 标题用「未满月新品」，不再出现「未满月产品」
         self.assertIn("未满月新品日均万收矩阵", H.HEAT_SHORT_LABEL)
         self.assertNotIn("未满月产品", src)
@@ -10936,7 +10936,14 @@ class E404Tests(unittest.TestCase):
         self.assertIn('c.ctext(cx + cw / 2, ncy, n_txt, ns, cc["fg"], bold=True)', src)
         # 表头持有期方框、全市场中位方框、机构名块同样居中
         self.assertIn('c.ctext(cx + col_w / 2, htop + h1 / 2, hlbl, 18, INK_STRONG, bold=True)', src)
-        self.assertIn("c.ctext(cx + cw / 2, m_mid, mt, c.fit(mt, cw - 8, 20, True), mfg, bold=True)", src)
+        self.assertIn("c.ctext(cx + cw / 2, m_mid, mt, c.fit(mt, cw - 8, msz, True), mfg, bold=True)", src)
+        # E407（用户定案）：全场中位数值放大到与格子同字号 24/26；n=X 全图统一放大到 16；★=19
+        self.assertIn('msz = 24 if unit == "pct" else 26', src)
+        self.assertIn("ns = 16", src)
+        self.assertNotIn("12.5 if unit", src)
+        self.assertIn("c.ink_h(hntxt, 15, True)", src)
+        self.assertIn("c.ink_h(d_ntxt, 14, True)", src)
+        self.assertIn('c.ctext(nx0 + w_n + 3 + w_s / 2, ncy, "★", 19, STAR_COLOR, bold=True)', src)
         self.assertIn('c.ctext(name_x, dtop + d1 / 2, disp, dsz, INK_STRONG, bold=True)', src)
         # 旧的固定比例/顶部锚点偏移不得复活
         for gone in ['cell_h * 0.16', 'cell_h * 0.62', 'hdr_y + 11', 'hdr_y + 38',
