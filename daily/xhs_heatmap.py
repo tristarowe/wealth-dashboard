@@ -48,9 +48,6 @@ ROOT = Path(__file__).resolve().parent.parent
 DAILY = Path(__file__).resolve().parent
 LIB = DAILY / "library.json"
 OUT_DIR = ROOT / "snapshots" / "xhs"
-if str(DAILY) not in sys.path:
-    sys.path.insert(0, str(DAILY))
-import xhs_blank_wm as BWM  # noqa: E402  (E411 空白区域水印)
 BJ_TZ = timezone(timedelta(hours=8))
 
 # 与 daily/xhs_note.py 一致的天蓝配色
@@ -524,23 +521,6 @@ class Canvas:
         self.d.rectangle([x0 + pad, y1 - pad - page_h, x1 - pad, y1 - pad], fill=(255, 255, 255))
         return w
 
-    def blank_wm(self, cx, cy, size, text=None, angle=None, rgba=None):
-        """E411：在空白区域中心 (cx, cy) 画淡淡倾斜水印「@美美FIRE了」（PIL 2x 抗锯齿旋转）。"""
-        text = BWM.BLANK_WM_TEXT if text is None else text
-        angle = BWM.BLANK_WM_ANGLE if angle is None else angle
-        rgba = BWM.BLANK_WM_RGBA if rgba is None else rgba
-        s = self.S
-        f = get_font(size, True)
-        b = self.d.textbbox((0, 0), text, font=f)
-        w, h = b[2] - b[0], b[3] - b[1]
-        pad = 10 * s
-        layer = Image.new("RGBA", (w + 2 * pad, h + 2 * pad), (0, 0, 0, 0))
-        ImageDraw.Draw(layer).text((pad - b[0], pad - b[1]), text, font=f, fill=rgba)
-        layer = layer.rotate(angle, expand=True, resample=Image.BICUBIC)
-        x = round(cx * s - layer.width / 2)
-        y = round(cy * s - layer.height / 2)
-        self.img.paste(layer, (x, y), layer)
-
     def save(self, path):
         # E341（2026-12-22，用户反馈「小红书图片放大看模糊」）：不再把 2x 画布缩回 1x，
         # 直接输出 2x 原生分辨率（2160×2880）；PNG 无损 + optimize。
@@ -618,10 +598,7 @@ def render(model, kind, out_path):
         c.ctext(cx + col_w / 2, htop + h1 + hgap + h2 / 2, hntxt, 16, INK_SOFT, bold=True)
 
     y = hdr_y + hdr_h + 6
-    y_rows0 = y  # E411：空白格水印按行高定位
-    blank_occ = []  # E411：True=有数据格，False=空白格
     for o in orgs:
-        blank_occ.append([cells[o].get(h) is not None for h in holds])
         disp = o[:-2] if o.endswith("理财") else o
         dot_x, dot_y = gx0 + 13, y + row_h / 2
         c.ellipse([dot_x - 5, dot_y - 5, dot_x + 5, dot_y + 5], fill=hex2rgb(ORG_COLOR.get(o, "#7A93A5")))
@@ -669,16 +646,6 @@ def render(model, kind, out_path):
             else:
                 c.ctext(cx + cw / 2, ncy, n_txt, ns, cc["fg"], bold=True)
         y += row_h
-
-    # E411（用户定案）：空白格按连通矩形补淡淡倾斜水印「@美美FIRE了」，字号随空白区大小自适应
-    for r0, r1, c0, c1 in BWM.blank_rects(blank_occ):
-        rx0 = gx0 + label_w + c0 * col_w + 2
-        rx1 = gx0 + label_w + (c1 + 1) * col_w - 2
-        ry0 = y_rows0 + r0 * row_h
-        ry1 = y_rows0 + r1 * row_h + cell_h
-        size = BWM.fit_size(rx1 - rx0, ry1 - ry0)
-        if size:
-            c.blank_wm((rx0 + rx1) / 2, (ry0 + ry1) / 2, size)
 
     # 全市场中位行（横向色阶，不带 n）
     y += 2

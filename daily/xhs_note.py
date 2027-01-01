@@ -69,10 +69,7 @@ ROOT = Path(__file__).resolve().parent.parent
 DAILY = Path(__file__).resolve().parent
 if str(ROOT / "tools") not in sys.path:
     sys.path.insert(0, str(ROOT / "tools"))
-if str(DAILY) not in sys.path:
-    sys.path.insert(0, str(DAILY))
 import exclusive_tag as ET     # noqa: E402  E386 展示层专享后缀简写唯一源
-import xhs_blank_wm as BWM     # noqa: E402  E411 空白区域水印
 
 NP_JSON = DAILY / "newproducts.json"
 NP_JS = ROOT / "assets" / "newproducts.js"
@@ -775,19 +772,9 @@ def render_html_page(lane_rows, date_cn, total_count, today="", scale_override=N
     warn_cls = 'warn compact' if guide_tight else 'warn'
     # E358（2026-12-25，用户定案）：取消 E357 的「无新品状态播报」空态卡——
     # 早间无当日新品时改推窗口内全部新品，与新品哨兵同内容同格式，绝不画空态图。
-    # E411（用户定案）：泳道网格空白格按空白区大小加淡淡水印「@美美FIRE了」
-    blank_html = ""
-    if lane_rows and max_rows > 0:
-        occ = [[ri < len(items) for (_day, items) in lane_rows] for ri in range(max_rows)]
-        parts = []
-        for r0, r1, c0, c1 in BWM.blank_rects(occ):
-            gs = "grid-column:%d / span %d;grid-row:%d / span %d" % (
-                c0 + 1, c1 - c0 + 1, r0 + 2, r1 - r0 + 1)
-            parts.append(BWM.html_div(gs))
-        blank_html = "".join(parts)
     lanes = (
         f'<div class="{lane_cls}" style="--cols:{n_lanes};--rows:{max_rows}">'
-        + "".join(heads) + "".join(cards) + blank_html + '</div>'
+        + "".join(heads) + "".join(cards) + '</div>'
     ) if lane_rows else ""
     guide = (
         f'<div class="{guide_cls}"><h3>抢购攻略</h3>'
@@ -809,19 +796,12 @@ def render_html_page(lane_rows, date_cn, total_count, today="", scale_override=N
         f'<div class="pagehead"><div><h2>建行新品 · <em>{total_count}</em> 只预售</h2></div></div>'
         + '<div class="title-rule"></div>'
         + lanes
-        + '<div class="wm-slot">' + BWM.html_div("", "bwm-slot")
-        + '<div class="xhs-wm"><span>📕meimeifire</span></div></div>'
+        + '<div class="wm-slot"><div class="xhs-wm"><span>📕meimeifire</span></div></div>'
         + guide
         + f'<div class="{warn_cls}">理财非存款 · 投资须谨慎 · 以产品说明书为准</div>'
         + '<div class="xhs-sign">From 美美FIRE了</div>'
     )
-    # E411：空白区域水印样式（.bwm 容器查询自适应字号）+ wm-slot 定位
-    bw_css = (BWM.BLANK_WM_CSS
-              + ".wm-slot{position:relative;container-type:size}\n"
-              + ".xhs-wm{position:relative;z-index:2}\n"
-              + ".bwm-slot{position:absolute;inset:0;z-index:1}\n")
-    return (f"<!doctype html><html><head><meta charset=utf-8>"
-            f"<style>{CSS}{vars_css}{bw_css}</style></head><body>{body}</body></html>")
+    return f"<!doctype html><html><head><meta charset=utf-8><style>{CSS}{vars_css}</style></head><body>{body}</body></html>"
 
 
 def measure_bottom(doc):

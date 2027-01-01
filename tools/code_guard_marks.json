@@ -1879,8 +1879,6 @@
       "整体改莫兰迪浅色系",
       "if window_end and anchor > window_end:",
       "color:rgba(31,95,158,.42);background:rgba(255,255,255,.42);",
-      "<div class=\"xhs-wm\"><span>📕meimeifire</span></div></div>",
-      "BWM.html_div(\"\", \"bwm-slot\")",
       "<div class=\"xhs-sign\">From 美美FIRE了</div>",
       "【抢前准备】",
       "【9:00 抢购】",
@@ -2009,7 +2007,8 @@
       "def generate_heatmap(",
       "def heatmap_only_done(",
       "heatmap_only_done(date_compact, hm_name)",
-      "\"noNewProducts\": True"
+      "\"noNewProducts\": True",
+      "<div class=\"wm-slot\"><div class=\"xhs-wm\"><span>📕meimeifire</span></div></div>"
     ],
     "assets/privacy.js": [
       "产品详情下钻页 2026-11-30",
