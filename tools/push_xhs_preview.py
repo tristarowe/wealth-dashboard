@@ -93,10 +93,15 @@ def assert_local_image_valid(path=None):
 
 hm_rel = str(meta.get("heatmapImage") or "").replace("\\", "/")
 hm_local = (ROOT / hm_rel) if hm_rel else None
+# E404：第二张「未满月新品日均万收矩阵」
+hs_rel = str(meta.get("heatmapShortImage") or "").replace("\\", "/")
+hs_local = (ROOT / hs_rel) if hs_rel else None
 if heatmap_only:
     if not (hm_local and hm_local.exists()):
         raise SystemExit("E401 仅收益矩阵图模式但矩阵图不存在，拒绝推送")
     assert_local_image_valid(hm_local)
+    if hs_local and hs_local.exists():
+        assert_local_image_valid(hs_local)
 else:
     assert_local_image_valid()
 
@@ -170,7 +175,26 @@ elif heatmap_only:
 else:
     print("::warning::收益矩阵图链校验失败，本次不附收益矩阵图")
 
-# E377：原图 ZIP 直下（小红书 PNG + 收益矩阵 PNG）；上传失败则退化旧链接
+# E404：未满月日均万收矩阵链校验（失败则不附；仅矩阵模式下满月图已在则允许只推满月）
+hs_url = ""
+hs_bytes = len(hs_local.read_bytes()) if (hs_local and hs_local.exists()) else 0
+hs_candidates = []
+if hs_rel:
+    hs_candidates += [PAGES + hs_rel, CDN + hs_rel]
+if meta.get("heatmapShortImageUrl"):
+    hs_candidates.append(meta["heatmapShortImageUrl"])
+for u in hs_candidates:
+    ok, detail = verify_image_url(u, expect_bytes=hs_bytes)
+    print("short heatmap check:", u[:70], "->", detail, "OK" if ok else "SKIP")
+    if ok:
+        hs_url = u
+        break
+if hs_url:
+    hs_url = hs_url + ("&" if "?" in hs_url else "?") + "t=" + str(int(time.time()))
+else:
+    print("::warning::未满月日均万收矩阵链校验失败，本次不附该图")
+
+# E377：原图 ZIP 直下（小红书 PNG + 两张收益矩阵 PNG）；上传失败则退化旧链接
 origin_items = []
 for _i, _rel in enumerate(meta.get("images") or [], 1):
     _p = ROOT / str(_rel).replace("\\", "/")
@@ -178,6 +202,8 @@ for _i, _rel in enumerate(meta.get("images") or [], 1):
         origin_items.append((_p, f"{meta.get('asOf') or 'xhs'}_建行新品_{_i}_原图.png"))
 if hm_local and hm_local.is_file():
     origin_items.append((hm_local, f"{meta.get('asOf') or 'xhs'}_收益矩阵_原图.png"))
+if hs_local and hs_local.is_file():
+    origin_items.append((hs_local, f"{meta.get('asOf') or 'xhs'}_收益矩阵_未满月日均万收_原图.png"))
 zip_url, zip_mirror = "", ""
 if origin_items:
     from img_host import upload_origin_zip
@@ -186,16 +212,23 @@ print("origin zip:", zip_url or "(none)")
 
 print("wechat image:", image_url or "(none, heatmap-only)")
 print("heatmap image:", hm_url or "(none)")
+print("short heatmap image:", hs_url or "(none)")
 if heatmap_only:
-    # E401：与 notify.py 早间无新品分支逐字同源（哨兵格式 + 矩阵图 + 文案 + ZIP）
+    # E401：与 notify.py 早间无新品分支逐字同源（哨兵格式 + 两张矩阵图 + 各自文案 + ZIP）
     desp = compose_sentinel_format([], "", None, hm_url, meta.get("heatmapNote") or {},
                                    origin_zip=zip_url or None,
-                                   origin_zip_mirror=zip_mirror or None)
+                                   origin_zip_mirror=zip_mirror or None,
+                                   short_heatmap_url=hs_url or None,
+                                   short_heatmap_note=meta.get("heatmapShortNote") or {},
+                                   )
     desp += "\n\n（今日无新品，本条附收益矩阵图）"
     title = "建行新品"
 else:
     title, desp = compose_xhs_push(image_url, note, hm_url or None,
-                                   origin_zip=zip_url or None, origin_zip_mirror=zip_mirror or None)
+                                   heatmap_note=meta.get("heatmapNote") or None,
+                                   origin_zip=zip_url or None, origin_zip_mirror=zip_mirror or None,
+                                   short_heatmap_url=hs_url or None,
+                                   short_heatmap_note=meta.get("heatmapShortNote") or {})
 
 print("title:", title)
 print("image:", image_url)

@@ -2591,3 +2591,11 @@
 - **修复**：两处风格词正则末尾同步追加 `稳健`（两处逐字一致，E147 同步校验）；225号→`信银安盈象六个月225号（喜财）`；188号→`信银安盈象六个月188号`；守卫标记 `assets/dashboard.js` 与 `daily/xhs_note.py` 各追加 `E403`、`固收|稳健`；同步守卫 a155→a156、规则 v2026-12-25.44→.45、缓存戳 20261231g→h、E403Tests 3 条。
 - **验证**：Python 实测 prod_name 两条目标名与稳富/稳享/光大案例全部符合；`library.json` 332 只与 `newproducts.json` 全部展示名无「稳健」残留；全量回归 692/692 全过（689+3）；不推送微信、不改写已发布图片。
 - **勿回退**：两处风格词表必须逐字一致且含 `稳健`；不得删除系列名（安盈象/慧盈象/稳富/稳享/阳光金/乐享/悦享）；不得改回「信银安盈象稳健六个月」。
+
+## E404 收益矩阵 2.0：满月产品近一个月 / 未满月新品日均万收两张图 + 各自小红书文案（2026-12-31）
+
+- **现象/诉求**：用户指出「刚成立的新品收益肯定偏低，如果新品比重大，中位数还有价值吗」，定案拆两张图——满月产品（成立 30 天~4 个月）看近一个月收益率，未满月新品（成立 1~29 天）看成立以来日均万收；并要求不同图输出不同文案、小红书文案精简为截图样式，两张图均落地生产。
+- **根因**：E332 单张矩阵把 12-01~12-29 成立的 57 只新品与满月产品混在同一列中位数里，短期产品窗口短、收益机械偏低；同时旧解析链只读 `short/name` 漏 `noticeTitle`、未覆盖 R1 活期类（阳光碧乐活/邮鸿宝）；旧 `heat_note` 只生成一份文案、推送链路只认 `heatmapImage/heatmapNote` 单图单文案。
+- **修复**：① `daily/xhs_heatmap.py` 重写为 `collect_matrices()` + `build_model()` + `render(model, kind, out)` + `heat_note(model, kind)`：满月/未满月两张竖版（2160×2880），持有期归档 8 列/未满月 7 列、`parse_hold()` 补 `noticeTitle` 与贝淳同系列规则、`is_cash_like()` 剔现金管理/活期类、日期范围按 T-1 往前 4 个月；② 两份文案：满月标题「MM.DD【收益对比】建行理财近1个月谁更强」、未满月「MM.DD【收益对比】未满月新品日均万收谁更强」，正文均为 🔥 领先组合（n≥3）+ 风险提示 + 标签；③ `daily/xhs_note.py` meta 增 `heatmapShortImage/heatmapShortImageUrl/heatmapShortNote`，两张矩阵纳入幂等文件名；④ `daily/notify.py`、`daily/newprod_watch.py`、`tools/push_xhs_preview.py` 透传 `short_heatmap_url/short_heatmap_note`，同条推送两图+各自文案，原图 ZIP 打包两张矩阵；⑤ `tools/export_xhs_caption_md.py` 一份 md 导出两套文案；⑥ 同步更新 E332~E344/E357/E401 旧断言与守卫 a157。
+- **验证**：`python tools/test_nav_hardening.py` 全量回归全绿（新增 E404Tests）；12-31 数据实跑满月 110 只 / 11 家机构、未满月 57 只 / 9 家机构，两张 2160×2880 PNG 与两套文案生成成功；不推送微信、不改写已发布图片。
+- **勿回退**：满月样本必须成立满 30 天~4 个月且 age≥30；未满月样本必须 1~29 天且用 per10k 算术平均；现金管理/活期类必须剔除；两张图各自输出独立文案（标题、正文、单位不同）；meta 中 `heatmapImage*` 固定表示满月矩阵，不得与 `heatmapShortImage*` 混用。

@@ -1,7 +1,7 @@
 {
   "_doc": "跨端代码守卫共用标记清单 —— 唯一权威来源。WorkBuddy 的 .githooks/pre-push 与 Trae 的 tools/sync_pages.py 都必须读取本文件，禁止在脚本里硬编码标记列表。新增功能后在此登记，两端自动生效。",
   "_maintainer": "任何一端修改本文件后，需在提交信息中说明原因；改动会同时影响两端的推送守卫。",
-  "version": "2026-12-18a156",
+  "version": "2026-12-18a159",
   "protected": {
     "index.html": [
       "E356",
@@ -1610,6 +1610,7 @@
       "样本口径"
     ],
     "README.md": [
+      "E404",
       "字号专用档（2026-11-20 审核稿 B1 登记）",
       "表格行高分层（2026-11-20 审核稿 A1 登记）",
       "列宽与间距（A0 / A2 / A3）",
@@ -1824,6 +1825,10 @@
       "保留原始导出 PNG"
     ],
     "daily/xhs_note.py": [
+      "E404",
+      "heatmapShortImage",
+      "heatmapShortNote",
+      "xhs-heatmap-short-{date_compact}-01.png",
       "E357",
       "E277：补「固收稳益」",
       "固收稳利|固收稳益|增利稳健|固收增利",
@@ -2057,6 +2062,12 @@
       "steps.guard.outputs.skip != 'true'"
     ],
     "daily/notify.py": [
+      "E404",
+      "HEAT_LABEL",
+      "HEAT_SHORT_LABEL",
+      "def heatmap_short_today",
+      "def heatmap_note_short_today",
+      "short_heatmap_url",
       "NIGHT_SKIP_NEWPROD",
       "def is_night_run",
       "夜间轮次：跳过新品预告推送",
@@ -2298,6 +2309,7 @@
       "失败/漏推告警不再单独推微信"
     ],
     "tools/BUG_REGRESSION.md": [
+      "E404",
       "# 历史 Bug 回归清单（每日 06:00 全站排查必读）",
       "三个 workflow 并发写 data.js",
       "占位文本节点未在渲染后清除",
@@ -2507,6 +2519,8 @@
       "python tools/commit_push_pending.py"
     ],
     "tools/push_xhs_preview.py": [
+      "E404",
+      "short heatmap check:",
       "E164",
       "compose_xhs_push(image_url, note, hm_url or None,",
       "E377",
@@ -2788,6 +2802,7 @@
       "E345"
     ],
     "daily/NAV_RULES.md": [
+      "E404",
       "# 净值抓取与更新规则（唯一权威源）",
       "T-2 自动查漏补缺（E203",
       "唯一源锁定",
@@ -2875,6 +2890,7 @@
       "E207"
     ],
     "tools/test_nav_hardening.py": [
+      "E404Tests",
       "E281FilterDropdownFixTests",
       "E277ShortNameStyleWordTests",
       "E276NoticeTitleHoldPeriodTests",
@@ -3294,21 +3310,27 @@
     ],
     "daily/xhs_heatmap.py": [
       "E332",
+      "E404",
       "FORMULA_MAIN",
       "def generate(",
       "def collect_rows(",
       "def build_model(",
+      "def parse_hold(",
+      "def bucket_hold(",
+      "def is_cash_like(",
+      "def collect_matrices(",
+      "def render(",
+      "MATRIX_KINDS",
+      "STAR_COLOR",
+      "NOTE_KEYCAPS",
+      "note_top",
+      "【收益对比】未满月新品日均万收谁更强",
+      "灰框 n≤2 仅供参考",
       "理财非存款",
       "E333",
       "E334",
-      "NOTE_MEDIAN",
       "E335",
-      "NOTE_WIN",
-      "n=%d",
-      "≥75% 且 n≥3",
-      "NOTE_FLAG",
       "E337",
-      "偶数样本取中间两数的平均",
       "E338",
       "def heat_note(",
       "HEAT_TITLE_MAX",
@@ -3325,10 +3347,15 @@
       "E344",
       "def book_icon(",
       "BOOK_W_RATIO",
-      "c.book_icon(cap_x0 + 14, wy, 22)",
-      "E355"
+      "c.book_icon(cap_x0 + 8, cap_cy, wfont)",
+      "E355",
+      "中位数不易被极端值拉偏",
+      "格子=同机构×持有期中位收益率（中位数不易被极端值拉偏）；★=胜率≥75%且n≥3；历史业绩不代表未来"
     ],
     "tools/export_xhs_caption_md.py": [
+      "E404",
+      "NOTE_HEADERS",
+      "notes.get(kind)",
       "E339",
       "def build_md(",
       "heat_note(model)",
@@ -3366,6 +3393,8 @@
       "def iter_items(data)"
     ],
     "抓取规则.md": [
+      "E404",
+      "v2026-12-25.46",
       "**E349**",
       "v2026-12-24.4",
       "**E350**",
@@ -3388,6 +3417,7 @@
       "v2026-12-25.44"
     ],
     "历史Bug汇总与分析.md": [
+      "**E404**",
       "**E349**",
       "**E350**",
       "**E360**",

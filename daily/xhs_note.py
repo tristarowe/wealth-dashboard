@@ -43,6 +43,8 @@
   2026-12-22 E332（用户要求）：每次生成新品图文时同步生成「机构×持有期·近一月典型收益矩阵」
   竖版图（daily/xhs_heatmap.py），路径/直链写入 xhs_note_meta.json 的 heatmapImage/heatmapImageUrl；
   notify.py 与 newprod_watch.py 的新品推送都会把它附在同一条推送末尾，不新增推送条数。
+  2026-12-31 E404（用户定案）：拆两张收益矩阵——满月产品近一个月收益矩阵（meta heatmapImage/heatmapNote）
+  + 未满月新品日均万收矩阵（meta heatmapShortImage/heatmapShortNote），两张图各自文案、同条推送。
   2026-12-28 E387（用户定案）：新品图文与推送清单排序统一为「发行机构 → 持有期升序 → 期号升序」，
   与网页新品预告（E309，补齐末级期号）逐项一致；机构拼音序表 ISSUER_ORDER 与 JS 同源。
   E275 的 sort_key_hold_then_issue() 保留供万收全榜（xhs_3m_rank.py）使用，不回退。
@@ -956,28 +958,44 @@ def already_done(date_compact, expected):
 
 
 def generate_heatmap(base_date, upload=True, out_dir=OUT_DIR):
-    """E332/E401：生成当日「机构×持有期·近一月典型收益矩阵」竖版图与配套小红书文案。
-    返回 (相对路径, 直链, note)；无论有无新品都调用——E401 无新品日也必须随早间推送一起发出。"""
+    """E332/E401/E404：生成当日两张收益矩阵（满月产品近一个月 / 未满月新品日均万收）与各自小红书文案。
+    返回 dict（heatmapImage/heatmapImageUrl/heatmapNote 为满月矩阵，heatmapShort* 为未满月矩阵）；
+    无论有无新品都调用——E401 无新品日也必须随早间推送一起发出。"""
     sys.path.insert(0, str(DAILY))
     import xhs_heatmap
+
+    def _rel(p):
+        return str(Path(p).relative_to(ROOT)).replace("\\", "/") if p else ""
+
     hm = xhs_heatmap.generate(asof=base_date, upload=upload, out_dir=out_dir)
-    heatmap_image = (str(Path(hm["portrait"]).relative_to(ROOT)).replace("\\", "/")
-                     if hm.get("portrait") else "")
-    heatmap_url = hm.get("portraitUrl") or ""
-    heatmap_note = hm.get("note") or {}
-    print("E332 收益矩阵图：", heatmap_image, heatmap_url, flush=True)
-    return heatmap_image, heatmap_url, heatmap_note
+    out = {
+        "heatmapImage": _rel(hm.get("portrait")),
+        "heatmapImageUrl": hm.get("portraitUrl") or "",
+        "heatmapNote": hm.get("note") or {},
+        "heatmapShortImage": _rel(hm.get("shortPortrait")),
+        "heatmapShortImageUrl": hm.get("shortPortraitUrl") or "",
+        "heatmapShortNote": hm.get("shortNote") or {},
+    }
+    print("E404 满月收益矩阵图：", out["heatmapImage"], out["heatmapImageUrl"], flush=True)
+    print("E404 未满月日均万收矩阵图：", out["heatmapShortImage"],
+          out["heatmapShortImageUrl"], flush=True)
+    return out
 
 
 def heatmap_only_done(date_compact, heatmap_name):
-    """E401：无新品日幂等——当日 meta 已标记 noNewProducts 且收益矩阵图文件齐全。"""
+    """E401/E404：无新品日幂等——当日 meta 已标记 noNewProducts、满月矩阵图存在且未满月矩阵图亦齐全。"""
     if not already_done(date_compact, [heatmap_name]):
         return False
     try:
         meta = json.loads(META.read_text(encoding="utf-8"))
     except ValueError:
         return False
-    return bool(meta.get("noNewProducts") and meta.get("heatmapImage"))
+    if not (meta.get("noNewProducts") and meta.get("heatmapImage")):
+        return False
+    short_rel = str(meta.get("heatmapShortImage") or "")
+    if short_rel and not (OUT_DIR / Path(short_rel).name).exists():
+        return False
+    return True
 
 
 def main():
@@ -1047,9 +1065,13 @@ def main():
             print("E401 无新品：仅收益矩阵图已生成，跳过（--force 强制）", file=sys.stderr)
             return 0
         heatmap_image, heatmap_url, heatmap_note = "", "", {}
+        heatmap_short_image, heatmap_short_url, heatmap_short_note = "", "", {}
         try:
-            heatmap_image, heatmap_url, heatmap_note = generate_heatmap(
-                base_date, upload=not args.no_upload, out_dir=OUT_DIR)
+            hm = generate_heatmap(base_date, upload=not args.no_upload, out_dir=OUT_DIR)
+            heatmap_image, heatmap_url, heatmap_note = (
+                hm["heatmapImage"], hm["heatmapImageUrl"], hm["heatmapNote"])
+            heatmap_short_image, heatmap_short_url, heatmap_short_note = (
+                hm["heatmapShortImage"], hm["heatmapShortImageUrl"], hm["heatmapShortNote"])
         except Exception as exc:  # noqa: BLE001
             print("E332 收益矩阵图生成失败（不阻断无新品推送）：%s" % str(exc)[:160], file=sys.stderr)
         try:
@@ -1065,6 +1087,10 @@ def main():
                 "heatmapImage": heatmap_image,
                 "heatmapImageUrl": heatmap_url,
                 "heatmapNote": heatmap_note,
+                # E404：未满月新品日均万收矩阵（第二张，各自文案）
+                "heatmapShortImage": heatmap_short_image,
+                "heatmapShortImageUrl": heatmap_short_url,
+                "heatmapShortNote": heatmap_short_note,
                 "noNewProducts": True,
             }, ensure_ascii=False, indent=2), encoding="utf-8")
         except OSError as exc:  # noqa: BLE001
@@ -1079,8 +1105,9 @@ def main():
     total_pages = 1
 
     def expected_names():
-        # E332：收益矩阵竖版图也纳入幂等检查，缺失时下次自动补生成
-        return [f"xhs-{date_compact}-01.png", f"xhs-heatmap-{date_compact}-01.png"]
+        # E332/E404：两张收益矩阵竖版图也纳入幂等检查，缺失时下次自动补生成
+        return [f"xhs-{date_compact}-01.png", f"xhs-heatmap-{date_compact}-01.png",
+                f"xhs-heatmap-short-{date_compact}-01.png"]
 
     if not args.force and already_done(date_compact, expected_names()):
         print(f"当日 {date_compact} 小红书图文已生成，跳过（--force 强制）", file=sys.stderr)
@@ -1155,9 +1182,13 @@ def main():
     # E332/E401：生成「机构×持有期·近一月典型收益矩阵」竖版图，随每次推送一起推。
     # 生成失败不阻断新品图文，仅记录日志。
     heatmap_image, heatmap_url, heatmap_note = "", "", {}
+    heatmap_short_image, heatmap_short_url, heatmap_short_note = "", "", {}
     try:
-        heatmap_image, heatmap_url, heatmap_note = generate_heatmap(
-            base_date, upload=not args.no_upload, out_dir=OUT_DIR)
+        hm = generate_heatmap(base_date, upload=not args.no_upload, out_dir=OUT_DIR)
+        heatmap_image, heatmap_url, heatmap_note = (
+            hm["heatmapImage"], hm["heatmapImageUrl"], hm["heatmapNote"])
+        heatmap_short_image, heatmap_short_url, heatmap_short_note = (
+            hm["heatmapShortImage"], hm["heatmapShortImageUrl"], hm["heatmapShortNote"])
     except Exception as exc:  # noqa: BLE001
         print("E332 收益矩阵图生成失败（不阻断新品图文）：%s" % str(exc)[:160], file=sys.stderr)
 
@@ -1180,6 +1211,10 @@ def main():
         "heatmapImageUrl": heatmap_url,
         # E338：收益矩阵图的小红书标题 + 文案（随新品推送附在图下方）
         "heatmapNote": heatmap_note,
+        # E404：未满月新品日均万收矩阵（第二张，各自文案）
+        "heatmapShortImage": heatmap_short_image.replace("\\", "/"),
+        "heatmapShortImageUrl": heatmap_short_url,
+        "heatmapShortNote": heatmap_short_note,
     }
     META.write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
     print("done:", title, "|", len(products), "products |", total_pages, "pages", flush=True)

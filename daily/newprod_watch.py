@@ -176,15 +176,19 @@ def short_of(it):
 
 
 def build_desp(new_items, note_body, image_url, heatmap_url=None, heatmap_note=None,
-               origin_zip=None, origin_zip_mirror=None):
+               origin_zip=None, origin_zip_mirror=None,
+               short_heatmap_url=None, short_heatmap_note=None):
     """E239：输出风格与早间 notify.compose_xhs_push 完全一致——标题「建行新品」、
     正文 = 竖版图 + 点开放大 + 实线分隔线 + 文案全文，不单独造「快讯」格式。
     本轮新增产品在文案末尾补一段「本轮新增」清单，其余逐字同早间推送。
-    E332：heatmap_url 非空时在末尾再附「机构×持有期·近一月典型收益矩阵」竖版图。
+    E332：heatmap_url 非空时在末尾再附「满月产品近一个月收益矩阵」竖版图。
     E338：收益矩阵图下再附该图的小红书标题 + 文案（与早间主轮同源）。
     E377：原图下载改走 ZIP 直下（无损原图，避免微信网页保存压缩/加背景）。
-    E387：「本轮新增」清单与图文正文统一按「发行机构 → 持有期 → 期号」排序。"""
+    E387：「本轮新增」清单与图文正文统一按「发行机构 → 持有期 → 期号」排序。
+    E404：再附第二张「未满月新品日均万收矩阵」及其专属小红书文案（两张图文案各不相同）。"""
     new_items = sorted(new_items or [], key=XN.sort_key_issuer_hold_issue)
+    label_main = "机构×持有期·满月产品近一个月收益矩阵"
+    label_short = "机构×持有期·未满月新品日均万收矩阵"
     lines = []
     if image_url:
         lines += [f"![建行新品]({image_url})", ""]
@@ -206,24 +210,29 @@ def build_desp(new_items, note_body, image_url, heatmap_url=None, heatmap_note=N
         if est:
             seg.append("成立 " + est)
         lines.append(" ".join(seg))
-    if heatmap_url:
-        lines += ["", DIVIDER, "",
-                  f"![机构×持有期·近一月典型收益矩阵]({heatmap_url})", ""]
-        if origin_zip:
-            lab = "⬇️ 下载原图（无损 PNG，ZIP 直下，解压即原图，不压缩不加背景）（含收益矩阵原图）"
-            lines.append(f"[{lab}]({origin_zip})")
-            if origin_zip_mirror:
-                lines.append(f"[原图备用下载链接]({origin_zip_mirror})")
-        else:
-            lines.append(f"[点此查看原图（可放大）]({heatmap_url})")
-    cap = heatmap_caption(heatmap_note)
-    if cap:
-        lines.append(cap)
+    first = True
+    for _url, _note, _label in ((heatmap_url, heatmap_note, label_main),
+                                (short_heatmap_url, short_heatmap_note, label_short)):
+        if not _url:
+            continue
+        lines += ["", DIVIDER, "", f"![{_label}]({_url})", ""]
+        if first:
+            if origin_zip:
+                lab = "⬇️ 下载原图（无损 PNG，ZIP 直下，解压即原图，不压缩不加背景）（含收益矩阵原图）"
+                lines.append(f"[{lab}]({origin_zip})")
+                if origin_zip_mirror:
+                    lines.append(f"[原图备用下载链接]({origin_zip_mirror})")
+            else:
+                lines.append(f"[点此查看原图（可放大）]({_url})")
+        cap = heatmap_caption(_note, _label)
+        if cap:
+            lines.append(cap)
+        first = False
     return "\n".join(lines)
 
 
-def heatmap_caption(heatmap_note):
-    """E338：复用 notify.heatmap_caption（收益矩阵图下方的小红书文案区块）。"""
+def heatmap_caption(heatmap_note, label="机构×持有期·满月产品近一个月收益矩阵"):
+    """E338/E404：复用 notify.heatmap_caption（收益矩阵图下方的小红书文案区块）；label 区分两张图。"""
     if not heatmap_note:
         return ""
     try:
@@ -232,7 +241,7 @@ def heatmap_caption(heatmap_note):
     except Exception as exc:  # noqa: BLE001
         print("::warning::E338 文案区块复用失败（不阻断推送）：%s" % exc, file=sys.stderr)
         return ""
-    return N.heatmap_caption(heatmap_note)
+    return N.heatmap_caption(heatmap_note, label)
 
 
 def md_hard_breaks(text):
@@ -302,6 +311,9 @@ def generate_xhs():
     heatmap_url = (meta.get("heatmapImageUrl") or "").strip() or None
     # E338：收益矩阵图的小红书标题 + 文案（随图附在推送里）
     heatmap_note = meta.get("heatmapNote") or {}
+    # E404：第二张「未满月新品日均万收矩阵」直链 + 专属文案
+    short_url = (meta.get("heatmapShortImageUrl") or "").strip() or None
+    short_note = meta.get("heatmapShortNote") or {}
     try:
         made = [ROOT / p for p in (meta.get("images") or []) if p]
         src = made[0] if made else None
@@ -327,6 +339,18 @@ def generate_xhs():
                     print("E332 收益矩阵本轮唯一图链：", heatmap_url)
                 elif heatmap_url:
                     heatmap_url = f"{heatmap_url}?t={int(time.time())}"
+            # E404：未满月日均万收矩阵同样换本轮唯一文件名再上传
+            srel = meta.get("heatmapShortImage") or ""
+            ssrc = ROOT / str(srel).replace("\\", "/") if srel else None
+            if ssrc and ssrc.exists():
+                suniq = ssrc.with_name(f"{ssrc.stem}-w{stamp}{ssrc.suffix}")
+                shutil.copyfile(ssrc, suniq)
+                sfresh = upload_self(suniq)
+                if sfresh:
+                    short_url = sfresh
+                    print("E404 未满月万收矩阵本轮唯一图链：", short_url)
+                elif short_url:
+                    short_url = f"{short_url}?t={int(time.time())}"
     except Exception as exc:  # noqa: BLE001
         print("::warning::E256 唯一图链上传失败，回退原图链：%s" % exc, file=sys.stderr)
         # 兜底：即便上传失败也在 URL 后加时间戳参数，尽量击穿缓存
@@ -334,7 +358,9 @@ def generate_xhs():
             image_url = f"{image_url}?t={int(time.time())}"
         if heatmap_url:
             heatmap_url = f"{heatmap_url}?t={int(time.time())}"
-    return image_url, body, heatmap_url, heatmap_note
+        if short_url:
+            short_url = f"{short_url}?t={int(time.time())}"
+    return image_url, body, heatmap_url, heatmap_note, short_url, short_note
 
 
 def main():
@@ -419,6 +445,7 @@ def main():
         return 0
 
     image_url, body, heatmap_url, heatmap_note = (None, "", None, None)
+    short_url, short_note = None, None
     if args.skip_generate:
         try:
             meta = json.loads(XHS_META.read_text(encoding="utf-8"))
@@ -427,13 +454,16 @@ def main():
             heatmap_url = (meta.get("heatmapImageUrl") or "").strip() or None
             # E338：复用当日 meta 里的矩阵文案
             heatmap_note = meta.get("heatmapNote") or None
+            # E404：未满月日均万收矩阵直链 + 文案
+            short_url = (meta.get("heatmapShortImageUrl") or "").strip() or None
+            short_note = meta.get("heatmapShortNote") or None
             body = XHS_NOTE.read_text(encoding="utf-8").strip() if XHS_NOTE.exists() else ""
         except Exception:
             pass
     else:
         got = generate_xhs()
         if got:
-            image_url, body, heatmap_url, heatmap_note = got
+            image_url, body, heatmap_url, heatmap_note, short_url, short_note = got
 
     # E377：原图 ZIP 直下（本轮唯一文件名，避免微信缓存上一轮 ZIP）；失败则回退旧链接
     origin_zip = origin_zip_mirror = None
@@ -446,7 +476,9 @@ def main():
     except Exception as exc:  # noqa: BLE001
         print("::warning::E377 哨兵原图 ZIP 构造失败（回退旧链接）：%s" % str(exc)[:160], file=sys.stderr)
     desp = build_desp([cur[k] for k in new_keys], body, image_url, heatmap_url, heatmap_note,
-                      origin_zip=origin_zip, origin_zip_mirror=origin_zip_mirror)
+                      origin_zip=origin_zip, origin_zip_mirror=origin_zip_mirror,
+                      short_heatmap_url=short_url or None,
+                      short_heatmap_note=short_note)
     # E239：与早间推送标题完全一致（用户要求不要单独的「建行新品快讯」）
     ok = send_wx("建行新品", desp)
     if not ok:

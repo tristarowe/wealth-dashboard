@@ -39,6 +39,10 @@ BJ_TZ = timezone(timedelta(hours=8))
 # 所有推送的「查看原图」统一改为直接下载原图 ZIP（ZIP_STORED 不压缩画质），解压即原图。
 ORIGIN_ZIP_LABEL = "⬇️ 下载原图（无损 PNG，ZIP 直下，解压即原图，不压缩不加背景）"
 
+# E404：收益矩阵 2.0 两张图的推送标签（与 daily/xhs_heatmap.py 的 HEAT_LABEL/HEAT_SHORT_LABEL 一致）
+HEAT_LABEL = "机构×持有期·满月产品近一个月收益矩阵"
+HEAT_SHORT_LABEL = "机构×持有期·未满月新品日均万收矩阵"
+
 
 def _origin_link_lines(primary, mirror="", label=ORIGIN_ZIP_LABEL):
     """E377：原图 ZIP 直下链接（主链 + 备用链）；未提供时返回空列表（调用方走旧兜底）。"""
@@ -72,6 +76,12 @@ def xhs_origin_zip_today(unique_suffix=""):
         hp = ROOT / hm
         if hp.is_file():
             items.append((hp, f"{tag}_收益矩阵_原图.png"))
+    # E404：未满月新品日均万收矩阵原图一并打包
+    hs = str(meta.get("heatmapShortImage") or "").replace("\\", "/")
+    if hs:
+        hsp = ROOT / hs
+        if hsp.is_file():
+            items.append((hsp, f"{tag}_收益矩阵_未满月日均万收_原图.png"))
     if not items:
         return "", ""
     return upload_origin_zip(f"xhs-{tag}-hd{unique_suffix}.zip", items)
@@ -147,8 +157,8 @@ def compose_new_products(groups, img_url, img_link=None, origin_zip=None, origin
     return "新品预告", desp
 
 
-def heatmap_today():
-    """E332：读取当天「机构×持有期·近一月典型收益矩阵」竖版图直链（meta.asOf 须为北京时间当天）。
+def _heatmap_url_today(url_key, image_key):
+    """E332/E404：读取当天某张收益矩阵图直链（meta.asOf 须为北京时间当天）。
     直链缺失时现传本地图兜底；当天没有/上传失败返回空串（不阻断新品推送）。"""
     if not XHS_META.exists():
         return ""
@@ -158,16 +168,26 @@ def heatmap_today():
         return ""
     if (meta.get("asOf") or "") != datetime.now(BJ_TZ).strftime("%Y%m%d"):
         return ""
-    u = (meta.get("heatmapImageUrl") or "").strip()
+    u = (meta.get(url_key) or "").strip()
     if u:
         return u
-    rel = meta.get("heatmapImage") or ""
+    rel = meta.get(image_key) or ""
     if rel:
         p = ROOT / str(rel).replace("\\", "/")
         if p.exists():
             got, _ = upload(p)
             return got or ""
     return ""
+
+
+def heatmap_today():
+    """E332：当天「满月产品近一个月收益矩阵」直链（meta.heatmapImageUrl）。"""
+    return _heatmap_url_today("heatmapImageUrl", "heatmapImage")
+
+
+def heatmap_short_today():
+    """E404：当天「未满月新品日均万收矩阵」直链（meta.heatmapShortImageUrl）。"""
+    return _heatmap_url_today("heatmapShortImageUrl", "heatmapShortImage")
 
 
 def xhs_today():
@@ -213,8 +233,8 @@ def md_hard_breaks(text):
     return "\n".join(out)
 
 
-def heatmap_note_today():
-    """E338：读取当天收益矩阵图的小红书标题 + 文案（meta.heatmapNote）。
+def _heatmap_note_today(key):
+    """E338/E404：读取当天某张收益矩阵图的小红书标题 + 文案（meta[key]）。
     当天缺 meta / 缺文案返回 None（推送仍只附图，不阻断）。"""
     if not XHS_META.exists():
         return None
@@ -224,42 +244,54 @@ def heatmap_note_today():
         return None
     if (meta.get("asOf") or "") != datetime.now(BJ_TZ).strftime("%Y%m%d"):
         return None
-    note = meta.get("heatmapNote") or {}
+    note = meta.get(key) or {}
     body = (note.get("body") or "").strip()
     if not body:
         return None
     return {"title": (note.get("title") or "").strip(), "body": body}
 
 
-def append_heatmap(desp, heatmap_url, heatmap_note=None, origin_zip=None, origin_zip_mirror=None):
-    """E332：把「机构×持有期·近一月典型收益矩阵」竖版图附在推送末尾（同一条推送，不新增条数）。
-    E338：图下再附该图的小红书标题 + 文案（整段可复制发布）。
-    E377：原图下载改走 ZIP 直下（无损原图，避免微信网页保存压缩/加背景）。"""
-    if not heatmap_url:
-        return desp
-    block = (
-        desp + f"\n\n{DIVIDER}\n\n"
-        f"![机构×持有期·近一月典型收益矩阵]({heatmap_url})"
-    )
-    if origin_zip:
-        for ln in _origin_link_lines(origin_zip, origin_zip_mirror or "",
-                                    ORIGIN_ZIP_LABEL + "（含收益矩阵原图）"):
-            block += f"\n\n{ln}"
-    else:
-        block += f"\n\n[点此查看原图（可放大）]({heatmap_url})"
-    block += heatmap_caption(heatmap_note)
-    return block
+def heatmap_note_today():
+    """E338：当天「满月产品近一个月收益矩阵」的小红书标题 + 文案（meta.heatmapNote）。"""
+    return _heatmap_note_today("heatmapNote")
 
 
-def heatmap_caption(heatmap_note):
-    """E338：收益矩阵图下方的小红书文案区块（标题 + 正文），供推送复用。"""
+def heatmap_note_short_today():
+    """E404：当天「未满月新品日均万收矩阵」的小红书标题 + 文案（meta.heatmapShortNote）。"""
+    return _heatmap_note_today("heatmapShortNote")
+
+
+def append_heatmap(desp, heatmap_url, heatmap_note=None, origin_zip=None, origin_zip_mirror=None,
+                   short_heatmap_url=None, short_heatmap_note=None):
+    """E332/E404：把两张收益矩阵竖版图（满月产品近一个月 / 未满月新品日均万收）附在推送末尾
+    （同一条推送，不新增条数）；每张图下各附自己的小红书标题 + 文案（各图文案不同）。
+    E377：原图下载改走 ZIP 直下（无损原图，避免微信网页保存压缩/加背景），ZIP 含两张矩阵原图。"""
+    first = True
+    for url, note, label in ((heatmap_url, heatmap_note, HEAT_LABEL),
+                             (short_heatmap_url, short_heatmap_note, HEAT_SHORT_LABEL)):
+        if not url:
+            continue
+        desp += f"\n\n{DIVIDER}\n\n![{label}]({url})"
+        if first and origin_zip:
+            for ln in _origin_link_lines(origin_zip, origin_zip_mirror or "",
+                                        ORIGIN_ZIP_LABEL + "（含收益矩阵原图）"):
+                desp += f"\n\n{ln}"
+        elif first:
+            desp += f"\n\n[点此查看原图（可放大）]({url})"
+        desp += heatmap_caption(note, label)
+        first = False
+    return desp
+
+
+def heatmap_caption(heatmap_note, label=HEAT_LABEL):
+    """E338/E404：收益矩阵图下方的小红书文案区块（标题 + 正文），供推送复用；label 区分是哪张图。"""
     if not heatmap_note:
         return ""
     title = (heatmap_note.get("title") or "").strip()
     body = (heatmap_note.get("body") or "").strip()
     if not body:
         return ""
-    out = f"\n\n{DIVIDER}\n\n📊 机构×持有期·近一月典型收益矩阵（小红书文案，可直接复制发布）\n\n"
+    out = f"\n\n{DIVIDER}\n\n📊 {label}（小红书文案，可直接复制发布）\n\n"
     if title:
         out += f"标题：{title}\n\n"
     out += md_hard_breaks(body)
@@ -381,12 +413,14 @@ def push_rank3m():
 
 
 def compose_xhs_push(image_url, note_body, heatmap_url=None, heatmap_note=None,
-                     origin_zip=None, origin_zip_mirror=None):
+                     origin_zip=None, origin_zip_mirror=None,
+                     short_heatmap_url=None, short_heatmap_note=None):
     """E158：把小红书图文塞进原「新品预告」推送位——标题「建行新品」，
     正文 = 竖版图（可点开放大）+ 分隔线 + 文案全文，不新增推送条数、不额外花额度。
     E165：正文经 md_hard_breaks 处理，避免 Server酱把多段挤成一段。
     E332：heatmap_url 非空时在末尾追加收益矩阵竖版图（可点开放大）。
     E338：同时附收益矩阵图的小红书标题 + 文案。
+    E404：再附第二张「未满月新品日均万收矩阵」及其专属文案。
     E377：原图下载改走 ZIP 直下（无损原图，避免微信网页保存压缩/加背景）。"""
     lines = [f"![建行新品]({image_url})"]
     if origin_zip:
@@ -395,21 +429,26 @@ def compose_xhs_push(image_url, note_body, heatmap_url=None, heatmap_note=None,
         lines.append(f"[点此查看原图（可放大）]({image_url})")
     desp = "\n\n".join(lines) + f"\n\n{DIVIDER}\n\n{md_hard_breaks(note_body)}"
     desp = append_heatmap(desp, heatmap_url, heatmap_note,
-                          origin_zip=origin_zip, origin_zip_mirror=origin_zip_mirror)
+                          origin_zip=origin_zip, origin_zip_mirror=origin_zip_mirror,
+                          short_heatmap_url=short_heatmap_url, short_heatmap_note=short_heatmap_note)
     return "建行新品", desp
 
 
 def compose_sentinel_format(new_items, note_body, image_url, heatmap_url=None, heatmap_note=None,
-                            origin_zip=None, origin_zip_mirror=None):
+                            origin_zip=None, origin_zip_mirror=None,
+                            short_heatmap_url=None, short_heatmap_note=None):
     """E357：直接复用新品哨兵 daily/newprod_watch.py:build_desp，保证「无新品也推送」与哨兵逐字同格式。
     延迟导入避免与 newprod_watch.heatmap_caption 的懒加载形成循环依赖。
-    E377：透传原图 ZIP 直下链接。"""
+    E377：透传原图 ZIP 直下链接。E404：透传第二张未满月矩阵与其文案。"""
     sys.path.insert(0, str(ROOT / "daily"))
     import newprod_watch as NW
     if origin_zip:
         return NW.build_desp(new_items, note_body, image_url, heatmap_url, heatmap_note,
-                             origin_zip=origin_zip, origin_zip_mirror=origin_zip_mirror)
-    return NW.build_desp(new_items, note_body, image_url, heatmap_url, heatmap_note)
+                             origin_zip=origin_zip, origin_zip_mirror=origin_zip_mirror,
+                             short_heatmap_url=short_heatmap_url,
+                             short_heatmap_note=short_heatmap_note)
+    return NW.build_desp(new_items, note_body, image_url, heatmap_url, heatmap_note,
+                         short_heatmap_url=short_heatmap_url, short_heatmap_note=short_heatmap_note)
 
 
 def _today_new_products(today=None):
@@ -680,24 +719,29 @@ def main():
             hm_note = heatmap_note_today()
         else:
             image_url, body, hm_url, hm_note = None, "", heatmap_today(), heatmap_note_today()
-        # E377：原图 ZIP 直下（含当日小红书 PNG + 收益矩阵 PNG）
-        xhs_zip, xhs_zip_mirror = xhs_origin_zip_today() if (image_url or hm_url) else ("", "")
+        # E404：第二张「未满月新品日均万收矩阵」及其专属文案
+        hm_short_url = heatmap_short_today()
+        hm_short_note = heatmap_note_short_today()
+        # E377：原图 ZIP 直下（含当日小红书 PNG + 两张收益矩阵 PNG）
+        xhs_zip, xhs_zip_mirror = xhs_origin_zip_today() if (image_url or hm_url or hm_short_url) else ("", "")
         desp = compose_sentinel_format(window_items, body, image_url, hm_url, hm_note,
                                        origin_zip=xhs_zip or None,
-                                       origin_zip_mirror=xhs_zip_mirror or None)
+                                       origin_zip_mirror=xhs_zip_mirror or None,
+                                       short_heatmap_url=hm_short_url or None,
+                                       short_heatmap_note=hm_short_note)
         if not image_url:
             # E401：无新品不出图属正常，此时若收益矩阵图已就绪则一起推送（图+文案+原图ZIP）；
             # 仅「有新品但没出图」才判为生成失败，杜绝误报。
             if window_items:
                 desp += "\n\n（新品预告图片生成失败，本条仅文字）"
-            elif hm_url:
+            elif hm_url or hm_short_url:
                 desp += "\n\n（今日无新品，本条附收益矩阵图）"
             else:
                 desp += "\n\n（窗口内无待预告新品，本条仅文字）"
         np_title = "【测试】建行新品" if "--test" in sys.argv else "建行新品"
         if send(np_title, desp):
             mark_sent("newprod", "无当日新品，按哨兵格式推送窗口内全部 %d 只新品" % len(window_items)
-                      + ("（附收益矩阵图）" if hm_url else ""))
+                      + ("（附收益矩阵图）" if (hm_url or hm_short_url) else ""))
             _mark_sentinel_seen(window_items)
         else:
             _queue_pending("新品预告", np_title, desp)
@@ -728,10 +772,12 @@ def main():
                     print("截图元数据缺失，改用页面底稿生成新品预告", file=sys.stderr)
         if xhs or np_items:
             if xhs:
-                # E377：原图 ZIP 直下（含当日小红书 PNG + 收益矩阵 PNG）
+                # E377：原图 ZIP 直下（含当日小红书 PNG + 两张收益矩阵 PNG）
                 xhs_zip, xhs_zip_mirror = xhs_origin_zip_today()
                 np_title, np_desp = compose_xhs_push(
                     *xhs, heatmap_note=heatmap_note_today(),
+                    short_heatmap_url=heatmap_short_today() or None,
+                    short_heatmap_note=heatmap_note_short_today(),
                     origin_zip=xhs_zip or None, origin_zip_mirror=xhs_zip_mirror or None)
                 print("早间新品推送改用小红书图文（E158）：", np_title, file=sys.stderr)
             else:
@@ -747,10 +793,13 @@ def main():
                 # E332：兜底文字版新品预告也附带当日收益矩阵竖版图（有则附、无则跳过）
                 # E338：同时附带收益矩阵图的小红书标题 + 文案
                 # E377：收益矩阵原图同样走 ZIP 直下
+                # E404：再附未满月新品日均万收矩阵及其专属文案
                 xhs_zip, xhs_zip_mirror = xhs_origin_zip_today()
                 np_desp = append_heatmap(np_desp, heatmap_today(), heatmap_note_today(),
                                          origin_zip=xhs_zip or None,
-                                         origin_zip_mirror=xhs_zip_mirror or None)
+                                         origin_zip_mirror=xhs_zip_mirror or None,
+                                         short_heatmap_url=heatmap_short_today() or None,
+                                         short_heatmap_note=heatmap_note_short_today())
                 if not newprod_url:
                     np_desp += "\n\n（新品预告图片生成失败，本条仅文字）"
             if "--test" in sys.argv:

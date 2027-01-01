@@ -5621,11 +5621,12 @@ class E357Tests(unittest.TestCase):
         self.assertIn("no_today_new_before9 = datetime.now(BJ_TZ).hour < 9 and not _today_new_products()", src)
         self.assertIn("def compose_sentinel_format", src)
         self.assertIn("import newprod_watch as NW", src)
-        self.assertIn("NW.build_desp(new_items, note_body, image_url, heatmap_url, heatmap_note)", src)
+        self.assertIn("NW.build_desp(new_items, note_body, image_url, heatmap_url, heatmap_note,", src)
+        self.assertIn("short_heatmap_url=short_heatmap_url", src)
         self.assertIn('mark_sent("newprod", "无当日新品，按哨兵格式推送窗口内全部 %d 只新品"', src)
         self.assertNotIn('mark_skipped("newprod", "9点前无当日新品")', src)
         self.assertNotIn("skip_newprod_before9", src)
-        # 有当日新品时原推送逻辑不变
+        # 有当日新品时原推送逻辑不变（E404 追加第二张矩阵透传）
         self.assertIn("*xhs, heatmap_note=heatmap_note_today(),", src)
         self.assertIn("if xhs or np_items:", src)
         # 哨兵格式与 notify 包装逐字一致
@@ -6398,18 +6399,18 @@ class E332Tests(unittest.TestCase):
         H = self._hm()
         src = self._read("daily/xhs_heatmap.py")
         self.assertIn("E332", src)
+        # E404：收益矩阵 2.0 拆两张——满月产品近一个月收益 / 未满月新品成立以来日均万收
+        self.assertIn("E404", src)
         self.assertIn("近一月收益 =（最新净值 ÷ 30天前净值 − 1）× 100%", H.FORMULA_MAIN)
-        # E334/E336：底部说明融合为单一模块（E336 起为标签列对齐定义列表），含中位数意义解析
-        self.assertIn("不被极端值拉偏", H.NOTE_MEDIAN)
-        self.assertIn("≥75% 且 n≥3 标★", H.NOTE_WIN)
-        self.assertIn("灰框＝n≤2 仅供参考", H.NOTE_FLAG)
-        self.assertIn('("格子值", NOTE_MEDIAN)', src)
-        # 用户要求：不展示来源说明；删除「格子颜色 = 列内位置 + 行内位置各占一半」这句；呈现样本口径
+        self.assertIn("成立满30天~4个月", src)
+        self.assertIn("成立 1 ~ 29 天", src)
+        self.assertIn("剔除现金管理类", src)
+        self.assertIn("CASH_LIKE_NAMES", src)
+        self.assertIn("日均万收", src)
+        self.assertIn("历史业绩不代表未来", src)
+        # 用户要求：不展示来源说明；删除「格子颜色 = 列内位置 + 行内位置各占一半」这句
         self.assertNotIn("数据来源", src)
         self.assertNotIn("格子颜色", src)
-        self.assertIn("样本口径", src)
-        self.assertIn("成立满 1 个月且不超过 4 个月", src)
-        self.assertIn("剔除现金管理类", src)
 
     def test_heatmap_parse_and_filters(self):
         from datetime import date
@@ -6446,17 +6447,25 @@ class E332Tests(unittest.TestCase):
         from PIL import Image
         H = self._hm()
         with tempfile.TemporaryDirectory() as td:
-            res = H.generate(asof="2026-12-22", upload=False, out_dir=td, variant="both")
+            res = H.generate(asof="2026-12-22", upload=False, out_dir=td)
             self.assertGreater(res["count"], 0)
+            self.assertGreater(res["shortCount"], 0)
             self.assertEqual(len(res["images"]), 2)
-            self.assertRegex(res["window"], r"^\d{2}-\d{2}(/\d{2})? → \d{2}-\d{2}$")  # 窗口随数据日推进，不写死具体日期
+            self.assertEqual(Path(res["portrait"]).name, "xhs-heatmap-20261222-01.png")
+            self.assertEqual(Path(res["shortPortrait"]).name, "xhs-heatmap-short-20261222-01.png")
             with Image.open(res["portrait"]) as im:
                 self.assertEqual(im.size, (2160, 2880))
-            with Image.open(res["images"][1]) as im2:
-                self.assertEqual(im2.size, (2880, 2160))
+            with Image.open(res["shortPortrait"]) as im2:
+                self.assertEqual(im2.size, (2160, 2880))
+            # E404：两张图各自一份文案（标题不同、正文不同）
+            self.assertTrue(res["note"]["title"] and res["shortNote"]["title"])
+            self.assertNotEqual(res["note"]["title"], res["shortNote"]["title"])
+            self.assertNotEqual(res["note"]["body"], res["shortNote"]["body"])
         xs = self._read("daily/xhs_note.py")
         for s in ["E332", "xhs_heatmap.generate", '"heatmapImage"', '"heatmapImageUrl"',
-                  "xhs-heatmap-{date_compact}-01.png"]:
+                  '"heatmapShortImage"', '"heatmapShortImageUrl"', '"heatmapShortNote"',
+                  "xhs-heatmap-{date_compact}-01.png",
+                  "xhs-heatmap-short-{date_compact}-01.png"]:
             self.assertIn(s, xs)
 
     def test_notify_push_includes_heatmap(self):
@@ -6466,13 +6475,26 @@ class E332Tests(unittest.TestCase):
         title, desp = N.compose_xhs_push("http://img/a.png", "正文", "http://img/hm.png")
         self.assertEqual(title, "建行新品")
         self.assertIn("![建行新品](http://img/a.png)", desp)
-        self.assertIn("![机构×持有期·近一月典型收益矩阵](http://img/hm.png)", desp)
+        self.assertIn("![机构×持有期·满月产品近一个月收益矩阵](http://img/hm.png)", desp)
         self.assertIn("[点此查看原图（可放大）](http://img/hm.png)", desp)
         self.assertLess(desp.index("正文"), desp.index("http://img/hm.png"))
         _, desp2 = N.compose_xhs_push("http://img/a.png", "正文")
         self.assertNotIn("收益矩阵", desp2)
         self.assertIn("收益矩阵", N.append_heatmap("正文", "http://img/hm.png"))
         self.assertEqual(N.append_heatmap("正文", ""), "正文")
+        # E404：两张矩阵图 + 各自文案（不同 label/不同标题）
+        _, desp3 = N.compose_xhs_push(
+            "http://img/a.png", "正文", "http://img/hm.png",
+            heatmap_note={"title": "T1", "body": "满月正文"},
+            short_heatmap_url="http://img/hs.png",
+            short_heatmap_note={"title": "T2", "body": "未满月正文"})
+        self.assertIn("![机构×持有期·满月产品近一个月收益矩阵](http://img/hm.png)", desp3)
+        self.assertIn("![机构×持有期·未满月新品日均万收矩阵](http://img/hs.png)", desp3)
+        self.assertIn("标题：T1", desp3)
+        self.assertIn("标题：T2", desp3)
+        self.assertIn("满月正文", desp3)
+        self.assertIn("未满月正文", desp3)
+        self.assertLess(desp3.index("http://img/hm.png"), desp3.index("http://img/hs.png"))
 
     def test_xhs_today_heatmap_and_newprod_watch(self):
         import importlib
@@ -6503,7 +6525,7 @@ class E332Tests(unittest.TestCase):
         desp = W.build_desp([{"short": "稳富7天持有期6号", "establish": "2026-12-24"}],
                             "正文", "http://img/a.png", "http://img/hm.png")
         self.assertIn("本轮新增 1 只", desp)
-        self.assertIn("![机构×持有期·近一月典型收益矩阵](http://img/hm.png)", desp)
+        self.assertIn("![机构×持有期·满月产品近一个月收益矩阵](http://img/hm.png)", desp)
         self.assertLess(desp.index("本轮新增"), desp.index("http://img/hm.png"))
         self.assertNotIn("收益矩阵", W.build_desp([{"short": "x"}], "正文", "http://img/a.png"))
 
@@ -6561,30 +6583,26 @@ class E333Tests(unittest.TestCase):
         src = self._read("daily/xhs_heatmap.py")
         self.assertIn("E333", src)
         self.assertIn("E335", src)
-        # E335/E336：格子值行必须在表格绘制之后、底部口径说明模块内（E336 起为定义列表行）
-        self.assertIn('("格子值", NOTE_MEDIAN)', src)
-        self.assertGreater(src.index('("格子值", NOTE_MEDIAN)'), src.index("# 表格"))
-        self.assertGreater(src.index('("格子值", NOTE_MEDIAN)'), src.index("# 图例"))
-        # E337：样本行提前到第一行
-        self.assertGreater(src.index('("格子值", NOTE_MEDIAN)'), src.index('("样本", '))
+        # E404：口径/图例/水印全部在表格之后（底部），不在表格上方
+        self.assertGreater(src.index('cfg["note1"]'), src.index("# 全市场中位行"))
+        self.assertGreater(src.index('cfg["note1"]'), src.index("# 图例"))
         self.assertNotIn("# 收益计算公式", src)
         self.assertIn(H.FORMULA_MAIN, src)
-        self.assertIn("按收益从小到大排序取中间值", H.NOTE_MEDIAN)
-        # 胜率必须列于口径模块内（NOTE_WIN 行渲染），不得再单独一行
-        self.assertIn("同格产品跑赢同持有期全部产品中位数的比例", H.NOTE_WIN)
+        self.assertIn("median", src)
+        self.assertIn("同机构×持有期中位收益率", src)
         self.assertNotIn("NOTE_MARKS", src)
 
     def test_render_both_variants_with_bottom_formula(self):
         H = self._hm()
         import tempfile
         with tempfile.TemporaryDirectory() as td:
-            for variant, H_px in (("portrait", 1440), ("landscape", 1080)):
-                res = H.generate(asof="2026-12-22", upload=False, out_dir=td, variant=variant)
-                self.assertGreater(res["count"], 0)
-                self.assertTrue(res["portrait"])
-                self.assertIn(H.FORMULA_MAIN, res["formula"])
+            res = H.generate(asof="2026-12-22", upload=False, out_dir=td)
+            self.assertGreater(res["count"], 0)
+            self.assertGreater(res["shortCount"], 0)
+            self.assertTrue(res["portrait"] and res["shortPortrait"])
+            self.assertIn(H.FORMULA_MAIN, res["formula"])
         src = self._read("daily/xhs_heatmap.py")
-        self.assertIn("NOTE_MEDIAN", src)
+        self.assertIn("MATRIX_KINDS", src)
         g = json.loads(self._read("tools/code_guard_marks.json"))
         self.assertIn("E333", g["protected"]["daily/xhs_heatmap.py"])
         self.assertIn("E333Tests", g["protected"]["tools/test_nav_hardening.py"])
@@ -6642,14 +6660,14 @@ class E334Tests(unittest.TestCase):
         H = self._hm()
         src = self._read("daily/xhs_heatmap.py")
         # ★ 条件：样本≥3 且胜率≥0.75
-        self.assertIn('cell["reliable"] and cell["win"] >= 0.75', src)
+        self.assertIn('cc["reliable"] and cc["win"] >= 0.75', src)
         # 机构名下方产品数（E335：统一 n= 格式）
-        self.assertIn('cnt = "n=%d" % model["org_totals"].get(o, 0)', src)
+        self.assertIn('"n=%d" % model["org_totals"].get(o, 0)', src)
         self.assertNotIn('共%d只', src)
         # 不可靠样本灰框
-        self.assertIn('outline=(188, 202, 216) if not cell["reliable"] else None', src)
-        # 底部融合模块：★/灰框/— 与胜率并入同一口径说明模块，不再单独一行
-        self.assertIn("NOTE_WIN", src)
+        self.assertIn('outline = blend(WHITE, INK_SOFT, 0.42) if not cc["reliable"] else None', src)
+        # 底部口径说明：★/灰框规则写进 note2，不另起模块
+        self.assertIn("★=胜率≥75%且n≥3", src)
         self.assertNotIn("NOTE_MARKS", src)
         self.assertNotIn("标记说明", src)
 
@@ -6681,29 +6699,27 @@ class E335Tests(unittest.TestCase):
     def test_cell_formula_replaces_yiekou_and_median_meaning(self):
         H = self._hm()
         src = self._read("daily/xhs_heatmap.py")
-        # E336：定义列表行（格子值/胜率/标记），E337：样本提前、「收益公式」去「公式」二字
-        self.assertIn('("格子值", NOTE_MEDIAN)', src)
-        self.assertIn('("收益", FORMULA_MAIN)', src)
-        self.assertNotIn('("收益公式"', src)
-        self.assertIn('("胜率", NOTE_WIN)', src)
+        # E404：格子主数值=中位数，胜率与★/灰框规则写进底部 note2
+        self.assertIn('by_group[h] = {"n": len(vals), "median": st.median(vals) if vals else None}', src)
+        self.assertIn("格子=同机构×持有期中位收益率", src)
         self.assertNotIn("CELL_DEF", src)
-        # 中位数意义解析行
-        self.assertIn("代表「典型产品」水平、不被极端值拉偏", H.NOTE_MEDIAN)
-        # 胜率列于口径模块内，标记行独立（NOTE_FLAG）
-        self.assertIn("同格产品跑赢同持有期全部产品中位数的比例", H.NOTE_WIN)
-        self.assertIn("NOTE_FLAG", src)
+        # 胜率定义：跑赢同持有期全样本中位数的比例
+        self.assertIn('sum(1 for x in vals if x > base)', src)
+        self.assertIn("★=胜率≥75%且n≥3", src)
+        self.assertIn("灰框 n≤2 仅供参考", src)
 
     def test_org_n_label_and_single_module_render(self):
         from PIL import Image
         H = self._hm()
         src = self._read("daily/xhs_heatmap.py")
         # 机构名下方统一 n= 格式
-        self.assertIn('cnt = "n=%d" % model["org_totals"].get(o, 0)', src)
-        # 单一模块：样本行同框（E336 定义列表），框外无独立标记行
-        self.assertIn('("样本", ', src)
+        self.assertIn('"n=%d" % model["org_totals"].get(o, 0)', src)
+        # 底部说明统一在 note1/note2 两行，无旧 NOTE_MARKS 模块
+        self.assertIn("cfg[\"note1\"]", src)
+        self.assertIn("cfg[\"note2\"]", src)
         self.assertNotIn("NOTE_MARKS", src)
         with tempfile.TemporaryDirectory() as td:
-            res = H.generate(asof="2026-12-22", upload=False, out_dir=td, variant="both")
+            res = H.generate(asof="2026-12-22", upload=False, out_dir=td)
             self.assertGreater(res["count"], 0)
             with Image.open(res["portrait"]) as im:
                 self.assertEqual(im.size, (2160, 2880))
@@ -6727,28 +6743,24 @@ class E336Tests(unittest.TestCase):
     def test_module_is_aligned_definition_list_without_separators(self):
         H = self._hm()
         src = self._read("daily/xhs_heatmap.py")
-        # 五行定义列表：标签列固定宽 + 内容列对齐，无圆点分隔符（E337：样本第一行、「收益」标签）
-        for row in ['("样本", ', '("格子值", NOTE_MEDIAN)', '("收益", FORMULA_MAIN)',
-                    '("胜率", NOTE_WIN)', '("标记", NOTE_FLAG)']:
-            self.assertIn(row, src)
-        self.assertIn("lab_w = 74", src)
-        self.assertIn("val_x = x0 + 18 + lab_w", src)
-        joined = H.NOTE_MEDIAN + H.NOTE_WIN + H.NOTE_FLAG
-        self.assertNotIn("·", joined)
-        # 模块高度随行数动态计算
-        self.assertIn("box_h = pad * 2 + row_lh * len(rows_info)", src)
+        # E404：图例/口径为底部三行自由排版（无旧定义列表模块），口径文案无圆点分隔符
+        for cfg_k in ('"note1": "口径：样本成立满30天~4个月，取近一个月收益率"',
+                      '"note2": "格子=同机构×持有期中位收益率（中位数不易被极端值拉偏）；★=胜率≥75%且n≥3；历史业绩不代表未来"',
+                      '"note1": "口径：成立以来日均万收 = 成立以来每日万份收益的算术平均（元/万元/日）"'):
+            self.assertIn(cfg_k, src)
+        self.assertNotIn("rows_info = [", src)
 
     def test_render_both_variants(self):
         from PIL import Image
         H = self._hm()
         with tempfile.TemporaryDirectory() as td:
-            res = H.generate(asof="2026-12-22", upload=False, out_dir=td, variant="both")
+            res = H.generate(asof="2026-12-22", upload=False, out_dir=td)
             self.assertGreater(res["count"], 0)
             self.assertEqual(len(res["images"]), 2)
             with Image.open(res["images"][0]) as im:
                 self.assertEqual(im.size, (2160, 2880))
             with Image.open(res["images"][1]) as im:
-                self.assertEqual(im.size, (2880, 2160))
+                self.assertEqual(im.size, (2160, 2880))
 
 
 class E337Tests(unittest.TestCase):
@@ -6771,37 +6783,32 @@ class E337Tests(unittest.TestCase):
         H = self._hm()
         src = self._read("daily/xhs_heatmap.py")
         self.assertIn("E337", src)
-        # 样本第一行；「收益公式」标签去掉「公式」二字
-        self.assertIn('("样本", ', src)
-        self.assertIn('("收益", FORMULA_MAIN)', src)
-        self.assertNotIn('("收益公式"', src)
-        self.assertLess(src.index('("样本", '), src.index('("格子值", NOTE_MEDIAN)'))
-        # 窗口期放标题下方，取代「数据截至」
-        self.assertIn("窗口 {win}", src)
+        # E404 新图稿版式锚点：标题下方为日期/成立日范围副标题（不再有「数据截至」「窗口」）
         self.assertNotIn("数据截至", src)
-        # 标题顶部与右上署名（y=30）顶对齐
-        self.assertIn("ty0, t_size, sub_size = 30", src)
-        # 机构圆点与机构名首行文字对齐（name_y）
-        self.assertIn("name_y = cy - row_h * 0.17", src)
-        self.assertLess(src.index("name_y = cy - row_h * 0.17"), src.index("c.text(x0 + 30, name_y"))
-        # 水印胶囊+分割线在口径说明模块（rows_info）之前
-        self.assertIn("# E337：水印胶囊+分割线移到口径说明上方", src)
-        self.assertLess(src.index("# E337：水印胶囊+分割线移到口径说明上方"), src.index("rows_info = ["))
-        self.assertNotIn("竖版空白区水印胶囊", src)
-        # 中位数补偶数样本取法
-        self.assertIn("偶数样本取中间两数的平均", H.NOTE_MEDIAN)
+        self.assertIn("· 成立 %s~%s · 共 %d 只 / %d 家机构", src)
+        # 标题下梯度分割线
+        self.assertIn("gradient_line(c, 28, W - 28, 105, ACCENT, 0.16, h=1)", src)
+        # 机构圆点在行垂直居中，机构名去「理财」并居中
+        self.assertIn("dot_x, dot_y = gx0 + 13, y + row_h / 2", src)
+        self.assertIn('disp = o[:-2] if o.endswith("理财") else o', src)
+        self.assertIn("全市场中位", src)
+        self.assertIn("各持有期基准", src)
+        # 水印胶囊在口径说明（note1/note2）之后、最底部免责声明之前
+        self.assertIn('wtxt, wfont = "meimeifire", 16', src)
+        self.assertGreater(src.index('wtxt, wfont = "meimeifire", 16'), src.index('cfg["note2"]'))
+        self.assertLess(src.index('wtxt, wfont = "meimeifire", 16'), src.index("Hh - 26"))
 
     def test_render_both_variants(self):
         from PIL import Image
         H = self._hm()
         with tempfile.TemporaryDirectory() as td:
-            res = H.generate(asof="2026-12-22", upload=False, out_dir=td, variant="both")
+            res = H.generate(asof="2026-12-22", upload=False, out_dir=td)
             self.assertGreater(res["count"], 0)
             self.assertEqual(len(res["images"]), 2)
             with Image.open(res["images"][0]) as im:
                 self.assertEqual(im.size, (2160, 2880))
             with Image.open(res["images"][1]) as im:
-                self.assertEqual(im.size, (2880, 2160))
+                self.assertEqual(im.size, (2160, 2880))
 
 
 class E338Tests(unittest.TestCase):
@@ -6872,12 +6879,12 @@ class E338Tests(unittest.TestCase):
         title, desp = N.compose_xhs_push("http://img/a.png", "新品文案",
                                         "http://img/hm.png", heatmap_note=note)
         self.assertEqual(title, "建行新品")
-        self.assertIn("![机构×持有期·近一月典型收益矩阵](http://img/hm.png)", desp)
+        self.assertIn("![机构×持有期·满月产品近一个月收益矩阵](http://img/hm.png)", desp)
         self.assertIn("标题：12.22【收益对比】建行理财近1个月谁更强", desp)
         self.assertIn("正文一", desp)
         # 无文案时只附图，不报错
         _, desp0 = N.compose_xhs_push("http://img/a.png", "新品文案", "http://img/hm.png")
-        self.assertIn("![机构×持有期·近一月典型收益矩阵](http://img/hm.png)", desp0)
+        self.assertIn("![机构×持有期·满月产品近一个月收益矩阵](http://img/hm.png)", desp0)
         self.assertNotIn("标题：", desp0)
         self.assertEqual(N.append_heatmap("x", ""), "x")
         # 哨兵推送同源
@@ -6983,9 +6990,11 @@ class E340Tests(unittest.TestCase):
         self.assertNotIn("家机构谁更强", note["title"])
         self.assertNotIn("【收益矩阵】", note["title"])
         self.assertLessEqual(len(note["title"]), H.HEAT_TITLE_MAX)
-        # 正文只留领先组合 + 风险提示 + 话题标签
+        # 正文即使用户要求重排版（E404）：📊 日期图名 → 🔥 领先组合 → 分割线 → 风险提示 → 话题标签
         body = note["body"]
-        self.assertTrue(body.startswith("🔥 可靠样本里的领先组合（n≥3）"))
+        self.assertTrue(body.startswith("📊 "))
+        self.assertIn("🔥 可靠样本里的领先组合（n≥3）", body)
+        self.assertIn("——————————", body)
         self.assertIn("💡 理财非存款", body)
         self.assertIn("#收益矩阵", body)
         self.assertIn("#小白理财", body)
@@ -6993,10 +7002,11 @@ class E340Tests(unittest.TestCase):
         for gone in ["横轴=持有期", "📖 图怎么看", "灰框=样本≤2", "偶数时取中间两数的平均",
                      "不等于机构实力", "【12.22 机构×持有期"]:
             self.assertNotIn(gone, body)
-        # 领先组合仍由模型算出（7 条，带 n/胜率/★）
-        lines = [l for l in body.splitlines() if l.startswith("· ")]
+        # 领先组合仍由模型算出（7 条，emoji 序号逐行，带 n/胜率）
+        lines = [l for l in body.splitlines() if l[:1].isdigit() and "｜" in l]
         self.assertEqual(len(lines), H.HEAT_TOP_N)
         self.assertIn("胜率", lines[0])
+        self.assertTrue(lines[0].startswith("1️⃣ "))
 
     def test_newprod_title_templates(self):
         sys.path.insert(0, str(ROOT / "daily"))
@@ -7045,12 +7055,12 @@ class E341Tests(unittest.TestCase):
         import importlib
         import xhs_heatmap as H
         importlib.reload(H)
-        res = H.generate(asof="2026-12-22", upload=False, out_dir=tempfile.mkdtemp(), variant="both")
+        res = H.generate(asof="2026-12-22", upload=False, out_dir=tempfile.mkdtemp())
         from PIL import Image
         with Image.open(res["images"][0]) as im:
             self.assertEqual(im.size, (2160, 2880))
         with Image.open(res["images"][1]) as im:
-            self.assertEqual(im.size, (2880, 2160))
+            self.assertEqual(im.size, (2160, 2880))
         # save() 不得再缩回 1x
         hm = self._read("daily/xhs_heatmap.py")
         self.assertIn("self.img.save(path, optimize=True)", hm)
@@ -7200,9 +7210,9 @@ class E344Tests(unittest.TestCase):
         hm = self._read("daily/xhs_heatmap.py")
         self.assertIn("def book_icon(", hm)
         self.assertIn("BOOK_W_RATIO", hm)
-        self.assertIn("c.book_icon(cap_x0 + 14, wy, 22)", hm)
+        self.assertIn("c.book_icon(cap_x0 + 8, cap_cy, wfont)", hm)
         # 水印段不得再依赖 emoji 字体（否则 CI 上仍是红叉方框）
-        wm = hm[hm.index('wtxt = "meimeifire"'):hm.index("y += cap_h + 14")]
+        wm = hm[hm.index('wtxt, wfont = "meimeifire", 16'):hm.index("c.text(W // 2, Hh - 26")]
         self.assertNotIn("emoji=True", wm)
         self.assertNotIn("\U0001f4d5", wm)
         self.assertNotIn("📕", wm)
@@ -10559,7 +10569,7 @@ class E401Tests(unittest.TestCase):
         desp = nt.compose_sentinel_format([], "", None,
                                           "https://cdn.example/xhs-heatmap-20261231-01.png",
                                           {"title": "收益对比", "body": "领先组合"})
-        self.assertIn("![机构×持有期·近一月典型收益矩阵](https://cdn.example/xhs-heatmap-20261231-01.png)", desp)
+        self.assertIn("![机构×持有期·满月产品近一个月收益矩阵](https://cdn.example/xhs-heatmap-20261231-01.png)", desp)
         self.assertIn("标题：收益对比", desp)
         self.assertNotIn("新品预告图片生成失败", desp)
 
@@ -10723,6 +10733,215 @@ class E403Tests(unittest.TestCase):
         self.assertIn("**E403**", self._read("历史Bug汇总与分析.md"))
         self.assertIn("E403", self._read("README.md"))
         self.assertIn("## 150. E403", self._read("daily/NAV_RULES.md"))
+
+
+class E404Tests(unittest.TestCase):
+    """E404（2026-12-31，用户定案）：收益矩阵 2.0 落地——满月产品近一个月收益矩阵 +
+    未满月新品日均万收矩阵两张图，各自输出不同的小红书文案（标题/正文/单位不同）。"""
+
+    @staticmethod
+    def _read(rel):
+        return (ROOT / rel).read_text(encoding="utf-8", errors="ignore")
+
+    @staticmethod
+    def _hm():
+        import importlib
+        import xhs_heatmap as H
+        importlib.reload(H)
+        return H
+
+    def test_sample_split_hold_parse_and_cash_like(self):
+        from datetime import date
+        H = self._hm()
+        # 持有期归桶边界
+        cases = [(0, 0), (1, 7), (10, 7), (11, 14), (20, 14), (21, 30), (45, 30), (46, 60),
+                 (75, 60), (76, 90), (135, 90), (136, 180), (210, 180), (211, 365), (365, 365)]
+        for raw, want in cases:
+            self.assertEqual(H.bucket_hold(raw), want, raw)
+        # 持有期解析：简称 → 公告标题 → 贝淳同系列规则
+        self.assertEqual(H.parse_hold({"short": "稳富7天持有期6号"}), 7)
+        self.assertEqual(H.parse_hold({"short": "贝嘉双债添利", "noticeTitle": "（最低持有120天）"}), 120)
+        self.assertEqual(H.parse_hold({"short": "贝淳27期", "noticeTitle": "（每日开放）"}), 0)
+        self.assertEqual(H.parse_hold({"short": "贝淳23期"}), 0)
+        # 现金管理/活期类剔除
+        self.assertTrue(H.is_cash_like({"short": "阳光碧乐活267号", "orgShort": "光大理财"}))
+        self.assertTrue(H.is_cash_like({"short": "邮鸿宝58号", "orgShort": "中邮理财"}))
+        self.assertFalse(H.is_cash_like({"short": "稳富7天持有期6号", "orgShort": "中银理财"}))
+        # 满月 / 未满月分流与指标口径
+        lib = {"items": [
+            {"short": "稳富7天持有期6号", "orgShort": "建信理财", "inception": "2026-10-01",
+             "dates": ["2026-10-01", "2026-11-20", "2026-12-21"], "nav": [1.0, 1.001, 1.009],
+             "per10k": [None, 1.0, 1.0]},
+            {"short": "新发14天持有", "orgShort": "光大理财", "inception": "2026-12-04",
+             "dates": ["2026-12-04", "2026-12-08", "2026-12-21"], "nav": [1.0, 1.001, 1.002],
+             "per10k": [None, 0.8, 1.6]},
+            {"short": "阳光碧乐活267号", "orgShort": "光大理财", "inception": "2026-12-04",
+             "dates": ["2026-12-04", "2026-12-21"], "nav": [1.0, 1.0], "per10k": [None, 0.5]},
+            {"short": "只有成立日净值", "orgShort": "招银理财", "inception": "2026-12-21",
+             "dates": ["2026-12-21"], "nav": [1.0], "per10k": [None]},
+        ]}
+        data = H.collect_matrices(lib, date(2026, 12, 22))
+        self.assertEqual(len(data["main"]), 1)
+        self.assertEqual(data["main"][0]["org"], "建信理财")
+        self.assertEqual(data["main"][0]["hold"], 7)
+        self.assertAlmostEqual(data["main"][0]["val"], 0.7992, places=3)
+        self.assertEqual(len(data["short"]), 1)
+        self.assertEqual(data["short"][0]["org"], "光大理财")
+        self.assertEqual(data["short"][0]["hold"], 14)
+        self.assertAlmostEqual(data["short"][0]["val"], 1.2, places=4)  # (0.8+1.6)/2
+        # 列：满月 8 列固定；未满月默认 7 列（去掉空 365 天）
+        self.assertEqual(list(H.HOLD_BUCKETS), [0, 7, 14, 30, 60, 90, 180, 365])
+        self.assertEqual(list(H.SHORT_HOLD_BASE), [0, 7, 14, 30, 60, 90, 180])
+
+    def test_two_matrices_two_captions(self):
+        from PIL import Image
+        H = self._hm()
+        with tempfile.TemporaryDirectory() as td:
+            res = H.generate(asof="2026-12-31", upload=False, out_dir=td)
+            self.assertEqual(len(res["images"]), 2)
+            self.assertGreater(res["count"], 0)
+            self.assertGreater(res["shortCount"], 0)
+            self.assertEqual(Path(res["portrait"]).name, "xhs-heatmap-20261231-01.png")
+            self.assertEqual(Path(res["shortPortrait"]).name, "xhs-heatmap-short-20261231-01.png")
+            for p in res["images"]:
+                with Image.open(p) as im:
+                    self.assertEqual(im.size, (2160, 2880))
+            note, snote = res["note"], res["shortNote"]
+            # 两张图标题不同：满月=建行理财近1个月谁更强；未满月=未满月新品日均万收谁更强
+            self.assertIn("【收益对比】建行理财近1个月谁更强", note["title"])
+            self.assertIn("【收益对比】未满月新品日均万收谁更强", snote["title"])
+            self.assertLessEqual(len(note["title"]), H.HEAT_TITLE_MAX)
+            self.assertLessEqual(len(snote["title"]), H.HEAT_TITLE_MAX)
+            self.assertNotEqual(note["body"], snote["body"])
+            # 精简结构 + 手机端排版（可直接复制发布）：📊 日期图名 → 🔥 领先组合 → 分割线 → 💡 → 两行标签
+            self.assertTrue(note["body"].startswith("📊 12.31 满月产品 · 近1个月收益矩阵"))
+            self.assertIn("🔥 可靠样本里的领先组合（n≥3）", note["body"])
+            self.assertTrue(snote["body"].startswith("📊 12.31 未满月新品 · 成立以来日均万收矩阵（元/万元/日）"))
+            self.assertIn("🔥 成立以来日均万收领先组合（n≥3，元/万元/日）", snote["body"])
+            for b in (note["body"], snote["body"]):
+                self.assertIn("——————————", b)
+                self.assertIn("💡 理财非存款", b)
+                self.assertIn("#收益矩阵", b)
+                self.assertIn("#小白理财", b)
+                self.assertEqual(len([ln for ln in b.splitlines() if ln.startswith("#")]), 2)
+                self.assertIn("\n\n", b)
+            # 满月数值带 %，未满月数值为万收数值、不带 %
+            m_lines = [ln for ln in note["body"].splitlines() if ln[:1].isdigit() and "｜" in ln]
+            s_lines = [ln for ln in snote["body"].splitlines() if ln[:1].isdigit() and "｜" in ln]
+            self.assertTrue(m_lines and all(re.search(r"｜[-+]?\d+\.\d{2}%（n=", ln) for ln in m_lines))
+            self.assertTrue(s_lines and all(re.search(r"｜\d+\.\d{2}（n=", ln) for ln in s_lines))
+            self.assertTrue(all("胜率" in ln for ln in s_lines))
+            self.assertTrue(m_lines[0].startswith("1️⃣ "))
+
+    def test_meta_and_push_both_matrices(self):
+        import importlib
+        from datetime import datetime, timedelta, timezone
+        import notify as N
+        import newprod_watch as W
+        importlib.reload(N)
+        importlib.reload(W)
+        today = datetime.now(timezone(timedelta(hours=8))).strftime("%Y%m%d")
+        with tempfile.TemporaryDirectory() as td:
+            meta = Path(td) / "m.json"
+            meta.write_text(json.dumps({
+                "asOf": today,
+                "heatmapImageUrl": "http://img/hm.png",
+                "heatmapNote": {"title": "T1", "body": "满月正文"},
+                "heatmapShortImageUrl": "http://img/hs.png",
+                "heatmapShortNote": {"title": "T2", "body": "未满月正文"},
+            }, ensure_ascii=False), encoding="utf-8")
+            o = N.XHS_META
+            N.XHS_META = meta
+            try:
+                self.assertEqual(N.heatmap_today(), "http://img/hm.png")
+                self.assertEqual(N.heatmap_short_today(), "http://img/hs.png")
+                self.assertEqual(N.heatmap_note_today()["title"], "T1")
+                self.assertEqual(N.heatmap_note_short_today()["title"], "T2")
+            finally:
+                N.XHS_META = o
+        n1 = {"title": "12.31【收益对比】建行理财近1个月谁更强", "body": "满月正文"}
+        n2 = {"title": "12.31【收益对比】未满月新品日均万收谁更强", "body": "未满月正文"}
+        _, desp = N.compose_xhs_push("http://img/a.png", "新品文案",
+                                    "http://img/hm.png", heatmap_note=n1,
+                                    short_heatmap_url="http://img/hs.png", short_heatmap_note=n2)
+        self.assertIn("![机构×持有期·满月产品近一个月收益矩阵](http://img/hm.png)", desp)
+        self.assertIn("![机构×持有期·未满月新品日均万收矩阵](http://img/hs.png)", desp)
+        self.assertIn("📊 机构×持有期·满月产品近一个月收益矩阵（小红书文案", desp)
+        self.assertIn("📊 机构×持有期·未满月新品日均万收矩阵（小红书文案", desp)
+        self.assertIn("标题：12.31【收益对比】建行理财近1个月谁更强", desp)
+        self.assertIn("标题：12.31【收益对比】未满月新品日均万收谁更强", desp)
+        self.assertIn("满月正文", desp)
+        self.assertIn("未满月正文", desp)
+        self.assertLess(desp.index("http://img/hm.png"), desp.index("http://img/hs.png"))
+        d2 = W.build_desp([{"short": "P", "establish": "2026-12-31"}], "文案",
+                          "http://img/a.png", "http://img/hm.png", n1,
+                          short_heatmap_url="http://img/hs.png", short_heatmap_note=n2)
+        self.assertIn("![机构×持有期·满月产品近一个月收益矩阵](http://img/hm.png)", d2)
+        self.assertIn("![机构×持有期·未满月新品日均万收矩阵](http://img/hs.png)", d2)
+        self.assertIn("标题：12.31【收益对比】未满月新品日均万收谁更强", d2)
+        self.assertIn("未满月正文", d2)
+        self.assertLess(d2.index("http://img/hm.png"), d2.index("http://img/hs.png"))
+
+    def test_export_md_contains_both_captions(self):
+        import importlib.util
+        p = ROOT / "tools" / "export_xhs_caption_md.py"
+        spec = importlib.util.spec_from_file_location("export_xhs_caption_md_e404", p)
+        m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(m)
+        with tempfile.TemporaryDirectory() as td:
+            out = os.path.join(td, "cap.md")
+            self.assertEqual(m.main(["--no-image", "--out", out]), 0)
+            s = open(out, encoding="utf-8").read()
+        self.assertIn("一、满月产品 · 近一个月收益矩阵", s)
+        self.assertIn("二、未满月新品 · 日均万收矩阵", s)
+        self.assertIn("【收益对比】建行理财近1个月谁更强", s)
+        self.assertIn("【收益对比】未满月新品日均万收谁更强", s)
+        self.assertNotIn("## 配图", s)
+
+    def test_legend_plain_words_and_star_visible(self):
+        H = self._hm()
+        src = self._read("daily/xhs_heatmap.py")
+        # E405 用户定案：图例不再用文字解释色阶（只留 颜色条 + 灰框说明）；旧文案不得复活
+        self.assertNotIn("全市场中位=横向色阶", src)
+        self.assertNotIn("同列+同行相对位置各占一半", src)
+        self.assertNotIn("越深＝相对表现越好", src)
+        self.assertNotIn("同持有期横向比", src)
+        self.assertIn('"颜色"', src)
+        self.assertIn("灰框 n≤2 仅供参考", src)
+        # 口径用短语解释取中位数的原因
+        self.assertIn("中位数不易被极端值拉偏", src)
+        self.assertEqual(src.count("（中位数不易被极端值拉偏）"), 2)  # 满月 + 未满月 note2
+        # ★ 单独用金色放大绘制（避免缩小后漏看）
+        self.assertIn("STAR_COLOR", src)
+        self.assertIn('c.text(nx0 + w_n + 3, ny - 1.5, "★", 15, STAR_COLOR, bold=True, anchor="lt")', src)
+        # 标题用「未满月新品」，不再出现「未满月产品」
+        self.assertIn("未满月新品日均万收矩阵", H.HEAT_SHORT_LABEL)
+        self.assertNotIn("未满月产品", src)
+
+    def test_guard_and_docs_synced_e404(self):
+        g = json.loads(self._read("tools/code_guard_marks.json"))
+        self.assertGreaterEqual(int(g["version"].split("a")[-1]), 159)
+        for token in ("E404", "def collect_matrices(", "def render(", "MATRIX_KINDS",
+                      "HEAT_SHORT_LABEL", "def heat_note(", "def parse_hold(", "CASH_LIKE_NAMES"):
+            if token == "HEAT_SHORT_LABEL" or token == "CASH_LIKE_NAMES":
+                self.assertIn(token, self._read("daily/xhs_heatmap.py"))
+                continue
+            self.assertIn(token, g["protected"]["daily/xhs_heatmap.py"])
+        for rel in ("daily/xhs_note.py", "daily/notify.py",
+                    "tools/push_xhs_preview.py", "tools/export_xhs_caption_md.py"):
+            self.assertIn("E404", g["protected"][rel], rel)
+        # newprod_watch：双矩阵透传锚点直接校验源码（守卫标记沿用远端既有清单不重复膨胀）
+        nw_src = self._read("daily/newprod_watch.py")
+        self.assertIn("short_heatmap_url", nw_src)
+        self.assertIn("short_heatmap_note", nw_src)
+        self.assertIn("E404Tests", g["protected"]["tools/test_nav_hardening.py"])
+        for txt, token in (("tools/BUG_REGRESSION.md", "## E404"),
+                           ("daily/NAV_RULES.md", "## 151. E404"),
+                           ("抓取规则.md", "| E404 |"),
+                           ("历史Bug汇总与分析.md", "**E404**"),
+                           ("README.md", "（E404，")):
+            self.assertIn(token, self._read(txt), txt)
+        self.assertIn("v2026-12-25.46", self._read("抓取规则.md"))
 
 
 if __name__ == "__main__":
