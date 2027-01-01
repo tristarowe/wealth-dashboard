@@ -10943,6 +10943,9 @@ class E404Tests(unittest.TestCase):
         self.assertNotIn("12.5 if unit", src)
         self.assertIn("c.ink_h(hntxt, 15, True)", src)
         self.assertIn("c.ink_h(d_ntxt, 14, True)", src)
+        # E408（用户定案）：「全市场中位」项目名放大到 20
+        self.assertIn('c.ink_h("全市场中位", 20, True)', src)
+        self.assertIn('c.ctext(gx0 + label_w / 2, mtop + ml1 / 2, "全市场中位", 20, ACCENT_DEEP, bold=True)', src)
         self.assertIn('c.ctext(nx0 + w_n + 3 + w_s / 2, ncy, "★", 19, STAR_COLOR, bold=True)', src)
         self.assertIn('c.ctext(name_x, dtop + d1 / 2, disp, dsz, INK_STRONG, bold=True)', src)
         # 旧的固定比例/顶部锚点偏移不得复活

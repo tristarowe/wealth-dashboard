@@ -652,9 +652,9 @@ def render(model, kind, out_path):
     m_mid = y + 6 + cell_h / 2
     # E407：全市场中位标签放大；中位数值与同单位格子主数值同字号（24/26），不再缩小
     msz = 24 if unit == "pct" else 26
-    ml1, ml2, mlgap = c.ink_h("全市场中位", 16, True), c.ink_h("各持有期基准", 12, True), 6
+    ml1, ml2, mlgap = c.ink_h("全市场中位", 20, True), c.ink_h("各持有期基准", 12, True), 6
     mtop = m_mid - (ml1 + mlgap + ml2) / 2
-    c.ctext(gx0 + label_w / 2, mtop + ml1 / 2, "全市场中位", 16, ACCENT_DEEP, bold=True)
+    c.ctext(gx0 + label_w / 2, mtop + ml1 / 2, "全市场中位", 20, ACCENT_DEEP, bold=True)
     c.ctext(gx0 + label_w / 2, mtop + ml1 + mlgap + ml2 / 2, "各持有期基准", 12, MUTED, bold=True)
     mvals = [by_group[h]["median"] for h in holds if by_group[h]["median"] is not None]
     mmin, mmax = (min(mvals), max(mvals)) if mvals else (0, 0)
