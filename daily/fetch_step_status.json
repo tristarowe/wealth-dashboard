@@ -1,15 +1,6 @@
 {
   "rounds": [
     {
-      "at": "2026-12-28 08:19:03",
-      "date": "2026-12-28",
-      "runId": "52188352599",
-      "attempt": "1",
-      "event": "workflow_dispatch",
-      "fastPush": false,
-      "failedSteps": []
-    },
-    {
       "at": "2026-12-28 08:41:44",
       "date": "2026-12-28",
       "runId": "52191473409",
@@ -125,8 +116,17 @@
       "event": "workflow_dispatch",
       "fastPush": false,
       "failedSteps": []
+    },
+    {
+      "at": "2027-01-01 08:58:33",
+      "date": "2027-01-01",
+      "runId": "53058764309",
+      "attempt": "1",
+      "event": "workflow_dispatch",
+      "fastPush": false,
+      "failedSteps": []
     }
   ],
-  "updatedAt": "2027-01-01 08:29:52",
+  "updatedAt": "2027-01-01 08:58:33",
   "note": "E251 抓取步骤级状态台账；由 daily-fetch 每轮末尾写入，cloud_bugcheck.check_fetch_steps 读取，供排查报告发现步骤级失败/超时。"
 }
