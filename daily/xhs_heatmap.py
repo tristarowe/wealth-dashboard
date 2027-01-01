@@ -571,11 +571,13 @@ def render(model, kind, out_path):
     else:
         sub = "%s · 成立 %s~%s · 1~29天 · 单位：元/万元/日 · 共 %d 只 / %d 家机构" % (
             mmdd, lo_mm, hi_mm, len(rows), len(orgs))
-    c.text(28, 78, sub, 15.5, INK_SOFT, bold=True)
+    # E409（用户定案）：整体字号统一放大，手机端不放大也能看清
+    c.text(28, 78, sub, 18, INK_SOFT, bold=True)
     gradient_line(c, 28, W - 28, 105, ACCENT, 0.16, h=1)
     c.text(W - 28, 32, SIGN_TEXT, 20, SIGN_COLOR, bold=True, anchor="rt")
 
-    gx0, label_w = 20, 126
+    # E409：机构名放大到 22 后最长「贝莱德建信」(110px) 需更宽的标签列，126→144
+    gx0, label_w = 20, 144
     col_w = (W - gx0 - 20 - label_w) / len(holds)
     hdr_y, hdr_h = 116, 64
     base_row_h = cfg["row_h"]
@@ -584,16 +586,16 @@ def render(model, kind, out_path):
     row_h = min(base_row_h, int(avail_h / max(len(orgs) + 1, 1)))
     cell_h = row_h - 4
 
-    c.ctext(gx0 + label_w / 2, hdr_y + hdr_h / 2, "机构 \\ 持有期", 13.5, INK_SOFT, bold=True)
+    c.ctext(gx0 + label_w / 2, hdr_y + hdr_h / 2, "机构 \\ 持有期", 16, INK_SOFT, bold=True)
     for j, h in enumerate(holds):
         cx = gx0 + label_w + j * col_w
         c.rr([cx + 2, hdr_y, cx + col_w - 2, hdr_y + hdr_h], 10, fill=HEAD_BG, outline=HEAD_BD, width=1.2)
-        # E406：表头方框内「持有期 + n=X」整组上下左右居中
+        # E406：表头方框内「持有期 + n=X」整组上下左右居中；E409：持有期 22、n=X 全图统一 16
         hlbl, hntxt = hold_label(h), "n=%d" % by_group[h]["n"]
-        h1, h2, hgap = c.ink_h(hlbl, 18, True), c.ink_h(hntxt, 15, True), 6
+        h1, h2, hgap = c.ink_h(hlbl, 22, True), c.ink_h(hntxt, 16, True), 6
         htop = hdr_y + (hdr_h - (h1 + hgap + h2)) / 2
-        c.ctext(cx + col_w / 2, htop + h1 / 2, hlbl, 18, INK_STRONG, bold=True)
-        c.ctext(cx + col_w / 2, htop + h1 + hgap + h2 / 2, hntxt, 15, INK_SOFT, bold=True)
+        c.ctext(cx + col_w / 2, htop + h1 / 2, hlbl, 22, INK_STRONG, bold=True)
+        c.ctext(cx + col_w / 2, htop + h1 + hgap + h2 / 2, hntxt, 16, INK_SOFT, bold=True)
 
     y = hdr_y + hdr_h + 6
     for o in orgs:
@@ -601,13 +603,13 @@ def render(model, kind, out_path):
         dot_x, dot_y = gx0 + 13, y + row_h / 2
         c.ellipse([dot_x - 5, dot_y - 5, dot_x + 5, dot_y + 5], fill=hex2rgb(ORG_COLOR.get(o, "#7A93A5")))
         name_x = gx0 + 22 + (label_w - 22) / 2
-        # E406：机构名 + n=X 整组在行内上下居中
-        dsz = c.fit(disp, label_w - 28, 18, True)
+        # E406：机构名 + n=X 整组在行内上下居中；E409：机构名 18→22、n=X 14→16
+        dsz = c.fit(disp, label_w - 28, 22, True)
         d_ntxt = "n=%d" % model["org_totals"].get(o, 0)
-        d1, d2, dgap = c.ink_h(disp, dsz, True), c.ink_h(d_ntxt, 14, True), 6
+        d1, d2, dgap = c.ink_h(disp, dsz, True), c.ink_h(d_ntxt, 16, True), 6
         dtop = y + (row_h - (d1 + dgap + d2)) / 2
         c.ctext(name_x, dtop + d1 / 2, disp, dsz, INK_STRONG, bold=True)
-        c.ctext(name_x, dtop + d1 + dgap + d2 / 2, d_ntxt, 14, MUTED, bold=True)
+        c.ctext(name_x, dtop + d1 + dgap + d2 / 2, d_ntxt, 16, MUTED, bold=True)
         for j, h in enumerate(holds):
             cx = gx0 + label_w + j * col_w + 2
             cw = col_w - 4
@@ -652,10 +654,11 @@ def render(model, kind, out_path):
     m_mid = y + 6 + cell_h / 2
     # E407：全市场中位标签放大；中位数值与同单位格子主数值同字号（24/26），不再缩小
     msz = 24 if unit == "pct" else 26
-    ml1, ml2, mlgap = c.ink_h("全市场中位", 20, True), c.ink_h("各持有期基准", 12, True), 6
+    # E409：中位项目名与机构名同字号 22，副标签 12→14
+    ml1, ml2, mlgap = c.ink_h("全市场中位", 22, True), c.ink_h("各持有期基准", 14, True), 6
     mtop = m_mid - (ml1 + mlgap + ml2) / 2
-    c.ctext(gx0 + label_w / 2, mtop + ml1 / 2, "全市场中位", 20, ACCENT_DEEP, bold=True)
-    c.ctext(gx0 + label_w / 2, mtop + ml1 + mlgap + ml2 / 2, "各持有期基准", 12, MUTED, bold=True)
+    c.ctext(gx0 + label_w / 2, mtop + ml1 / 2, "全市场中位", 22, ACCENT_DEEP, bold=True)
+    c.ctext(gx0 + label_w / 2, mtop + ml1 + mlgap + ml2 / 2, "各持有期基准", 14, MUTED, bold=True)
     mvals = [by_group[h]["median"] for h in holds if by_group[h]["median"] is not None]
     mmin, mmax = (min(mvals), max(mvals)) if mvals else (0, 0)
     for j, h in enumerate(holds):
@@ -685,9 +688,10 @@ def render(model, kind, out_path):
 
     # E405（用户定案）：整行图例取消（含颜色渐变条与灰框图例）；口径说明直接承接表格底部，
     # 「灰框 n≤2 仅供参考」并入 note2 句子中；下方仅保留 meimeifire 水印胶囊
-    note_y = y + cell_h + 34
-    c.text(gx0, note_y, cfg["note1"], 12.2, INK_SOFT, bold=True)
-    c.text(gx0, note_y + 24, cfg["note2"], 12.2, MUTED, bold=True)
+    # E409：口径两行 12.2→15，行距 27，紧贴中位行底部且不压水印胶囊
+    note_y = y + 6 + cell_h + 24
+    c.text(gx0, note_y, cfg["note1"], 15, INK_SOFT, bold=True)
+    c.text(gx0, note_y + 27, cfg["note2"], 15, MUTED, bold=True)
 
     # 📕meimeifire 水印胶囊（纯矢量书本，避免跨平台 emoji 字体缺失）
     wtxt, wfont = "meimeifire", 16
@@ -701,7 +705,7 @@ def render(model, kind, out_path):
     c.book_icon(cap_x0 + 8, cap_cy, wfont)
     c.text(cap_x0 + 8 + em_w + 4, cap_cy, wtxt, wfont, blend(BG, ACCENT_DEEP, 0.42),
            bold=True, anchor="lm")
-    c.text(W // 2, Hh - 26, DISCLAIMER, 13, MUTED, bold=True, anchor="mt")
+    c.text(W // 2, Hh - 26, DISCLAIMER, 15, MUTED, bold=True, anchor="mt")
     c.save(out_path)
     return {"layout_end_y": y, "H": Hh, "path": str(out_path)}
 

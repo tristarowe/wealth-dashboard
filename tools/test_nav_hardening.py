@@ -10935,17 +10935,32 @@ class E404Tests(unittest.TestCase):
         self.assertIn("vtop = y + (cell_h - (vh + vgap + nh)) / 2", src)
         self.assertIn('c.ctext(cx + cw / 2, ncy, n_txt, ns, cc["fg"], bold=True)', src)
         # 表头持有期方框、全市场中位方框、机构名块同样居中
-        self.assertIn('c.ctext(cx + col_w / 2, htop + h1 / 2, hlbl, 18, INK_STRONG, bold=True)', src)
+        self.assertIn('c.ctext(cx + col_w / 2, htop + h1 / 2, hlbl, 22, INK_STRONG, bold=True)', src)
         self.assertIn("c.ctext(cx + cw / 2, m_mid, mt, c.fit(mt, cw - 8, msz, True), mfg, bold=True)", src)
         # E407（用户定案）：全场中位数值放大到与格子同字号 24/26；n=X 全图统一放大到 16；★=19
         self.assertIn('msz = 24 if unit == "pct" else 26', src)
         self.assertIn("ns = 16", src)
         self.assertNotIn("12.5 if unit", src)
-        self.assertIn("c.ink_h(hntxt, 15, True)", src)
-        self.assertIn("c.ink_h(d_ntxt, 14, True)", src)
-        # E408（用户定案）：「全市场中位」项目名放大到 20
-        self.assertIn('c.ink_h("全市场中位", 20, True)', src)
-        self.assertIn('c.ctext(gx0 + label_w / 2, mtop + ml1 / 2, "全市场中位", 20, ACCENT_DEEP, bold=True)', src)
+        # E409（用户定案）：按小红书手机端可读性统一字号——表头/机构 n=X 也统一 16
+        self.assertIn("c.ink_h(hntxt, 16, True)", src)
+        self.assertIn("c.ink_h(d_ntxt, 16, True)", src)
+        self.assertIn('c.ctext(cx + col_w / 2, htop + h1 + hgap + h2 / 2, hntxt, 16, INK_SOFT, bold=True)', src)
+        # E408 → E409：「全市场中位」项目名 22（与机构名同字号），副标签 14
+        self.assertIn('c.ink_h("全市场中位", 22, True)', src)
+        self.assertIn('c.ctext(gx0 + label_w / 2, mtop + ml1 / 2, "全市场中位", 22, ACCENT_DEEP, bold=True)', src)
+        self.assertIn('c.ink_h("各持有期基准", 14, True)', src)
+        self.assertIn('c.ctext(gx0 + label_w / 2, mtop + ml1 + mlgap + ml2 / 2, "各持有期基准", 14, MUTED, bold=True)', src)
+        # E409（用户定案）：机构名 18→22（标签列 126→144 容纳最长「贝莱德建信」），
+        # 副标题 18、持有期角标 16、口径两行 15（行距 27）、页脚 15
+        self.assertIn("gx0, label_w = 20, 144", src)
+        self.assertIn("dsz = c.fit(disp, label_w - 28, 22, True)", src)
+        self.assertIn('c.ctext(name_x, dtop + d1 + dgap + d2 / 2, d_ntxt, 16, MUTED, bold=True)', src)
+        self.assertIn("c.text(28, 78, sub, 18, INK_SOFT, bold=True)", src)
+        self.assertIn('c.ctext(gx0 + label_w / 2, hdr_y + hdr_h / 2, "机构 \\\\ 持有期", 16, INK_SOFT, bold=True)', src)
+        self.assertIn("note_y = y + 6 + cell_h + 24", src)
+        self.assertIn('c.text(gx0, note_y, cfg["note1"], 15, INK_SOFT, bold=True)', src)
+        self.assertIn('c.text(gx0, note_y + 27, cfg["note2"], 15, MUTED, bold=True)', src)
+        self.assertIn('c.text(W // 2, Hh - 26, DISCLAIMER, 15, MUTED, bold=True, anchor="mt")', src)
         self.assertIn('c.ctext(nx0 + w_n + 3 + w_s / 2, ncy, "★", 19, STAR_COLOR, bold=True)', src)
         self.assertIn('c.ctext(name_x, dtop + d1 / 2, disp, dsz, INK_STRONG, bold=True)', src)
         # 旧的固定比例/顶部锚点偏移不得复活
