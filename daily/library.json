@@ -1,6 +1,6 @@
 {
   "asOf": "2027-01-06",
-  "fetchedAt": "2027-01-01 22:10",
+  "fetchedAt": "2027-01-01 22:20",
   "source": "建行新品公告·销售文件要素表 + 中国理财网净值",
   "window": {
     "start": "2026-08-01",
@@ -368,7 +368,7 @@
       ],
       "latestDate": "2026-12-30",
       "latestNav": 1.000028,
-      "bocTried": "2027-01-01",
+      "bocTried": "2026-12-30",
       "disclosureLag": 2
     },
     {
@@ -399,7 +399,7 @@
       ],
       "latestDate": "2026-12-30",
       "latestNav": 1.000028,
-      "bocTried": "2027-01-01",
+      "bocTried": "2026-12-30",
       "disclosureLag": 2
     },
     {
@@ -430,7 +430,7 @@
       ],
       "latestDate": "2026-12-30",
       "latestNav": 1.000024,
-      "bocTried": "2027-01-01",
+      "bocTried": "2026-12-30",
       "disclosureLag": 2
     },
     {
@@ -1646,7 +1646,7 @@
       "latestNav": 1.00039,
       "source": "成立日份额按1.000000确认（自动打底，待源端真实首点覆盖）",
       "navTried": "2026-12-17",
-      "bocTried": "2027-01-01",
+      "bocTried": "2026-12-21",
       "disclosureLag": 2
     },
     {
@@ -1701,7 +1701,7 @@
       "latestNav": 1.000401,
       "source": "建行官网ECD",
       "navTried": "2026-12-17",
-      "bocTried": "2027-01-01",
+      "bocTried": "2026-12-21",
       "disclosureLag": 2
     },
     {
@@ -1756,7 +1756,7 @@
       "latestNav": 1.001181,
       "source": "建行官网ECD",
       "navTried": "2026-12-17",
-      "bocTried": "2027-01-01",
+      "bocTried": "2026-12-21",
       "disclosureLag": 2
     },
     {
@@ -3534,7 +3534,7 @@
       ],
       "latestDate": "2026-12-30",
       "latestNav": 1.002803,
-      "bocTried": "2027-01-01",
+      "bocTried": "2026-12-21",
       "source": "建行官网前缀(南极星/简称)",
       "navTried": "2026-12-02",
       "disclosureLag": 2
@@ -3622,7 +3622,7 @@
       ],
       "latestDate": "2026-12-30",
       "latestNav": 1.001578,
-      "bocTried": "2027-01-01",
+      "bocTried": "2026-12-21",
       "source": "E297补抓·建行NLC164单价(0Y3/005)",
       "navTried": "2026-12-02",
       "disclosureLag": 2
@@ -3712,7 +3712,7 @@
       "latestNav": 1.002072,
       "source": "建行APP净值截图核验（用户2026-12-11提供：12-09收益结转1.001479、12-10 1.001508）",
       "navTried": "2026-12-02",
-      "bocTried": "2027-01-01",
+      "bocTried": "2026-12-21",
       "disclosureLag": 2
     },
     {
@@ -5627,7 +5627,7 @@
       ],
       "latestDate": "2026-12-30",
       "latestNav": 1.00461,
-      "bocTried": "2027-01-01",
+      "bocTried": "2026-12-21",
       "disclosureLag": 2
     },
     {
@@ -5728,7 +5728,7 @@
       ],
       "latestDate": "2026-12-30",
       "latestNav": 1.003417,
-      "bocTried": "2027-01-01",
+      "bocTried": "2026-12-21",
       "disclosureLag": 2
     },
     {
@@ -5829,7 +5829,7 @@
       ],
       "latestDate": "2026-12-30",
       "latestNav": 1.002881,
-      "bocTried": "2027-01-01",
+      "bocTried": "2026-12-21",
       "source": "E297补抓·建行NLC164单价(0Y3/005)",
       "disclosureLag": 2
     },
@@ -6218,7 +6218,7 @@
       "latestDate": "2026-12-30",
       "latestNav": 1.0,
       "source": "现金管理类·建行单位净值口径（NLC164单位净值恒1.0 + NLC165每万份收益；E202自动路径）",
-      "bocTried": "2027-01-01"
+      "bocTried": "2026-12-20"
     },
     {
       "id": "LZ7001026001930",
@@ -6333,7 +6333,7 @@
       ],
       "latestDate": "2026-12-30",
       "latestNav": 1.00309,
-      "bocTried": "2027-01-01",
+      "bocTried": "2026-12-21",
       "source": "E297补抓·建行NLC164单价(0Y3/005)",
       "disclosureLag": 2
     },
@@ -7206,7 +7206,7 @@
       ],
       "latestDate": "2026-12-30",
       "latestNav": 1.005072,
-      "bocTried": "2027-01-01",
+      "bocTried": "2026-12-21",
       "source": "E203自动查漏补缺·建行NLC164单价(0Y3/005)",
       "disclosureLag": 2
     },
@@ -7384,7 +7384,7 @@
       "latestDate": "2026-12-30",
       "latestNav": 1.0,
       "source": "现金管理类·建行单位净值口径（NLC164单位净值恒1.0 + NLC165每万份收益；E202自动路径）",
-      "bocTried": "2027-01-01"
+      "bocTried": "2026-12-20"
     },
     {
       "id": "LZ7001026001622",
@@ -7514,7 +7514,7 @@
       ],
       "latestDate": "2026-12-30",
       "latestNav": 1.005298,
-      "bocTried": "2027-01-01",
+      "bocTried": "2026-12-21",
       "disclosureLag": 2
     },
     {
@@ -7645,7 +7645,7 @@
       ],
       "latestDate": "2026-12-30",
       "latestNav": 1.004555,
-      "bocTried": "2027-01-01",
+      "bocTried": "2026-12-21",
       "disclosureLag": 2
     },
     {
@@ -15291,7 +15291,7 @@
       ],
       "latestDate": "2026-12-29",
       "latestNav": 1.002548,
-      "bocTried": "2027-01-01",
+      "bocTried": "2026-12-21",
       "disclosureLag": 2,
       "source": "E297补抓·建行NLC164单价(0Y3/005)",
       "exclusiveTag": "打新专享"
@@ -15484,7 +15484,7 @@
       ],
       "latestDate": "2026-12-29",
       "latestNav": 1.002174,
-      "bocTried": "2027-01-01",
+      "bocTried": "2026-12-21",
       "disclosureLag": 2,
       "source": "E297补抓·建行NLC164单价(0Y3/005)",
       "exclusiveTag": "打新专享"
