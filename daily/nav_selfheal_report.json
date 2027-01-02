@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2027-01-02 08:20:34",
+  "generatedAt": "2027-01-02 08:53:58",
   "today": "2027-01-02",
   "target": "2027-01-01",
   "lagThreshold": "2026-12-31",
@@ -9,22 +9,16 @@
     {
       "code": "BIND_MISSING",
       "level": "warn",
-      "detail": "E227 全库ECD审计：2只已成立产品仍无有效ECD（详见items；不可用名称猜测补绑）",
+      "detail": "E227 全库ECD审计：1只已成立产品仍无有效ECD（详见items；不可用名称猜测补绑）",
       "items": [
         {
           "id": "LZ7001426003226",
           "regCode": "Z7001426003226",
           "short": "阳光金增利稳健乐享天天购62号",
           "reason": "NLC165名称/身份核无唯一ECD"
-        },
-        {
-          "id": "LZ7001626001377",
-          "regCode": "Z7001626001377",
-          "short": "招睿丰和7天持有期15号理财计划（房贷专享）",
-          "reason": "NLC165名称/身份核无唯一ECD"
         }
       ],
-      "count": 2
+      "count": 1
     },
     {
       "code": "STAMP_STALE",
